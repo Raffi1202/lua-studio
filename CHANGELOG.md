@@ -2,6 +2,10 @@
 
 New entries in English. Older entries in German.
 
+## 0.16.1 (29 Nov 2026)
+
+- **Heli 1.17.4:** description version updated (only `luaVersion` changed, settings unchanged).
+
 ## 0.16.0 (29 Nov 2026)
 
 - **Theme light / dark:** all Luas have the new setting «Theme» (Like radio / Light / Dark; Electric 0.11.3, Heli 1.17.3, Jet 0.8.1, Glider 0.8.0, DLG 0.4.2, Gas Engine ECU 1.15.0 / Carb 0.15.0). Lua-Studio shows and writes it like the other settings; descriptions taken unchanged from the releases.
