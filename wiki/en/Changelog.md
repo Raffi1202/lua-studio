@@ -4,6 +4,7 @@
 
 All changes: [CHANGELOG.md](../../CHANGELOG.md) (German). Releases: see the GitHub releases of this repository.
 
+- 0.16.2 (29 Nov 2026)
 - 0.16.1 (29 Nov 2026)
 - 0.16.0 (29 Nov 2026)
 - 0.15.5 (27 Nov 2026)

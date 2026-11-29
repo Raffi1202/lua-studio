@@ -624,7 +624,8 @@
       const b = Z.breite(t, 15) + 22 * L.s
       Z.rund(x, ym - ph / 2, b, ph, ph / 2, fa)
       if (i > 0) Z.rund(x + d, ym - ph / 2 + d, b - 2 * d, ph - 2 * d, ph / 2 - d, G.panel)
-      Z.text(x + b / 2, ym, t, 15, i === 0 ? (f === 'gruen' ? G.dunkel : G.aufRot) : fa, 'middle', b)
+      // Gas (C.auf in zeichnen.lua): auf Grün und Rot im hellen Design weiss, im dunklen R(11, 13, 16) wie aufRot
+      Z.text(x + b / 2, ym, t, 15, i === 0 ? G.aufRot : fa, 'middle', b)
       x += b + 6 * L.s
     })
     Z.text(a.breite - 8 * L.s, ym, k.T.rechts, 14, G.text, 'end', a.breite * 0.4)

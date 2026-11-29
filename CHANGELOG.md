@@ -2,6 +2,10 @@
 
 New entries in English. Older entries in German.
 
+## 0.16.2 (29 Nov 2026)
+
+- **Gas Engine preview:** text on the filled status pill (green) is now white in the light theme, as drawn by the Lua; dark theme unchanged. Other Luas checked: no difference.
+
 ## 0.16.1 (29 Nov 2026)
 
 - **Heli 1.17.4:** description version updated (only `luaVersion` changed, settings unchanged).

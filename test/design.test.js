@@ -29,3 +29,10 @@ test('Feld «design» in allen Beschreibungen: Wie Funke / Hell / Dunkel, Werk =
     assert.deepStrictEqual(d.auswahl.map((a) => a.wert), l === 'electric' ? [1, 2, 3] : [0, 1, 2], l)
   }
 })
+
+test('Gas: Schrift auf der gefüllten Zustandspille wie C.auf im Lua (hell weiss, dunkel R(11, 13, 16))', () => {
+  // Gas zeichnet auf Grün und Rot dieselbe Schrift wie aufRot der gemeinsamen Tabelle G
+  assert.match(quelle, /Z\.text\(x \+ b \/ 2, ym, t, 15, i === 0 \? G\.aufRot : fa,/)
+  assert.match(quelle, /leer: \[11, 13, 16\], mark: \[255, 255, 255\], aufRot: \[11, 13, 16\]/)       // dunkel
+  assert.match(quelle, /leer: \[228, 233, 239\], mark: \[24, 29, 36\], aufRot: \[255, 255, 255\]/)  // hell
+})
