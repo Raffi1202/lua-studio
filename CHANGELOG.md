@@ -2,6 +2,10 @@
 
 New entries in English. Older entries in German.
 
+## 0.16.3 (29 Nov 2026)
+
+- **Jet 0.8.2, Glider 0.8.1, Gas Engine ECU 1.15.1 / Carb 0.15.1:** description versions updated (only `luaVersion` changed, settings unchanged).
+
 ## 0.16.2 (29 Nov 2026)
 
 - **Gas Engine preview:** text on the filled status pill (green) is now white in the light theme, as drawn by the Lua; dark theme unchanged. Other Luas checked: no difference.
