@@ -75,9 +75,18 @@
   const ELECTRIC_C = {
     bg: [8, 16, 34], kachel: [21, 34, 62], rand: [44, 62, 100], linie: [36, 52, 88], weiss: [255, 255, 255], titel: [214, 222, 236],
     grau: [150, 164, 190], spur: [38, 82, 150], gelb: [245, 197, 24], hblau: [168, 212, 242], orange: [242, 140, 30], rot: [239, 60, 60],
-    gruen: [64, 220, 110], dunkel: [0, 0, 0],
+    gruen: [64, 220, 110], dunkel: [0, 0, 0], aufHell: [8, 16, 34],
   }
-  const C = Object.fromEntries(Object.entries(ELECTRIC_C).map(([k, v]) => [k, hex(v)]))
+  // Helles Design (Electric 0.11, Heli 1.17, Jet 0.8): gleiche Schlüssel, Farben nach Rolle; weiss = Haupttext und
+  // Markierung (im Hellen dunkel), dunkel = Schrift auf Orange/Gelb/Grün (bleibt), spur = leere Spur (im Hellen hell)
+  const ELECTRIC_HELL = {
+    bg: [236, 240, 244], kachel: [255, 255, 255], rand: [203, 210, 218], linie: [218, 224, 231], weiss: [24, 29, 36], titel: [84, 94, 108],
+    grau: [150, 160, 172], spur: [228, 233, 239], gelb: [190, 140, 0], hblau: [29, 98, 216], orange: [214, 118, 0], rot: [212, 36, 36],
+    gruen: [22, 150, 70], dunkel: [0, 0, 0], aufHell: [24, 29, 36],
+  }
+  const tabelle = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, hex(v)]))
+  const CD = tabelle(ELECTRIC_C), CH = tabelle(ELECTRIC_HELL)
+  const C = { ...CD }
 
   function kachel(Z, b, h, hintergrund) {
     const s = Z.L.s
@@ -284,7 +293,7 @@
       Z.text(rd + 12 * kk, ym, '4:26', 20 * kk * 0.9 / (1.25 * s), C.weiss, 'start', 90 * kk, true)
       const pb = Z.breite(k.T.scharf, 13) + 22 * kk, ph = 24 * kk
       Z.rund(rd + 220 * kk - pb, ym - ph / 2, pb, ph, ph / 2, C.gruen)
-      Z.text(rd + 220 * kk - pb / 2, ym, k.T.scharf, 13, C.bg, 'middle', pb, true)
+      Z.text(rd + 220 * kk - pb / 2, ym, k.T.scharf, 13, C.aufHell, 'middle', pb, true)   // Heli aufHellFl
       Z.text(rd + 236 * kk, ym, k.T.profil, 14 * kk / (1.25 * s), C.weiss, 'start', 240 * kk, true)
       let xb = W - rd - 14 * kk
       for (let i = 4; i >= 1; i--) { const h = (4 + 4 * i) * kk; Z.rechteck(xb - 5 * kk, ym + 10 * kk - h, max(2, floor(5 * kk)), h, C.gruen); xb -= 8 * kk }
@@ -303,10 +312,18 @@
     texte: { de: { scharf: 'SCHARF', profil: 'Profil 1 / Rate 1' }, en: { scharf: 'ARMED', profil: 'Profile 1 / Rate 1' } } }
 
   // ---------- Glider 0.5.0 (src/glider/platz.lua, zeichnen.lua): eigene Palette, eckige Kacheln, Titel grau und mittig ----------
-  const G = Object.fromEntries(Object.entries({
+  // leer = leere Balken-/Spurfläche, mark = Markierung und Haupttext, der im Dunkeln weiss ist (Glider 0.8, DLG 0.4, Gas 1.15)
+  const GD = tabelle({
     bg: [14, 17, 22], panel: [22, 27, 34], rand: [48, 54, 61], text: [230, 237, 243], dim: [139, 148, 158], grau: [75, 85, 99],
     blau: [59, 130, 246], gruen: [34, 197, 94], orange: [245, 158, 11], rot: [239, 68, 68], dunkel: [11, 13, 16], hblau: [96, 165, 250], weiss: [255, 255, 255],
-  }).map(([k, v]) => [k, hex(v)]))
+    leer: [11, 13, 16], mark: [255, 255, 255], aufRot: [11, 13, 16],
+  })
+  const GH = tabelle({
+    bg: [236, 240, 244], panel: [255, 255, 255], rand: [203, 210, 218], text: [24, 29, 36], dim: [84, 94, 108], grau: [150, 160, 172],
+    blau: [29, 98, 216], gruen: [22, 150, 70], orange: [214, 118, 0], rot: [212, 36, 36], dunkel: [11, 13, 16], hblau: [29, 98, 216], weiss: [255, 255, 255],
+    leer: [228, 233, 239], mark: [24, 29, 36], aufRot: [255, 255, 255],   // Schrift auf Rot/Blau im Hellen weiss
+  })
+  const G = { ...GD }
 
   function gliderFlaeche(svg, a, k) {
     const L = layout(a.breite, a.hoehe)
@@ -357,7 +374,7 @@
       Z.text(b - 6, tg * 0.75 + 2, wert, gr(tg * 1.15), G.text, 'end', b * 0.48)
       if (d === 'balken_w') {
         const by = tg + 6, bh = max(6, h - by - 6)
-        Z.rechteck(6, by, b - 12, bh, G.rand); Z.rechteck(7, by + 1, b - 14, bh - 2, G.dunkel)
+        Z.rechteck(6, by, b - 12, bh, G.rand); Z.rechteck(7, by + 1, b - 14, bh - 2, G.leer)
         if (q.anteil > 0) Z.rechteck(8, by + 2, (b - 16) * q.anteil, bh - 4, fb)
       } else {
         const gx = 6, gy = tg + 8, gb = b - 12, gh = h - gy - 6
@@ -375,7 +392,7 @@
       const tg = min(16, max(11, b * 0.14)), vt = tg * 1.2
       Z.text(b / 2, tg * 0.75 + 2, q.titel, gr(tg), G.dim, 'middle', b - 6)
       const by = tg + 6, bh = max(10, h - by - vt - 6), bb = min(b - 12, max(14, b * 0.4)), bx = (b - bb) / 2
-      Z.rechteck(bx, by, bb, bh, G.rand); Z.rechteck(bx + 1, by + 1, bb - 2, bh - 2, G.dunkel)
+      Z.rechteck(bx, by, bb, bh, G.rand); Z.rechteck(bx + 1, by + 1, bb - 2, bh - 2, G.leer)
       if (q.anteil > 0) Z.rechteck(bx + 2, by + 2 + (bh - 4) * (1 - q.anteil), bb - 4, (bh - 4) * q.anteil, fb)
       Z.text(b / 2, h - vt * 0.6 - 2, wert, gr(vt), G.text, 'middle', b - 6)
     } else if (d === 'status') {
@@ -441,16 +458,16 @@
     if (d === 'status') {
       Z.text(pad, pad + th / 2, q.titel, gr(th), G.dim, 'start', tb)
       const phase = q.w === 'lua:flight_phase'
-      Z.text(b / 2, (h + th) / 2 + pad / 2, phase ? k.T.phase : q.statusText, gr(min(h * 0.4, 34)), phase ? DLG_PHASE : (q.statusFarbe || G.grau), 'middle', b - 2 * pad)
+      Z.text(b / 2, (h + th) / 2 + pad / 2, phase ? k.T.phase : q.statusText, gr(min(h * 0.4, 34)), phase ? (k.hell ? hex(hellFarbe([196, 181, 253])) : DLG_PHASE) : (q.statusFarbe || G.grau), 'middle', b - 2 * pad)
     } else if (d === 'ring') {
       Z.text(b / 2, pad + th / 2, q.titel, gr(th), G.dim, 'middle', tb)
       const zh = zt ? th : 0
       const r = min(b * 0.42, (h - th - zh - 3 * pad) * 0.5)
       const cx = b / 2, cy = pad + th + pad + r
       const ri = max(2, r - max(4, r * 0.22))
-      Z.bogen(cx, cy, ri, r, 225, 495, G.dunkel)
+      Z.bogen(cx, cy, ri, r, 225, 495, G.leer)
       if (q.anteil > 0) Z.bogen(cx, cy, ri, r, 225, 225 + q.anteil * 270, fg)
-      Z.text(cx, cy - r * 0.08, zahl, gr(r * 0.62), G.weiss, 'middle', 2 * ri - 4)
+      Z.text(cx, cy - r * 0.08, zahl, gr(r * 0.62), G.mark, 'middle', 2 * ri - 4)
       if (q.einheit && !q.zeit) Z.text(cx, cy + r * 0.38, q.einheit, gr(max(8, r * 0.2)), G.dim, 'middle', 2 * ri - 4)
       if (zt) Z.text(cx, h - pad - th / 2, zt, gr(th), G.hblau, 'middle', b - 2 * pad)
     } else if (d === 'balken_w') {
@@ -459,7 +476,7 @@
       const by = h - pad - bh - (zt ? th : 0)
       const vh = by - (pad + th) - pad
       Z.text(b - pad, pad + th / 2 + max(0, vh - th) / 2, wert, gr(max(th, min(vh + th, 44))), fg, 'end', b * 0.55)
-      Z.rechteck(pad, by, b - 2 * pad, bh, G.dunkel)
+      Z.rechteck(pad, by, b - 2 * pad, bh, G.leer)
       if (q.anteil > 0) Z.rechteck(pad, by, max(2, (b - 2 * pad) * q.anteil), bh, fg)
       if (zt) Z.text(b - pad, h - pad - th / 2, zt, gr(th), G.hblau, 'end', b - 2 * pad)
     } else if (d === 'balken_s') {
@@ -468,7 +485,7 @@
       const bt = 2 * pad + th, bhoch = h - pad - vh - zh - pad - bt
       const bb = min(b * 0.4, 40), bx = (b - bb) / 2
       if (bhoch > 4) {
-        Z.rechteck(bx, bt, bb, bhoch, G.dunkel)
+        Z.rechteck(bx, bt, bb, bhoch, G.leer)
         if (q.anteil > 0) { const f = max(2, bhoch * q.anteil); Z.rechteck(bx, bt + bhoch - f, bb, f, fg) }
       }
       Z.text(b / 2, h - pad - zh - vh / 2, wert, gr(vh), fg, 'middle', b - 2 * pad)
@@ -524,7 +541,7 @@
         const cx = b * (i + 0.5) / n, x0 = cx - sb / 2
         Z.text(cx, top - 16 * s, `Z${i + 1}`, 13, G.dim, 'middle')
         Z.rechteck(x0 + 8 * s, top - 8 * s, sb - 16 * s, 4 * s, G.grau); Z.rechteck(cx - 2 * s, top - 12 * s, 4 * s, 6 * s, G.grau)
-        Z.rund(x0, top - 2 * s, sb, sh, 3 * s, G.rand); Z.rechteck(x0 + 1, top - 1 * s, sb - 2, sh - 2, G.dunkel)
+        Z.rund(x0, top - 2 * s, sb, sh, 3 * s, G.rand); Z.rechteck(x0 + 1, top - 1 * s, sb - 2, sh - 2, G.leer)
         for (let j = 1; j < 10; j++) { Z.rechteck(x0 - 8 * s, top + sh * j / 10, 5 * s, 1, G.grau); Z.rechteck(x0 + sb + 3 * s, top + sh * j / 10, 5 * s, 1, G.grau) }
         const f = 0.62 - i * 0.02
         Z.rechteck(x0 + 2, top + sh * (1 - f), sb - 4, sh * f - 3, G.gruen)
@@ -537,7 +554,7 @@
     if (d === 'tank') {
       Z.text(b / 2, th * 0.6 + 2 * s, (q.p.titel || k.T.tank).toUpperCase(), 13, G.dim, 'middle', b - 8 * s)
       const sx = 10 * s, sy = th + 18 * s, sw = min(36 * s, b * 0.2), shh = h - sy - 10 * s
-      Z.rund(sx, sy, sw, shh, 3 * s, G.rand); Z.rechteck(sx + 1, sy + 1, sw - 2, shh - 2, G.dunkel)
+      Z.rund(sx, sy, sw, shh, 3 * s, G.rand); Z.rechteck(sx + 1, sy + 1, sw - 2, shh - 2, G.leer)
       Z.rechteck(sx + 2, sy + shh * 0.28, sw - 4, shh * 0.72 - 2, G.gruen)
       for (let xx = sx - 4 * s; xx < sx + sw + 10 * s; xx += 6 * s) Z.rechteck(xx, sy + shh * 0.85, 3 * s, 1, G.orange)
       const tx = sx + sw + 10 * s
@@ -569,7 +586,7 @@
       Z.text(b - 8 * s, th * 0.6 + 2 * s, wert, 16, wf, 'end', b * 0.5, true)
       if (d === 'balken_w') {
         const by = th + 6 * s, bh = max(6, h - th - 12 * s - (zl ? 12 * s : 0))
-        Z.rund(8 * s, by, b - 16 * s, bh, 3 * s, G.grau); Z.rund(8 * s + 1, by + 1, b - 16 * s - 2, bh - 2, 3 * s - 1, G.dunkel)
+        Z.rund(8 * s, by, b - 16 * s, bh, 3 * s, G.grau); Z.rund(8 * s + 1, by + 1, b - 16 * s - 2, bh - 2, 3 * s - 1, G.leer)
         if (q.anteil > 0) Z.rechteck(8 * s + 2, by + 2, (b - 16 * s - 4) * q.anteil, bh - 4, fb)
         if (zl) Z.text(b / 2, h - 8 * s, zl, 12, G.dim, 'middle', b - 8 * s)
       } else {
@@ -585,7 +602,7 @@
       Z.text(b / 2, th * 0.6 + 2 * s, q.titel, 13, G.dim, 'middle', b - 6 * s)
       const unten = 18 * s + (zl ? 12 * s : 0)
       const bw = min(b * 0.5, 40 * s), by = th + 6 * s, bh = max(6, h - th - 10 * s - unten)
-      Z.rund((b - bw) / 2, by, bw, bh, 3 * s, G.grau); Z.rund((b - bw) / 2 + 1, by + 1, bw - 2, bh - 2, 3 * s - 1, G.dunkel)
+      Z.rund((b - bw) / 2, by, bw, bh, 3 * s, G.grau); Z.rund((b - bw) / 2 + 1, by + 1, bw - 2, bh - 2, 3 * s - 1, G.leer)
       if (q.anteil > 0) Z.rechteck((b - bw) / 2 + 2, by + 2 + (bh - 4) * (1 - q.anteil), bw - 4, (bh - 4) * q.anteil, fb)
       Z.text(b / 2, by + bh + 9 * s, wert, 15, wf, 'middle', b - 6 * s, true)
       if (zl) Z.text(b / 2, h - 7 * s, zl, 12, G.dim, 'middle', b - 6 * s)
@@ -607,7 +624,7 @@
       const b = Z.breite(t, 15) + 22 * L.s
       Z.rund(x, ym - ph / 2, b, ph, ph / 2, fa)
       if (i > 0) Z.rund(x + d, ym - ph / 2 + d, b - 2 * d, ph - 2 * d, ph / 2 - d, G.panel)
-      Z.text(x + b / 2, ym, t, 15, i === 0 ? G.dunkel : fa, 'middle', b)
+      Z.text(x + b / 2, ym, t, 15, i === 0 ? (f === 'gruen' ? G.dunkel : G.aufRot) : fa, 'middle', b)
       x += b + 6 * L.s
     })
     Z.text(a.breite - 8 * L.s, ym, k.T.rechts, 14, G.text, 'end', a.breite * 0.4)
@@ -620,5 +637,19 @@
   STILE.gas_carb = { ...GAS, name: 'Gas Engine Carb 0.11.0',
     texte: { de: { pillen: [['LÄUFT', 'gruen'], ['ZÜNDUNG EIN', 'rot']], rechts: 'Motor 1/3', ...GAS_DE }, en: { pillen: [['RUNNING', 'gruen'], ['IGNITION ON', 'rot']], rechts: 'Motor 1/3', ...GAS_EN } } }
 
-  window.LUA_VORSCHAU = { stil: (lua) => STILE[lua] || null, layout }
+  // Studio-Farbregel der Luas, nur im hellen Design: fast weiss oder grau (L >= 0,85, max - min <= 24) -> Text R(24, 29, 36),
+  // sonst ab L >= 0,6 gleicher Farbton auf L = 0,45 abgedunkelt; dunklere Farben bleiben
+  function hellFarbe(f) {
+    const [r, g, b] = f, l = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+    if (l >= 0.85 && max(r, g, b) - min(r, g, b) <= 24) return [24, 29, 36]
+    if (l >= 0.6) return [r, g, b].map((v) => floor(v * 0.45 / l + 0.5))
+    return [r, g, b]
+  }
+  const GRUND_G = new Set([gliderFlaeche, dlgFlaeche, gasFlaeche])
+  // Design setzen (true = hell): tauscht die Farbtabellen und den Hintergrund der Stile
+  function design(hell) {
+    Object.assign(C, hell ? CH : CD); Object.assign(G, hell ? GH : GD)
+    for (const s of Object.values(STILE)) s.hintergrund = GRUND_G.has(s.flaeche) ? G.bg : C.bg
+  }
+  window.LUA_VORSCHAU = { stil: (lua) => STILE[lua] || null, layout, design, hellFarbe }
 })()

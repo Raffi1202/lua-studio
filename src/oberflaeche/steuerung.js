@@ -95,6 +95,8 @@
     },
     // Feste Testwerte für die Vorschau (Vergleich mit Simulatorbildern): { 'lua:akku_proz': 18, …, zeit: '4:19' }; ohne werte zurück zu 62 %
     async testwerte({ werte }) { st.testWerte = werte || null; flaecheZeigen(); await warte(200); return { testWerte: st.testWerte } },
+    // Design der Vorschau wie der Umschalter Hell/Dunkel (gilt, solange die Einstellung «Design» auf «Wie Funke» steht)
+    async design({ wert }) { const w = document.getElementById('designWahl'); w.value = wert === 'hell' ? 'hell' : 'dunkel'; w.dispatchEvent(new Event('change')); await warte(200); return { hell: designHell(), fest: designFest() } },
     async ansicht({ index, breite, hoehe }) {
       const i = index !== undefined ? index : st.projekt.ansichten.findIndex((a) => a.breite === breite && a.hoehe === hoehe)
       if (i < 0 || !st.projekt.ansichten[i]) throw new Error('ansicht')

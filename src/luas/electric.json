@@ -1,6 +1,6 @@
 {
  "lua": "electric",
- "luaVersion": "0.10.2",
+ "luaVersion": "0.11.3",
  "formate": [
   1,
   2
@@ -1090,6 +1090,39 @@
     "en": "Show flight mode"
    },
    "werk": true
+  },
+  {
+   "s": "design",
+   "art": "w",
+   "gruppe": "Anzeige",
+   "name": {
+    "de": "Design",
+    "en": "Theme"
+   },
+   "werk": 1,
+   "auswahl": [
+    {
+     "wert": 1,
+     "name": {
+      "de": "Wie Funke",
+      "en": "Like radio"
+     }
+    },
+    {
+     "wert": 2,
+     "name": {
+      "de": "Hell",
+      "en": "Light"
+     }
+    },
+    {
+     "wert": 3,
+     "name": {
+      "de": "Dunkel",
+      "en": "Dark"
+     }
+    }
+   ]
   },
   {
    "s": "z2modus",

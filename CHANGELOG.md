@@ -2,6 +2,14 @@
 
 New entries in English. Older entries in German.
 
+## 0.16.0 (29 Nov 2026)
+
+- **Theme light / dark:** all Luas have the new setting «Theme» (Like radio / Light / Dark; Electric 0.11.3, Heli 1.17.3, Jet 0.8.1, Glider 0.8.0, DLG 0.4.2, Gas Engine ECU 1.15.0 / Carb 0.15.0). Lua-Studio shows and writes it like the other settings; descriptions taken unchanged from the releases.
+- Preview in light and dark: the preview has the light colour table of the Luas (same roles: main text and markers dark, empty bars light, text on green/orange dark, on red/blue white). «Light» or «Dark» in the setting fixes the preview; with «Like radio» the new switch «Theme: Dark / Light» above the tools applies.
+- Light theme uses the studio colour rule of the Luas: near white or grey → dark text, light colours darkened to L = 0.45, darker colours unchanged; a box with its own background keeps all its colours, and with a dark own background it is drawn with the dark table.
+- Dark preview unchanged (compared with 0.15.5: 25 of 32 pictures identical, the others differ only in anti-aliasing).
+- Control interface: command `design` (`hell` / `dunkel`).
+
 ## 0.15.5 (27 Nov 2026)
 
 - **Gas Engine ECU 1.14.0 / Carb 0.14.0** (fifth cylinder): new value «Cylinder 5» (`cht5`) to choose in own layouts, setting «Cylinders» up to 5.

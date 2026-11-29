@@ -1,6 +1,6 @@
 {
   "lua": "jet",
-  "luaVersion": "0.7.1",
+  "luaVersion": "0.8.1",
   "formate": [
     1,
     2
@@ -862,6 +862,38 @@
           "name": {
             "de": "English",
             "en": "English"
+          }
+        }
+      ]
+    },
+    {
+      "s": "design",
+      "art": "w",
+      "name": {
+        "de": "Design",
+        "en": "Theme"
+      },
+      "werk": 0,
+      "auswahl": [
+        {
+          "wert": 0,
+          "name": {
+            "de": "Wie Funke",
+            "en": "Like radio"
+          }
+        },
+        {
+          "wert": 1,
+          "name": {
+            "de": "Hell",
+            "en": "Light"
+          }
+        },
+        {
+          "wert": 2,
+          "name": {
+            "de": "Dunkel",
+            "en": "Dark"
           }
         }
       ]

@@ -1,6 +1,6 @@
 {
  "lua": "gas_ecu",
- "luaVersion": "1.14.0",
+ "luaVersion": "1.15.0",
  "formate": [
   1
  ],
@@ -1575,6 +1575,38 @@
      "name": {
       "de": "English",
       "en": "English"
+     }
+    }
+   ]
+  },
+  {
+   "s": "design",
+   "art": "w",
+   "name": {
+    "de": "Design",
+    "en": "Theme"
+   },
+   "werk": 0,
+   "auswahl": [
+    {
+     "wert": 0,
+     "name": {
+      "de": "Wie Funke",
+      "en": "Like radio"
+     }
+    },
+    {
+     "wert": 1,
+     "name": {
+      "de": "Hell",
+      "en": "Light"
+     }
+    },
+    {
+     "wert": 2,
+     "name": {
+      "de": "Dunkel",
+      "en": "Dark"
      }
     }
    ]

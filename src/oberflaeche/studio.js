@@ -320,6 +320,8 @@ function flaecheZeigen() {
   const probleme = anordnungPruefen(a)
   // Vorschau wie im Lua: Hintergrund, Kopfzeile und feste Felder echt gezeichnet (statt schraffiert)
   const stil = st.m && window.LUA_VORSCHAU && LUA_VORSCHAU.stil(st.m.lua)
+  if (stil) LUA_VORSCHAU.design(designHell())
+  designWahlZeigen()
   f.style.background = stil ? stil.hintergrund : ''
   if (stil) {
     const g = document.createElementNS(SVG, 'svg')
@@ -406,9 +408,27 @@ function zylAnzahl() {
   const d = ((beschreibung() || {}).einstellungen || []).find((x) => x.s === 'zyl_anz')
   return (d && d.werk) || 2
 }
+// Design der Vorschau: Einstellung «design» des Luas (Auswahl in der Reihenfolge Wie Funke / Hell / Dunkel; Electric
+// 1/2/3, sonst 0/1/2). Bei «Wie Funke» oder ohne Feld gilt der Umschalter Hell/Dunkel der Vorschau.
+function designFest() {
+  const d = ((beschreibung() || {}).einstellungen || []).find((x) => x.s === 'design')
+  if (!d || !Array.isArray(d.auswahl) || d.auswahl.length < 3) return null
+  const e = st.projekt && st.projekt.einstellungen
+  const v = e && e.design !== undefined ? e.design : d.werk
+  const i = d.auswahl.findIndex((x) => x.wert === v)
+  return i === 1 ? 'hell' : i === 2 ? 'dunkel' : null
+}
+function designHell() { const f = designFest(); return f ? f === 'hell' : st.vorschauHell === true }
+function designWahlZeigen() {
+  const w = $('designWahl'), f = designFest()
+  if (!w) return
+  w.value = f || (st.vorschauHell ? 'hell' : 'dunkel'); w.disabled = !!f; w.title = f ? t('designFest') : ''
+}
+// Helligkeit wie im Lua: L = (0,299 R + 0,587 G + 0,114 B) / 255
+const helligkeit = (f) => (0.299 * f[0] + 0.587 * f[1] + 0.114 * f[2]) / 255
 function luaKontext(stil, a) {
   const T = (stil.texte && (stil.texte[sprache] || stil.texte.en)) || {}
-  return { ansicht: a, T, regeln: stil.regeln, reserviert: reserviert(a), modell: String((st.m && st.m.info && st.m.info.modell) || 'DEMO').toUpperCase(), phase: phaseZeigen(), zyl: zylAnzahl(), zeit: st.testWerte && st.testWerte.zeit,
+  return { ansicht: a, T, regeln: stil.regeln, reserviert: reserviert(a), modell: String((st.m && st.m.info && st.m.info.modell) || 'DEMO').toUpperCase(), phase: phaseZeigen(), zyl: zylAnzahl(), hell: designHell(), zeit: st.testWerte && st.testWerte.zeit,
     symbol: (svg, q, farbe, th, pad) => symbolUndEinheit(svg, q.p, farbe, q.einheit, q.zeit || q.darstellung === 'status', q.titel, th, pad) }
 }
 // Einheit doppelt? Steht sie schon als eigenes Wort im Titel (z. B. «Akku %», «Strom (A)»), dann nicht am Wert.
@@ -452,8 +472,10 @@ function platzInfo(p, stil) {
   let zahlText = wert.toFixed(stellen)
   if (stil && stil.zahlKomma && sprache === 'de' && stellen > 0) zahlText = zahlText.replace('.', ',')
   const mmss = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}` }
-  let farbeWert = p.farbe ? rgbHex(p.farbe) : null
-  for (const z of p.stufen || []) if (wert >= z.ab) farbeWert = rgbHex(z.farbe)
+  // Helles Design: Farben aus der Studio-Datei nach der Regel der Luas; ein Platz mit eigenem Hintergrund behält sie
+  const sf = (f) => (stil && Array.isArray(f) && !Array.isArray(p.hintergrund) && designHell() ? LUA_VORSCHAU.hellFarbe(f) : f)
+  let farbeWert = p.farbe ? rgbHex(sf(p.farbe)) : null
+  for (const z of p.stufen || []) if (wert >= z.ab) farbeWert = rgbHex(sf(z.farbe))
   const T = (stil && stil.texte && (stil.texte[sprache] || stil.texte.en)) || {}
   let statusText = def.zustaende && def.zustaende[1] ? name({ de: def.zustaende[1].de, en: def.zustaende[1].en }) : t('status')
   let statusFarbe = def.zustaende && def.zustaende[1] && def.zustaende[1].farbe ? rgbHex(def.zustaende[1].farbe) : null
@@ -465,7 +487,9 @@ function platzInfo(p, stil) {
 function luaPlatz(stil, p, a) {
   const svg = document.createElementNS(SVG, 'svg')
   svg.setAttribute('viewBox', `0 0 ${p.b} ${p.h}`)
-  stil.platz(svg, p.b, p.h, platzInfo(p, stil), luaKontext(stil, a))
+  const hell = designHell(), dunklerGrund = hell && Array.isArray(p.hintergrund) && helligkeit(p.hintergrund) < 0.5
+  if (dunklerGrund) LUA_VORSCHAU.design(false)
+  try { stil.platz(svg, p.b, p.h, platzInfo(p, stil), luaKontext(stil, a)) } finally { if (dunklerGrund) LUA_VORSCHAU.design(true) }
   return svg
 }
 
@@ -1066,7 +1090,8 @@ function dekoFehler(d, a) {
 }
 function dekoElement(d, i, a, s) {
   const g = dekoGrenzen(d, a)
-  const farbe = rgbHex(d.farbe, '#c8ccd4')
+  const lv = st.m && window.LUA_VORSCHAU && LUA_VORSCHAU.stil(st.m.lua)
+  const farbe = rgbHex(lv && Array.isArray(d.farbe) && designHell() ? LUA_VORSCHAU.hellFarbe(d.farbe) : d.farbe, '#c8ccd4')
   const fehler = dekoFehler(d, a)
   const e = el('div', { class: `deko ${d.art}${i === st.gewaehltDeko ? ' gewaehlt' : ''}${fehler ? ' fehler' : ''}`, title: fehler || t('deko_' + d.art) })
   e.style.left = g.x * s + 'px'; e.style.top = g.y * s + 'px'; e.style.width = g.b * s + 'px'; e.style.height = g.h * s + 'px'; e.style.color = farbe
@@ -1527,6 +1552,7 @@ $('platzNeu').addEventListener('click', platzNeu)
 $('platzWeg').addEventListener('click', platzWeg)
 $('anordnenKnopf').addEventListener('click', anordnenStart)
 $('zentrieren').addEventListener('click', zentrieren)
+$('designWahl').addEventListener('change', (e) => { st.vorschauHell = e.target.value === 'hell'; flaecheZeigen() })
 $('rueckgaengig').addEventListener('click', rueckgaengig)
 $('wiederholen').addEventListener('click', wiederholen)
 $('vorlageLaden').addEventListener('click', vorlageLaden)
