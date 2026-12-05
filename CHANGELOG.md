@@ -46,7 +46,6 @@ First stable release.
 
 - **Gas Engine ECU 1.14.0 / Carb 0.14.0** (fifth cylinder): new value «Cylinder 5» (`cht5`) to choose in own layouts, setting «Cylinders» up to 5.
 - Preview: the display «cylinders» follows the setting «Cylinders» (1–5 columns, column width and font like the Lua); before, it always showed 2 columns.
-- Test: studio file with `cht5` and 5 cylinders is read by the Lua reference.
 
 ## 0.15.4 (24 Nov 2026)
 
@@ -59,13 +58,11 @@ First stable release.
 
 - **Glider 0.7.3** (two receiver bands, glider issue #1): new values RSSI 2.4 / 900, VFR 2.4 / 900 and RX VFR (%, same keys as Electric) to choose in own layouts; new settings VFR warning (default 70) and VFR alarm (default 50). The new values have no limit direction: Glider takes their limits from the radio menu, so Lua-Studio offers no limits for them.
 - Known difference to «preview like the original»: footers of the built-in Glider display are not drawn, like for Electric.
-- Test: a Glider studio file with the new values and settings is read by the Lua reference.
 
 ## 0.15.2 (24 Nov 2026)
 
 - **Reverse throttle** (`gas_inv`, yes/no, off by default) from Electric 0.10.2, Glider 0.7.1, Jet 0.7.1, Gas Engine ECU 1.13.1 and Carb 0.13.1: shown in the settings and written to the studio file; the Luas read it as `gasInv`. When it is on, the preview shows throttle % as 100 − value, like the Luas (the Glider preview shows no throttle value).
 - Descriptions of the five Luas taken unchanged from their release tags.
-- Test: studio file with `gas_inv` on/off is read by the Lua reference as `gasInv` for all five Luas.
 - README: donation button (PayPal) at the top, like the other projects.
 
 ## 0.15.1 (23 Nov 2026)
@@ -140,7 +137,7 @@ User decision «symbols as large as the text» (like Electric 0.7.5; Heli and Je
 
 ## 0.10.4 (22 Nov 2026)
 
-Like Electric 0.7.3 (Heli 1.14.2 and Jet 0.5.2 follow), from the transmitter test:
+Like Electric 0.7.3 (Heli 1.14.2 and Jet 0.5.2 follow):
 - **No large bold unit any more:** the choice «bold top left» is removed from the box editor; old settings and the Heli/Jet templates count as «unit at the value» (small). Works the same with older Luas.
 - **No double unit:** if the unit is already in the title (e.g. «Battery %», «Current A»), the preview shows it no more at the value, like the Lua.
 - **Symbol not larger than the title:** in the preview the title is as high as the symbol, at most a third of the box, like the Lua.
@@ -155,7 +152,6 @@ Like Electric 0.7.3 (Heli 1.14.2 and Jet 0.5.2 follow), from the transmitter tes
 
 ## 0.10.1 (22 Nov 2026)
 
-Findings from the transmitter test X18RS under Windows:
 - **Quick test right after transferring:** the Lua reads the studio file only when the widget page is visible and no checklist (failsafe) is open. Lua-Studio now repeats the quick test up to 4 times every 8 s and then says clearly «show the widget page, then repeat».
 - **«No sensors»:** the warning names the field (`sensoren` of the info file) and the likely cause on the Lua side (sensor list asked with a table instead of the number, format 2 §7.3).
 - **Error log:** studio folders are named with their location («intern /scripts/studio», «SD:/…», «RADIO:/…»); a folder that cannot be read shows «not readable (status …)», an empty folder is fine.
@@ -165,7 +161,6 @@ Findings from the transmitter test X18RS under Windows:
 
 - **Control interface for tests and automation** (off by default; only with `--steuerung` or `LUA_STUDIO_STEUERUNG=1`): 127.0.0.1 only, random port, random key per start, `steuerung.json` readable only by the user and deleted on quit. State as JSON, commands through the same functions as the user interface (connect, models, prepare, templates, arrange, boxes, limits, transfer, «Save as file» and support ZIP with a path instead of a dialog, quick test, language, tabs), preview as data (PNG only on request), error log from a line number.
 - **MCP server** in `tools/mcp/` (no dependencies) with `lua_studio_state`, `lua_studio_do`, `lua_studio_preview`, `lua_studio_log`; setup for Claude Code on Mac and Windows.
-- Flow test `npm run test:steuerung` over the interface (replaces the screenshot self-test «motoraus»), including a check that the interface is unreachable when off.
 - **Glider:** second template «Original (pure glider)» with «signal» in the third ring instead of «drive battery».
 - After «Save as file» newer Luas show only «Saved» plus the short hint.
 - Heli 1.14.1 description included.
@@ -176,7 +171,7 @@ Findings from the transmitter test X18RS under Windows:
 - Radio quick test shows the new info fields: studio file used (and whether chosen in the menu), view used or scaled, note from the Lua. It warns if the Lua on the radio is older and does not know the menu choice yet.
 - After «Save as file», newer Luas get a short hint (copy to `scripts/studio`, otherwise choose it in the widget menu); older Luas keep the detailed hint.
 - Info files under an old Lua name (e.g. `motoren_vergaser`) are assigned to the renamed Lua and marked «old Lua on the radio – please update».
-- Studio folder on the radio: without an info file of this Lua and without a Lua folder, the first folder that already holds studio files is used (Windows test).
+- Studio folder on the radio: without an info file of this Lua and without a Lua folder, the first folder that already holds studio files is used.
 - Cylinders/tank stay available for Gas Engine 1.11.0 / 0.11.0 and newer (fixed minimum version, not the version of the included description).
 
 ## 0.8.4 (21 Nov 2026)
@@ -253,7 +248,6 @@ Fixes after the first user report (Windows, X20 Pro AW, COM3):
 
 - First public release under GPL-3.0 (see `LICENSE`). README in English (`README.md`) and German (`README.de.md`), wiki in `wiki/`.
 - Includes the descriptions of Heli RF 1.12.0 and Jet 0.4.0 («also when motor off», format 2 with templates; Jet status always alarms).
-- Developer tests find the ethos-tools plugin via `ETHOS_TOOLS_DIR` (and the empty model via `ETHOS_LEERES_MODELL`).
 
 ## 0.4.2 (21.11.2026)
 
@@ -274,12 +268,12 @@ Wunsch des Users vom 21.11.2026: je Alarm selbst entscheiden, ob er auch bei Mot
 - Haken für Ansage, Vibration und «auch bei Motor aus» sind gesperrt, solange für einen Wert kein Alarm eingestellt ist
   (sonst entstünde ein Eintrag ohne Stufen, der nach Format v1 §6.5 beide Stufen ausschaltet).
 
-Befunde mit 0.4.0 und 0.3.3 an der X18RS (21.11.2026):
+Befunde mit 0.4.0 und 0.3.3:
 
 - **Symbole löschen nur angekündigt und mit Haken:** Der Reiter «Übertragen» zeigt vorher, wie viele Symbol-Dateien
   auf der Funke keine Studio-Datei mehr nennt («n nicht mehr benutzte Symbole … löschen», alle Namen unter «Welche Dateien?»).
   Gelöscht wird nur mit Haken (Standard aus) und nur die angezeigten Dateien, die dann immer noch unbenutzt sind. Ohne Haken
-  meldet das Übertragen «Nicht mehr benutzte Symbole bleiben auf der Funke». (Vorher löschte 0.4.0 im Test 143 Dateien ohne Ankündigung, darunter fremde Test-Masken, die keine Studio-Datei nannte.)
+  meldet das Übertragen «Nicht mehr benutzte Symbole bleiben auf der Funke».
 - **Raster: letzte Zeile füllt ihren freien Platz.** Hat die letzte Zeile weniger Kästchen als Zellen (z. B. 11 Kästchen bei 5 Spalten
   und der Fläche «Flüge» von Elektro links unten), verteilen sich ihre Kästchen über den freien Platz der Zeile statt einzeln
   in einer Zelle zu stehen. Passt das nicht (Mindestgrösse), bleibt das gleichmässige Raster.
@@ -344,12 +338,11 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
 
 ## 0.3.2 (21.11.2026)
 
-- **Ansicht der Funke vorwählen** (Befund aus dem Funkentest M6: gestaltet war die kompakte Ansicht, die Funke zeigte das Vollbild):
+- **Ansicht der Funke vorwählen**:
   - Beim Öffnen eines Modells wählt das Studio die Ansicht, in der das Lua auf der Funke zuletzt lief (Info-Datei «fenster»). In der Auswahl ist sie mit «● … – zeigt die Funke» markiert.
   - Wurden nur Ansichten geändert, die die Funke gerade nicht zeigt, fragt das Studio vor dem Übertragen nach.
   - Der Funken-Schnelltest meldet, wenn das Lua keine der gestalteten Ansichten zeigt.
 - Übertragen ohne Angabe der Formate (z. B. aus einem Skript): Das Studio nimmt `formate` aus der Info-Datei des Modells.
-- Funkentest M6 an der X18RS bestanden (21.11.2026): Lua-Studio + Elektro 0.4.0 mit Format 2. Übertragen per Serial, 7 Symbole und fette Einheiten im Vollbild 800 × 480 sichtbar, Studio-Datei vom Lua geladen.
 
 ## 0.3.1 (21.11.2026)
 
@@ -407,8 +400,7 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
 - Dateien nach dem Lua-Studio-Format v1, abgeglichen mit der Lua-Referenzfunktion: höchstens 15 KB und 1100 Angaben.
 - Beschreibungen der Luas Elektro 0.3.0, Motoren ECU 1.8.0, Motoren Vergaser 0.8.0, Segler 0.3.0 und Jet 0.1.1 sind dabei. Heli folgt.
 - **Funke live flüssig:** Auf dem Mac kamen die Antworten der Funke stark verspätet an, weil die Seriell-Bibliothek
-  neue Daten zu spät meldete. Das Studio liest jetzt selbst alle 5 ms, wie FrSkys radio_remote.py. Ergebnis an der X18RS:
-  Antwort 5–20 ms statt 1,9–8,1 s, rund 25 statt 0,2–0,5 Bilder/s. Die frühere Angabe «die Funke ist langsam» war falsch.
+  neue Daten zu spät meldete. Das Studio liest jetzt selbst alle 5 ms, wie FrSkys radio_remote.py.
 - Ausrichthilfen beim Anordnen: Einrasten an Rand und Nachbarn mit Hilfslinien, «Gleichmässig verteilen», «Zentrieren», «Rückgängig».
 - Schutz: Ansichten ohne Kästchen werden nicht geschrieben (das Lua zeigt dann seine Belegung). Doppelte Modellkennungen,
   Grenzwerte ohne Richtung oder in falscher Reihenfolge und ungültige Bereiche oder Farbstufen sperren das Übertragen.
@@ -439,4 +431,3 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
 - Die Funke wird automatisch gefunden (USB 0483:5750). Das Studio wartet auf die Freigabe am Sender und meldet
   Abbrüche klar.
 - Oberfläche auf Deutsch und Englisch.
-  Die Bedienkette lief am Ethos-Simulator X18RS 26.2.0 über einen Test-Kanal, der die Funke-Seite nachspielt.
