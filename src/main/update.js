@@ -1,6 +1,6 @@
 'use strict'
 // Hinweis auf eine neue Version (ab 0.13.0): fragt einmal die öffentliche GitHub-API nach den Releases von Lua-Studio
-// (Pre-releases eingeschlossen). Gesendet wird nur die normale Anfrage, keine persönlichen Daten. Kein Download, keine Installation.
+// (alle veröffentlichten Releases). Gesendet wird nur die normale Anfrage, keine persönlichen Daten. Kein Download, keine Installation.
 
 const QUELLE = 'https://api.github.com/repos/Raffi1202/lua-studio/releases?per_page=10'
 

@@ -2,6 +2,15 @@
 
 New entries in English. Older entries in German.
 
+## 0.17.1 (5 Dec 2026)
+
+Stable release.
+
+- **Electric 0.14.1:** description taken from the release (only `luaVersion` changed, settings unchanged).
+- **Glider 0.10.1:** the description now carries `luaVersion` 0.10.1; Lua-Studio no longer shows «Glider 0.9.2».
+- **Releases** are published as stable releases and marked as latest.
+- **Documentation:** picture «Funke live» in the current look of the program bar; README, manual and wiki name Electric 0.14.1 and Glider 0.10.1.
+
 ## 0.17.0 (5 Dec 2026)
 
 First stable release.
@@ -265,7 +274,7 @@ Wunsch des Users vom 21.11.2026: je Alarm selbst entscheiden, ob er auch bei Mot
 - Haken für Ansage, Vibration und «auch bei Motor aus» sind gesperrt, solange für einen Wert kein Alarm eingestellt ist
   (sonst entstünde ein Eintrag ohne Stufen, der nach Format v1 §6.5 beide Stufen ausschaltet).
 
-Befunde aus dem Sendertest von 0.4.0 und 0.3.3 an der X18RS (21.11.2026):
+Befunde mit 0.4.0 und 0.3.3 an der X18RS (21.11.2026):
 
 - **Symbole löschen nur angekündigt und mit Haken:** Der Reiter «Übertragen» zeigt vorher, wie viele Symbol-Dateien
   auf der Funke keine Studio-Datei mehr nennt («n nicht mehr benutzte Symbole … löschen», alle Namen unter «Welche Dateien?»).
