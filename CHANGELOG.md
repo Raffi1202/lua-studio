@@ -369,7 +369,7 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
   und meldet, was wegfällt.
 - Schutz: Gibt es im Ziel dieselbe Kennung in anderer Gross-/Kleinschreibung, schreibt das Studio nichts.
 - Getestet: 38 automatische Tests, Oberflächen-Selbsttest ohne Funke (Vorbereiten, Symbole, Schmuck, Export in einen Ordner), zwei unabhängige Prüfungen.
-  **Noch nicht an der Funke getestet:** Format 2 braucht ein Lua, das es kann (Elektro zieht als erstes nach). Bis dahin schreibt das Studio für die heutigen Luas Format 1 wie in 0.2.0.
+  Format 2 braucht ein Lua, das es kann (Elektro zieht als erstes nach). Bis dahin schreibt das Studio für die heutigen Luas Format 1 wie in 0.2.0.
 - **So entschieden, änderbar** (der User hat die Fragen nicht einzeln beantwortet; Liste in Lua-Studio-Format 2, Abschnitt 10):
   - Bildmasken statt Vektor-Code.
   - Spannung, Strom, Verbrauch, Energie, Drehzahl und Gas als fette Einheit statt Bild.
