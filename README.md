@@ -14,9 +14,9 @@ A program for Mac and Windows that belongs to our FrSky Ethos Lua widgets (Elect
 
 **Radio live:** your FrSky radio's display appears on the computer and you operate the radio with mouse and keyboard, over USB in the radio's serial mode. **Models:** set up boxes, limits, symbols and settings of the Luas per model on the PC and transfer them to the radio – or prepare a model without the radio and export it to the SD card.
 
-![Lua-Studio showing the radio display](docs/bilder/Funke%20live.png)
+![Lua-Studio Models view with the layout preview of the Glider widget](docs/bilder/Studio%20live%20EN.png)
 
-*Picture from the Ethos simulator.*
+*Models view with a prepared model, no radio connected.*
 
 
 > **Renamed 21 Nov 2026:** Elektro → Electric, Segler → Glider, Motoren ECU/Vergaser → Gas Engine ECU/Carb, Heli RF → Heli. Lua-Studio 0.5.0 moves your projects on the PC to the new names and recognises old studio files on the radio.
@@ -79,7 +79,3 @@ GPL-3.0-or-later, see [LICENSE](LICENSE).
 | [Glider](https://github.com/Raffi1202/glider-lua) | Ethos widget for gliders (vario, thermals) |
 | [DLG](https://github.com/Raffi1202/dlg-lua) | Ethos widget for discus launch gliders (launch height, F3K) |
 | [Gas Engine ECU / Carb](https://github.com/Raffi1202/gas-engine-lua) | Ethos widgets for gas engines |
-
-## Automation (for developers)
-
-Lua-Studio has a control interface for tests and automation: state as JSON, commands through the same functions as the user interface, preview as data, error log from a line number, plus an MCP server for Claude Code. It is **off by default** and only starts with `--steuerung` (or `LUA_STUDIO_STEUERUNG=1`); it listens on 127.0.0.1 with a random key per start. Setup and security notes: [tools/mcp/README.md](tools/mcp/README.md). Flow test: `npm run test:steuerung`.

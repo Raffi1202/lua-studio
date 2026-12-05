@@ -108,24 +108,3 @@ GPL-3.0-or-later, siehe [LICENSE](LICENSE).
 | [Glider](https://github.com/Raffi1202/glider-lua) | Ethos-Widget für Segler (Vario, Thermik) |
 | [DLG](https://github.com/Raffi1202/dlg-lua) | Ethos-Widget für Wurfgleiter (Wurfhöhe, F3K) |
 | [Gas Engine ECU / Carb](https://github.com/Raffi1202/gas-engine-lua) | Ethos-Widgets für Verbrennungsmotoren |
-
-## Automatisierung (für Entwickler)
-
-Lua-Studio hat eine Steuerschnittstelle für Tests und Automatisierung: Zustand als JSON, Befehle über dieselben Funktionen wie die Oberfläche, Vorschau als Daten, Fehlerprotokoll ab einer Zeile, dazu ein MCP-Server für Claude Code. Sie ist **standardmässig aus** und startet nur mit `--steuerung` (oder `LUA_STUDIO_STEUERUNG=1`); erreichbar nur über 127.0.0.1 mit einem Zufallsschlüssel je Start. Einrichtung und Sicherheit: [tools/mcp/README.md](tools/mcp/README.md). Ablauftest: `npm run test:steuerung`.
-
-## Aufbau
-
-| Datei | Inhalt |
-|---|---|
-| `src/geraet/rahmen.js` | Rahmen, CRC-16, Befehle des Ethos-Fernsteuerprotokolls (Protokoll 11) |
-| `src/geraet/bild.js` | Bildschirm: Kacheln und QOI → RGB565 → RGBA |
-| `src/geraet/funke.js` | Client: Verbinden mit Freigabe, Bildschirm, Tasten, Tippen, Wischen, Drehrad, Text, Log |
-| `src/geraet/kanal-seriell.js` | USB-Serial (Paket `serialport`), Suche nach Ethos-Funken (USB 0483:5750) |
-| `src/geraet/kanal-simulator.js` | Test-Kanal zum Ethos-Simulator (`run_wasm.js --serve`) |
-| `src/main/` | Electron-Hauptprozess und Brücke zur Oberfläche |
-| `src/oberflaeche/` | Fenster «Funke live» |
-| `src/sprachen/` | Texte Deutsch und Englisch |
-| `docs/` | Anleitung (HTML und PDF, DE/EN), Bilder |
-
-Das Protokoll ist nach `radio_remote.py` aus dem Ethos-Plugin von FrSky nachgebaut (gleiche Befehle und Rahmen).
-In dieses Repo kommen keine Modelle und keine Daten von der Funke.

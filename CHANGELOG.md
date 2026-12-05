@@ -377,7 +377,6 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
 - Format 2 schreibt das Studio nur, wenn die Info-Datei des Luas `formate` mit 2 meldet. Sonst schreibt es Format 1
   und meldet, was wegfällt.
 - Schutz: Gibt es im Ziel dieselbe Kennung in anderer Gross-/Kleinschreibung, schreibt das Studio nichts.
-- Getestet: 38 automatische Tests, Oberflächen-Selbsttest ohne Funke (Vorbereiten, Symbole, Schmuck, Export in einen Ordner), zwei unabhängige Prüfungen.
   Format 2 braucht ein Lua, das es kann (Elektro zieht als erstes nach). Bis dahin schreibt das Studio für die heutigen Luas Format 1 wie in 0.2.0.
 - **So entschieden, änderbar** (der User hat die Fragen nicht einzeln beantwortet; Liste in Lua-Studio-Format 2, Abschnitt 10):
   - Bildmasken statt Vektor-Code.
@@ -415,8 +414,6 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
   Grenzwerte ohne Richtung oder in falscher Reihenfolge und ungültige Bereiche oder Farbstufen sperren das Übertragen.
   Lässt sich die alte Datei auf der Funke nicht lesen, ersetzt das Studio nichts.
 - Funke: Dateibefehle (Liste, Lesen, Schreiben, Löschen, Ordner, Modell laden), byteweise gleich wie `radio_remote.py`.
-- Getestet: Studio → Elektro 0.3.0 im Ethos-Simulator X18RS 26.2.0 und an der echten X18RS (Ethos 26.2.0, Mac, Serial):
-  Das Studio überträgt die Datei (5,9 KB in 0,6 s), lädt das Modell neu, und Elektro zeigt die Kästchen richtig an.
 
 ## 0.1.1 (20.11.2026)
 
