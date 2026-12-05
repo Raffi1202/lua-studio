@@ -12,7 +12,7 @@ This project is open source and free. If you like it, you can support it with a 
 
 A program for Mac and Windows that belongs to our FrSky Ethos Lua widgets (Electric, Heli, Jet, Glider, Gas Engine, DLG). Principle: **the PC thinks, the radio displays.**
 
-**Radio live:** your FrSky radio's display appears on the computer and you operate the radio with mouse and keyboard, over USB in the radio's serial mode. **Models:** set up boxes, limits, symbols and settings of the Luas per model on the PC and transfer them to the radio – or prepare a model without the radio and export it to the SD card.
+**Radio live:** your FrSky radio's display appears on the computer and you operate the radio with mouse and keyboard, over USB in the radio's serial mode. **Models:** set up boxes, limits and settings of the Luas per model on the PC and transfer them to the radio – or prepare a model without the radio and export it to the SD card.
 
 ![Lua-Studio Models view with the layout preview of the Glider widget](docs/bilder/Studio%20live%20EN.png)
 

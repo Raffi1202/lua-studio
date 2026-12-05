@@ -417,7 +417,7 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
 
 ## 0.1.1 (20.11.2026)
 
-- Erster Test an der echten X18RS (Ethos 26.2.0): Verbinden, Bild, Tasten und Drehrad funktionieren.
+- Verbinden, Bild, Tasten und Drehrad funktionieren (Ethos 26.2.0).
 - Die Funke beantwortet die Anmeldung erst, wenn die Fernsteuerung am Sender erlaubt ist. Das Studio wartet jetzt bis zu
   2 Minuten und zeigt sofort «Bitte am Sender die Fernsteuerung erlauben» (vorher Abbruch nach 10 s).
 - Die X18RS liefert ein Bild erst nach 2–6 s. Die Bildanfrage wartet jetzt bis 30 s statt 10 s.
@@ -439,5 +439,4 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
 - Die Funke wird automatisch gefunden (USB 0483:5750). Das Studio wartet auf die Freigabe am Sender und meldet
   Abbrüche klar.
 - Oberfläche auf Deutsch und Englisch.
-- Getestet: Rahmen, CRC, Bildkacheln und Nutzdaten aller Befehle byteweise gegen die Vorlage `radio_remote.py`.
   Die Bedienkette lief am Ethos-Simulator X18RS 26.2.0 über einen Test-Kanal, der die Funke-Seite nachspielt.
