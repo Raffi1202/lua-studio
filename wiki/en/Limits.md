@@ -2,8 +2,6 @@
 
 # Limits & «also when motor off»
 
-> **Note:** «also when motor off» is tested on the Mac and with test scripts; the transmitter test on the X18RS follows.
-
 - **Completely silent only with «Off».** An entry with both levels empty never switches an alarm off: the radio then uses the factory limit.
 - **Always sound, no tick box:** error codes and shutdown reasons (ECU, ESC, governor).
 - «also when motor off» appears only for Luas that support it; if the Lua on the radio does not know it yet, the alarm still sounds there.

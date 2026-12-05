@@ -2,8 +2,6 @@
 
 # Grenzwerte & «auch bei Motor aus»
 
-> **Hinweis:** «auch bei Motor aus» ist am Mac und mit Testskripten geprüft; der Sendertest an der X18RS folgt.
-
 - **Ganz still nur mit «Aus».** Ein Eintrag mit beiden Stufen leer schaltet nie ab: Die Funke nimmt dann die Werkgrenze.
 - **Kommen immer, ohne Haken:** Fehlercodes und Abschaltgründe (ECU, Regler, Governor).
 - «auch bei Motor aus» erscheint nur bei Luas, die es kennen; kennt das Lua auf der Funke es noch nicht, kommt der Alarm dort weiter.

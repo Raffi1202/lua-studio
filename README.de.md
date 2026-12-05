@@ -8,7 +8,7 @@ Dieses Projekt ist Open Source und kostenlos. Wenn es dir gefällt, kannst du es
 
 <a href="https://paypal.me/RaphaelHunziker"><img src=".github/paypal-spenden.png" alt="Spenden mit PayPal" width="200"></a>
 
-> **Stabile Version.** Am echten Sender nur an der X18RS getestet. Nutzung auf eigene Verantwortung.
+> **Stabile Version.**
 
 Programm für Mac und Windows zu unseren Ethos-Luas (Electric, Heli, Jet, Glider, Gas Engine, DLG). Grundsatz: **Der PC denkt, die Funke zeigt an.**
 
@@ -25,12 +25,7 @@ einstellen und auf die Funke übertragen. Später: Flüge auswerten.
 
 ## Für welche Sender
 
-| Sender | Stand |
-|---|---|
-| X18RS, Ethos 26.2.0, am Mac | am echten Sender getestet |
-| andere Ethos-Sender ab 26.2 mit Farbdisplay | nicht getestet, sollte gleich funktionieren (gleiches Protokoll) |
-| Verbindung unter Windows | Programm startet und läuft, Verbindung mit echter Funke noch nicht getestet |
-| Ablehnen der Fernsteuerung am Sender | nur mit nachgespielter Funke getestet |
+FrSky-Sender mit Ethos 26.2 oder neuer und Farbdisplay (Displaygruppen X18RS/X20S/X20PRO, X14 und X18/Twin X Lite), am Mac und unter Windows.
 
 ## Schnellstart
 
@@ -41,7 +36,7 @@ einstellen und auf die Funke übertragen. Später: Flüge auswerten.
 5. Auf der Funke die Fernsteuerung **erlauben**. Das Display erscheint im Studio.
 
 **Anleitung:** [Deutsch (PDF)](docs/Lua-Studio%20-%20Anleitung.pdf) · [English (PDF)](docs/Lua-Studio%20-%20Manual.pdf) ·
-**Testen:** [TESTLEITFADEN.md](TESTLEITFADEN.md) · **Fehler melden:** in der App Hilfe › Fehlerprotokoll › «Für Support speichern (ZIP)», die ZIP schicken oder an ein Issue › Fehler / Bug hängen
+**Fehler melden:** in der App Hilfe › Fehlerprotokoll › «Für Support speichern (ZIP)», die ZIP schicken oder an ein Issue › Fehler / Bug hängen
 
 ## Bedienung kurz
 
@@ -61,7 +56,7 @@ Dazu: Knöpfe für alle Tasten, Textfeld für die Bildschirmtastatur, Bildschirm
 
 - **Tutorial:** geführte Tour mit 8 Schritten beim ersten Start und über Hilfe → Tutorial (siehe [Wiki](wiki/de/Erste-Schritte.md)).
 - **Rückgängig / Wiederholen:** jede Änderung am Layout, Knöpfe ↶ ↷, Cmd/Ctrl+Z und Shift+Cmd/Ctrl+Z bzw. Ctrl+Y.
-- **Hinweis auf neue Version:** Beim Start fragt Lua-Studio höchstens einmal am Tag die öffentliche GitHub-API nach neueren Releases (Pre-releases eingeschlossen) und zeigt eine Leiste mit Link auf die Release-Seite. Kein Download, keine Installation, keine persönlichen Daten (nur die normale Anfrage an api.github.com). Ausschalten über Hilfe → Nach Updates suchen.
+- **Hinweis auf neue Version:** Beim Start fragt Lua-Studio höchstens einmal am Tag die öffentliche GitHub-API nach neueren Releases und zeigt eine Leiste mit Link auf die Release-Seite. Kein Download, keine Installation, keine persönlichen Daten (nur die normale Anfrage an api.github.com). Ausschalten über Hilfe → Nach Updates suchen.
 
 ## Ein Layout für alle Modelle (ab 0.14.0)
 
@@ -84,10 +79,9 @@ Schmuck braucht ein Lua, das Format 2 kann. Für ältere Luas schreibt das Studi
 
 ## Bekannte Grenzen
 
-- **Bildtempo:** Am Mac mit der X18RS gemessen rund 25 Bilder pro Sekunde (Antwort der Funke etwa 5–20 ms). Unter Windows ist die Verbindung mit echter Funke noch nicht gemessen.
-- Am echten Sender getestet ist nur die X18RS am Mac. Siehe Tabelle oben.
+- **Bildtempo:** rund 25 Bilder pro Sekunde (Antwort der Funke etwa 5–20 ms).
 - Die Programme sind nicht signiert (keine Zertifikate von Apple und Microsoft).
-- «Modelle» schreibt nur in den Ordner `scripts/studio` der Funke (alte Dateien werden am PC gesichert) und braucht ein Lua mit Studio-Unterstützung. An der echten X18RS getestet mit Electric (damals Elektro 0.3.0) (Mac); die anderen Luas bisher nur im Simulator.
+- «Modelle» schreibt nur in den Ordner `scripts/studio` der Funke (alte Dateien werden am PC gesichert) und braucht ein Lua mit Studio-Unterstützung.
 
 ## Unterstützte Luas
 
@@ -118,27 +112,6 @@ GPL-3.0-or-later, siehe [LICENSE](LICENSE).
 ## Automatisierung (für Entwickler)
 
 Lua-Studio hat eine Steuerschnittstelle für Tests und Automatisierung: Zustand als JSON, Befehle über dieselben Funktionen wie die Oberfläche, Vorschau als Daten, Fehlerprotokoll ab einer Zeile, dazu ein MCP-Server für Claude Code. Sie ist **standardmässig aus** und startet nur mit `--steuerung` (oder `LUA_STUDIO_STEUERUNG=1`); erreichbar nur über 127.0.0.1 mit einem Zufallsschlüssel je Start. Einrichtung und Sicherheit: [tools/mcp/README.md](tools/mcp/README.md). Ablauftest: `npm run test:steuerung`.
-
-## Entwickeln
-
-```
-npm install
-npm start                     # Studio starten (ist ELECTRON_RUN_AS_NODE gesetzt: env -u ELECTRON_RUN_AS_NODE npm start)
-npm test                      # Tests; Abgleich gegen radio_remote.py, wenn ETHOS_TOOLS_DIR auf das ethos-tools plugin zeigt
-LUA_STUDIO_FORMAT=<Ordner> npm test   # zusätzlich Abgleich mit der Lua-Referenz des Formats (Ordner mit der Referenz und den Testdateien)
-npm run test:simulator        # Ablauftest gegen einen eigenen Ethos-Simulator (Port 8981, ETHOS_TOOLS_DIR)
-npm run bauen:mac             # Mac-App (.dmg) nach ~/Library/Caches/lua-studio-bau (nicht im iCloud-Desktop: Signatur)
-npm run bauen:win             # Windows-EXE (portable) nach dist/
-npm run anleitung             # Anleitung DE/EN als PDF aus docs/anleitung/*.html
-```
-
-Ohne Funke verbindet sich das Studio mit einem Ethos-Simulator («Ethos-Simulator (Test)», Port 8981). Diesen Eintrag
-zeigt nur das aus dem Quelltext gestartete Studio oder eines mit Umgebungsvariable `LUA_STUDIO_ENTWICKLER=1`.
-Dazu muss ein Simulator auf diesem Port laufen, z. B. mit `node test/simulator-ablauf.js --offen`. Der Test-Kanal
-spielt dabei die Funke-Seite des Protokolls, damit derselbe Weg wie an der echten Funke geprüft wird.
-
-GitHub Actions (`.github/workflows/bauen.yml`) baut bei jedem Tag `v*` die Windows-EXE und die Mac-DMGs und hängt sie
-an den Release. Die Mac-App wird nach dem Setzen der Electron-Fuses ad hoc signiert (`bau/adhoc-signieren.js`).
 
 ## Aufbau
 

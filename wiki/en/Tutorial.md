@@ -60,4 +60,4 @@ Every change to the layout can be taken back: moving, resizing, adding, deleting
 
 ## New version notice
 
-On start Lua-Studio asks GitHub at most once a day whether there is a newer version (pre-releases included). If so, a bar at the top links to the release page. Lua-Studio downloads and installs nothing itself. Only the normal request to api.github.com is sent, no personal data. Without internet it stays silent. To switch it off: **Help → Check for updates**.
+On start Lua-Studio asks GitHub at most once a day whether there is a newer version. If so, a bar at the top links to the release page. Lua-Studio downloads and installs nothing itself. Only the normal request to api.github.com is sent, no personal data. Without internet it stays silent. To switch it off: **Help → Check for updates**.

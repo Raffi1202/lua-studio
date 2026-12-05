@@ -60,4 +60,4 @@ Jede Änderung am Layout lässt sich zurücknehmen: Verschieben, Grösse ändern
 
 ## Hinweis auf neue Versionen
 
-Beim Start fragt Lua-Studio höchstens einmal am Tag bei GitHub nach, ob es eine neuere Version gibt (Pre-releases eingeschlossen). Gibt es eine, erscheint oben eine Leiste mit Link auf die Release-Seite. Lua-Studio lädt nichts selbst herunter und installiert nichts. Gesendet wird nur die normale Anfrage an api.github.com, keine persönlichen Daten. Ohne Internet bleibt es still. Ausschalten: **Hilfe → Nach Updates suchen**.
+Beim Start fragt Lua-Studio höchstens einmal am Tag bei GitHub nach, ob es eine neuere Version gibt. Gibt es eine, erscheint oben eine Leiste mit Link auf die Release-Seite. Lua-Studio lädt nichts selbst herunter und installiert nichts. Gesendet wird nur die normale Anfrage an api.github.com, keine persönlichen Daten. Ohne Internet bleibt es still. Ausschalten: **Hilfe → Nach Updates suchen**.

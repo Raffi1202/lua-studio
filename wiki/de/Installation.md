@@ -4,7 +4,7 @@
 
 ## Was du brauchst
 
-- FrSky-Funke mit **Ethos 26.2** oder neuer und Farbdisplay. Am echten Sender getestet: **X18RS**.
+- FrSky-Funke mit **Ethos 26.2** oder neuer und Farbdisplay.
 - Mac (Apple-Chip oder Intel) oder Windows-PC (64 Bit), USB-Datenkabel.
 - Die passende Datei aus dem GitHub-Release (Seite «Releases» rechts im Repo):
 

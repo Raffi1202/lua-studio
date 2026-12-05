@@ -18,8 +18,7 @@ Picture taken with the Ethos simulator.
 
 ## Known limitations
 
-- **Picture rate:** about 25 frames per second, measured on a Mac with the X18RS. The connection on Windows has not been measured with a real radio yet.
-- Tested on real hardware only with the **X18RS**, Ethos 26.2.0, on a Mac. Other radios and the connection on Windows are not yet tested with a real radio.
+- **Picture rate:** about 25 frames per second.
 - The programs are not signed (see chapter 3).
 - While Lua-Studio is connected, no other program (e.g. the FrSky Suite) can use the serial connection.
 

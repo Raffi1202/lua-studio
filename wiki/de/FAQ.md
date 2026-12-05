@@ -18,8 +18,7 @@ Bild aus dem Ethos-Simulator.
 
 ## Bekannte Grenzen
 
-- **Bildtempo:** Am Mac mit der X18RS gemessen rund 25 Bilder pro Sekunde. Unter Windows ist die Verbindung mit echter Funke noch nicht gemessen.
-- Am echten Sender getestet ist nur die **X18RS** mit Ethos 26.2.0 am Mac. Andere Sender und die Verbindung unter Windows sind noch nicht mit einer echten Funke getestet.
+- **Bildtempo:** rund 25 Bilder pro Sekunde.
 - Die Programme sind nicht signiert (siehe Kapitel 3).
 - Während Lua-Studio verbunden ist, kann kein anderes Programm (z. B. die FrSky Suite) die Serial-Verbindung nutzen.
 

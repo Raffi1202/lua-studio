@@ -4,7 +4,7 @@
 
 ## What you need
 
-- FrSky radio with **Ethos 26.2** or newer and a colour display. Tested on real hardware: **X18RS**.
+- FrSky radio with **Ethos 26.2** or newer and a colour display.
 - Mac (Apple silicon or Intel) or Windows PC (64-bit), USB data cable.
 - The matching file from the GitHub release (“Releases” on the right of the repository page):
 

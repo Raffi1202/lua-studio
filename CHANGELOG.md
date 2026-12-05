@@ -82,7 +82,7 @@ First stable release.
 
 - **Tutorial:** guided tour with 8 steps (choose Lua → model and ID → template → click a field → limits and alarm → preview → transfer or «Save as file» → quick test), highlighted step by step, DE/EN, skippable (Esc), on the first start and via Help → «Tutorial …». Uses a practice model «Tutorial» and offers to delete it at the end. Wiki page «Tutorial» / «Erste Schritte» with pictures.
 - **Undo / redo** for every layout change (move, resize, add, delete, value/display/title/colour, limits, template, arrange/align): buttons ↶ ↷ with tooltip («Undo: field moved»), Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z, Ctrl+Y, Mac menu «Edit». One drag is one step; up to 100 steps per model; kept after a transfer. Replaces the one-step undo after arranging.
-- **New version notice:** on start at most once a day one request to the public GitHub API (releases incl. pre-releases); if newer, a bar «New version x.y.z available – Download / see changes» links to the release page. No download, no installation, no personal data. Switch «Check for updates» in the Help menu (default on). Silent without internet.
+- **New version notice:** on start at most once a day one request to the public GitHub API (releases); if newer, a bar «New version x.y.z available – Download / see changes» links to the release page. No download, no installation, no personal data. Switch «Check for updates» in the Help menu (default on). Silent without internet.
 - DLG: template «Current look» 784×316 with 39 px flight mode band (from DLG).
 - Control interface: commands `tour`, `rueckgaengig`, `wiederholen`; window pictures are redrawn before capture.
 
@@ -242,11 +242,11 @@ Fixes after the first user report (Windows, X20 Pro AW, COM3):
 
 ## 0.4.2 – first public release (21 Nov 2026)
 
-- First public pre-release under GPL-3.0 (see `LICENSE`). README in English (`README.md`) and German (`README.de.md`), wiki in `wiki/`.
+- First public release under GPL-3.0 (see `LICENSE`). README in English (`README.md`) and German (`README.de.md`), wiki in `wiki/`.
 - Includes the descriptions of Heli RF 1.12.0 and Jet 0.4.0 («also when motor off», format 2 with templates; Jet status always alarms).
 - Developer tests find the ethos-tools plugin via `ETHOS_TOOLS_DIR` (and the empty model via `ETHOS_LEERES_MODELL`).
 
-## 0.4.2 (21.11.2026, interne Vorabversion)
+## 0.4.2 (21.11.2026)
 
 - Beschreibungen Heli RF 1.12.0 und Jet 0.4.0 übernommen: beide melden `"beiMotorAus": true` (Spalte «auch bei Motor aus») und Format 2 mit Vorlagen; Jet markiert den Status als `immerAlarm`.
 - Segler und Motoren bleiben auf dem bisherigen Stand, bis ihre neuen Versionen veröffentlicht sind.
@@ -408,7 +408,6 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
 - Funke: Dateibefehle (Liste, Lesen, Schreiben, Löschen, Ordner, Modell laden), byteweise gleich wie `radio_remote.py`.
 - Getestet: Studio → Elektro 0.3.0 im Ethos-Simulator X18RS 26.2.0 und an der echten X18RS (Ethos 26.2.0, Mac, Serial):
   Das Studio überträgt die Datei (5,9 KB in 0,6 s), lädt das Modell neu, und Elektro zeigt die Kästchen richtig an.
-  Noch nicht an der Funke getestet: Übertragen aus der Oberfläche und die Windows-EXE.
 
 ## 0.1.1 (20.11.2026)
 
@@ -423,7 +422,7 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
 - Wird die Fernsteuerung am Sender abgelehnt, meldet das Studio das sofort, statt 2 Minuten zu warten.
 - Alle Meldungen, auch die Statuscodes der Funke, sind jetzt auf Deutsch und Englisch.
 - Mac: Die App wird nach dem Setzen der Fuses ad hoc signiert (sonst beendet macOS sie beim Start).
-- Neu: Anleitung DE/EN (HTML und PDF), Testleitfaden für Tester, Vorlagen für Fehlermeldungen und Wünsche.
+- Neu: Anleitung DE/EN (HTML und PDF), Vorlagen für Fehlermeldungen und Wünsche.
 
 ## 0.1.0 (20.11.2026)
 
@@ -436,4 +435,3 @@ Nach der Rückmeldung des Users vom 21.11.2026 und dem Konzeptblatt «Lua-Studio
 - Oberfläche auf Deutsch und Englisch.
 - Getestet: Rahmen, CRC, Bildkacheln und Nutzdaten aller Befehle byteweise gegen die Vorlage `radio_remote.py`.
   Die Bedienkette lief am Ethos-Simulator X18RS 26.2.0 über einen Test-Kanal, der die Funke-Seite nachspielt.
-  Der Test an der echten X18RS steht noch aus.

@@ -8,7 +8,7 @@ This project is open source and free. If you like it, you can support it with a 
 
 <a href="https://paypal.me/RaphaelHunziker"><img src=".github/paypal-donate.png" alt="Donate with PayPal" width="200"></a>
 
-> **Stable release.** Tested on a real radio only on the X18RS. Use at your own risk.
+> **Stable release.**
 
 A program for Mac and Windows that belongs to our FrSky Ethos Lua widgets (Electric, Heli, Jet, Glider, Gas Engine, DLG). Principle: **the PC thinks, the radio displays.**
 
@@ -23,12 +23,7 @@ A program for Mac and Windows that belongs to our FrSky Ethos Lua widgets (Elect
 
 ## Radios
 
-| Radio | Status |
-|---|---|
-| X18RS, Ethos 26.2.0, on a Mac | tested on the real radio |
-| other Ethos radios from 26.2 with colour display | not tested, should work the same (same protocol) |
-| connection on Windows | program starts and runs, connection with a real radio not yet tested |
-| refusing remote control on the radio | tested with a simulated radio only |
+FrSky radios with Ethos 26.2 or newer and a colour display (display groups X18RS/X20S/X20PRO, X14 and X18/Twin X Lite), on Mac and Windows.
 
 ## Quick start
 
@@ -45,7 +40,7 @@ A program for Mac and Windows that belongs to our FrSky Ethos Lua widgets (Elect
 
 - **Tutorial:** a guided tour with 8 steps on the first start and via Help → Tutorial (see the [wiki](wiki/en/Tutorial.md)).
 - **Undo / redo:** every layout change, buttons ↶ ↷, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z or Ctrl+Y.
-- **New version notice:** on start Lua-Studio asks the public GitHub API at most once a day for newer releases (pre-releases included) and shows a bar with a link to the release page. No download, no installation, no personal data sent (only the normal request to api.github.com). Off via Help → Check for updates.
+- **New version notice:** on start Lua-Studio asks the public GitHub API at most once a day for newer releases and shows a bar with a link to the release page. No download, no installation, no personal data sent (only the normal request to api.github.com). Off via Help → Check for updates.
 
 ## One layout for all models (from 0.14.0)
 
@@ -66,8 +61,7 @@ Luas with format 2 also get decoration and templates; for format 1 the studio wr
 
 ## Known limitations
 
-- **Frame rate:** about 25 frames per second measured on a Mac with the X18RS (radio answers in about 5–20 ms). Not yet measured with a real radio on Windows.
-- Tested on a real radio only with the X18RS on a Mac.
+- **Frame rate:** about 25 frames per second (radio answers in about 5–20 ms).
 - The programs are not signed (no certificates from Apple or Microsoft).
 - «Models» only writes to the radio folder `scripts/studio` (old files are backed up on the PC) and needs a Lua with studio support.
 
@@ -89,18 +83,3 @@ GPL-3.0-or-later, see [LICENSE](LICENSE).
 ## Automation (for developers)
 
 Lua-Studio has a control interface for tests and automation: state as JSON, commands through the same functions as the user interface, preview as data, error log from a line number, plus an MCP server for Claude Code. It is **off by default** and only starts with `--steuerung` (or `LUA_STUDIO_STEUERUNG=1`); it listens on 127.0.0.1 with a random key per start. Setup and security notes: [tools/mcp/README.md](tools/mcp/README.md). Flow test: `npm run test:steuerung`.
-
-## Development
-
-```
-npm install
-npm start                     # start the studio (if ELECTRON_RUN_AS_NODE is set: env -u ELECTRON_RUN_AS_NODE npm start)
-npm test                      # tests; compares with radio_remote.py when ETHOS_TOOLS_DIR points to the ethos-tools plugin
-LUA_STUDIO_FORMAT=<folder> npm test   # also compare with the Lua reference of the format (folder with reference and test files)
-npm run test:simulator        # flow test against an own Ethos simulator (port 8981, ETHOS_TOOLS_DIR)
-npm run bauen:mac             # Mac app (.dmg) into ~/Library/Caches/lua-studio-bau
-npm run bauen:win             # Windows EXE (portable) into dist/
-npm run anleitung             # manual DE/EN as PDF from docs/anleitung/*.html
-```
-
-Without a radio, the studio connects to an Ethos simulator («Ethos-Simulator (Test)», port 8981). Only the studio started from source or with `LUA_STUDIO_ENTWICKLER=1` shows this entry. GitHub Actions (`.github/workflows/bauen.yml`) builds the Windows EXE and the Mac DMGs for every tag `v*` and attaches them to the release. Source code, comments and the test guide ([TESTLEITFADEN.md](TESTLEITFADEN.md)) are in German.

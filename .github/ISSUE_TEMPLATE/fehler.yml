@@ -1,5 +1,5 @@
 name: Fehler / Bug
-description: Etwas funktioniert nicht wie in Anleitung oder Testleitfaden beschrieben (something does not work)
+description: Etwas funktioniert nicht wie in der Anleitung beschrieben (something does not work)
 title: "[Fehler] "
 labels: ["fehler"]
 body:
@@ -34,11 +34,6 @@ body:
     attributes:
       label: Empfänger / Receiver
       description: z. B. Archer SR10+, TD R10 (2,4 GHz + 900 MHz), TW R6
-  - type: input
-    id: testfall
-    attributes:
-      label: Testfall (Nummer aus TESTLEITFADEN.md)
-      description: falls zutreffend, z. B. 5
   - type: textarea
     id: schritte
     attributes:
