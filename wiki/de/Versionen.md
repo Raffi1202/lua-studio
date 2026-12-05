@@ -4,6 +4,7 @@
 
 Alle Änderungen: [CHANGELOG.md](../../CHANGELOG.md). Releases: siehe GitHub-Releases dieses Repos.
 
+- 0.17.0 (5 Dec 2026, erste stabile Version)
 - 0.16.3 (29 Nov 2026)
 - 0.16.2 (29 Nov 2026)
 - 0.16.1 (29 Nov 2026)

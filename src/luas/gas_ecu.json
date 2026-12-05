@@ -1,6 +1,6 @@
 {
  "lua": "gas_ecu",
- "luaVersion": "1.15.1",
+ "luaVersion": "1.17.0",
  "formate": [
   1
  ],

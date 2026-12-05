@@ -165,7 +165,9 @@ test('Vorlage «Original» (0.6.0): Electric mit Farben wie die eingebaute Anzei
     for (const q of a.plaetze) for (const r of a.plaetze) if (q !== r) assert.ok(!(q.x < r.x + r.b && r.x < q.x + q.b && q.y < r.y + r.h && r.y < q.y + q.h))
   }
   const akku = p[0].ansichten.find((a) => a.breite === 800).plaetze.find((q) => q.w === 'lua:akku_proz')
-  assert.deepStrictEqual(akku.farbe, [64, 220, 110])
+  // Farben wie Ethos 26.2 (ab 0.17.0): Grün R(139, 194, 24) wie THEME ACTIVE_COLOR; der Akzent wird nicht gespeichert
+  assert.deepStrictEqual(akku.farbe, [139, 194, 24])
+  assert.strictEqual(p[0].ansichten.find((a) => a.breite === 800).plaetze.find((q) => q.w === 'lua:strom').farbe, undefined)
   // Datei mit der Vorlage besteht die Prüfung wie die Funke (Format 2, nur bekannte Felder)
   const d = S.dateiDaten({ einstellungen: {}, werte: {}, grenzen: {}, ansichten: p[0].ansichten.filter((a) => a.breite >= 784) }, { formate: [1, 2] })
   assert.strictEqual(F.pruefenWieFunke(F.dateiText(d)), null)

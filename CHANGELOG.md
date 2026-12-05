@@ -2,6 +2,17 @@
 
 New entries in English. Older entries in German.
 
+## 0.17.0 (5 Dec 2026)
+
+First stable release.
+
+- **Preview in the current look of the Luas** (Electric 0.14.0, Heli 1.20.0, Jet 0.11.0, Glider 0.10.1, DLG 0.6.0, Gas Engine ECU 1.17.0 / Carb 0.17.0), light and dark: colours as in Ethos 26.2; the shared header bar in the factory setting of each Lua (up to 3 pills on the left, up to 3 fields and the page counter on the right), room for the message line below it; the narrow bar of the compact view (time, pills, signal). Long pill texts are shortened at the end of a word, never drawn smaller. Electric, Jet and Heli no longer show the old top bar with model name and clock.
+- **Font colours as in the Luas:** green, orange and red text is darker in the light theme; value text of Jet, DLG and Gas Engine follows their current rules; extra line of DLG in the secondary text colour; extra line of Gas Engine labelled «Min» / «Max»; near-white studio colours of Gas Engine become the main text colour in the light theme.
+- **Template «Original (like the Lua)»** of Electric, Jet and Heli: green as in Ethos 26.2; the accent colour is no longer stored in the file, so the Lua draws it in the accent of the active theme.
+- **Descriptions** of all seven Luas taken from the current releases (only `luaVersion` changed, settings unchanged). The description of Glider 0.10.1 still carries `luaVersion` 0.9.2.
+- **Documentation:** the pictures of the tutorial in the wiki are new and are now part of the repository (they were missing on GitHub); README, manual and wiki name the current Lua versions.
+- **Known limits:** the header bar cannot be set in Lua-Studio yet (the Luas do not offer these settings to Lua-Studio); the preview shows it in the factory setting. As before the preview draws no footers and no alarm states.
+
 ## 0.16.3 (29 Nov 2026)
 
 - **Jet 0.8.2, Glider 0.8.1, Gas Engine ECU 1.15.1 / Carb 0.15.1:** description versions updated (only `luaVersion` changed, settings unchanged).

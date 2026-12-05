@@ -1,6 +1,7 @@
 'use strict'
-// Vorschau wie im Lua (ab 0.6.0): die Zeichenregeln der Luas (ansicht.lua / zeichnen.lua der veröffentlichten Versionen)
-// in SVG nachgebaut. Masse, Abstände und Farben wie im Lua; die Zeilenhöhen der Ethos-Schriften sind aus Simulatorbildern
+// Vorschau wie im Lua (ab 0.6.0): die Zeichenregeln der Luas (ansicht.lua / zeichnen.lua / kopf.lua der veröffentlichten
+// Versionen) in SVG nachgebaut. Stand 0.17.0: Electric 0.14.0, Jet 0.11.0, Heli 1.20.0, Glider 0.10.1, DLG 0.6.0,
+// Gas Engine ECU 1.17.0 / Carb 0.17.0 (Farben wie Ethos 26.2, gemeinsame Kopfleiste). Masse, Abstände und Farben wie im Lua; die Zeilenhöhen der Ethos-Schriften sind aus Simulatorbildern
 // der X18RS abgeleitet (Annäherung, Text kann 1–2 px abweichen). Ohne passenden Stil zeichnet studio.js die einfache Vorschau.
 // Schnittstelle: LUA_VORSCHAU.stil(lua) -> null oder { hintergrund, flaeche(svg, a, kontext), platz(svg, b, h, info, kontext) }
 
@@ -71,22 +72,32 @@
     return Z
   }
 
-  // ---------- Electric 0.6.1 (src/electric/ansicht.lua, zeichnen.lua) ----------
-  const ELECTRIC_C = {
-    bg: [8, 16, 34], kachel: [21, 34, 62], rand: [44, 62, 100], linie: [36, 52, 88], weiss: [255, 255, 255], titel: [214, 222, 236],
-    grau: [150, 164, 190], spur: [38, 82, 150], gelb: [245, 197, 24], hblau: [168, 212, 242], orange: [242, 140, 30], rot: [239, 60, 60],
-    gruen: [64, 220, 110], dunkel: [0, 0, 0], aufHell: [8, 16, 34],
+  // ---------- Farben wie Ethos 26.2 (alle Luas seit 30.11.2026; im Simulator X18RS 26.2.0 gemessen) ----------
+  // Rollen: bg Seite, panel Kachel und Kopfleiste, rand Rand/Linie, text Haupttext, dim Nebentext, grau kein Wert,
+  // leer leere Spur, akzent Markierung (Fläche, Rand, Bogen), gruen/orange/rot Flächen, sGruen/sOrange/sRot farbige
+  // Schrift (hell dunklere Töne, dunkel = Flächenfarbe), aufRot Schrift auf Rot; Schrift auf Grün/Orange/Akzent schwarz
+  const ETHOS_D = {
+    bg: [16, 16, 16], panel: [24, 32, 41], rand: [65, 76, 82], text: [255, 255, 255], dim: [180, 178, 180], grau: [148, 145, 148],
+    leer: [41, 48, 57], akzent: [255, 178, 57], gruen: [139, 194, 24], orange: [238, 93, 0], rot: [230, 32, 24],
+    sGruen: [139, 194, 24], sOrange: [238, 93, 0], sRot: [230, 32, 24], dunkel: [0, 0, 0], aufRot: [0, 0, 0],
   }
-  // Helles Design (Electric 0.11, Heli 1.17, Jet 0.8): gleiche Schlüssel, Farben nach Rolle; weiss = Haupttext und
-  // Markierung (im Hellen dunkel), dunkel = Schrift auf Orange/Gelb/Grün (bleibt), spur = leere Spur (im Hellen hell)
-  const ELECTRIC_HELL = {
-    bg: [236, 240, 244], kachel: [255, 255, 255], rand: [203, 210, 218], linie: [218, 224, 231], weiss: [24, 29, 36], titel: [84, 94, 108],
-    grau: [150, 160, 172], spur: [228, 233, 239], gelb: [190, 140, 0], hblau: [29, 98, 216], orange: [214, 118, 0], rot: [212, 36, 36],
-    gruen: [22, 150, 70], dunkel: [0, 0, 0], aufHell: [24, 29, 36],
+  const ETHOS_H = {
+    bg: [238, 238, 246], panel: [213, 214, 213], rand: [164, 161, 164], text: [90, 85, 90], dim: [115, 117, 115], grau: [148, 145, 148],
+    leer: [205, 202, 205], akzent: [238, 93, 0], gruen: [139, 194, 24], orange: [238, 93, 0], rot: [230, 32, 24],
+    sGruen: [22, 101, 52], sOrange: [154, 52, 18], sRot: [153, 27, 27], dunkel: [0, 0, 0], aufRot: [255, 255, 255],
   }
   const tabelle = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, hex(v)]))
-  const CD = tabelle(ELECTRIC_C), CH = tabelle(ELECTRIC_HELL)
+  const ED = tabelle(ETHOS_D), EH = tabelle(ETHOS_H)
+  const E = { ...ED }   // aktuelle Tabelle (design() tauscht sie)
+  // Schlüssel wie zeichnen.lua von Electric, Jet und Heli: kachel = panel, weiss = Haupttext, titel/gelb = Nebentext,
+  // spur = leere Spur, hblau = Akzent
+  const electricTab = (e) => ({ bg: e.bg, kachel: e.panel, rand: e.rand, linie: e.rand, weiss: e.text, titel: e.dim, grau: e.grau,
+    spur: e.leer, gelb: e.dim, hblau: e.akzent, orange: e.orange, rot: e.rot, gruen: e.gruen, dunkel: e.dunkel })
+  const CD = electricTab(ED), CH = electricTab(EH)
   const C = { ...CD }
+  // Flächenfarbe -> Schriftfarbe (Tabelle sf der Luas, Vergleich nach Farbwert): Grün, Orange und Rot als Schrift im
+  // hellen Design dunkler. Der Akzent ist im Hellen gleich Orange und wird als Schrift wie im Lua mit umgestellt.
+  const sfarbe = (f) => (f === E.gruen ? E.sGruen : f === E.orange ? E.sOrange : f === E.rot ? E.sRot : f)
 
   function kachel(Z, b, h, hintergrund) {
     const s = Z.L.s
@@ -96,62 +107,121 @@
     Z.rund(d, d, b - 2 * d, h - 2 * d, r - d, hintergrund || C.kachel)
   }
 
-  function pille(Z, x, ym, t, farbe, voll) {
+  // ---------- Gemeinsame Kopfleiste (kopf.lua, Vorlage Glider 0.10.1; in allen Luas wörtlich gleich) ----------
+  // Links bis 3 Pillen, rechts bis 3 Felder, ganz rechts der Seitenzähler; darunter bleibt Platz für die Meldezeile.
+  // Gezeichnet wird die Werkseinstellung des Luas mit einem Beispielzustand (OK, volle Werte, keine Meldung).
+  function pilleK(Z, x, y, b, h, t, farbe, voll, gr, tf) {   // Z.pille
+    Z.rund(x, y, b, h, h / 2, farbe)
+    if (!voll) Z.rund(x + 2, y + 2, b - 4, h - 4, h / 2 - 2, E.panel)
+    Z.text(x + b / 2, y + h / 2, t, gr, voll ? (farbe === E.rot ? E.aufRot : E.dunkel) : sfarbe(tf || farbe), 'middle', b - h * 0.3)
+  }
+  // Pillentext nie kleiner: passt er nicht, das erste Wort, sonst abgeschnitten mit Punkt (kuerze in kopf.lua)
+  function kuerze(Z, t, gr, platz) {
+    if (Z.breite(t, gr) <= platz) return t
+    const wort = (t.match(/^[^\s-]+/) || [t])[0]
+    if (wort !== t && Z.breite(wort, gr) <= platz) return wort
+    let e = wort
+    while (e.length > 1 && Z.breite(e + '.', gr) > platz) e = e.slice(0, -1)
+    return e + '.'
+  }
+  function senderakku(Z, x, mitte) {   // Feld 5: Rahmen, Kappe, Füllung (Beispiel 80 %)
+    const s = Z.L.s, bb = 16 * s, bh = 26 * s, y = mitte - bh / 2 + 3 * s
+    Z.rund(x - bb, y, bb, bh - 3 * s, 3 * s, E.gruen)
+    Z.rund(x - bb + 2 * s, y + 2 * s, bb - 4 * s, bh - 7 * s, 2 * s, E.panel)
+    Z.rechteck(x - bb / 2 - 4 * s, y - 3 * s, 8 * s, 3 * s, E.gruen)
+    const fh = (bh - 11 * s) * 0.8
+    Z.rechteck(x - bb + 4 * s, y + bh - 7 * s - fh, bb - 8 * s, fh, E.gruen)
+    return x - bb
+  }
+  function empfangsbalken(Z, x, mitte) {   // Feld 6: vier Stufen (Beispiel voll)
     const s = Z.L.s
-    const ph = max(18, floor(26 * s))
-    const b = Z.breite(t, 13) + 18 * s
-    Z.rund(x - b, ym - ph / 2, b, ph, ph / 2, farbe)
-    if (!voll) Z.rund(x - b + 2, ym - ph / 2 + 2, b - 4, ph - 4, ph / 2 - 2, C.kachel)
-    Z.text(x - b / 2, ym, t, 13, voll ? C.dunkel : farbe, 'middle', b, true)
-    return b
+    for (let i = 4; i >= 1; i--) { const h = (5 + 4 * i) * s; Z.rechteck(x - 6 * s, mitte + 11 * s - h, 5 * s, h, E.gruen); x -= 8 * s }
+    return x + 2 * s
+  }
+  // kopf = { seiten, pillen: [{ t, f, voll, mind, tf, phase }], felder: ['akku' | 'balken' | [Kürzel, Wert]] }
+  function kopfleiste(Z, kopf) {
+    const { s, W } = Z.L, klein = W < 560
+    const sb = floor(44 * s), mitte = sb / 2
+    Z.rechteck(0, 0, W, sb, E.panel)
+    const ph = max(22, floor(28 * s)), py = floor((sb - ph) / 2), gr = ph * 0.92 / (1.25 * s), ab = max(4, floor(6 * s))
+    let x = W - 10 * s
+    x -= Z.text(x, mitte, `1/${kopf.seiten}`, 16, E.dim, 'end')[0] + 14 * s
+    const grenze = W * (klein ? 0.5 : 0.42)
+    for (const f of [...kopf.felder].reverse()) {
+      if (x <= grenze) continue
+      if (f === 'akku') x = senderakku(Z, x, mitte) - 14 * s
+      else if (f === 'balken') x = empfangsbalken(Z, x, mitte) - 14 * s
+      else {
+        x -= Z.text(x, mitte, f[1], 16, E.text, 'end', x - grenze)[0]
+        if (f[0]) x -= 4 * s + Z.text(x - 4 * s, mitte, f[0], 12, E.dim, 'end')[0]
+        x -= 16 * s
+      }
+    }
+    let px = 8 * s
+    const rest = x - 8 * s
+    for (const p of kopf.pillen) {
+      let platz = rest - px
+      const hoechst = p.phase ? W * (klein ? 0.3 : 0.24) : 0
+      if (hoechst && hoechst < platz) platz = hoechst
+      if (platz < ph * 1.5) continue
+      const t = kuerze(Z, p.t, gr, floor(platz - ph * 0.8))
+      const b = min(platz, max((p.mind || 0) * s, Z.breite(t, gr) + ph * 0.8))
+      pilleK(Z, px, py, b, ph, t, E[p.f], p.voll, gr, p.tf && E[p.tf])
+      px += b + ab
+    }
+  }
+  // Schmale Leiste der Kompaktansicht (kompakt.lua «leiste», in allen Luas gleich): links die Zeit, rechts der Empfang,
+  // dazwischen die Pillen. sb = Höhe der Leiste.
+  function kompaktleiste(Z, sb, k, kopf) {
+    const { s, W } = Z.L
+    Z.rechteck(0, 0, W, sb, E.panel)
+    let x = 8 * s
+    x += Z.text(x, sb / 2, k.zeit || '4:26', 22, E.text, 'start')[0] + 12 * s
+    const rt = (W < 560 ? '' : k.T.empfang + ' ') + kopf.empfang
+    const rest = W - 8 * s - Z.text(W - 8 * s, sb / 2, rt, 16, E.text, 'end')[0] - 12 * s
+    const ph = max(18, floor(sb - 10 * s)), py = floor((sb - ph) / 2), gr = ph * 0.92 / (1.25 * s), ab = max(4, floor(6 * s))
+    for (const p of kopf.kompakt) {
+      let b = max((p.mind || 0) * s, Z.breite(p.t, gr) + ph * 0.8)
+      if (x + b > rest) b = rest - x
+      if (b < ph * 1.5) continue
+      pilleK(Z, x, py, b, ph, p.t, E[p.f], p.voll, gr, p.tf && E[p.tf])
+      x += b + ab
+    }
+  }
+  // Werkseinstellung der Kopfleiste je Lua (kp1..kp3, kf1..kf3 in felder.lua) mit Beispielzustand. In Lua-Studio nicht
+  // einstellbar: die Luas bieten kp/kf in der Beschreibung noch nicht an.
+  const pOk = (T, mind) => ({ t: T.ok, f: 'gruen', voll: true, mind })
+  const pPhase = (T) => ({ t: T.phase, f: 'akzent', voll: false, tf: 'text', phase: true })
+  const VFR = ['VFR', '97 %']
+  const KOPF = {
+    // Electric: Zustand · Motor (SF) | VFR · Senderakku
+    electric: (T) => ({ seiten: 2, pillen: [pOk(T, 112), { t: T.scharf, f: 'akzent', voll: true }], felder: [VFR, 'akku'],
+      empfang: '78 dB', kompakt: [pOk(T, 80), { t: T.scharf, f: 'akzent', voll: true }] }),
+    // Jet: Zustand · Turbinenstatus | VFR · Empfangsbalken · Senderakku
+    jet: (T) => ({ seiten: 2, pillen: [pOk(T, 112), { t: T.scharf, f: 'gruen', voll: true }], felder: [VFR, 'balken', 'akku'],
+      empfang: '78 dB', kompakt: [pOk(T, 90), { t: T.scharf, f: 'gruen', voll: true }] }),
+    // Heli: Zustand · Governor · Motor | VFR · Senderakku
+    heli: (T) => ({ seiten: 2, pillen: [pOk(T, 112), { t: T.gov, f: 'gruen', voll: false }, { t: T.scharf, f: 'akzent', voll: true }], felder: [VFR, 'akku'],
+      empfang: '92 %', kompakt: [pOk(T, 90), { t: T.scharf, f: 'akzent', voll: true }, pPhase(T)] }),
+    // Glider: Zustand · Flugphase · Motor | VFR · Flugzeit
+    glider: (T, k, W) => ({ seiten: 3, pillen: [pOk(T, 112), pPhase(T), { t: W < 560 ? T.motorAusK : T.motorAus, f: 'gruen', voll: false }], felder: [VFR, ['', k.zeit || '4:26']],
+      empfang: '92 %', kompakt: [pOk(T, 90), { t: W < 700 ? T.motorAusK : T.motorAus, f: 'gruen', voll: false }, pPhase(T)] }),
+    // DLG: Zustand · Flugphase | VFR · Flugnummer
+    dlg: (T) => ({ seiten: 3, pillen: [pOk(T, 112), pPhase(T)], felder: [VFR, ['#', '5']] }),
+    // Gas Engine ECU / Carb: Zustand · Motor | VFR · Flugzeit
+    gas: (T, k) => ({ seiten: 3, pillen: [pOk(T, 112), { t: T.motor, f: 'akzent', voll: true }], felder: [VFR, ['', k.zeit || '4:26']],
+      empfang: '92 %', kompakt: [pOk(T, 90), { t: T.motor, f: 'akzent', voll: true }] }),
   }
 
-  // Kopfzeile (Z.kopf), Senderakku, Empfangsbalken und Motor-Pille; Demo-Zustand: Motor scharf, volle Werte
-  function electricKopf(Z, k) {
-    const { s, W, kh, kompakt } = Z.L
-    Z.rechteck(0, 0, W, kh, C.bg)
-    let zx, x
-    if (kompakt) {
-      const zb = Z.breite('00:00', 34) + 16 * s
-      Z.text(12 * s, kh / 2, k.zeit || '4:26', 34, C.weiss, 'start', zb, true)
-      zx = 12 * s + zb - 60 * s
-      // Flugphase rechts neben der Flugzeit (Electric 0.10.0, Issue #1), nur bei mehr als einer Phase
-      if (k.phase) Z.text(12 * s + zb + 10 * s, kh / 2, k.phase, 14, C.weiss, 'start', W * 0.35)
-      x = W - 12 * s
-    } else {
-      zx = W * 0.42
-      if (k.phase) {   // Electric 0.10.0 (Issue #1): Modellname kleiner, darunter die Flugphase in 12 px
-        Z.text(12 * s, kh * 0.36, k.modell, 24, C.weiss, 'start', zx - 60 * s - 12 * s, true)
-        Z.text(12 * s, kh * 0.80, k.phase, 12, C.weiss, 'start', zx - 60 * s - 12 * s)
-      } else Z.text(12 * s, kh / 2, k.modell, 30, C.weiss, 'start', zx - 60 * s - 12 * s, true)
-      Z.text(zx, kh / 2, k.zeit || '4:26', 34, C.weiss, 'middle', 120 * s)
-      x = W - 12 * s
-      // Senderakku
-      const bb = 22 * s, bh = 32 * s
-      Z.rund(x - bb, kh / 2 - bh / 2 + 3 * s, bb, bh - 3 * s, 3 * s, C.gruen)
-      Z.rund(x - bb + 2 * s, kh / 2 - bh / 2 + 5 * s, bb - 4 * s, bh - 7 * s, 2 * s, C.bg)
-      Z.rechteck(x - bb / 2 - 5 * s, kh / 2 - bh / 2, 10 * s, 4 * s, C.gruen)
-      const fh = (bh - 11 * s) * 0.8
-      Z.rechteck(x - bb + 4 * s, kh / 2 + bh / 2 - 4 * s - fh, bb - 8 * s, fh, C.gruen)
-      x = x - bb - 12 * s
-    }
-    for (let i = 4; i >= 1; i--) {
-      const h = (6 + 5 * i) * s
-      Z.rechteck(x - 7 * s, kh / 2 + 13 * s - h, 6 * s, h, C.gruen)
-      x -= 9 * s
-    }
-    x -= 8 * s
-    // Beispiel mit Motorschalter (scharf); wie auf der Funke nur, wenn die Pille neben der Flugzeit Platz hat
-    const frei = x - (zx + 60 * s)
-    if (Z.breite(k.T.scharf, 13) + 18 * s <= frei) pille(Z, x, kh / 2, k.T.scharf, C.gruen, true)
-    Z.rechteck(0, kh, W, max(1, floor(2 * s)), C.linie)
-  }
-
+  // ---------- Electric 0.14.0 (src/electric/ansicht.lua, zeichnen.lua, kopf.lua) ----------
   function electricFlaeche(svg, a, k) {
-    const L = layout(a.breite, a.hoehe)
+    const P = k.regeln || {}
+    const L = layout(a.breite, a.hoehe, 56, P.kompaktKopf || 47)
     const Z = zeichner(svg, L)
     Z.rechteck(0, 0, a.breite, a.hoehe, C.bg)
-    electricKopf(Z, k)
+    const kopf = KOPF[P.kopf || 'electric'](k.T, k, L.W)
+    if (L.kompakt) kompaktleiste(Z, L.kh, k, kopf)
+    else kopfleiste(Z, kopf)
     // Feld «Flüge» nur im Vollbild 800 × 480 (A.zeichne)
     if (L.W === 800 && L.H === 480) {
       const g = 8, fh = 40, x = g, y = L.H - g - fh, b = 232
@@ -173,6 +243,10 @@
     kachel(Z, b, h, q.hintergrund)
     if (q.leer) return
     const P = k.regeln || {}
+    // Schrift des Werts: Electric und Heli stellen Grün/Orange/Rot (und im Hellen den Akzent) auf die Schriftfarbe um;
+    // Jet schreibt Werte ohne eigene Farbe im Haupttext, nur die Darstellung «zahl» in der Flächenfarbe (ansicht.lua 0.11.0)
+    const tf = P.jet ? (q.farbeWert || C.weiss) : sfarbe(fg)
+    const stf = P.jet ? (q.statusFarbe || C.gruen) : sfarbe(q.statusFarbe || C.gruen)
     const th = min(18, max(P.thMin || 9, h * 0.2))
     const pad = max(4, floor(6 * s))
     // Symbolfarbe: bei Status die Farbe des Zustands (ansicht.lua: grün bzw. grau), sonst die Farbe des Werts
@@ -189,7 +263,7 @@
     const d = q.darstellung
     if (d === 'status') {
       Z.text(tx, pad + th / 2, q.titel, gr(th), C.titel, 'start', tb)
-      Z.text(b / 2, (h + th) / 2 + pad / 2, q.statusText, gr(P.heli ? min(h * 0.45, 40) : min(h * 0.4, 34)), q.statusFarbe || C.gruen, 'middle', b - 2 * pad, true)
+      Z.text(b / 2, (h + th) / 2 + pad / 2, q.statusText, gr(P.heli ? min(h * 0.45, 40) : min(h * 0.4, 34)), stf, 'middle', b - 2 * pad, true)
     } else if (d === 'ring') {
       Z.text(tcx, pad + th / 2, q.titel, gr(th), C.titel, 'middle', tb)
       const zh = zt ? th : 0
@@ -209,7 +283,7 @@
       const bh = max(6, floor(h * 0.22))
       const by = h - pad - bh - (zt ? th : 0)
       const vh = by - (pad + th) - pad
-      Z.text(b - pad, pad + th / 2 + max(0, vh - th) / 2, wert, gr(max(th, min(vh + th, 44))), fg, 'end', b * 0.55, true)
+      Z.text(b - pad, pad + th / 2 + max(0, vh - th) / 2, wert, gr(max(th, min(vh + th, 44))), tf, 'end', b * 0.55, true)
       Z.rund(pad, by, b - 2 * pad, bh, 3, C.spur)
       if (anteil > 0) Z.rund(pad, by, max(2, (b - 2 * pad) * anteil), bh, 3, fg)
       if (zt) Z.text(b - pad, h - pad - th / 2, zt, gr(th), C.gelb, 'end', b - 2 * pad)
@@ -225,11 +299,11 @@
         Z.rund(bx, bt, bb, bhoch, 3, C.spur)
         if (anteil > 0) { const f = max(2, bhoch * anteil); Z.rund(bx, bt + bhoch - f, bb, f, 3, fg) }
       }
-      Z.text(b / 2, h - pad - zh - vh / 2, wert, gr(vh), fg, 'middle', b - 2 * pad, true)
+      Z.text(b / 2, h - pad - zh - vh / 2, wert, gr(vh), tf, 'middle', b - 2 * pad, true)
       if (zt) Z.text(b / 2, h - pad - th / 2, zt, gr(th), C.gelb, 'middle', b - 2 * pad)
     } else if (d === 'kurve') {
       Z.text(tx, pad + th / 2, q.titel, gr(th), C.titel, 'start', max(8, b * 0.5 - (tx - pad)))
-      Z.text(b - pad, pad + th / 2, wert, gr(th * 1.3), fg, 'end', b * 0.48, true)
+      Z.text(b - pad, pad + th / 2, wert, gr(th * 1.3), tf, 'end', b * 0.48, true)
       const px = pad, py = 2 * pad + th, pb = b - 2 * pad, ph = h - 3 * pad - th - (zt ? th : 0)
       if (ph > 4) {
         Z.rechteck(px, py + ph, pb, 1, C.linie)
@@ -246,103 +320,59 @@
     } else {
       Z.text(tx, pad + th / 2, q.titel, gr(th), C.titel, 'start', tb)
       const vy = pad + th + (h - 2 * pad - th - (zt ? th : 0)) / 2
-      Z.text(b - pad, vy, wert, gr(min(h * 0.42, 52)), fg, 'end', b - 2 * pad, true)
+      Z.text(b - pad, vy, wert, gr(min(h * 0.42, 52)), P.jet ? fg : tf, 'end', b - 2 * pad, true)
       if (zt) Z.text(b - pad, h - pad - th / 2, zt, gr(th), C.gelb, 'end', b - 2 * pad)
     }
   }
 
   const STILE = {
-    electric: { name: 'Electric 0.6.1', hintergrund: C.bg, flaeche: electricFlaeche, platz: electricPlatz, zahlKomma: true,
-      texte: { de: { scharf: 'SCHARF', motorAus: 'MOTOR AUS', fluege: '8 Flüge' }, en: { scharf: 'ARMED', motorAus: 'MOTOR OFF', fluege: '8 flights' } } },
+    electric: { name: 'Electric 0.14.0', hintergrund: C.bg, flaeche: electricFlaeche, platz: electricPlatz, zahlKomma: true,
+      texte: { de: { ok: 'OK', scharf: 'SCHARF', empfang: 'Empfang', fluege: '8 Flüge' }, en: { ok: 'OK', scharf: 'ARMED', empfang: 'Link', fluege: '8 flights' } } },
   }
 
-  // Jet 0.4.0: ansicht.lua und zeichnen.lua wie Electric (gleiche Farben, Kacheln, Kopfzeile); anders sind die
-  // Turbinen-Pille (Beispiel: läuft, grün), die Laufzeit statt Flugzeit und das Feld «Läufe» statt «Flüge»
-  STILE.jet = { ...STILE.electric, name: 'Jet 0.4.0',
-    texte: { de: { scharf: 'LÄUFT', fluege: '8 Läufe' }, en: { scharf: 'RUNNING', fluege: '8 runs' } } }
+  // Jet 0.11.0: ansicht.lua und zeichnen.lua wie Electric (gleiche Farben, Kacheln); anders sind die Turbinen-Pille
+  // (Beispiel: läuft, grün), der Empfangsbalken im Kopf, die Kompaktleiste (36 statt 47) und das Feld «Läufe»
+  STILE.jet = { ...STILE.electric, name: 'Jet 0.11.0', regeln: { jet: true, kopf: 'jet', kompaktKopf: 36 },
+    texte: { de: { ok: 'OK', scharf: 'LÄUFT', empfang: 'Empfang', fluege: '8 Läufe' }, en: { ok: 'OK', scharf: 'RUNNING', empfang: 'Link', fluege: '8 runs' } } }
 
-  // Heli 1.13.1 (src/heli/ansicht.lua, kern.lua): gleiche Farben und Kacheln; Titel mindestens 10 px, Einheit im Ring
-  // tiefer (r·0,42) und nicht fett, Status-Wert grösser. Eigene Kopfzeile: Modellname, Uhrzeit, Profil/Rate, Empfang, Senderakku.
-  function heliKopf(Z, k) {
-    const { s, W, kompakt } = Z.L
-    const hk = 56 * s
-    Z.rechteck(0, 0, W, hk, C.bg)
-    if (!kompakt) {
-      const SCH = [12, 14, 17, 20, 25, 34, 42]
-      const t = (x, ym, txt, i, f, ausr, fett, maxB) => Z.text(x, ym, txt, (SCH[i - 1] - 0.5) / (1.25 * s), f, ausr, maxB, fett)
-      t(14 * s, hk / 2, k.modell, 6, C.weiss, 'start', true, 300 * s)
-      t(W / 2, hk / 2, '17:18', 6, C.weiss, 'middle', false, 150 * s)
-      let x = W - 14 * s
-      const bb = 26 * s, bh = 34 * s
-      Z.rund(x - bb, hk / 2 - bh / 2 + 3 * s, bb, bh - 3 * s, 3 * s, C.gruen)
-      Z.rund(x - bb + 2 * s, hk / 2 - bh / 2 + 5 * s, bb - 4 * s, bh - 7 * s, 2 * s, C.bg)
-      Z.rechteck(x - bb / 2 - 5 * s, hk / 2 - bh / 2, 10 * s, 4 * s, C.gruen)
-      const fh = (bh - 11 * s) * 0.8
-      Z.rechteck(x - bb + 4 * s, hk / 2 + bh / 2 - 4 * s - fh, bb - 8 * s, fh, C.gruen)
-      x -= bb + 12 * s
-      for (let i = 4; i >= 1; i--) { const h = (6 + 5 * i) * s; Z.rechteck(x - 7 * s, hk / 2 + 13 * s - h, 6 * s, h, C.gruen); x -= 9 * s }
-      x -= 8 * s
-      t(x, hk / 2, k.T.profil, 3, C.weiss, 'end', true, 200 * s)
-    }
-    if (kompakt) {
-      // kompaktLeiste (kern.lua): Kachel über die Breite mit Flugzeit, Pille, Profil/Rate und Empfangsbalken
-      const kk = min(W / 784, Z.L.H / 316)
-      const rd = 6 * kk, hs = 30 * kk, y0 = 2 * kk, ym = y0 + hs / 2
-      Z.rund(rd, y0, W - 2 * rd, hs, 6 * kk, C.rand)
-      Z.rund(rd + 1, y0 + 1, W - 2 * rd - 2, hs - 2, 6 * kk - 1, C.kachel)
-      Z.text(rd + 12 * kk, ym, '4:26', 20 * kk * 0.9 / (1.25 * s), C.weiss, 'start', 90 * kk, true)
-      const pb = Z.breite(k.T.scharf, 13) + 22 * kk, ph = 24 * kk
-      Z.rund(rd + 220 * kk - pb, ym - ph / 2, pb, ph, ph / 2, C.gruen)
-      Z.text(rd + 220 * kk - pb / 2, ym, k.T.scharf, 13, C.aufHell, 'middle', pb, true)   // Heli aufHellFl
-      Z.text(rd + 236 * kk, ym, k.T.profil, 14 * kk / (1.25 * s), C.weiss, 'start', 240 * kk, true)
-      let xb = W - rd - 14 * kk
-      for (let i = 4; i >= 1; i--) { const h = (4 + 4 * i) * kk; Z.rechteck(xb - 5 * kk, ym + 10 * kk - h, max(2, floor(5 * kk)), h, C.gruen); xb -= 8 * kk }
-      return
-    }
-    Z.rechteck(0, floor(hk), W, max(1, floor(2 * s)), C.linie)
-  }
-  STILE.heli = { ...STILE.electric, name: 'Heli 1.13.1', regeln: { thMin: 10, heli: true },
+  // Heli 1.20.0 (src/heli/ansicht.lua, kern.lua, kopf.lua): gleiche Farben und Kacheln; Titel mindestens 10 px, Einheit
+  // im Ring tiefer (r·0,42) und nicht fett, Status-Wert grösser. Kopfleiste und Kompaktleiste wie Glider (Massstab
+  // der Leisten ohne den Faktor 0,72 der Kompaktansicht).
+  STILE.heli = { ...STILE.electric, name: 'Heli 1.20.0', regeln: { thMin: 10, heli: true },
     flaeche(svg, a, k) {
-      const L = layout(a.breite, a.hoehe)
-      L.kh = Math.max(...((k.reserviert || []).filter((r) => r.y <= 0 && r.b >= a.breite).map((r) => r.h)), 0) || L.kh
+      const kompakt = a.hoehe < a.breite * 0.5
+      const L = { W: a.breite, H: a.hoehe, kompakt, s: kompakt ? min(a.breite / 784, a.hoehe / 316) : min(a.breite / 800, a.hoehe / 480) }
       const Z = zeichner(svg, L)
       Z.rechteck(0, 0, a.breite, a.hoehe, C.bg)
-      heliKopf(Z, k)
+      const kopf = KOPF.heli(k.T, k, L.W)
+      if (kompakt) kompaktleiste(Z, floor(36 * L.s), k, kopf)
+      else kopfleiste(Z, kopf)
     },
-    texte: { de: { scharf: 'SCHARF', profil: 'Profil 1 / Rate 1' }, en: { scharf: 'ARMED', profil: 'Profile 1 / Rate 1' } } }
+    texte: { de: { ok: 'OK', scharf: 'SCHARF', gov: 'AKTIV', phase: 'Standard-Flugphase', empfang: 'Empfang' },
+      en: { ok: 'OK', scharf: 'ARMED', gov: 'ACTIVE', phase: 'Standard flight mode', empfang: 'RSSI' } } }
 
-  // ---------- Glider 0.5.0 (src/glider/platz.lua, zeichnen.lua): eigene Palette, eckige Kacheln, Titel grau und mittig ----------
-  // leer = leere Balken-/Spurfläche, mark = Markierung und Haupttext, der im Dunkeln weiss ist (Glider 0.8, DLG 0.4, Gas 1.15)
-  const GD = tabelle({
-    bg: [14, 17, 22], panel: [22, 27, 34], rand: [48, 54, 61], text: [230, 237, 243], dim: [139, 148, 158], grau: [75, 85, 99],
-    blau: [59, 130, 246], gruen: [34, 197, 94], orange: [245, 158, 11], rot: [239, 68, 68], dunkel: [11, 13, 16], hblau: [96, 165, 250], weiss: [255, 255, 255],
-    leer: [11, 13, 16], mark: [255, 255, 255], aufRot: [11, 13, 16],
-  })
-  const GH = tabelle({
-    bg: [236, 240, 244], panel: [255, 255, 255], rand: [203, 210, 218], text: [24, 29, 36], dim: [84, 94, 108], grau: [150, 160, 172],
-    blau: [29, 98, 216], gruen: [22, 150, 70], orange: [214, 118, 0], rot: [212, 36, 36], dunkel: [11, 13, 16], hblau: [29, 98, 216], weiss: [255, 255, 255],
-    leer: [228, 233, 239], mark: [24, 29, 36], aufRot: [255, 255, 255],   // Schrift auf Rot/Blau im Hellen weiss
-  })
+  // ---------- Glider 0.10.1 (src/glider/platz.lua, zeichnen.lua, kopf.lua, kompakt.lua): eckige Kacheln, Titel mittig ----------
+  // Schlüssel wie zeichnen.lua von Glider, DLG und Gas: blau/hblau = Akzent, leer = leere Balken-/Spurfläche,
+  // mark = Markierung und Haupttext
+  const gliderTab = (e) => ({ bg: e.bg, panel: e.panel, rand: e.rand, text: e.text, dim: e.dim, grau: e.grau, blau: e.akzent, gruen: e.gruen,
+    orange: e.orange, rot: e.rot, dunkel: e.dunkel, hblau: e.akzent, weiss: '#ffffff', leer: e.leer, mark: e.text, aufRot: e.aufRot })
+  const GD = gliderTab(ED), GH = gliderTab(EH)
   const G = { ...GD }
 
-  function gliderFlaeche(svg, a, k) {
-    const L = layout(a.breite, a.hoehe)
+  // Kopf von Glider, DLG und Gas: Vollbild = Kopfleiste (44 hoch) mit Platz für die Meldezeile darunter, Kompaktansicht =
+  // schmale Leiste (36 hoch). Massstab der Leisten wie Z.layout dieser Luas (ohne den Faktor 0,72).
+  function gliderKopf(svg, a, k, art) {
+    const kompakt = a.hoehe < a.breite * 0.5
+    const L = { W: a.breite, H: a.hoehe, kompakt, s: kompakt ? min(a.breite / 784, a.hoehe / 316) : min(a.breite / 800, a.hoehe / 480) }
     const Z = zeichner(svg, L)
-    const band = Math.max(0, ...((k.reserviert || []).filter((r) => r.y <= 0 && r.b >= a.breite).map((r) => r.h)))
+    const kopf = KOPF[art](k.T, k, L.W)
+    if (kompakt && kopf.kompakt) kompaktleiste(Z, floor(36 * L.s), k, kopf)
+    else kopfleiste(Z, kopf)
+  }
+  function gliderFlaeche(svg, a, k) {
+    const Z = zeichner(svg, layout(a.breite, a.hoehe))
     Z.rechteck(0, 0, a.breite, a.hoehe, G.bg)
-    if (!band) return
-    // Kopfzeile wie im Simulatorbild: umrandete Pillen links (Flugphase, Motor), rechts Empfang und Flug (Beispielzustand)
-    const kh = Math.min(band, Math.round(44 * L.s / (L.kompakt ? 0.72 : 1) * (L.kompakt ? 0.8 : 1)))
-    const ph = Math.max(16, Math.round(26 * L.s)), ym = kh / 2
-    let x = 6 * L.s
-    for (const [t, f] of [[k.T.phase, G.blau], [k.T.motorAus, G.gruen]]) {
-      const b = Z.breite(t, 13) + 22 * L.s
-      Z.rund(x, ym - ph / 2, b, ph, ph / 2, f)
-      Z.rund(x + 2, ym - ph / 2 + 2, b - 4, ph - 4, ph / 2 - 2, G.bg)
-      Z.text(x + b / 2, ym, t, 13, f, 'middle', b)
-      x += b + 6 * L.s
-    }
-    Z.text(a.breite - 8 * L.s, ym, k.T.rechts, 14, G.text, 'end', a.breite / 3)
+    gliderKopf(svg, a, k, 'glider')
   }
 
   function gliderPlatz(svg, b, h, q, k) {
@@ -398,22 +428,22 @@
     } else if (d === 'status') {
       const tg = min(16, max(11, h * 0.22))
       Z.text(b / 2, tg * 0.75 + 2, q.titel, gr(tg), G.dim, 'middle', b - 8)
-      Z.text(b / 2, tg + 4 + (h - tg - 4) / 2, q.statusText, gr(min(40, (h - tg) * 0.55)), q.statusFarbe || G.text, 'middle', b - 10)
+      Z.text(b / 2, tg + 4 + (h - tg - 4) / 2, q.statusText, gr(min(40, (h - tg) * 0.55)), sfarbe(q.statusFarbe || G.text), 'middle', b - 10)
     } else {
       const tg = min(16, max(11, h * 0.2))
       Z.text(b / 2, tg * 0.75 + 2, q.titel, gr(tg), G.dim, 'middle', b - 8)
       const unten = zt && h >= 70 ? tg : 0
       const vh = min(64, (h - tg - unten) * 0.62)
-      Z.text(b / 2, tg + 4 + (h - tg - unten - 4) / 2, wert, gr(vh), q.farbeWert || G.text, 'middle', b - 10)
+      Z.text(b / 2, tg + 4 + (h - tg - unten - 4) / 2, wert, gr(vh), sfarbe(q.farbeWert || G.text), 'middle', b - 10)
       if (unten) Z.text(b / 2, h - tg * 0.7, zt, gr(tg * 0.85), G.dim, 'middle', b - 8)
     }
   }
-  STILE.glider = { name: 'Glider 0.5.0', hintergrund: G.bg, flaeche: gliderFlaeche, platz: gliderPlatz, zahlKomma: true,
-    texte: { de: { phase: 'STANDARD-FLUGPHASE', motorAus: 'MOTOR AUS', rechts: 'Empfang 92 %   Flug 1/3', zMin: 'Min', zMax: 'Max', zMittel: 'Ø' },
-      en: { phase: 'STANDARD FLIGHT MODE', motorAus: 'MOTOR OFF', rechts: 'Signal 92 %   Flight 1/3', zMin: 'Min', zMax: 'Max', zMittel: 'Ø' } } }
+  STILE.glider = { name: 'Glider 0.10.1', hintergrund: G.bg, flaeche: gliderFlaeche, platz: gliderPlatz, zahlKomma: true,
+    texte: { de: { ok: 'OK', phase: 'STANDARD-FLUGPHASE', motorAus: 'MOTOR AUS', motorAusK: 'MOT. AUS', empfang: 'Empfang', zMin: 'Min', zMax: 'Max', zMittel: 'Ø' },
+      en: { ok: 'OK', phase: 'STANDARD FLIGHT MODE', motorAus: 'MOTOR OFF', motorAusK: 'MOT. OFF', empfang: 'Link', zMin: 'Min', zMax: 'Max', zMittel: 'Ø' } } }
 
-  // ---------- DLG 0.2.0 (src/dlg/ansicht.lua, zeichnen.lua): Palette wie Glider, Kacheln ohne Rand, Werte hellblau ----------
-  // Statusleiste und Meldezeile oben (Z.kopf) und Seitentasten FLUG / F3K / STARTS unten (Z.tasten) zeichnet DLG selbst.
+  // ---------- DLG 0.6.0 (src/dlg/ansicht.lua, zeichnen.lua, kopf.lua): Farben wie Glider, Kacheln ohne Rand, Werte im Akzent ----------
+  // Kopfleiste und Meldezeile oben (kopf.lua) und Seitentasten FLUG / F3K / STARTS unten (Z.tasten) zeichnet DLG selbst.
   const DLG_PHASE = hex([196, 181, 253])   // Z.PHASE[5], Beispielphase «Thermik» wie im Simulatorbild
   const dlgL = (W, H) => ({ W, H, s: min(W / 800, H / 480), kompakt: false })
   function dlgFeld(Z, x, y, b, h, r, f, dicke) {   // Z.feld: Rand in Farbe f, innen panel
@@ -425,20 +455,14 @@
     const Z = zeichner(svg, L)
     const W = a.breite, H = a.hoehe
     Z.rechteck(0, 0, W, H, G.bg)
-    // Statusleiste: Pille «OK» links, Modellname und Seite rechts
-    const sb = floor(44 * s), ph = max(22, floor(28 * s)), py = floor((sb - ph) / 2), gp = floor(6 * s)
-    Z.rechteck(0, 0, W, sb, G.panel)
-    const gr = ph * 0.92 / (1.25 * s)
-    const zb = max(112 * s, Z.breite(k.T.ok, gr) + 24 * s)
-    Z.rund(8 * s, py, zb, ph, ph / 2, G.gruen)
-    Z.text(8 * s + zb / 2, py + ph / 2, k.T.ok, gr, G.dunkel, 'middle', zb - ph * 0.3)
-    Z.text(W - 10 * s, sb / 2, k.T.rechts, 16, G.text, 'end', W - 10 * s - zb - 30 * s)
+    gliderKopf(svg, a, k, 'dlg')
+    const gp = floor(6 * s)
     // Seitentasten unten, FLUG ist die aktive Seite
     const kh = max(40 * s, 32), kb = (W - 4 * gp) / 3, d = max(1, floor(2 * s))
     k.T.tasten.forEach((t, i) => {
       const x = gp + i * (kb + gp), y = H - gp - kh, f = i === 0 ? G.hblau : G.text
       dlgFeld(Z, x, y, kb, kh, 8 * s, f, d)
-      Z.text(x + kb / 2, y + kh / 2, t, 14, f, 'middle', kb - 12 * s)
+      Z.text(x + kb / 2, y + kh / 2, t, 14, G.text, 'middle', kb - 12 * s)   // Z.knopf: Schrift immer Haupttext (0.6.0)
     })
   }
 
@@ -449,6 +473,7 @@
     Z.rechteck(0, 0, b, h, q.hintergrund || G.panel)
     if (q.leer) return
     const fg = q.farbeWert || G.hblau
+    const tf = sfarbe(fg)   // Z.text: farbige Schrift im Hellen dunkler
     const th = min(18, max(9, h * 0.2)), pad = max(4, floor(8 * s)), tb = max(8, b - 2 * pad)
     const vz = q.w === 'lua:vario' && !q.zeit && parseFloat(String(q.zahlText).replace(',', '.')) > 0.05 ? '+' : ''
     const zahl = q.zeit ? q.zeitText : vz + q.zahlText
@@ -469,16 +494,16 @@
       if (q.anteil > 0) Z.bogen(cx, cy, ri, r, 225, 225 + q.anteil * 270, fg)
       Z.text(cx, cy - r * 0.08, zahl, gr(r * 0.62), G.mark, 'middle', 2 * ri - 4)
       if (q.einheit && !q.zeit) Z.text(cx, cy + r * 0.38, q.einheit, gr(max(8, r * 0.2)), G.dim, 'middle', 2 * ri - 4)
-      if (zt) Z.text(cx, h - pad - th / 2, zt, gr(th), G.hblau, 'middle', b - 2 * pad)
+      if (zt) Z.text(cx, h - pad - th / 2, zt, gr(th), G.dim, 'middle', b - 2 * pad)
     } else if (d === 'balken_w') {
       Z.text(pad, pad + th / 2, q.titel, gr(th), G.dim, 'start', max(8, b * 0.5))
       const bh = max(6, floor(h * 0.22))
       const by = h - pad - bh - (zt ? th : 0)
       const vh = by - (pad + th) - pad
-      Z.text(b - pad, pad + th / 2 + max(0, vh - th) / 2, wert, gr(max(th, min(vh + th, 44))), fg, 'end', b * 0.55)
+      Z.text(b - pad, pad + th / 2 + max(0, vh - th) / 2, wert, gr(max(th, min(vh + th, 44))), tf, 'end', b * 0.55)
       Z.rechteck(pad, by, b - 2 * pad, bh, G.leer)
       if (q.anteil > 0) Z.rechteck(pad, by, max(2, (b - 2 * pad) * q.anteil), bh, fg)
-      if (zt) Z.text(b - pad, h - pad - th / 2, zt, gr(th), G.hblau, 'end', b - 2 * pad)
+      if (zt) Z.text(b - pad, h - pad - th / 2, zt, gr(th), G.dim, 'end', b - 2 * pad)
     } else if (d === 'balken_s') {
       Z.text(b / 2, pad + th / 2, q.titel, gr(th), G.dim, 'middle', tb)
       const vh = min(30, max(12, h * 0.16)), zh = zt ? th : 0
@@ -488,11 +513,11 @@
         Z.rechteck(bx, bt, bb, bhoch, G.leer)
         if (q.anteil > 0) { const f = max(2, bhoch * q.anteil); Z.rechteck(bx, bt + bhoch - f, bb, f, fg) }
       }
-      Z.text(b / 2, h - pad - zh - vh / 2, wert, gr(vh), fg, 'middle', b - 2 * pad)
-      if (zt) Z.text(b / 2, h - pad - th / 2, zt, gr(th), G.hblau, 'middle', b - 2 * pad)
+      Z.text(b / 2, h - pad - zh - vh / 2, wert, gr(vh), tf, 'middle', b - 2 * pad)
+      if (zt) Z.text(b / 2, h - pad - th / 2, zt, gr(th), G.dim, 'middle', b - 2 * pad)
     } else if (d === 'kurve') {
       Z.text(pad, pad + th / 2, q.titel, gr(th), G.dim, 'start', max(8, b * 0.5))
-      Z.text(b - pad, pad + th / 2, wert, gr(th * 1.3), fg, 'end', b * 0.48)
+      Z.text(b - pad, pad + th / 2, wert, gr(th * 1.3), tf, 'end', b * 0.48)
       const px = pad, py = 2 * pad + th, pb = b - 2 * pad, ph = h - 3 * pad - th - (zt ? th : 0)
       if (ph > 4) {
         Z.rechteck(px, py + ph, pb, 1, G.rand)
@@ -503,19 +528,19 @@
           vor = [sx, sy]
         }
       }
-      if (zt) Z.text(b - pad, h - pad - th / 2, zt, gr(th), G.hblau, 'end', b - 2 * pad)
+      if (zt) Z.text(b - pad, h - pad - th / 2, zt, gr(th), G.dim, 'end', b - 2 * pad)
     } else {
       Z.text(pad, pad + th / 2, q.titel, gr(th), G.dim, 'start', tb)
       const vy = pad + th + (h - 2 * pad - th - (zt ? th : 0)) / 2
-      Z.text(b - pad, vy, wert, gr(min(h * 0.42, 52)), fg, 'end', b - 2 * pad)
-      if (zt) Z.text(b - pad, h - pad - th / 2, zt, gr(th), G.hblau, 'end', b - 2 * pad)
+      Z.text(b - pad, vy, wert, gr(min(h * 0.42, 52)), tf, 'end', b - 2 * pad)
+      if (zt) Z.text(b - pad, h - pad - th / 2, zt, gr(th), G.dim, 'end', b - 2 * pad)
     }
   }
-  STILE.dlg = { name: 'DLG 0.2.0', hintergrund: G.bg, flaeche: dlgFlaeche, platz: dlgPlatz, zahlKomma: true,
-    texte: { de: { ok: 'OK', rechts: 'Testmodell  1/3', phase: 'Thermik', tasten: ['FLUG', 'F3K', 'STARTS'] },
-      en: { ok: 'OK', rechts: 'Test model  1/3', phase: 'Thermal', tasten: ['FLIGHT', 'F3K', 'LAUNCHES'] } } }
+  STILE.dlg = { name: 'DLG 0.6.0', hintergrund: G.bg, flaeche: dlgFlaeche, platz: dlgPlatz, zahlKomma: true,
+    texte: { de: { ok: 'OK', phase: 'Thermik', tasten: ['FLUG', 'F3K', 'STARTS'] },
+      en: { ok: 'OK', phase: 'Thermal', tasten: ['FLIGHT', 'F3K', 'LAUNCHES'] } } }
 
-  // ---------- Gas Engine ECU 1.10.0 / Carb 0.10.0 (src/gas_ecu/ansicht.lua, gleich für Carb): Palette wie Glider, runde Kacheln ----------
+  // ---------- Gas Engine ECU 1.17.0 / Carb 0.17.0 (src/gas_ecu/ansicht.lua, gleich für Carb): Farben wie Glider, runde Kacheln ----------
   function gasPlatz(svg, b, h, q, k) {
     const L = layout(k.ansicht.breite, k.ansicht.hoehe)
     const Z = zeichner(svg, L)
@@ -526,8 +551,9 @@
     const fb = q.farbeWert || G.hblau
     const wf = G.text
     const wert = q.zeit ? q.zeitText : (q.einheit ? `${q.zahlText} ${q.einheit}` : q.zahlText)
-    const zl = q.zusatz && q.zusatz !== 'keine' ? `${{ min: 'min', max: 'max', mittel: 'Ø' }[q.zusatz]} ${q.zahlText}` : null
+    const zl = q.zusatz && q.zusatz !== 'keine' ? `${{ min: 'Min', max: 'Max', mittel: 'Ø' }[q.zusatz]} ${q.zahlText}` : null
     k.symbol(svg, q, q.darstellung === 'status' ? (q.statusFarbe || wf) : fb)
+    const sg = sfarbe(G.gruen)   // grüne Schrift (Z.text stellt sie im Hellen um)
     const th = max(15, 16 * s)
     const d = q.darstellung
     // Darstellungen des Luas (ab Gas Engine 1.11.0 / 0.11.0), nach dem Simulatorbild «16 Studio Zylinder und Tank» (Beispielwerte)
@@ -546,7 +572,7 @@
         const f = 0.62 - i * 0.02
         Z.rechteck(x0 + 2, top + sh * (1 - f), sb - 4, sh * f - 3, G.gruen)
         Z.rechteck(x0 - 2 * s, top + sh * (1 - f) - 4 * s, sb + 4 * s, 2, G.text)
-        Z.text(cx, top + sh + 18 * s, `${142 - i * 4}°`, tg, G.gruen, 'middle', sb + 20 * s)
+        Z.text(cx, top + sh + 18 * s, `${142 - i * 4}°`, tg, sg, 'middle', sb + 20 * s)
       }
       Z.text(b / 2, h - 14 * s, 'Diff 4°   |   max 151°', 12, G.dim, 'middle', b - 8 * s)
       return
@@ -558,18 +584,18 @@
       Z.rechteck(sx + 2, sy + shh * 0.28, sw - 4, shh * 0.72 - 2, G.gruen)
       for (let xx = sx - 4 * s; xx < sx + sw + 10 * s; xx += 6 * s) Z.rechteck(xx, sy + shh * 0.85, 3 * s, 1, G.orange)
       const tx = sx + sw + 10 * s
-      const z = [['72 %', 20, G.gruen], ['1830 ml', 12, G.text], ['', 6], [k.T.verbr, 12, G.text], [k.T.fluss, 12, G.text], ['', 6], [k.T.restzeit, 12, G.dim], [k.T.restWert, 15, G.text]]
+      const z = [['72 %', 20, sg], ['1830 ml', 12, G.text], ['', 6], [k.T.verbr, 12, G.text], [k.T.fluss, 12, G.text], ['', 6], [k.T.restzeit, 12, G.dim], [k.T.restWert, 15, G.text]]
       let y = sy + 10 * s
       for (const [t, g, f] of z) { if (t) Z.text(tx, y, t, g, f, 'start', b - tx - 6 * s); y += (g + 6) * s }
       const kb = min(b - tx - 8 * s, 140 * s), kh = 26 * s
       Z.rund(b - kb - 10 * s, h - kh - 10 * s, kb, kh, 4 * s, G.blau); Z.rund(b - kb - 10 * s + 1, h - kh - 10 * s + 1, kb - 2, kh - 2, 4 * s - 1, G.panel)
-      Z.text(b - kb / 2 - 10 * s, h - kh / 2 - 10 * s, k.T.vollgetankt, 12, G.hblau, 'middle', kb - 6)
+      Z.text(b - kb / 2 - 10 * s, h - kh / 2 - 10 * s, k.T.vollgetankt, 12, G.text, 'middle', kb - 6)
       return
     }
     if (d === 'zahl' || d === 'status') {
       Z.text(b / 2, th * 0.6 + 2 * s, q.titel, 13, G.dim, 'middle', b - 8 * s)
       const ym = (h + th) / 2 - (zl ? 6 * s : 0)
-      Z.text(b / 2, ym, d === 'status' ? q.statusText : wert, d === 'status' ? 20 : 24, d === 'status' ? (q.statusFarbe || wf) : wf, 'middle', b - 8 * s, true)
+      Z.text(b / 2, ym, d === 'status' ? q.statusText : wert, d === 'status' ? 20 : 24, d === 'status' ? sfarbe(q.statusFarbe || wf) : wf, 'middle', b - 8 * s, true)
       if (zl) Z.text(b / 2, h - 9 * s, zl, 12, G.dim, 'middle', b - 8 * s)
     } else if (d === 'ring') {
       Z.text(b / 2, 4 * s + th / 2, q.titel, 13, G.dim, 'middle', b - 10 * s)
@@ -608,48 +634,33 @@
       if (zl) Z.text(b / 2, h - 7 * s, zl, 12, G.dim, 'middle', b - 6 * s)
     }
   }
-  // Kopfzeile wie im Simulatorbild (Beispielzustand): Pillen links, Modell und Motor rechts
+  // Kopf wie Glider: Kopfleiste (Zustand, Motor | VFR, Flugzeit) bzw. Kompaktleiste; darunter Platz für die Meldezeile
   function gasFlaeche(svg, a, k) {
-    const L = layout(a.breite, a.hoehe)
-    const Z = zeichner(svg, L)
+    const Z = zeichner(svg, layout(a.breite, a.hoehe))
     Z.rechteck(0, 0, a.breite, a.hoehe, G.bg)
-    const band = Math.max(0, ...((k.reserviert || []).filter((r) => r.y <= 0 && r.b >= a.breite).map((r) => r.h)))
-    if (!band) return
-    // Kopfband in panel (zeichnen.lua); Zustandspille gefüllt mit dunkler Schrift, weitere Pillen nur mit Rand (innen panel)
-    if (!L.kompakt) Z.rechteck(0, 0, a.breite, band, G.panel)
-    const ym = min(band, 44 * L.s) / 2, ph = max(22, floor(28 * L.s)), d = max(1, floor(2 * L.s))
-    let x = 6 * L.s
-    k.T.pillen.forEach(([t, f], i) => {
-      const fa = f === 'gruen' ? G.gruen : G.rot
-      const b = Z.breite(t, 15) + 22 * L.s
-      Z.rund(x, ym - ph / 2, b, ph, ph / 2, fa)
-      if (i > 0) Z.rund(x + d, ym - ph / 2 + d, b - 2 * d, ph - 2 * d, ph / 2 - d, G.panel)
-      // Gas (C.auf in zeichnen.lua): auf Grün und Rot im hellen Design weiss, im dunklen R(11, 13, 16) wie aufRot
-      Z.text(x + b / 2, ym, t, 15, i === 0 ? G.aufRot : fa, 'middle', b)
-      x += b + 6 * L.s
-    })
-    Z.text(a.breite - 8 * L.s, ym, k.T.rechts, 14, G.text, 'end', a.breite * 0.4)
+    gliderKopf(svg, a, k, 'gas')
   }
   const GAS_DE = { zylinder: 'Zylinder', tank: 'Kraftstoff', verbr: 'Verbr. 720 ml', fluss: 'Fluss 38 ml/min', restzeit: 'Restzeit', restWert: 'ca. 48 min', vollgetankt: 'VOLLGETANKT' }
   const GAS_EN = { zylinder: 'Cylinders', tank: 'Fuel', verbr: 'Used 720 ml', fluss: 'Flow 38 ml/min', restzeit: 'Time left', restWert: 'approx. 48 min', vollgetankt: 'REFUELLED' }
-  const GAS = { hintergrund: G.bg, flaeche: gasFlaeche, platz: gasPlatz, zahlKomma: true }
-  STILE.gas_ecu = { ...GAS, name: 'Gas Engine ECU 1.11.0',
-    texte: { de: { pillen: [['LÄUFT', 'gruen'], ['ZÜNDUNG EIN', 'rot']], rechts: 'ECU 15,2 V   Motor 1/3', ...GAS_DE }, en: { pillen: [['RUNNING', 'gruen'], ['IGNITION ON', 'rot']], rechts: 'ECU 15.2 V   Motor 1/3', ...GAS_EN } } }
-  STILE.gas_carb = { ...GAS, name: 'Gas Engine Carb 0.11.0',
-    texte: { de: { pillen: [['LÄUFT', 'gruen'], ['ZÜNDUNG EIN', 'rot']], rechts: 'Motor 1/3', ...GAS_DE }, en: { pillen: [['RUNNING', 'gruen'], ['IGNITION ON', 'rot']], rechts: 'Motor 1/3', ...GAS_EN } } }
+  // hellText: Ersatz für fast weisse Studio-Farben im hellen Design (Gas 1.17.0: Haupttext R(90, 85, 90))
+  const GAS = { hintergrund: G.bg, flaeche: gasFlaeche, platz: gasPlatz, zahlKomma: true, hellText: [90, 85, 90] }
+  const GAS_KOPF_DE = { ok: 'LÄUFT', motor: 'MOTOR LÄUFT', empfang: 'Empfang' }, GAS_KOPF_EN = { ok: 'RUNNING', motor: 'ENGINE RUNNING', empfang: 'Empfang' }
+  STILE.gas_ecu = { ...GAS, name: 'Gas Engine ECU 1.17.0', texte: { de: { ...GAS_KOPF_DE, ...GAS_DE }, en: { ...GAS_KOPF_EN, ...GAS_EN } } }
+  STILE.gas_carb = { ...GAS, name: 'Gas Engine Carb 0.17.0', texte: { de: { ...GAS_KOPF_DE, ...GAS_DE }, en: { ...GAS_KOPF_EN, ...GAS_EN } } }
 
-  // Studio-Farbregel der Luas, nur im hellen Design: fast weiss oder grau (L >= 0,85, max - min <= 24) -> Text R(24, 29, 36),
-  // sonst ab L >= 0,6 gleicher Farbton auf L = 0,45 abgedunkelt; dunklere Farben bleiben
-  function hellFarbe(f) {
+  // Studio-Farbregel der Luas, nur im hellen Design: fast weiss oder grau (L >= 0,85, max - min <= 24) -> Text R(24, 29, 36)
+  // (ersatz: Gas nimmt den Haupttext R(90, 85, 90)), sonst ab L >= 0,6 gleicher Farbton auf L = 0,45 abgedunkelt;
+  // dunklere Farben bleiben
+  function hellFarbe(f, ersatz) {
     const [r, g, b] = f, l = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-    if (l >= 0.85 && max(r, g, b) - min(r, g, b) <= 24) return [24, 29, 36]
+    if (l >= 0.85 && max(r, g, b) - min(r, g, b) <= 24) return ersatz || [24, 29, 36]
     if (l >= 0.6) return [r, g, b].map((v) => floor(v * 0.45 / l + 0.5))
     return [r, g, b]
   }
   const GRUND_G = new Set([gliderFlaeche, dlgFlaeche, gasFlaeche])
   // Design setzen (true = hell): tauscht die Farbtabellen und den Hintergrund der Stile
   function design(hell) {
-    Object.assign(C, hell ? CH : CD); Object.assign(G, hell ? GH : GD)
+    Object.assign(E, hell ? EH : ED); Object.assign(C, hell ? CH : CD); Object.assign(G, hell ? GH : GD)
     for (const s of Object.values(STILE)) s.hintergrund = GRUND_G.has(s.flaeche) ? G.bg : C.bg
   }
   window.LUA_VORSCHAU = { stil: (lua) => STILE[lua] || null, layout, design, hellFarbe }

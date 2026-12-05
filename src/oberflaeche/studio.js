@@ -473,7 +473,7 @@ function platzInfo(p, stil) {
   if (stil && stil.zahlKomma && sprache === 'de' && stellen > 0) zahlText = zahlText.replace('.', ',')
   const mmss = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}` }
   // Helles Design: Farben aus der Studio-Datei nach der Regel der Luas; ein Platz mit eigenem Hintergrund behält sie
-  const sf = (f) => (stil && Array.isArray(f) && !Array.isArray(p.hintergrund) && designHell() ? LUA_VORSCHAU.hellFarbe(f) : f)
+  const sf = (f) => (stil && Array.isArray(f) && !Array.isArray(p.hintergrund) && designHell() ? LUA_VORSCHAU.hellFarbe(f, stil.hellText) : f)
   let farbeWert = p.farbe ? rgbHex(sf(p.farbe)) : null
   for (const z of p.stufen || []) if (wert >= z.ab) farbeWert = rgbHex(sf(z.farbe))
   const T = (stil && stil.texte && (stil.texte[sprache] || stil.texte.en)) || {}
@@ -1091,7 +1091,7 @@ function dekoFehler(d, a) {
 function dekoElement(d, i, a, s) {
   const g = dekoGrenzen(d, a)
   const lv = st.m && window.LUA_VORSCHAU && LUA_VORSCHAU.stil(st.m.lua)
-  const farbe = rgbHex(lv && Array.isArray(d.farbe) && designHell() ? LUA_VORSCHAU.hellFarbe(d.farbe) : d.farbe, '#c8ccd4')
+  const farbe = rgbHex(lv && Array.isArray(d.farbe) && designHell() ? LUA_VORSCHAU.hellFarbe(d.farbe, lv.hellText) : d.farbe, '#c8ccd4')
   const fehler = dekoFehler(d, a)
   const e = el('div', { class: `deko ${d.art}${i === st.gewaehltDeko ? ' gewaehlt' : ''}${fehler ? ' fehler' : ''}`, title: fehler || t('deko_' + d.art) })
   e.style.left = g.x * s + 'px'; e.style.top = g.y * s + 'px'; e.style.width = g.b * s + 'px'; e.style.height = g.h * s + 'px'; e.style.color = farbe

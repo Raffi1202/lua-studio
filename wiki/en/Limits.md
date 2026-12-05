@@ -2,7 +2,7 @@
 
 # Limits & «also when motor off»
 
-> **Pre-release:** «also when motor off» is tested on the Mac and with test scripts; the transmitter test on the X18RS follows.
+> **Note:** «also when motor off» is tested on the Mac and with test scripts; the transmitter test on the X18RS follows.
 
 - **Completely silent only with «Off».** An entry with both levels empty never switches an alarm off: the radio then uses the factory limit.
 - **Always sound, no tick box:** error codes and shutdown reasons (ECU, ESC, governor).

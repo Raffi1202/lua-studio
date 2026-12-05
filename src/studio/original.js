@@ -3,22 +3,24 @@
 // Studio-Datei schon kennt (Format 1/2). Grundlage: standard.ansichten aus der Beschreibung, dazu Farben wie in der
 // eingebauten Ansicht des Luas (seite1.lua) und auf X14/X18 umgerechnete Ansichten. Die Luas selbst ändern sich nicht.
 
-const W = [255, 255, 255], GRUEN = [64, 220, 110], BLAU = [64, 150, 240], HBLAU = [168, 212, 242]
+// Ab 0.17.0 Farben wie Ethos 26.2 (Luas seit 30.11.2026): Grün R(139, 194, 24); der Akzent (früher Blau und Hellblau)
+// hängt vom Design ab und wird darum nicht gespeichert: ohne eigene Farbe nimmt das Lua seinen Akzent.
+const W = [255, 255, 255], GRUEN = [139, 194, 24], BLAU = undefined, HBLAU = undefined
 
 // Farben je Wert wie in der eingebauten Ansicht (Ring: Bogenfarbe; Zahl: Farbe des Werts)
 const FARBEN = {
   electric: { 'lua:akku_proz': GRUEN, 'lua:strom': BLAU, 'lua:drehzahl': HBLAU, 'lua:reglertemp': GRUEN, 'lua:gas_proz': HBLAU,
     'lua:zelle': GRUEN, 'lua:verbraucht': W, 'lua:leistung': W, 'lua:hoehe': W, 'lua:speed': W, 'lua:rssi': GRUEN, 'lua:fluege': W },
-  // Jet 0.4.0 (seite1.lua): Ringe Drehzahl hellblau, EGT/Kraftstoff/ECU-Akku grün; Zahlen weiss, Empfang grün
+  // Jet 0.11.0 (seite1.lua): Ring Drehzahl im Akzent, EGT/Kraftstoff/ECU-Akku grün; Zahlen weiss, Empfang grün
   jet: { 'lua:drehzahl': HBLAU, 'lua:egt': GRUEN, 'lua:kraftstoff_proz': GRUEN, 'lua:ecu_akku': GRUEN, 'lua:fluss': W, 'lua:pumpe': W,
     'lua:schub': W, 'lua:hoehe': W, 'lua:speed': W, 'lua:empfang': GRUEN, 'lua:laeufe': W },
-  // Heli 1.13.1 (Simulatorbild «Normal»): Akku/Reglertemp grün, Drehzahl hellblau, Strom blau; Zelle grün, BEC/Verbraucht weiss
+  // Heli 1.20.0 (Simulatorbild «Normal»): Akku/Reglertemp grün, Drehzahl und Strom im Akzent; Zelle grün, BEC/Verbraucht weiss
   // Glider 0.5.0: Farben wie im Lua ohne Studio-Datei (keine eigenen Farben je Wert)
   glider: {},
   // Gas Engine ECU/Carb: Farben wie im Lua ohne Studio-Datei
   gas_ecu: {},
   gas_carb: {},
-  // DLG 0.2.0: Farben wie im Lua (Werte hellblau)
+  // DLG 0.6.0: Farben wie im Lua (Werte im Akzent)
   dlg: {},
   heli: { 'lua:akku_proz': GRUEN, 'lua:drehzahl': HBLAU, 'lua:strom': BLAU, 'lua:reglertemp': GRUEN, 'lua:zelle': GRUEN, 'lua:bec': W,
     'lua:verbraucht': W, 'lua:spannung': W, 'lua:rssi': GRUEN, 'lua:leistung': W, 'lua:fluege': W },

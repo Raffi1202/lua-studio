@@ -1,6 +1,6 @@
 {
  "lua": "gas_carb",
- "luaVersion": "0.15.1",
+ "luaVersion": "0.17.0",
  "formate": [
   1
  ],

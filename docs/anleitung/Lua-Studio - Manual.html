@@ -22,7 +22,7 @@
 </head>
 <body>
 <h1>Lua-Studio – Manual</h1>
-<p class="unter">Version 0.16.3 · 29 Nov 2026 · Deutsche Anleitung: «Lua-Studio - Anleitung»</p>
+<p class="unter">Version 0.17.0 · 5 Dec 2026 · Deutsche Anleitung: «Lua-Studio - Anleitung»</p>
 
 <h2>1. What is Lua-Studio?</h2>
 <p>Lua-Studio is a program for Mac and Windows that belongs to our Ethos Luas (Electric, Heli, Jet, Glider, Gas Engine, DLG).
@@ -42,9 +42,9 @@ operate the radio with mouse and keyboard, over a USB cable in the radio's <b>se
   <li>Mac (Apple silicon or Intel) or Windows PC (64-bit), USB data cable.</li>
   <li>The matching file from the GitHub release (“Releases” on the right of the repository page):
     <ul>
-      <li>Mac with Apple silicon: <code>Lua-Studio-0.16.3-mac-arm64.dmg</code></li>
-      <li>Mac with Intel: <code>Lua-Studio-0.16.3-mac-x64.dmg</code></li>
-      <li>Windows: <code>Lua-Studio-0.16.3-win-x64.exe</code></li>
+      <li>Mac with Apple silicon: <code>Lua-Studio-0.17.0-mac-arm64.dmg</code></li>
+      <li>Mac with Intel: <code>Lua-Studio-0.17.0-mac-x64.dmg</code></li>
+      <li>Windows: <code>Lua-Studio-0.17.0-win-x64.exe</code></li>
     </ul>
   </li>
 </ul>
@@ -123,6 +123,7 @@ tabs opens the prepare form from anywhere.</p>
   <li>At the top right you see how much space the settings need (entries, at most 1100).</li>
   <li>The studio draws the preview itself. It shows position, size and type; fonts and details only show on the radio (check with «Radio live» afterwards).</li>
   <li><b>Preview like the Lua</b> (from 0.6.0, Electric first): the preview draws boxes, top bar and the «Flights» field the way Electric draws them on the radio (colours, sizes, extra line MAX/MIN). It shows example values; the font is close to Ethos. The template <b>Original (like the Lua)</b> sets the layout and colours of the built-in display for all display sizes. <b>Not adjustable</b> via the studio file (Electric 0.6.1 draws them only in its built-in display): footers like «6S 23.1V», «at 46 A», «0.6 Wh», the «AUF 0» button (reset), the colour stripes on top of the boxes and titles that follow the language of the radio. The template hint lists the same. From 0.7.0 also for <b>Jet</b> (page 1 like the Lua; «runs» instead of «flights»), from 0.7.2 for <b>Heli</b> (own top bar with clock and profile/rate). From 0.7.3 also for <b>Glider</b> (own colours, square boxes; the full screen is scaled from the compact view below the top bar). From 0.8.0 also for <b>Gas Engine ECU and Carb</b> (full screen also scaled from the compact view). From 0.8.1 (with Gas Engine 1.11.0 / 0.11.0) the displays <b>Cylinders</b> (value «cylinder max») and <b>Tank</b> (value «tank %», with «REFUELLED») are available, each at most once per view, at least 160 × 220 px; the template «Original» uses them in full screen like page 1. Not adjustable: the RPM arc with colour zones and the top bar.</li>
+  <li><b>Current look of the Luas:</b> From 0.17.0 the preview draws all Luas in their current look: colours as in Ethos 26.2 (light and dark) and the header bar of each Lua in its factory setting (pills on the left, fields and page counter on the right, room for the message line below). The header bar is set in the widget menu on the radio (Display › Header bar), not yet in Lua-Studio.</li>
   <li><b>Theme light / dark</b> (from 0.16.0): All Luas have the setting «Theme» with «Like radio», «Light» and «Dark». When it is «Light» or «Dark», the preview shows that theme. With «Like radio», «Theme: Dark / Light» above the tools selects how the preview looks. In the light theme the preview converts the colours of the studio file like the Luas: near white becomes dark text, light colours are darkened. A box with its own background keeps its colours; if that background is dark, title and values stay light.</li>
   <li><b>Arrange automatically</b> (from 0.4.0): one click makes all gaps between the boxes and to the edge equal and fills the area.
       What is beside and below what stays. Next to it the mode:
