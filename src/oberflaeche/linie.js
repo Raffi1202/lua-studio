@@ -262,6 +262,57 @@
         zaehler: 'lua:fluege',
       },
     },
+    // Jet 0.13.0 (seite1.lua): Ringe Drehzahl, EGT, Kraftstoff %, ECU-Akku; darunter Spalte 1 STATUS und die
+    // Zählertaste «Läufe» (800 × 480: 6/434/192/40 wie Electric), Spalten 2–4 sechs Kacheln (Werk: Feld 1–6).
+    // Kompakt: vier Ringe, STATUS als erstes Feld, das letzte Feld sind die Läufe. Seite 4 «Turbinen» zeichnet das Lua
+    // selbst (keine Vorschau).
+    jet: {
+      ab: '0.13.0',
+      seiten: [
+        { n: 1, name: { de: 'Hauptseite', en: 'Main page' } },
+        { n: 2, name: { de: 'Elektrik', en: 'Electrics' } },
+        { n: 3, name: { de: 'Läufe', en: 'Runs' } },
+      ],
+      zaehler: { de: 'Zählertaste «Läufe», öffnet die Läufe-Seite', en: 'Counter button «Runs», opens the runs page' },
+      // felder.lua 0.13.0: Sensoren, Hersteller, Turbine, Grenzwerte, Warnungen, Alarm auch bei Turbine aus, Schalter,
+      // Ansagen, Felder und Skalen, Anzeige. Sensoren, Grenzwerte, «Alarm auch bei Turbine aus» und Felder setzt
+      // Lua-Studio nicht als Einstellung (Grenzwerte über die Tabelle «grenzen», Felder über die Ansichten).
+      menue: ['Hersteller', 'Turbine', 'grenzen', 'Warnungen', 'Schalter', 'Ansagen', 'Anzeige'],
+      gruppen: [
+        { name: { de: 'Turbine', en: 'Turbine' }, werte: ['drehzahl', 'egt', 'status', 'pumpe', 'fluss', 'schub', 'welle', 'gas_proz'] },
+        { name: { de: 'Kraftstoff', en: 'Fuel' }, werte: ['kraftstoff_proz', 'kraftstoff_ml'] },
+        { name: { de: 'Elektrik', en: 'Electrics' }, werte: ['ecu_akku', 'ecu_strom', 'rx_akku', 'rx_akku_2'] },
+        { name: { de: 'Flug', en: 'Flight' }, werte: ['hoehe', 'speed', 'laufzeit', 'laeufe'] },
+        { name: { de: 'Empfang', en: 'Signal' }, werte: ['empfang', 'empfang_2'] },
+      ],
+      // seite1.lua 0.13.0: EGT, Kraftstoff, ECU-Akku, Empfang und RX-Akku in der Zustandsfarbe (grün), die übrigen im
+      // Akzent; Zusatzzeile wie dort (Höchstwert, Tiefstwert oder keine); Bereiche der Ringe wie die bisherige Vorgabe
+      wertArt: {
+        'lua:drehzahl': { zusatz: 'max', min: 0, max: 130000 }, 'lua:egt': { zusatz: 'max', min: 350, max: 800, farbe: GRUEN },
+        'lua:kraftstoff_proz': { zusatz: 'keine', min: 0, max: 100, farbe: GRUEN },
+        'lua:ecu_akku': { zusatz: 'min', min: 6.6, max: 8.4, farbe: GRUEN },
+        'lua:fluss': { zusatz: 'keine' }, 'lua:pumpe': { zusatz: 'max' }, 'lua:schub': { zusatz: 'max' }, 'lua:hoehe': { zusatz: 'max' },
+        'lua:speed': { zusatz: 'max' }, 'lua:empfang': { zusatz: 'min', farbe: GRUEN }, 'lua:welle': { zusatz: 'max' },
+        'lua:rx_akku': { zusatz: 'min', farbe: GRUEN }, 'lua:empfang_2': { zusatz: 'keine', farbe: GRUEN },
+        'lua:rx_akku_2': { zusatz: 'keine', farbe: GRUEN }, 'lua:kraftstoff_ml': { zusatz: 'keine', farbe: GRUEN },
+        'lua:gas_proz': { zusatz: 'keine' }, 'lua:laufzeit': { zusatz: 'keine' }, 'lua:laeufe': { zusatz: 'keine' },
+      },
+      hinweise: {
+        original: { de: 'Die Hauptseite des Luas: vier Ringe, darunter Status und Läufe, rechts sechs Kacheln.', en: 'The main page of the Lua: four rings, below them status and runs, six tiles on the right.' },
+        gross: { de: 'Vier Ringe, darunter Status und drei Grossfelder; grosse Werte.', en: 'Four rings, below them status and three large fields; large values.' },
+        viele: { de: 'Statt der Ringe zwei Kachelreihen, darunter wie «Original».', en: 'Two rows of tiles instead of the rings, below them like «Original».' },
+      },
+      presets: {
+        ringe: ['lua:drehzahl', 'lua:egt', 'lua:kraftstoff_proz', 'lua:ecu_akku'],
+        gross: 'lua:status', grossArt: 'status',
+        kacheln: ['lua:fluss', 'lua:pumpe', 'lua:schub', 'lua:hoehe', 'lua:speed', 'lua:empfang'],
+        grosse: ['lua:fluss', 'lua:schub', 'lua:empfang'],
+        oben: ['lua:drehzahl', 'lua:egt', 'lua:kraftstoff_proz', 'lua:ecu_akku', 'lua:gas_proz', 'lua:rx_akku', 'lua:kraftstoff_ml', 'lua:laufzeit'],
+        kompakt: ['lua:status', 'lua:fluss', 'lua:pumpe', 'lua:schub', 'lua:hoehe', 'lua:speed', 'lua:empfang', 'lua:laeufe'],
+        kompaktErste: 'status',
+        zaehler: 'lua:laeufe',
+      },
+    },
   }
 
   // Gas Engine ECU 1.18.0 / Carb 0.18.0: nur das Preset «Original» (Seite «Motor»). Die Seiten 2 «Elektrik» und

@@ -200,6 +200,10 @@
     // Jet: Zustand · Turbinenstatus | VFR · Empfangsbalken · Senderakku
     jet: (T) => ({ seiten: 2, pillen: [pOk(T, 112), { t: T.scharf, f: 'gruen', voll: true }], felder: [VFR, 'balken', 'akku'],
       empfang: '78 dB', kompakt: [pOk(T, 90), { t: T.scharf, f: 'gruen', voll: true }] }),
+    // Jet 0.13.0 nach der Linie (kopf.lua, Werk kp1 Zustand, kp2 Turbinenstatus, kf VFR · Empfangsbalken · Senderakku):
+    // Turbinenstatus «LÄUFT» voll im Akzent wie die Simulatorbilder des Luas
+    jetLinie: (T) => ({ seiten: 3, pillen: [pOk(T, 112), { t: T.scharf, f: 'akzent', voll: true }], felder: [VFR, 'balken', 'akku'],
+      empfang: '78 dB', kompakt: [pOk(T, 90), { t: T.scharf, f: 'akzent', voll: true }] }),
     // Heli: Zustand · Governor · Motor | VFR · Senderakku
     heli: (T) => ({ seiten: 2, pillen: [pOk(T, 112), { t: T.gov, f: 'gruen', voll: false }, { t: T.scharf, f: 'akzent', voll: true }], felder: [VFR, 'akku'],
       empfang: '92 %', kompakt: [pOk(T, 90), { t: T.scharf, f: 'akzent', voll: true }, pPhase(T)] }),
@@ -735,9 +739,9 @@
     else kopfleiste(Z, kopf)
     const seite = k.seite || 1
     // Zahlen der Beispielseiten wie Z.zahl: deutsch mit Komma
-    const kx = { ...k, zahl: (x, d) => { const t = Number(x).toFixed(d); return k.T === LINIE_TEXTE.de ? t.replace('.', ',') : t } }
-    if (seite === 2) return linieSeite2(Z, kx)
-    if (seite === 3) return linieSeite3(Z, kx)
+    const kx = { ...k, zahl: (x, d) => { const t = Number(x).toFixed(d); return [LINIE_TEXTE.de, STILE.heli.texte.de, STILE.jet.texte.de].includes(k.T) ? t.replace('.', ',') : t } }
+    if (seite === 2) return (P.seite2 || linieSeite2)(Z, kx)
+    if (seite === 3) return (P.seite3 || linieSeite3)(Z, kx)
     if (P.zaehler && L.W === 800 && L.H === 480) {
       Z.rund(6, 434, 192, 40, 8 * L.s, C.spur)
       Z.text(6 + 96, 454, k.T.zaehler, 16, C.weiss, 'middle', 192 - 12 * L.s, true)
@@ -910,8 +914,10 @@
     const h = H - y0 - kh - 2 * g, bl = (W - 3 * g) / 2, xl = 2 * g + bl, br = W - g - xl
     Z.kachel(g, y0, bl, h); Z.kachel(xl, y0, br, h)
     const tg = komp ? 14 : 17, ty = y0 + (komp ? 17 : 18) * s
-    Z.text(g + 12 * s, ty, T.flug.replace('%s', '6'), tg, C.weiss, 'start', bl - 24 * s, true)
-    const D = [[T.dauer, '6:48'], [T.dVerbrauch, '2950 mAh'], [T.dEnergie, k.zahl(66.7, 1) + ' Wh'], [T.dStrom, '92 A'], [T.dLeistung, '2010 W'],
+    const J = (k.regeln || {}).seite3Daten ? k.regeln.seite3Daten(k) : null
+    const nr = J ? J.nr : '6'
+    Z.text(g + 12 * s, ty, T.flug.replace('%s', nr), tg, C.weiss, 'start', bl - 24 * s, true)
+    const D = J ? J.D : [[T.dauer, '6:48'], [T.dVerbrauch, '2950 mAh'], [T.dEnergie, k.zahl(66.7, 1) + ' Wh'], [T.dStrom, '92 A'], [T.dLeistung, '2010 W'],
       [T.dTemp, '61 °C'], [T.dHoehe, '98 m'], [T.dSpeed, '142 km/h'], [T.dZelle, k.zahl(3.58, 2) + ' V'], [T.dAkku, '34 %']]
     const oben = (komp ? 32 : 36) * s, zh = (h - oben - 6 * s) / 5
     const bg = komp ? 10 : 12, wg = komp ? 17 : 22, hb = Z.hoehe(bg), hw = Z.hoehe(wg)
@@ -927,17 +933,17 @@
       }
     })
     Z.text(xl + 12 * s, ty, T.flugListe, tg, C.weiss, 'start', br * 0.5, true)
-    Z.text(xl + br - 12 * s, ty, T.fertig.replace('%s', '7'), komp ? 11 : 13, C.titel, 'end', br * 0.4)
+    Z.text(xl + br - 12 * s, ty, T.fertig.replace('%s', J ? J.fertig : '7'), komp ? 11 : 13, C.titel, 'end', br * 0.4)
     const sp = [xl + 14 * s, xl + br * 0.40, xl + br * 0.72, xl + br - 14 * s]
     const yk = y0 + (komp ? 40 : 42) * s, hg = komp ? 10 : 12
-    const kopf = [T.nr, T.dauer, T.dVerbrauch, T.dHoehe]
-    if (Z.breite(kopf[2], hg) > sp[2] - sp[1] - 6 * s || Z.breite(kopf[3], hg) > sp[3] - sp[2] - 6 * s) { kopf[2] = 'mAh'; kopf[3] = 'Max m' }
+    const kopf = J ? J.kopf.slice() : [T.nr, T.dauer, T.dVerbrauch, T.dHoehe]
+    if (!J && Z.breite(kopf[2], hg) > sp[2] - sp[1] - 6 * s || Z.breite(kopf[3], hg) > sp[3] - sp[2] - 6 * s) { kopf[2] = 'mAh'; kopf[3] = 'Max m' }
     kopf.forEach((t, i) => Z.text(sp[i], yk, t, hg, C.titel, i === 0 ? 'start' : 'end'))
     const yl = y0 + (komp ? 49 : 51) * s
     Z.rechteck(xl + 10 * s, yl, br - 20 * s, 1, C.linie)
     const ys = yl + 4 * s, platz = y0 + h - 4 * s - ys
     const sicht = max(1, min(6, floor(platz / 32))), rh = platz / sicht
-    const e = [[`8 ${T.laeuft}`, '4:13', '1830', '102 m', 'laeuft'], ['7', '7:02', '3110', '96 m'], ['6', '6:48', '2950', '98 m', 'wahl'],
+    const e = J ? J.e : [[`8 ${T.laeuft}`, '4:13', '1830', '102 m', 'laeuft'], ['7', '7:02', '3110', '96 m'], ['6', '6:48', '2950', '98 m', 'wahl'],
       ['5', '5:55', '2620', '88 m'], ['4', '7:20', '3240', '105 m'], ['3', '6:10', '2780', '92 m']]
     const zg = komp ? 14 : 17
     e.slice(0, sicht).forEach((r, j) => {
@@ -948,7 +954,7 @@
     })
     const kb = (W - 4 * g) / 3, ky = H - g - kh, kg = komp ? 14 : 15
     Z.knopf(g, ky, kb, kh, T.zurueck, C.titel, false, kg, C.weiss)
-    Z.knopf(2 * g + kb, ky, kb, kh, T.flugLoeschen.replace('%s', '6'), C.orange, false, kg, C.weiss)
+    Z.knopf(2 * g + kb, ky, kb, kh, T.flugLoeschen.replace('%s', nr), C.orange, false, kg, C.weiss)
     Z.knopf(3 * g + 2 * kb, ky, kb, kh, T.listeLoeschen, C.orange, false, kg, C.weiss)
   }
 
@@ -979,8 +985,67 @@
       platz: (svg, b, h, q, k) => (q.darstellung === 'zylinder' || q.darstellung === 'tank' ? gasPlatz : liniePlatz)(svg, b, h, q, k),
       texte: { de: { ...LINIE_TEXTE.de, ...GAS_DE, motor: GAS_KOPF_DE.motor, motorK: GAS_KOPF_DE.ok, scharf: GAS_KOPF_DE.ok }, en: { ...LINIE_TEXTE.en, ...GAS_EN, motor: GAS_KOPF_EN.motor, motorK: GAS_KOPF_EN.ok, scharf: GAS_KOPF_EN.ok } } }
   }
+  // Jet 0.13.0 nach der Linie (seite1.lua wie Electric 0.15.0 mit Zählertaste «Läufe» 6/434/192/40). Seite 2
+  // «Elektrik» (seite2.lua: je Akku eine Spalte, Empfang je Empfänger eine Spalte) und Seite 3 «Läufe» (seite3.lua)
+  // mit Beispielwerten wie die Simulatorbilder des Luas; Seite 4 «Turbinen» zeichnet das Lua selbst (keine Vorschau).
+  function jetSeite2(Z, k) {
+    const L = Z.L, s = L.s, g = L.gp, W = L.W, H = L.H, komp = L.kompakt, T = k.T
+    const hA = floor((komp ? 150 : 240) * s), yE = L.y0 + hA + g, hE = H - g - yE
+    const sp = [
+      { titel: `${T.eEcu} 2S`, u: k.zahl(7.9, 1) + ' V', zellen: [3.95, 3.96], links: `Δ ${k.zahl(0.01, 2)} V`, rechts: `MIN ${k.zahl(3.95, 2)} V` },
+      { titel: `${T.eRx} 2S`, u: k.zahl(7.9, 1) + ' V', zellen: [3.95, 3.94], links: `Δ ${k.zahl(0.01, 2)} V`, rechts: `MIN ${k.zahl(3.94, 2)} V` },
+      { titel: `${T.eRx} 2`, u: k.zahl(7.8, 1) + ' V', anteil: 0.93, rechts: `MIN ${k.zahl(7.8, 1)} V` },
+    ]
+    const n = sp.length, b = (W - (n + 1) * g) / n
+    sp.forEach((x, i) => linieAkku(Z, g + i * (b + g), L.y0, b, hA, x, k))
+    const bE = W - 2 * g
+    Z.kachel(g, yE, bE, hE)
+    const ty = yE + (komp ? 13 : 17) * s
+    Z.text(g + 12 * s, ty, T.empfangT, komp ? 12 : 14, C.titel, 'start', bE * 0.25)
+    const rx = [['RX1', [[T.e24, '78 dB', 0.78, 'MIN 78'], ['900 MHz', '88 dB', 0.88, 'MIN 88']]],
+      ['RX2', [[T.e24, '92 dB', 0.92, 'MIN 92'], ['900 MHz', '81 dB', 0.81, 'MIN 81']]]]
+    const lg = komp ? 10 : 13, vg = komp ? 13 : 16, kg = komp ? 10 : 12, bh = max(6, floor((komp ? 10 : 14) * s))
+    const r0 = yE + (komp ? 36 : 48) * s, rs = (komp ? 26 : 32) * s, sb = (bE - 24 * s) / 2
+    const tx = Z.breite(T.empfangT, komp ? 12 : 14) + 18 * s
+    rx.forEach(([name, z], j) => {
+      const x0 = g + 12 * s + j * (sb + 12 * s)
+      Z.text(j === 0 ? g + 12 * s + tx : x0, ty, name, komp ? 12 : 14, C.weiss, 'start', sb * 0.4, true)
+      const nb = max(...z.map((r) => Z.breite(r[0], lg))), bx = x0 + nb + 12 * s
+      const kb2 = max(...z.map((r) => Z.breite(r[3], kg))), re = x0 + sb - 6 * s
+      const vb = max(...z.map((r) => Z.breite(r[1], vg))) + 4, wx = re - kb2 - 10 * s
+      const bl = wx - vb - 10 * s - bx
+      z.forEach((r, i) => {
+        const ym = r0 + i * rs
+        Z.text(x0, ym, r[0], lg, C.titel, 'start', nb + 4)
+        if (bl > 8) Z.balken(bx, ym - bh / 2, bl, bh, r[2], C.gruen)
+        Z.wert(wx, ym, r[1], vg, C.weiss, 'end', vb + 4, true)
+        Z.text(re, ym, r[3], kg, C.titel, 'end', kb2 + 4)
+      })
+    })
+  }
+  const jetSeite3 = (k) => {
+    const T = k.T
+    return {
+      nr: '2', fertig: '5',
+      D: [[T.dauer, '2:05'], [T.dVerbrauch, '640 ml'], [T.dTurbinen, '1'], [T.dEnde, T.eTief], [T.dEgt, '690 °C'], [T.dRpm, k.zahl(120500, 0).replace(/\B(?=(\d{3})+(?!\d))/g, "'")],
+        [T.dHoehe, '95 m'], [T.dSpeed, '240 km/h'], [T.dEcu, k.zahl(7.8, 1) + ' V'], [T.dKraftstoff, '72 %']],
+      kopf: [T.nr, T.dauer, T.dVerbrauch, T.dEnde],
+      e: [[`6 ${T.laeuft}`, '4:13', '1080', '-', 'laeuft'], ['5', '7:40', '2610', T.eSf], ['4', '7:12', '2480', T.eSf], ['3', '7:55', '2700', T.eSf],
+        ['2', '2:05', '640', T.eAbsch, 'wahl'], ['1', '6:58', '2390', T.eSf]],
+    }
+  }
+  const JET_DE = { scharf: 'LÄUFT', zaehler: '6 Läufe', flug: 'LAUF %s', flugListe: 'LÄUFE', fertig: '%s fertig', laeuft: 'läuft',
+    flugLoeschen: 'LAUF %s LÖSCHEN', eEcu: 'ECU-AKKU', eRx: 'RX-AKKU', dTurbinen: 'Turbinen', dEnde: 'Ende', dEgt: 'Max. EGT',
+    dRpm: 'Max. Drehzahl', dEcu: 'Min. ECU-Akku', dKraftstoff: 'Kraftstoff am Ende', eTief: 'Temperatur zu tief', eSf: 'SF aus', eAbsch: 'Abschaltung' }
+  const JET_EN = { scharf: 'RUNNING', zaehler: '6 runs', flug: 'RUN %s', flugListe: 'RUNS', fertig: '%s done', laeuft: 'running',
+    flugLoeschen: 'DELETE RUN %s', eEcu: 'ECU BATT', eRx: 'RX BATT', dTurbinen: 'Turbines', dEnde: 'End', dEgt: 'Max. EGT',
+    dRpm: 'Max. RPM', dEcu: 'Min. ECU batt', dKraftstoff: 'Fuel at end', eTief: 'Temperature too low', eSf: 'SF off', eAbsch: 'Shutdown' }
+  STILE.jet_alt = STILE.jet
+  STILE.jet = { ...STILE.electric, name: 'Jet 0.13.0',
+    regeln: { kopf: 'jetLinie', seiten: 3, zaehler: true, seite2: jetSeite2, seite3Daten: jetSeite3 },
+    texte: { de: { ...LINIE_TEXTE.de, ...JET_DE }, en: { ...LINIE_TEXTE.en, ...JET_EN } } }
   // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
-  const LINIE_AB = { electric: '0.15.0', heli: '1.21.0', gas_ecu: '1.18.0', gas_carb: '0.18.0' }
+  const LINIE_AB = { electric: '0.15.0', heli: '1.21.0', gas_ecu: '1.18.0', gas_carb: '0.18.0', jet: '0.13.0' }
   const kleiner = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false }
   function stil(lua, version) {
     if (LINIE_AB[lua] && version && kleiner(version, LINIE_AB[lua])) return STILE[lua + '_alt'] || null
