@@ -8,7 +8,7 @@ Lua-Studio is a program for Mac and Windows that belongs to our Ethos Luas (Elec
 
 **Models** (from 0.2.0, chapter 6): set up boxes, limits and settings per model on the computer and transfer them to the radio. Since 0.18.0 in four steps: 1 Model, 2 Preset, 3 Adjust, 4 To the radio. Later: analyse flights.
 
-![Lua-Studio showing the radio display](../../docs/bilder/Funke%20live.png)
+![Lua-Studio showing the radio display](../../docs/bilder/Funke%20live%20EN.png)
 
 Picture taken with the Ethos simulator.
 

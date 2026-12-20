@@ -18,8 +18,8 @@ The **pill** at the top right shows the radio connection (see «Connect the radi
 ## Load models
 
 1. Load the model once on the radio so the Lua writes its info file (model name, window sizes, sensors).
-2. In step 1, choose on the left under **Models from**: **Connected radio** (connect via the pill first), **SD drive** (radio in drive/storage mode) or **Folder** (export).
-3. Click **Load models** and pick the model in the list.
+2. Connect the radio via the pill: Lua-Studio loads its models by itself and shows them in step 1 on the left under **My models**. Without a radio the prepared models are listed there.
+3. Click the model in the list. Advanced: choose another source on the left under **Models from** (**SD drive**, radio in drive/storage mode, or **Folder** with an export), then **Load models**.
 
 ## Radio quick test
 

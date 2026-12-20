@@ -176,6 +176,46 @@
         ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, { ...d, kompaktErste: 'zahl' }))] }]
   }
 
+  // Glider (ohne Ringreihe, eigene Aufteilung der Seite 1, Konzept der Linie Abschnitt 5 «Glider»; seite1.lua S.zeichne):
+  // oben drei Kacheln 38 / 31 / 31 %, darunter der Verlauf (60 % / 40 % der freien Höhe), unten die Leiste 52 hoch mit
+  // bis zu drei Werten. Die Leiste zeichnet das Lua als eine Kachel mit Trennlinien; als Studio-Plätze sind es getrennte
+  // Kacheln mit dem Abstand der Linie. Ist die Leiste niedriger als die Mindestgrösse «zahl» (640 × 360: 39 statt 40),
+  // nimmt sie die fehlende Höhe vom Verlauf (wie die Zählertaste bei Electric). Kompakt: das Raster der Linie (vier
+  // Ringe, zwei Reihen mit je vier Feldern) wie die Kompaktansicht von Glider (kompakt.lua), Feld 1 als Zahl.
+  // d: { kacheln[3], verlauf, leiste[1–3], ringe[4], kompakt[8], wertArt }
+  function gliderVollbild(W, H, d) {
+    const L = layout(W, H), g = L.gp, s = L.s
+    const hu = max(max(floor(52 * s), 30), mindestH('zahl', W))
+    const yu = H - g - hu
+    const frei = yu - L.y0 - 2 * g
+    const ha = floor(frei * 0.6), hv = frei - ha
+    const b1 = (W - 4 * g) * 0.38, b2 = (W - 4 * g) * 0.31
+    const pl = [
+      platz(flaeche(g, L.y0, b1, ha), d.kacheln[0], 'zahl', d.wertArt),
+      platz(flaeche(2 * g + b1, L.y0, b2, ha), d.kacheln[1], 'zahl', d.wertArt),
+      platz(flaeche(3 * g + b1 + b2, L.y0, b2, ha), d.kacheln[2], 'zahl', d.wertArt),
+      platz(flaeche(g, L.y0 + ha + g, W - 2 * g, hv), d.verlauf, 'kurve', d.wertArt),
+    ]
+    const n = d.leiste.length, cb = (W - 2 * g - (n - 1) * g) / n
+    d.leiste.forEach((w, i) => pl.push(platz(flaeche(g + i * (cb + g), yu, cb, hu), w, 'zahl', d.wertArt)))
+    return { breite: W, hoehe: H, plaetze: pl }
+  }
+  function gliderPresets(d) {
+    const ansichten = (x) => [kompakt(...KOMPAKT[0], x), ...VOLLBILD.map(([W, H]) => gliderVollbild(W, H, x)), ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, x))]
+    const n = { ...d, kompaktErste: 'zahl' }
+    // «Reiner Segler» (Studio-Konzept Abschnitt 6): an Stelle von «Antriebsakku %» steht «Empfang» (dritter Ring); die
+    // Leiste unten zeigt wie das Lua ohne Antriebsakku nur RX-Akku und Empfang
+    const seg = { ...n, ringe: n.ringe.map((w) => (w === 'lua:antrieb_proz' ? 'lua:empfang' : w)), leiste: n.leiste.filter((w) => w !== 'lua:antrieb_proz') }
+    return [
+      { s: 'original', name: { de: 'Original', en: 'Original' },
+        hinweis: { de: 'Die Hauptseite des Luas: drei Kacheln, darunter der Vario-Verlauf und die Leiste mit RX-Akku, Antrieb und Empfang.', en: 'The main page of the Lua: three tiles, below them the vario history and the bar with RX battery, motor and signal.' },
+        ansichten: ansichten(n) },
+      { s: 'original_segler', name: { de: 'Reiner Segler', en: 'Pure glider' },
+        hinweis: { de: 'Wie «Original», für Segler ohne Motor: «Empfang» statt «Antriebsakku %», die Leiste unten ohne Antrieb.', en: 'Like «Original», for gliders without a motor: «signal» instead of «motor battery %», the bottom bar without the motor.' },
+        ansichten: ansichten(seg) },
+    ]
+  }
+
   // ---------- Je Lua ----------
   // ab: Version, ab der das Lua nach der Linie zeichnet (Vorschau, Presets, reservierte Flächen gelten ab dort)
   // seiten: Seitenfolge wie der Seitenzähler der Funke (1 Hauptseite, 2 Elektrik, 3 Flüge, dann eigene Seiten)
@@ -216,6 +256,41 @@
         oben: ['lua:akku_proz', 'lua:strom', 'lua:drehzahl', 'lua:reglertemp', 'lua:zelle_diff', 'lua:bec', 'lua:vario', 'lua:flugzeit'],
         kompakt: ['lua:gas_proz', 'lua:zelle', 'lua:verbraucht', 'lua:leistung', 'lua:hoehe', 'lua:speed', 'lua:rssi', 'lua:fluege'],
         zaehler: 'lua:fluege',
+      },
+    },
+    glider: {
+      ab: '0.11.0',
+      seiten: [
+        { n: 1, name: { de: 'Flug', en: 'Flight' } },
+        { n: 2, name: { de: 'Elektrik', en: 'Electrics' } },
+        { n: 3, name: { de: 'Flüge', en: 'Flights' } },
+      ],
+      // Gruppen in der Reihenfolge des Funkenmenüs (felder.lua 0.11.0); «grenzen» steht für die Tabelle der Grenzwerte
+      // (Höhe, Antrieb %, Empfang, Zellen) vor der Menügruppe «Grenzwerte (0 = aus)» mit den VFR-Grenzen
+      menue: ['Modell', 'Akkus', 'Startart und Ausklinkhöhe', 'Flug erkennen', 'Thermik', 'grenzen', 'Grenzwerte (0 = aus)', 'Warnungen',
+        'Alarm auch bei Motor aus', 'Schalter', 'Ansagen', 'Felder und Skalen', 'Anzeige'],
+      gruppen: [
+        { name: { de: 'Flug', en: 'Flight' }, werte: ['vario', 'hoehe', 'hoehe_max', 'ausklinkhoehe', 'vario_mittel', 'speed', 'flugzeit', 'phase_zeit', 'motorzeit', 'zustand'] },
+        { name: { de: 'Thermik', en: 'Thermal' }, werte: ['thermik_gewinn', 'thermik_dauer'] },
+        { name: { de: 'Akkus', en: 'Batteries' }, werte: ['antrieb_proz', 'antrieb_u', 'strom', 'verbrauch', 'motor', 'empf_u', 'empf_proz', 'akku1_zelle', 'akku2_zelle', 'akku3_zelle'] },
+        { name: { de: 'Empfang', en: 'Signal' }, werte: ['empfang', 'rssi_24', 'rssi_900', 'vfr_24', 'vfr_900', 'rx_vfr'] },
+      ],
+      // Zusatzzeile wie auf Seite 1 und in der Kompaktansicht des Luas: Höhe und Speed MAX, RX-Akku und Empfang MIN
+      // (Tiefstwert); Glider hat keine eigenen Farben je Wert (ohne Farbe = Akzent bzw. Zustandsfarbe)
+      wertArt: {
+        'lua:vario': { zusatz: 'keine' }, 'lua:hoehe': { zusatz: 'max' }, 'lua:flugzeit': { zusatz: 'keine' },
+        'lua:antrieb_proz': { zusatz: 'keine' }, 'lua:empf_u': { zusatz: 'min' }, 'lua:empfang': { zusatz: 'min' },
+        'lua:speed': { zusatz: 'max' }, 'lua:phase_zeit': { zusatz: 'keine' }, 'lua:ausklinkhoehe': { zusatz: 'keine' },
+        'lua:hoehe_max': { zusatz: 'keine' }, 'lua:vario_mittel': { zusatz: 'keine' }, 'lua:strom': { zusatz: 'keine' },
+        'lua:verbrauch': { zusatz: 'keine' }, 'lua:thermik_gewinn': { zusatz: 'keine' },
+      },
+      presets: {
+        art: 'glider',
+        kacheln: ['lua:vario', 'lua:hoehe', 'lua:flugzeit'],
+        verlauf: 'lua:vario',
+        leiste: ['lua:empf_u', 'lua:antrieb_proz', 'lua:empfang'],
+        ringe: ['lua:vario', 'lua:hoehe', 'lua:antrieb_proz', 'lua:empf_u'],
+        kompakt: ['lua:phase_zeit', 'lua:ausklinkhoehe', 'lua:hoehe_max', 'lua:vario_mittel', 'lua:speed', 'lua:strom', 'lua:verbrauch', 'lua:thermik_gewinn'],
       },
     },
     // Heli 1.21.0 (seite1.lua): Ringe Akku, Drehzahl, Strom, Reglertemp.; darunter Spalte 1–2 Governor und Zähler,
@@ -303,6 +378,7 @@
     const l = LUAS[lua]
     if (!l || !l.presets) return null
     if (l.presets.art === 'gas') return gasPresets({ ...l.presets, wertArt: l.wertArt })
+    if (l.presets.art === 'glider') return gliderPresets({ ...l.presets, wertArt: l.wertArt })
     return ringPresets({ ...l.presets, wertArt: l.wertArt }, l.hinweise)
   }
 

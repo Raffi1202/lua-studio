@@ -212,6 +212,9 @@ async function quellenSuchen() {
   st.quellen.push({ art: 'ordner', text: t('quelleOrdner') })
   st.quellen.push({ art: 'vorbereitet', text: t('quelleVorbereitet') })
   st.quellen.forEach((q, i) => sel.appendChild(el('option', { value: i, text: q.text })))
+  // Neu aufgebaut (z. B. nach Sprachwechsel): die geladene Quelle bleibt gewählt
+  const jetzt = st.quelle ? st.quellen.findIndex((q) => q.art === st.quelle.art && (q.wurzel || '') === (st.quelle.wurzel || '')) : -1
+  if (jetzt >= 0) sel.value = String(jetzt)
   $('quelleMeldung').textContent = z.funke ? '' : t('quelleHinweis')
   st.vorbereitete = await api.studio('vorbereitete')
   startSeiteZeigen()
@@ -506,7 +509,8 @@ function platzInfo(p, stil) {
   let hi = p.max !== undefined ? p.max : (def.max !== undefined ? def.max : 100)
   if (hi <= lo) hi = lo + 1
   // Beispielwert 62 % des Bereichs; für Vergleichsbilder mit dem Simulator feste Testwerte (nur über die Steuerschnittstelle)
-  let wert = st.testWerte && typeof st.testWerte[p.w] === 'number' ? st.testWerte[p.w] : lo + (hi - lo) * 0.62
+  // Flugzähler: Beispiel 8 wie im Text der Kopfleiste («8 Flüge»), nicht 62 % des Bereichs
+  let wert = st.testWerte && typeof st.testWerte[p.w] === 'number' ? st.testWerte[p.w] : (p.w === 'lua:fluege' ? Math.min(hi, Math.max(lo, 8)) : lo + (hi - lo) * 0.62)
   // Einstellung «Gas umkehren» (gas_inv): das Lua rechnet Gas % = 100 − Gas %
   const ein = st.projekt && st.projekt.einstellungen
   if (ein && (ein.gas_inv === true || ein.gas_inv === 1) && GAS_WERT.includes(p.w)) wert = 100 - wert
@@ -1277,7 +1281,8 @@ async function exportZieleZeigen() {
   // nur ohne erkanntes Laufwerk; sonst ist wie bisher das erste Laufwerk vorgewählt
   const ohneLaufwerk = !z.laufwerke.length
   if (ohneLaufwerk) sel.appendChild(el('option', { value: '', text: t('zielWaehlen'), selected: !alt }))
-  st.exportZiele.forEach((q, i) => sel.appendChild(el('option', { value: i, text: q.text, selected: alt && q.text === alt.text })))
+  // Vergleich über Art und Pfad, nicht über den Text (der wechselt mit der Sprache)
+  st.exportZiele.forEach((q, i) => sel.appendChild(el('option', { value: i, text: q.text, selected: alt && q.art === alt.art && (q.wurzel || q.pfad) === (alt.wurzel || alt.pfad) })))
   st.exportSpec = sel.value === '' ? null : st.exportZiele[Number(sel.value)]
   if (st.exportSpec && st.exportSpec.art === 'ordnerWaehlen') st.exportSpec = null
 }
@@ -1658,6 +1663,10 @@ document.addEventListener('keydown', (ev) => {
   if ($('bereichStudio').hidden || (st.gewaehlt < 0 && st.gewaehltDeko < 0) || ['INPUT', 'SELECT'].includes(ev.target.tagName) || !document.body.classList.contains('erweitert')) return
   if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); platzWeg() }
 })
-window.addEventListener('spracheGewechselt', () => { abstandAnzeigen(); if (st.projekt) allesZeigen(); if (!$('bereichStudio').hidden) quellenSuchen(); modellListeZeigen() })
+window.addEventListener('spracheGewechselt', () => {
+  abstandAnzeigen(); if (st.projekt) allesZeigen(); if (!$('bereichStudio').hidden) quellenSuchen(); modellListeZeigen()
+  // Auswahl «Ziel» (Schritt 4, vorbereitete Modelle) in der neuen Sprache neu aufbauen
+  if (st.exportZiele) exportZieleZeigen().then(() => { if (st.projekt) uebertragenZeigen() })
+})
 api.studio('beschreibungen').then((b) => { st.luas = b })
 api.studio('gruppen').then((g) => { st.gruppen = g })

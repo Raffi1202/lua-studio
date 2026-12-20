@@ -439,7 +439,8 @@
       if (unten) Z.text(b / 2, h - tg * 0.7, zt, gr(tg * 0.85), G.dim, 'middle', b - 8)
     }
   }
-  STILE.glider = { name: 'Glider 0.10.1', hintergrund: G.bg, flaeche: gliderFlaeche, platz: gliderPlatz, zahlKomma: true,
+  // Glider bis 0.10.x (vor der Linie): bleibt für Modelle, auf deren Funke noch ein älteres Glider läuft
+  STILE.glider_alt = { name: 'Glider 0.10.1', hintergrund: G.bg, flaeche: gliderFlaeche, platz: gliderPlatz, zahlKomma: true,
     texte: { de: { ok: 'OK', phase: 'STANDARD-FLUGPHASE', motorAus: 'MOTOR AUS', motorAusK: 'MOT. AUS', empfang: 'Empfang', zMin: 'Min', zMax: 'Max', zMittel: 'Ø' },
       en: { ok: 'OK', phase: 'STANDARD FLIGHT MODE', motorAus: 'MOTOR OFF', motorAusK: 'MOT. OFF', empfang: 'Link', zMin: 'Min', zMax: 'Max', zMittel: 'Ø' } } }
 
@@ -718,6 +719,10 @@
       pilleK(Z, x, py, b, ph, t, f, voll, gr, tf)
       x += b + ab
     }
+    if (kopf.leistePillen) {                                  // Glider: Zustand, Motor (grüner Rand), Flugphase (Akzentrand)
+      for (const p of kopf.leistePillen) pille(p.t, E[p.f], p.voll, p.mind && p.mind * s, p.tf && E[p.tf])
+      return
+    }
     pille(k.T.ok, E.gruen, true, 90 * s)
     if (k.phase) pille(k.phase, E.akzent, false, null, E.text)
     pille(k.T.scharf, E.akzent, true)
@@ -731,13 +736,14 @@
     const P = k.regeln || {}
     Z.rechteck(0, 0, a.breite, a.hoehe, C.bg)
     const kopf = { ...KOPF[P.kopf || 'electric'](k.T, k, L.W), seiten: P.seiten || 3, seite: k.seite || 1, empfangLeiste: 'VFR 97 %' }
+    if (P.leistePillen) kopf.leistePillen = kopf.kompakt
     if (L.kompakt) linieLeiste(Z, k, kopf)
     else kopfleiste(Z, kopf)
     const seite = k.seite || 1
     // Zahlen der Beispielseiten wie Z.zahl: deutsch mit Komma
-    const kx = { ...k, zahl: (x, d) => { const t = Number(x).toFixed(d); return k.T === LINIE_TEXTE.de ? t.replace('.', ',') : t } }
-    if (seite === 2) return linieSeite2(Z, kx)
-    if (seite === 3) return linieSeite3(Z, kx)
+    const kx = { ...k, zahl: (x, d) => { const t = Number(x).toFixed(d); return [LINIE_TEXTE.de, GLIDER_LINIE_TEXTE.de, STILE.heli.texte.de].includes(k.T) ? t.replace('.', ',') : t } }
+    if (seite === 2) return (P.seite2 || linieSeite2)(Z, kx)
+    if (seite === 3) return (P.seite3 || linieSeite3)(Z, kx)
     if (P.zaehler && L.W === 800 && L.H === 480) {
       Z.rund(6, 434, 192, 40, 8 * L.s, C.spur)
       Z.text(6 + 96, 454, k.T.zaehler, 16, C.weiss, 'middle', 192 - 12 * L.s, true)
@@ -964,6 +970,185 @@
   }
   STILE.electric = { name: 'Electric 0.15.0', linie: true, hintergrund: C.bg, flaeche: linieFlaeche, platz: liniePlatz, kurz: linieKurz,
     zahlKomma: true, seiten: 3, regeln: { kopf: 'electric', seiten: 3, zaehler: true }, texte: LINIE_TEXTE }
+  // ---------- Glider 0.11.0 nach der Linie (seite1.lua, seite2.lua, seite3.lua, kompakt.lua) ----------
+  // Seite 1 «Flug» zeigt in Lua-Studio die Plätze des Presets (drei Kacheln, Verlauf, Leiste unten; linie.js), gezeichnet
+  // wie platz.lua mit den Bausteinen der Linie (liniePlatz). Keine Zählertaste, darum kein «kurz». Seiten 2 und 3 nur als
+  // Ansicht mit Beispielwerten wie die Simulatorbilder «14 Elektrik» und «16 Fluege».
+  // Seite 2 «Elektrik»: Antriebsakku 3S mit Zellenbalken, RX-Akku 2S mit Balken, darunter der Empfang (ein Band)
+  function gliderSeite2(Z, k) {
+    const L = Z.L, s = L.s, g = L.gp, W = L.W, H = L.H, komp = L.kompakt, T = k.T
+    const hA = floor((komp ? 150 : 240) * s), yE = L.y0 + hA + g, hE = H - g - yE
+    const sp = [
+      { titel: `${T.gAntrieb} 3S LiPo`, u: k.zahl(11.4, 1) + ' V', zellen: [3.81, 3.80, 3.82], proz: '62 %', links: `Δ ${k.zahl(0.02, 2)} V`, rechts: `MIN ${k.zahl(11.4, 1)} V` },
+      { titel: `${T.gRx} 2S LiFe`, u: k.zahl(6.6, 1) + ' V', anteil: 0.8, unter: `80 %  Ø ${T.gZelle} ${k.zahl(3.30, 2)} V`, rechts: `MIN ${k.zahl(6.6, 1)} V` },
+    ]
+    const b = (W - 3 * g) / 2
+    sp.forEach((x, i) => {
+      linieAkku(Z, g + i * (b + g), L.y0, b, hA, x, k)
+      const fy = L.y0 + hA - (komp ? 11 : 18) * s
+      if (x.proz) Z.text(g + i * (b + g) + 12 * s, fy - (komp ? 15 : 22) * s, x.proz, komp ? 12 : 15, C.weiss, 'start', b * 0.4, true)
+      if (x.unter) Z.text(g + i * (b + g) + b / 2, L.y0 + hA / 2 + (komp ? 22 : 32) * s, x.unter, komp ? 12 : 15, C.weiss, 'middle', b - 24 * s, true)
+    })
+    const bE = W - 2 * g
+    Z.kachel(g, yE, bE, hE)
+    Z.text(g + 12 * s, yE + (komp ? 13 : 17) * s, T.empfangT, komp ? 12 : 14, C.titel, 'start', bE * 0.5)
+    const ym = yE + (komp ? 36 : 48) * s, lx = g + 12 * s, bx = lx + (komp ? 78 : 98) * s
+    const bl = bE * 0.42, bh = max(6, floor((komp ? 10 : 14) * s))
+    Z.text(lx, ym, T.e24, komp ? 10 : 13, C.titel, 'start', bx - lx - 6 * s)
+    Z.balken(bx, ym - bh / 2, bl, bh, 0.97, C.gruen)
+    Z.wert(bx + bl + 14 * s, ym, '97 %', komp ? 13 : 16, C.weiss, 'start', null, true)
+    Z.text(g + bE - 12 * s, ym, 'MIN 97 %', komp ? 10 : 12, C.titel, 'end', bE * 0.25)
+  }
+  // Seite 3 «Flüge»: links GESAMT (8 Werte in zwei Spalten), rechts die Liste (Nr., Dauer, Start, Ausklinkhöhe; neuester
+  // Flug oben, der laufende mit Akzentrand), unten GESAMT | FLUG LÖSCHEN (ohne gewählten Flug grau) | ÜBERSICHT ZURÜCKSETZEN
+  function gliderSeite3(Z, k) {
+    const L = Z.L, s = L.s, g = L.gp, W = L.W, H = L.H, komp = L.kompakt, T = k.T, y0 = L.y0
+    const kh = max(floor((komp ? 32 : 40) * s), 32)
+    const h = H - y0 - kh - 2 * g, bl = (W - 3 * g) / 2, xl = 2 * g + bl, br = W - g - xl
+    Z.kachel(g, y0, bl, h); Z.kachel(xl, y0, br, h)
+    const tg = komp ? 14 : 17, ty = y0 + (komp ? 17 : 18) * s
+    Z.text(g + 12 * s, ty, T.gesamt, tg, C.weiss, 'start', bl - 24 * s, true)
+    const D = [[T.gFluege, '3'], [T.gFlugzeit, '27:38'], [T.gHoehe, '405 m'], [T.gAusklink, '285 m'], [T.gSteigen, `+${k.zahl(4.2, 1)} m/s`],
+      [T.gSinken, `-${k.zahl(3.1, 1)} m/s`], [T.gLaengster, '18:20'], [T.gMotor, '1:35']]
+    const oben = (komp ? 32 : 36) * s, zh = (h - oben - 6 * s) / 4
+    const bg = komp ? 10 : 12, wg = komp ? 17 : 22, hb = Z.hoehe(bg), hw = Z.hoehe(wg)
+    const eine = zh < hb + hw + 2, sb = bl / 2 - 18 * s, pad = max(0, (zh - hb - hw - 2) / 2)
+    D.forEach((d, i) => {
+      const cx = g + 12 * s + (i % 2) * (bl / 2), cy = y0 + oben + floor(i / 2) * zh
+      if (eine) {
+        const vb = Z.wert(cx + sb, cy + zh / 2, d[1], bg, C.weiss, 'end', sb * 0.6, true)[0] || 0
+        Z.text(cx, cy + zh / 2, d[0], bg, C.titel, 'start', sb - vb - 6 * s)
+      } else {
+        Z.text(cx, cy + pad + hb / 2, d[0], bg, C.titel, 'start', sb)
+        Z.wert(cx, cy + pad + hb + 2 + hw / 2, d[1], wg, C.weiss, 'start', sb, true)
+      }
+    })
+    Z.text(xl + 12 * s, ty, T.flugListe, tg, C.weiss, 'start', br * 0.5, true)
+    Z.text(xl + br - 12 * s, ty, T.antippen, komp ? 10 : 12, C.titel, 'end', br * 0.45)
+    const sp = [xl + 14 * s, xl + br * 0.36, xl + br * 0.68, xl + br - 14 * s]
+    const yk = y0 + (komp ? 32 : 40) * s, hg = komp ? 10 : 12
+    ;[T.nr, T.dauer, T.start, T.gAusklinkK].forEach((x, i) => Z.text(sp[i], yk, x, hg, C.titel, i === 0 ? 'start' : 'end', i === 3 ? br * 0.3 : null))
+    const yl = y0 + (komp ? 41 : 49) * s
+    Z.rechteck(xl + 10 * s, yl, br - 20 * s, 1, C.linie)
+    const ys = yl + 4 * s, rh = min(42 * s, (y0 + h - 40 * s - ys) / 3)
+    const e = [[`3 ${T.laeuft}`, '0:03', '', null, 'laeuft'], ['2', '18:20', T.schlepp, '285 m'], ['1', '9:15', T.eStart, '185 m']]
+    const zg = komp ? 14 : 17
+    e.forEach((r, j) => {
+      const yy = ys + j * rh, rx = xl + 6 * s, rb = br - 12 * s
+      if (r[4] === 'laeuft') { Z.rund(rx, yy + 1, rb, rh - 2, 6 * s, C.akzent); Z.rund(rx + 2, yy + 3, rb - 4, rh - 6, 6 * s - 2, C.kachel) }
+      Z.wert(sp[0], yy + rh / 2, r[0], zg, C.weiss, 'start', br * 0.3)
+      Z.wert(sp[1], yy + rh / 2, r[1], zg, C.weiss, 'end')
+      if (r[2]) Z.text(sp[2], yy + rh / 2, r[2], zg, C.titel, 'end')
+      Z.wert(sp[3], yy + rh / 2, r[3], zg, C.weiss, 'end')
+    })
+    Z.text(xl + 12 * s, y0 + h - (komp ? 14 : 20) * s, T.proFlug, komp ? 12 : 15, C.titel, 'start', br - 24 * s)
+    const kb = (W - 4 * g) / 3, ky = H - g - kh, kg = komp ? 14 : 15
+    Z.knopf(g, ky, kb, kh, T.gesamt, C.titel, false, kg, C.weiss)
+    Z.knopf(2 * g + kb, ky, kb, kh, T.flugLoeschenG, C.spur, false, kg, C.grau)
+    Z.knopf(3 * g + 2 * kb, ky, kb, kh, T.zuruecksetzen, C.orange, false, kg, C.weiss)
+  }
+  // Platz der Studio-Datei wie VORB.* in platz.lua von Glider 0.11.0 (andere Masse als ansicht.lua von Electric): Titel
+  // 11–16 px, Wert mittig in Weiss (Ring, Säule, Kurve: Bogen bzw. Fläche im Akzent), Einheit am Wert, Zusatzzeile
+  // «Min/Max/Ø» unten; Balken links bzw. Streifen oben grün, wenn der Wert überwacht wird, sonst im Akzent.
+  function gliderLiniePlatz(svg, b, h, q, k) {
+    const L = LL(k.ansicht.breite, k.ansicht.hoehe)
+    const Z = linieZeichner(svg, L)
+    const s = L.s
+    const gr = (px) => max(6, px / (1.25 * s))
+    Z.kachel(0, 0, b, h, null, q.hintergrund)
+    if (q.leer) return
+    const marke = q.ueberwacht ? C.gruen : C.akzent
+    const fb = q.farbeWert || C.akzent                       // Bogen, Säule, Balken, Kurve
+    const wf = q.farbeWert ? sfarbe(q.farbeWert) : C.weiss   // Wert (eigene Farbe der Datei, sonst Weiss)
+    const eh = k.symbol(svg, q, fb, 12, 4).amWert ? q.einheit : ''
+    const zahl = q.zeit ? q.zeitText : q.zahlText
+    const wert = q.zeit ? zahl : (eh ? `${zahl} ${eh}` : zahl)
+    const T = k.T || {}
+    const zt = q.zusatz && q.zusatz !== 'keine' ? `${{ min: T.zMin || 'Min', max: T.zMax || 'Max', mittel: T.zMittel || 'Ø' }[q.zusatz]} ${wert}` : null
+    const links = () => {
+      if (L.kompakt) Z.rechteck(3 * s, 8 * s, max(2, floor(3 * s + 0.5)), h - 16 * s, marke)
+      else Z.rechteck(4 * s, 10 * s, max(2, floor(4 * s + 0.5)), h - 20 * s, marke)
+    }
+    const oben = (gross) => Z.rechteck(10 * s, 3 * s, b - 20 * s, max(2, floor((gross ? 4 : 3) * s + 0.5)), marke)
+    let d = q.darstellung
+    let ring = null
+    if (d === 'ring') {
+      for (const r of [[66, 12, 32, 28], [48, 9, 24, 22]]) {
+        const ra = r[0] * s
+        if (h - (r[2] + r[3]) * s >= ra * 1.71 && b >= 2 * ra + 12 * s) { ring = { ra, sw: r[1] * s, ob: r[2] * s, un: r[3] * s }; break }
+      }
+      if (!ring) d = 'zahl'                                  // keine der zwei Ringgrössen passt: als Zahl
+    }
+    if (d === 'ring') {
+      const { ra, sw, ob, un } = ring, gross = ra > 60 * s
+      oben(gross)
+      Z.text(b / 2, (gross ? 19 : 14) * s, q.titel, gross ? 14 : 12, C.titel, 'middle', b - 16 * s)
+      const cx = b / 2, cy = ob + ra + (h - ob - un - ra * 1.71) / 2
+      Z.bogen(cx, cy, ra - sw, ra, 225, 495, C.spur)
+      if (q.anteil > 0) Z.bogen(cx, cy, ra - sw, ra, 225, 225 + q.anteil * 270, fb)
+      const zg = gross ? (wert.length > 6 ? 34 : 42) : (wert.length > 6 ? 20 : 24)
+      Z.text(cx, cy - 4 * s, wert, zg, C.weiss, 'middle', 2 * (ra - sw) - 6 * s)
+      if (zt) Z.text(cx, h - (gross ? 16 : 12) * s, zt, gross ? 12 : 10, C.titel, 'middle', b - 16 * s)
+    } else if (d === 'balken_w') {
+      const tg = min(16, max(11, h * 0.28)), l = 14 * s
+      links()
+      Z.text(l, tg * 0.75 + 4, q.titel, gr(tg), C.titel, 'start', b * 0.5 - l)
+      Z.text(b - 8, tg * 0.75 + 4, wert, gr(tg * 1.15), C.weiss, 'end', b * 0.48)
+      const by = tg + 8, bh = max(6, h - by - 8)
+      Z.rechteck(l, by, b - l - 8, bh, C.spur)
+      if (q.anteil > 0) Z.rechteck(l, by, (b - l - 8) * q.anteil, bh, fb)
+    } else if (d === 'balken_s') {
+      const tg = min(16, max(11, b * 0.14)), vt = tg * 1.2
+      oben(false)
+      Z.text(b / 2, tg * 0.75 + 6, q.titel, gr(tg), C.titel, 'middle', b - 6)
+      const by = tg + 10, bh = max(10, h - by - vt - 6), bb = min(b - 12, max(14, b * 0.4)), bx = (b - bb) / 2
+      Z.rechteck(bx, by, bb, bh, C.spur)
+      if (q.anteil > 0) Z.rechteck(bx, by + bh * (1 - q.anteil), bb, bh * q.anteil, fb)
+      Z.text(b / 2, h - vt * 0.6 - 2, wert, gr(vt), C.weiss, 'middle', b - 6)
+    } else if (d === 'kurve') {
+      const tg = min(16, max(11, h * 0.16)), l = 14 * s
+      links()
+      Z.text(l, tg * 0.75 + 4, q.titel, gr(tg), C.titel, 'start', b * 0.5 - l)
+      Z.text(b - 8, tg * 0.75 + 4, wert, gr(tg * 1.15), C.weiss, 'end', b * 0.48)
+      const gx = l, gy = tg + 10, gb = b - l - 8, gh = h - gy - 8
+      if (gh >= 8) {
+        Z.rechteck(gx, gy + gh, gb, 1, C.linie)
+        let vor = null
+        for (let j = 0; j <= 60; j++) {
+          const sx = gx + gb * j / 60, sy = gy + gh - gh * (0.35 + 0.25 * Math.sin(j / 7) + 0.1 * Math.sin(j / 2.3))
+          if (vor) Z.linie(vor[0], vor[1], sx, sy, fb)
+          vor = [sx, sy]
+        }
+      }
+    } else if (d === 'status') {
+      const tg = min(16, max(11, h * 0.22))
+      links()
+      Z.text(14 * s, tg * 0.75 + 4, q.titel, gr(tg), C.titel, 'start', b - 22 * s)
+      Z.text(b / 2, tg + 4 + (h - tg - 4) / 2, q.statusText, gr(min(40, (h - tg) * 0.55)), sfarbe(q.statusFarbe || C.gruen), 'middle', b - 10)
+    } else {
+      const tg = min(16, max(11, h * 0.2))
+      links()
+      Z.text(14 * s, tg * 0.75 + 4, q.titel, gr(tg), C.titel, 'start', b - 22 * s)
+      const unten = zt && h >= 70 ? tg : 0
+      const vh = min(64, (h - tg - unten) * 0.62)
+      Z.text(b / 2, tg + 4 + (h - tg - unten - 4) / 2, wert, gr(vh), wf, 'middle', b - 10)
+      if (unten > 0) Z.text(b / 2, h - tg * 0.7, zt, gr(tg * 0.85), C.titel, 'middle', b - 8)
+    }
+  }
+  const GLIDER_LINIE_TEXTE = {
+    de: { ok: 'OK', phase: 'STANDARD-FLUGPHASE', motorAus: 'MOTOR AUS', motorAusK: 'MOT. AUS', empfang: 'Empfang', zMin: 'Min', zMax: 'Max', zMittel: 'Ø',
+      empfangT: 'EMPFANG', e24: '2,4 GHz', gAntrieb: 'ANTRIEBSAKKU', gRx: 'RX-AKKU', gZelle: 'Zelle', gesamt: 'GESAMT', flugListe: 'FLÜGE',
+      gFluege: 'Flüge', gFlugzeit: 'Flugzeit gesamt', gHoehe: 'Max. Höhe', gAusklink: 'Max. Ausklinkhöhe', gSteigen: 'Max. Steigen', gSinken: 'Max. Sinken',
+      gLaengster: 'Längster Flug', gMotor: 'Motor gesamt', antippen: 'antippen = Werte', nr: 'Nr.', dauer: 'Dauer', start: 'Start', gAusklinkK: 'Ausklinkhöhe',
+      laeuft: 'läuft', schlepp: 'Schlepp', eStart: 'E-Start', proFlug: 'Ø 9:12 pro Flug', flugLoeschenG: 'FLUG LÖSCHEN', zuruecksetzen: 'ÜBERSICHT ZURÜCKSETZEN' },
+    en: { ok: 'OK', phase: 'STANDARD FLIGHT MODE', motorAus: 'MOTOR OFF', motorAusK: 'MOT. OFF', empfang: 'Link', zMin: 'Min', zMax: 'Max', zMittel: 'Ø',
+      empfangT: 'SIGNAL', e24: '2.4 GHz', gAntrieb: 'MOTOR BATTERY', gRx: 'RX BATTERY', gZelle: 'cell', gesamt: 'TOTAL', flugListe: 'FLIGHTS',
+      gFluege: 'Flights', gFlugzeit: 'Total flight time', gHoehe: 'Max. altitude', gAusklink: 'Max. release height', gSteigen: 'Max. climb', gSinken: 'Max. sink',
+      gLaengster: 'Longest flight', gMotor: 'Motor total', antippen: 'tap = values', nr: 'No.', dauer: 'Duration', start: 'Launch', gAusklinkK: 'Release height',
+      laeuft: 'running', schlepp: 'Aerotow', eStart: 'E-launch', proFlug: 'Ø 9:12 per flight', flugLoeschenG: 'DELETE FLIGHT', zuruecksetzen: 'RESET SUMMARY' },
+  }
+  STILE.glider = { name: 'Glider 0.11.0', linie: true, hintergrund: C.bg, flaeche: linieFlaeche, platz: gliderLiniePlatz,
+    zahlKomma: true, seiten: 3, regeln: { kopf: 'glider', seiten: 3, leistePillen: true, seite2: gliderSeite2, seite3: gliderSeite3 }, texte: GLIDER_LINIE_TEXTE }
   // Heli 1.21.0 nach der Linie (ansicht.lua wie Electric 0.15.0): Kopfleiste OK · Governor · SCHARF, keine Zählertaste
   // in Studio-Ansichten (der Zähler ist ein Platz, ansicht.lua kürzt keinen Platz). Seiten 2 und 3 haben denselben Aufbau wie bei Electric (Elektrik,
   // Flüge) und werden mit dessen Beispielseiten gezeigt.
@@ -980,7 +1165,7 @@
       texte: { de: { ...LINIE_TEXTE.de, ...GAS_DE, motor: GAS_KOPF_DE.motor, motorK: GAS_KOPF_DE.ok, scharf: GAS_KOPF_DE.ok }, en: { ...LINIE_TEXTE.en, ...GAS_EN, motor: GAS_KOPF_EN.motor, motorK: GAS_KOPF_EN.ok, scharf: GAS_KOPF_EN.ok } } }
   }
   // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
-  const LINIE_AB = { electric: '0.15.0', heli: '1.21.0', gas_ecu: '1.18.0', gas_carb: '0.18.0' }
+  const LINIE_AB = { electric: '0.15.0', heli: '1.21.0', glider: '0.11.0', gas_ecu: '1.18.0', gas_carb: '0.18.0' }
   const kleiner = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false }
   function stil(lua, version) {
     if (LINIE_AB[lua] && version && kleiner(version, LINIE_AB[lua])) return STILE[lua + '_alt'] || null

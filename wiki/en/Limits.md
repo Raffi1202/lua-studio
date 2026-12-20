@@ -12,7 +12,7 @@ Since 0.18.0 limits and settings are in step 3 under the tab **Limits and settin
 - **Also with motor off** (from 0.4.1, only for Luas that support it): ticked (default), the alarm also sounds while the motor switch (e.g. SF) is off. Untick it and this alarm stays silent while the motor is off; the Studio then shows a yellow band listing all such alarms. «all» ticks or unticks every alarm. Error codes and shutdown reasons always sound and have no tick box. If the Lua on the radio does not know this setting yet, the alarm still sounds there; the band says so.
 - **Adjust values** (only under «Advanced»): factor, offset, unit and decimals of a value, e.g. RPM ÷ 2. Applies everywhere, also to the limits.
 - **Settings** of the Lua, e.g. battery and capacity.
-- **Template** (only under «Advanced»): load «Lua default» or an own template; **Save as template**; **From model** copies everything from another model.
+- **Take over from another model** copies everything from another model. **Template** (only under «Advanced»): load «Lua default» or an own template; **Save as template**.
 
 Everything is saved on the PC automatically.
 

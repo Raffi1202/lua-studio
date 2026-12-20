@@ -85,7 +85,7 @@ test('Versionsweiche: Linie erst ab Electric 0.15.0, Heli 1.21.0 und Gas Engine 
   assert.strictEqual(LINIE.istLinie('heli', '1.21.0'), true)
   assert.deepStrictEqual(S.presets(HELI_NEU).map((x) => x.s), ['original', 'gross', 'viele'])
   assert.ok(S.presets(HELI_ALT).some((x) => x.s === 'original'), 'Heli 1.20.0: bisherige Vorlage')
-  for (const l of ['jet', 'glider', 'dlg']) { assert.strictEqual(LINIE.istLinie(l, '9.9.9'), false); assert.strictEqual(LINIE.presets(l), null) }
+  for (const l of ['jet', 'dlg']) { assert.strictEqual(LINIE.istLinie(l, '9.9.9'), false); assert.strictEqual(LINIE.presets(l), null) }
   for (const [l, vor, ab] of [['gas_ecu', '1.17.0', '1.18.0'], ['gas_carb', '0.17.0', '0.18.0']]) {
     assert.strictEqual(LINIE.istLinie(l, vor), false, l)
     assert.strictEqual(LINIE.istLinie(l, ab), true, l)
