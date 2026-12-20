@@ -89,6 +89,18 @@
    }
   },
   {
+   "breite": 640,
+   "hoehe": 360,
+   "x": 0,
+   "y": 0,
+   "b": 640,
+   "h": 60,
+   "name": {
+    "de": "Statusleiste und Meldezeile",
+    "en": "Status bar and message line"
+   }
+  },
+  {
    "breite": 480,
    "hoehe": 320,
    "x": 0,

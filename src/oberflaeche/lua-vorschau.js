@@ -741,7 +741,7 @@
     else kopfleiste(Z, kopf)
     const seite = k.seite || 1
     // Zahlen der Beispielseiten wie Z.zahl: deutsch mit Komma
-    const kx = { ...k, zahl: (x, d) => { const t = Number(x).toFixed(d); return [LINIE_TEXTE.de, GLIDER_LINIE_TEXTE.de, STILE.heli.texte.de].includes(k.T) ? t.replace('.', ',') : t } }
+    const kx = { ...k, zahl: (x, d) => { const t = Number(x).toFixed(d); return [LINIE_TEXTE.de, GLIDER_LINIE_TEXTE.de, STILE.heli.texte.de, STILE.gas_ecu.texte.de, STILE.gas_carb.texte.de].includes(k.T) ? t.replace('.', ',') : t } }
     if (seite === 2) return (P.seite2 || linieSeite2)(Z, kx)
     if (seite === 3) return (P.seite3 || linieSeite3)(Z, kx)
     if (P.zaehler && L.W === 800 && L.H === 480) {

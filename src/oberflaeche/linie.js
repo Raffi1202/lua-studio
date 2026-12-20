@@ -340,11 +340,17 @@
   }
 
   // Gas Engine ECU 1.18.0 / Carb 0.18.0: nur das Preset «Original» (Seite «Motor»). Die Seiten 2 «Elektrik» und
-  // 3 «Flüge» zeichnet das Lua selbst; Lua-Studio zeigt von ihnen keine Vorschau. Gruppen wie felder.lua M.gruppen.
+  // 3 «Flüge» zeichnet das Lua selbst; Lua-Studio zeigt sie als Beispielseiten. Gruppen wie felder.lua M.gruppen.
   function gasEintrag(ab, kompaktFelder, ohne) {
     const e = {
       ab,
-      seiten: [{ n: 1, name: { de: 'Motor', en: 'Engine' } }],
+      // Seiten 2 «Elektrik» und 3 «Flüge» (seite2.lua, seite3.lua) zeichnet das Lua selbst; Lua-Studio zeigt sie wie bei
+      // Heli als Beispielseiten, nur zum Ansehen
+      seiten: [
+        { n: 1, name: { de: 'Motor', en: 'Engine' } },
+        { n: 2, name: { de: 'Elektrik', en: 'Electrics' } },
+        { n: 3, name: { de: 'Flüge', en: 'Flights' } },
+      ],
       menue: ['Motor', 'Kraftstoff', 'Akkus (Zellen- oder Spannungssensor)', 'Motor: Grenzwerte (0 = aus)', 'grenzen', 'Warnungen', 'Schalter', 'Felder und Skalen', 'Anzeige'],
       gruppen: [
         { name: { de: 'Motor', en: 'Engine' }, werte: ['rpm', 'cht1', 'cht2', 'cht3', 'cht4', 'cht5', 'cht_max', 'cht_diff', 'druck', 'ecu_v', 'gas', 'laufzeit', 'zustand', 'zuendung'] },

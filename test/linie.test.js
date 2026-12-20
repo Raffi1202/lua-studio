@@ -194,7 +194,12 @@ for (const [lua, alt, version] of [['gas_ecu', 'gas_ecu-1.17.0', '1.18.0'], ['ga
     const ohne = (e) => { const x = { ...e }; delete x.gruppe; return JSON.stringify(x) }
     assert.deepStrictEqual(new Set(N.einstellungen.map((e) => e.s)), new Set(A.einstellungen.map((e) => e.s)))
     for (const e of A.einstellungen) assert.strictEqual(ohne(N.einstellungen.find((x) => x.s === e.s)), ohne(e), e.s)
-    for (const k of ['werte', 'reserviert', 'darstellungenExtra', 'formate']) assert.deepStrictEqual(N[k], A[k], k)
+    for (const k of ['werte', 'darstellungenExtra', 'formate']) assert.deepStrictEqual(N[k], A[k], k)
+    // reserviert wie bisher, dazu 640 × 360 (ansicht.lua «oben»: max(52, floor(80 × min(640/800, 360/480))) = 60)
+    assert.deepStrictEqual(N.reserviert.filter((r) => r.breite !== 640), A.reserviert)
+    assert.deepStrictEqual(N.reserviert.filter((r) => r.breite === 640).map((r) => [r.hoehe, ...lage(r)]), [[360, 0, 0, 640, 60]])
+    // Seiten wie der Seitenzähler: 1 Motor, 2 Elektrik und 3 Flüge (Beispielseiten)
+    assert.deepStrictEqual(LINIE.LUAS[lua].seiten.map((x) => x.name.de), ['Motor', 'Elektrik', 'Flüge'])
     assert.deepStrictEqual(N.standard.grenzen, A.standard.grenzen)
     // Standard = Preset «Original» der Linie (784 × 316 und 800 × 480)
     const o = LINIE.presets(lua)[0]
