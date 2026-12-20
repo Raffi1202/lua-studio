@@ -598,15 +598,19 @@ async function selbsttest(wert) {
     return
   }
   if (art === 'anordnen') {
-    // 0.4.0: Startseite, «+ Vorbereiten» oben, Modell anlegen, Kästchen unordentlich setzen, jede Art anordnen
+    // 0.4.0: Startseite, Formular «Neues Modell» (seit 0.18.0 über vorbereitenStart wie der Knopf), Modell anlegen, Kästchen unordentlich setzen, jede Art anordnen
     const js = (code) => fenster.webContents.executeJavaScript(code)
-    await js("window.confirm = () => true; window.alert = () => {}; 0")
+    await js("window.confirm = () => true; window.alert = () => {}; window.frage = async () => true; window.tourEnde && window.tourEnde(true); 0"); await warten(600)
     await js("document.querySelector('[data-reiter=studio]').click(); 0"); await warten(1200)
     await foto(datei.replace(/\.png$/, ' 0 Startseite.png'))
-    await js("document.getElementById('vorbereitenOben').click(); 0"); await warten(1200)
+    await js("vorbereitenStart().then(() => 0)"); await warten(1200)
     await js("document.getElementById('vLua').value = 'testlua'; document.getElementById('vName').value = 'Anordnen 1'; document.getElementById('vName').dispatchEvent(new Event('input')); 0"); await warten(300)
     await foto(datei.replace(/\.png$/, ' 1 Formular.png'))
-    await js("document.getElementById('vAnlegen').click(); 0"); await warten(1500)
+    await js("document.getElementById('vAnlegen').click(); 0")
+    // warten, bis das neue Modell offen ist (Modelle laden dauert unterschiedlich lang)
+    console.log('MODELL OFFEN', await js("new Promise((r) => { let n = 0; const t = setInterval(() => { if (st.projekt || ++n > 80) { clearInterval(t); r(!!st.projekt) } }, 100) })")); await warten(800)
+    // seit 0.18.0: neues Modell beginnt in Schritt 2; Werkzeuge (Anordnen, Schmuck) nur mit «Erweitert» in Schritt 3
+    await js("window.erweitertSetzen(true); window.schrittSetzen(3); 0"); await warten(600)
     await js(`st.ansicht = st.projekt.ansichten.findIndex((a) => a.breite === 784); if (st.ansicht < 0) st.ansicht = 0
       const a = st.projekt.ansichten[st.ansicht]
       a.plaetze = [{ x: 8, y: 40, b: 230, h: 150 }, { x: 250, y: 36, b: 180, h: 150 }, { x: 444, y: 44, b: 320, h: 140 },
@@ -628,11 +632,15 @@ async function selbsttest(wert) {
     const js = (code) => fenster.webContents.executeJavaScript(code)
     const sd = path.join(exportOrdner, 'scripts', 'studio', 'symbole')
     const liste = () => fs.readdirSync(sd).sort().join(',')
-    await js("window.confirm = () => true; window.alert = () => {}; 0")
+    await js("window.confirm = () => true; window.alert = () => {}; window.frage = async () => true; window.tourEnde && window.tourEnde(true); 0"); await warten(600)
     await js("document.querySelector('[data-reiter=studio]').click(); 0"); await warten(1200)
-    await js("document.getElementById('vorbereitenOben').click(); 0"); await warten(1200)
+    await js("vorbereitenStart().then(() => 0)"); await warten(1200)
     await js("document.getElementById('vLua').value = 'testlua'; document.getElementById('vName').value = 'Symbole 1'; document.getElementById('vName').dispatchEvent(new Event('input')); 0"); await warten(300)
-    await js("document.getElementById('vAnlegen').click(); 0"); await warten(1500)
+    await js("document.getElementById('vAnlegen').click(); 0")
+    // warten, bis das neue Modell offen ist (Modelle laden dauert unterschiedlich lang)
+    console.log('MODELL OFFEN', await js("new Promise((r) => { let n = 0; const t = setInterval(() => { if (st.projekt || ++n > 80) { clearInterval(t); r(!!st.projekt) } }, 100) })")); await warten(800)
+    // seit 0.18.0: neues Modell beginnt in Schritt 2; Werkzeuge (Anordnen, Schmuck) nur mit «Erweitert» in Schritt 3
+    await js("window.erweitertSetzen(true); window.schrittSetzen(3); 0"); await warten(600)
     await js("document.querySelector('[data-unter=uebertragen]').click(); 0"); await warten(600)
     await js(`st.exportSpec = { art: 'laufwerk', wurzel: ${JSON.stringify(exportOrdner)}, text: 'SD-Test' }; uebertragenZeigen(); 0`); await warten(1200)
     const zeile = async (n) => console.log('SYMBOLE', n, await js("JSON.stringify({ sichtbar: !document.getElementById('symboleLoeschenZeile').hidden, text: document.getElementById('symboleLoeschenText').textContent, haken: document.getElementById('symboleLoeschen').checked, namen: document.getElementById('symboleNamen').textContent.split(', ').length + ' Namen, Liste sichtbar: ' + !document.getElementById('symboleListe').hidden, schritte: [...document.querySelectorAll('#schritte li')].map((l) => l.textContent) })"), 'SD:', liste())
@@ -649,12 +657,13 @@ async function selbsttest(wert) {
     // Ohne Funke: Modell vorbereiten, Symbol, fette Einheit, Schmuck, Export in einen Ordner (Format 2)
     erlaubteOrdner.add(exportOrdner)
     const js = (code) => fenster.webContents.executeJavaScript(code)
-    await js("window.confirm = () => true; window.alert = () => {}; 0")
+    await js("window.confirm = () => true; window.alert = () => {}; window.frage = async () => true; window.tourEnde && window.tourEnde(true); 0"); await warten(600)
     await js("document.querySelector('[data-reiter=studio]').click()"); await warten(800)
     await js("const q = document.getElementById('quelle'); q.value = String(q.options.length - 1); document.getElementById('modelleLaden').click(); 0"); await warten(800)
     await js("document.getElementById('vorbereitenAuf').click(); document.getElementById('vLua').value = 'testlua'; document.getElementById('vName').value = 'Möwe 3S'; document.getElementById('vName').dispatchEvent(new Event('input')); 0"); await warten(300)
     await foto(datei.replace(/\.png$/, ' 0 Vorbereiten.png'))
     await js("document.getElementById('vAnlegen').click()"); await warten(1500)
+    await js("window.erweitertSetzen(true); window.schrittSetzen(3); 0"); await warten(600)
     await js("document.getElementById('platzNeu').click(); document.getElementById('platzNeu').click(); 0"); await warten(400)
     await js(`const a = st.projekt.ansichten[0];
       Object.assign(a.plaetze[0], { symbol: 'akku', symbolPx: 48, einheitZeigen: 'fett', b: 240, h: 120 });
@@ -675,7 +684,7 @@ async function selbsttest(wert) {
   if (art === 'studio') {
     // Ablauf im Reiter «Modelle»: Quelle Funke, Modelle laden, erstes Modell öffnen, Kästchen hinzufügen, drei Unterreiter, übertragen
     const js = (code) => fenster.webContents.executeJavaScript(code)
-    await js("window.confirm = () => true; window.alert = () => {}; 0")
+    await js("window.confirm = () => true; window.alert = () => {}; window.frage = async () => true; window.tourEnde && window.tourEnde(true); 0"); await warten(600)
     await js("document.querySelector('[data-reiter=studio]').click()"); await warten(800)
     await js("document.getElementById('modelleLaden').click()"); await warten(3000)
     await js("document.querySelector('#modellListe li') && document.querySelector('#modellListe li').click()"); await warten(1500)
@@ -704,7 +713,7 @@ app.whenReady().then(() => {
   menueSetzen()
   fensterOeffnen()
   if (STEUERUNG.aktiv()) steuerung = STEUERUNG.starten({ ordner: app.getPath('userData'), fenster: () => fenster, P, version: VERSION, supportZip })
-  if (process.env.LUA_STUDIO_SELBSTTEST) selbsttest(process.env.LUA_STUDIO_SELBSTTEST)
+  if (process.env.LUA_STUDIO_SELBSTTEST) selbsttest(process.env.LUA_STUDIO_SELBSTTEST).catch((e) => { console.log('SELBSTTEST FEHLER', e && e.message); app.quit() })
 })
 app.on('will-quit', () => { if (steuerung) steuerung.aufraeumen() })
 app.on('window-all-closed', async () => { await trennen(); P.info('start', 'beendet'); app.quit() })

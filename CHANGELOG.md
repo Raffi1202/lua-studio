@@ -10,7 +10,7 @@ New entries in English. Older entries in German.
 - **Limits and settings** in groups in the order of the radio menu, with the limit table open.
 - **Radio connection as a pill** in the top bar (green connected, orange waiting, red error, grey no radio); the old connection controls open from it. «Radio live» is now a button.
 - **Questions like in the Luas:** own dialog with title, one sentence, Cancel on the left and Yes on the right (Esc = Cancel).
-- **«Advanced» switch** (Help menu): free placing, new and deleted fields, decoration, templates, auto arrange, size guard and studio file details. Off by default.
+- **«Advanced» switch** (Help menu): free placing, new and deleted fields, decoration, templates, auto arrange, size guard, studio file details and the source choice «Models from» in step 1 (without it the models of the connected radio load by themselves, otherwise the prepared ones). Off by default.
 - **Uniform line (Electric 0.15.0):** preview, presets «Original», «Large» and «Many values» and the description follow the new layout of the Luas (grid 800 × 480 and 784 × 316, rings 66/12 and 48/9, tiles with radius 8, stripe and bar in the state colour only for watched values, counter button «Flights» at the bottom left, header bar and message line reserved). Older Electric versions and the other Luas keep their previous preview.
 - **Electric 0.15.0:** description with the menu groups of the Lua (Battery, Flight, Warnings, Switches, Announcements, Display). What Lua-Studio may set stays the same; studio files (format v1 and 2) stay valid and load unchanged.
 - **Tutorial** with 4 steps, like the new procedure.

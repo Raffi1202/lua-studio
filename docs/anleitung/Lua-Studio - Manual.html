@@ -29,7 +29,7 @@
 <b>Radio live</b>: your FrSky radio's display appears on the computer and you
 operate the radio with mouse and keyboard, over a USB cable in the radio's <b>serial mode</b>.</p>
 <p><b>Models</b> (from 0.2.0, since 0.18.0 in four steps: 1 Model, 2 Preset, 3 Adjust, 4 To the radio; chapter 6): set up per model what the Lua shows, with limits and settings, on the computer and transfer it to the radio. Later: analyse flights.</p>
-<img src="../bilder/Funke%20live.png" alt="Lua-Studio showing the radio display">
+<img src="../bilder/Funke%20live%20EN.png" alt="Lua-Studio showing the radio display">
 <p class="unter">Picture taken with the Ethos simulator.</p>
 
 <p><b>From 0.13.0:</b> a guided tour (from 0.18.0 with 4 steps, matching the four steps of the operation) starts on the first start (again via Help → «Tutorial …»). Every layout change can be taken back in step 3 with <b>↶ Undo</b> / <b>↷ Redo</b> or Cmd/Ctrl+Z or Shift+Cmd/Ctrl+Z (one drag is one step, up to 100 steps per model). On start Lua-Studio asks GitHub at most once a day for a newer version and then shows a link to the release page at the top; no download, no personal data; switch off via Help → «Check for updates».</p>
@@ -120,8 +120,8 @@ The radio does not recalculate anything; it only reads the finished, checked fil
 <h3>Load models</h3>
 <ol>
   <li>Load the model once on the radio so the Lua writes its info file (model name, window sizes, sensors).</li>
-  <li>In step 1, choose on the left under <b>Models from</b>: <b>Connected radio</b> (connect via the pill first), <b>SD drive</b> (radio in drive/storage mode) or <b>Folder</b> (export).</li>
-  <li>Click <b>Load models</b> and pick the model in the list.</li>
+  <li>Connect the radio via the pill: Lua-Studio loads its models by itself and shows them in step 1 on the left under <b>My models</b>. Without a radio the prepared models are listed there.</li>
+  <li>Click the model in the list. Advanced: choose another source on the left under <b>Models from</b> (<b>SD drive</b>, radio in drive/storage mode, or <b>Folder</b> with an export), then <b>Load models</b>.</li>
 </ol>
 <h3>Layout (step 3)</h3>
 <p>Since 0.18.0 you adjust the look in step 3 «Adjust» without placing boxes: drag a value onto another place, or click a place and choose a value from the list on the right (grouped like the Lua's menu; «on the display» marks values already shown). Position, size and display type stay on the place; extra line, range and colour go with the value. If a value does not fit a place (e.g. a status value on a ring), Lua-Studio refuses it and gives the reason. Also: <b>Compact / Full screen</b>, <b>Page 1–3</b> (the Lua draws pages 2 and 3 itself, they can only be viewed), <b>Dark / Light</b> and <b>Undo / Redo</b>.</p>
@@ -175,7 +175,7 @@ The radio does not recalculate anything; it only reads the finished, checked fil
   <li><b>Also with motor off</b> (from 0.4.1, only for Luas that support it): ticked (default), the alarm also sounds while the motor switch (e.g. SF) is off. Untick it and this alarm stays silent while the motor is off; the Studio then shows a yellow band listing all such alarms. «all» ticks or unticks every alarm. Error codes and shutdown reasons always sound and have no tick box. If the Lua on the radio does not know this setting yet, the alarm still sounds there; the band says so.</li>
   <li><b>Adjust values</b> (only under «Advanced»): factor, offset, unit and decimals of a value, e.g. RPM ÷ 2. Applies everywhere, also to the limits.</li>
   <li><b>Settings</b> of the Lua, e.g. battery and capacity.</li>
-  <li><b>Template</b> (only under «Advanced»): load «Lua default» or an own template; <b>Save as template</b>; <b>From model</b> copies everything from another model.</li>
+  <li><b>Take over from another model</b> copies everything from another model. <b>Template</b> (only under «Advanced»): load «Lua default» or an own template; <b>Save as template</b>.</li>
 </ul>
 <p>Everything is saved on the PC automatically.</p>
 <h3>Transfer</h3>
@@ -218,7 +218,7 @@ The radio does not recalculate anything; it only reads the finished, checked fil
   <tr><td>Picture does not change</td><td>Disconnect and connect again.</td></tr>
   <tr><td>Mac: program does not start</td><td>See chapter 3 (Open Anyway). Copy the app from the DMG into Applications first.</td></tr>
 </table>
-<p><b>«Load models» stays empty</b> (from 0.8.2 with a hint): the Lua writes its info file only after the model with the widget has been loaded once on the radio. Lua-Studio looks for it in <code>scripts/studio</code> on the SD card and in internal storage. <b>Fallback:</b> in step 4 use <b>Save as file …</b> and copy the file <code>&lt;id&gt;.&lt;lua&gt;.lua</code> by hand to <code>scripts/studio</code> (folder <code>studio</code> next to the Lua folder), then change the model once. Symbols are not included in this file.</p>
+<p><b>The list «My models» stays empty</b> (from 0.8.2 with a hint): the Lua writes its info file only after the model with the widget has been loaded once on the radio. Lua-Studio looks for it in <code>scripts/studio</code> on the SD card and in internal storage. <b>Fallback:</b> in step 4 use <b>Save as file …</b> and copy the file <code>&lt;id&gt;.&lt;lua&gt;.lua</code> by hand to <code>scripts/studio</code> (folder <code>studio</code> next to the Lua folder), then change the model once. Symbols are not included in this file.</p>
 <h2>9. Reporting a problem (from 0.3.3)</h2>
 <p>Lua-Studio keeps an <b>error log</b> of what happens: start (version, operating system), connecting and disconnecting,
 loading models, every step of a transfer, the radio quick test, blocks by the size guard and <b>every error</b> with the
