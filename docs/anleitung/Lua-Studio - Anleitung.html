@@ -122,8 +122,8 @@ Die Funke rechnet dabei nichts nach. Sie liest nur die fertige, geprüfte Datei.
 <h3>Modelle laden</h3>
 <ol>
   <li>Das Modell einmal auf der Funke laden, damit das Lua seine Info-Datei schreibt (Modellname, Fenstergrössen, Sensoren).</li>
-  <li>In Schritt 1 links bei <b>Modelle von</b> wählen: <b>Verbundene Funke</b> (vorher über die Pille verbinden), <b>SD-Laufwerk</b> (Funke im Modus Laufwerk/Speicher) oder <b>Ordner</b> (Export).</li>
-  <li><b>Modelle laden</b> und das Modell in der Liste anklicken.</li>
+  <li>Die Funke über die Pille verbinden: Lua-Studio lädt ihre Modelle von selbst und zeigt sie in Schritt 1 links unter <b>Meine Modelle</b>. Ohne Funke stehen dort die vorbereiteten Modelle.</li>
+  <li>Das Modell in der Liste anklicken. Erweitert: links unter <b>Modelle von</b> eine andere Quelle wählen (<b>SD-Laufwerk</b>, Funke im Modus Laufwerk/Speicher, oder <b>Ordner</b> mit einem Export), dann <b>Modelle laden</b>.</li>
 </ol>
 <h3>Anordnung (Schritt 3)</h3>
 <p>Seit 0.18.0 passt du das Aussehen in Schritt 3 «Anpassen» an, ohne Kästchen zu setzen: Einen Wert auf einen anderen Platz ziehen oder einen Platz anklicken und rechts einen Wert aus der Liste wählen (gruppiert wie im Menü des Luas; «auf dem Display» markiert Werte, die schon gezeigt werden). Lage, Grösse und Anzeigeart bleiben am Platz; Zusatzzeile, Bereich und Farbe wandern mit dem Wert. Passt ein Wert nicht auf einen Platz (z. B. ein Statuswert auf einen Ring), lehnt Lua-Studio ihn mit Grund ab. Dazu: <b>Kompakt / Vollbild</b>, <b>Seite 1–3</b> (Seiten 2 und 3 zeichnet das Lua selbst, sie lassen sich nur ansehen), <b>Dunkel / Hell</b> sowie <b>Rückgängig / Wiederholen</b>.</p>
@@ -177,7 +177,7 @@ Die Funke rechnet dabei nichts nach. Sie liest nur die fertige, geprüfte Datei.
   <li><b>Auch bei Motor aus</b> (ab 0.4.1, nur bei Luas, die es kennen): Angehakt (Standard) kommt der Alarm auch, wenn der Motorschalter (z. B. SF) auf aus steht. Nimmst du den Haken weg, schweigt dieser Alarm, solange der Motor aus ist; das Studio zeigt dann oben ein gelbes Band mit allen solchen Alarmen. «alle» setzt oder löscht den Haken bei allen Alarmen. Fehlercodes und Abschaltgründe kommen immer und haben keinen Haken. Kennt das Lua auf der Funke die Einstellung noch nicht, kommt der Alarm dort weiter; das Band sagt das.</li>
   <li><b>Werte anpassen</b> (nur unter «Erweitert»): Faktor, Versatz, Einheit und Nachkommastellen eines Werts, z. B. Drehzahl ÷ 2. Gilt überall, auch für die Grenzwerte.</li>
   <li><b>Einstellungen</b> des Luas, z. B. Akku und Kapazität.</li>
-  <li><b>Vorlage</b> (nur unter «Erweitert»): «Standard des Luas» oder eine eigene Vorlage laden; <b>Als Vorlage speichern</b>; <b>Von Modell kopieren</b> übernimmt alles von einem anderen Modell.</li>
+  <li><b>Von anderem Modell übernehmen</b> holt alles von einem anderen Modell. <b>Vorlage</b> (nur unter «Erweitert»): «Standard des Luas» oder eine eigene Vorlage laden; <b>Als Vorlage speichern</b>.</li>
 </ul>
 <p>Alles wird am PC automatisch gespeichert.</p>
 <h3>Übertragen</h3>
@@ -221,7 +221,7 @@ Die Funke rechnet dabei nichts nach. Sie liest nur die fertige, geprüfte Datei.
   <tr><td>Mac: Programm startet nicht</td><td>Kapitel 3 (Trotzdem öffnen). Programm aus dem DMG zuerst in «Programme» kopieren.</td></tr>
 </table>
 
-<p><b>«Modelle laden» bleibt leer</b> (ab 0.8.2 mit Hinweis): Das Lua schreibt seine Info-Datei erst, wenn das Modell mit dem Widget einmal auf der Funke geladen war. Lua-Studio sucht sie im Ordner <code>scripts/studio</code> auf der SD-Karte und im internen Speicher. <b>Notlösung:</b> In Schritt 4 <b>Als Datei speichern …</b> und die Datei <code>&lt;Kennung&gt;.&lt;lua&gt;.lua</code> von Hand nach <code>scripts/studio</code> kopieren (Ordner <code>studio</code> neben dem Lua-Ordner), dann das Modell einmal wechseln. Symbole sind in dieser Datei nicht enthalten.</p>
+<p><b>Die Liste «Meine Modelle» bleibt leer</b> (ab 0.8.2 mit Hinweis): Das Lua schreibt seine Info-Datei erst, wenn das Modell mit dem Widget einmal auf der Funke geladen war. Lua-Studio sucht sie im Ordner <code>scripts/studio</code> auf der SD-Karte und im internen Speicher. <b>Notlösung:</b> In Schritt 4 <b>Als Datei speichern …</b> und die Datei <code>&lt;Kennung&gt;.&lt;lua&gt;.lua</code> von Hand nach <code>scripts/studio</code> kopieren (Ordner <code>studio</code> neben dem Lua-Ordner), dann das Modell einmal wechseln. Symbole sind in dieser Datei nicht enthalten.</p>
 <h2>9. Fehler melden (ab 0.3.3)</h2>
 <p>Lua-Studio schreibt in einem <b>Fehlerprotokoll</b> mit, was passiert: Start (Version, Betriebssystem), Verbinden und Trennen,
 Modelle laden, jeden Schritt beim Übertragen, Funken-Schnelltest, Sperren des Grössenwächters und <b>jeden Fehler</b> mit

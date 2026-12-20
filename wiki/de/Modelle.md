@@ -18,8 +18,8 @@ Die Verbindung zur Funke zeigt die **Pille** oben rechts (siehe «Funke verbinde
 ## Modelle laden
 
 1. Das Modell einmal auf der Funke laden, damit das Lua seine Info-Datei schreibt (Modellname, Fenstergrössen, Sensoren).
-2. In Schritt 1 links bei **Modelle von** wählen: **Verbundene Funke** (vorher über die Pille verbinden), **SD-Laufwerk** (Funke im Modus Laufwerk/Speicher) oder **Ordner** (Export).
-3. **Modelle laden** und das Modell in der Liste anklicken.
+2. Die Funke über die Pille verbinden: Lua-Studio lädt ihre Modelle von selbst und zeigt sie in Schritt 1 links unter **Meine Modelle**. Ohne Funke stehen dort die vorbereiteten Modelle.
+3. Das Modell in der Liste anklicken. Erweitert: links unter **Modelle von** eine andere Quelle wählen (**SD-Laufwerk**, Funke im Modus Laufwerk/Speicher, oder **Ordner** mit einem Export), dann **Modelle laden**.
 
 ## Funken-Schnelltest
 

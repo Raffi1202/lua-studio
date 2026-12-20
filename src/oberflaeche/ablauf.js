@@ -255,13 +255,13 @@
     }
     return svg
   }
-  // «4 Ringe, 1 Grossfeld, 6 Kacheln · 11 Plätze»: Grossfeld = Balken oder höher als 30 % des Bildes (Kachel 92 von 480)
+  // «4 Ringe, 4 Grossfelder · 8 Plätze»: Grossfeld = Balken oder mindestens 30 % des Bildes hoch (144 von 480; Kachel 92 von 480)
   function presetText(a) {
     const n = { ring: 0, gross: 0, kachel: 0, status: 0 }
     for (const p of a.plaetze) {
       if (p.darstellung === 'ring') n.ring++
       else if (p.darstellung === 'status') n.status++
-      else if (p.h > a.hoehe * 0.3 || p.darstellung === 'balken_w') n.gross++
+      else if (p.h >= a.hoehe * 0.3 || p.darstellung === 'balken_w') n.gross++
       else n.kachel++
     }
     const teile = Object.entries(n).filter(([, z]) => z).map(([k, z]) => text(`z_${k}${z === 1 ? '1' : ''}`, { n: z }))

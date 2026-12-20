@@ -14,7 +14,7 @@
 | Bild bleibt stehen | Trennen und neu verbinden. |
 | Mac: Programm startet nicht | Kapitel 3 (Trotzdem öffnen). Programm aus dem DMG zuerst in «Programme» kopieren. |
 
-**«Modelle laden» (Schritt 1, links unter «Modelle von») bleibt leer** (ab 0.8.2 mit Hinweis): Das Lua schreibt seine Info-Datei erst, wenn das Modell mit dem Widget einmal auf der Funke geladen war. Lua-Studio sucht sie im Ordner `scripts/studio` auf der SD-Karte und im internen Speicher. **Notlösung:** In Schritt 4 **Als Datei speichern …** und die Datei `&lt;Kennung>.&lt;lua>.lua` von Hand nach `scripts/studio` kopieren (Ordner `studio` neben dem Lua-Ordner), dann das Modell einmal wechseln. Symbole sind in dieser Datei nicht enthalten.
+**Die Liste «Meine Modelle» (Schritt 1) bleibt leer** (ab 0.8.2 mit Hinweis): Das Lua schreibt seine Info-Datei erst, wenn das Modell mit dem Widget einmal auf der Funke geladen war. Lua-Studio sucht sie im Ordner `scripts/studio` auf der SD-Karte und im internen Speicher. **Notlösung:** In Schritt 4 **Als Datei speichern …** und die Datei `&lt;Kennung>.&lt;lua>.lua` von Hand nach `scripts/studio` kopieren (Ordner `studio` neben dem Lua-Ordner), dann das Modell einmal wechseln. Symbole sind in dieser Datei nicht enthalten.
 
 ## Lua-Speicher
 

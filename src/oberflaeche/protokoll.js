@@ -34,7 +34,7 @@
   $('protokollStufe').addEventListener('change', async (e) => { await api.protokoll('stufe', e.target.value); await laden() })
   $('protokollOrdnerAuf').addEventListener('click', () => api.protokoll('ordner'))
   $('protokollLoeschen').addEventListener('click', async () => {
-    if (!window.confirm(text('protokollLoeschenFrage'))) return
+    if (!(await window.frage(text('protokollLoeschenFrage'), text('rfLoeschen')))) return
     await api.protokoll('loeschen')
     await laden()
   })

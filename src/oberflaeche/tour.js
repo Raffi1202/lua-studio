@@ -61,7 +61,8 @@
   }
   // Tour mit 4 Schritten, gleich wie der Ablauf (0.18.0): 1 Modell, 2 Preset, 3 Anpassen, 4 Auf die Funke
   const SCHRITTE = [
-    { k: 'tour1', ziel: 'modellListe', vor: async () => { if (window.schrittSetzen) window.schrittSetzen(1); if (typeof startSeiteZeigen === 'function' && !uebung) startSeiteZeigen(); await warte(200) } },
+    { k: 'tour1', get ziel() { return document.querySelector('#modellListe li') ? 'modellListe' : 'keineModelle' },   // leere Liste: den Hinweis darunter zeigen
+      vor: async () => { if (window.schrittSetzen) window.schrittSetzen(1); if (typeof startSeiteZeigen === 'function' && !uebung) startSeiteZeigen(); await warte(200) } },
     { k: 'tour2', ziel: 'galerie', vor: async () => { await uebungAnlegen(); if (window.schrittSetzen) window.schrittSetzen(2); await warte(300) } },
     { k: 'tour3', ziel: 'unterAnordnung', vor: async () => { await uebungAnlegen(); if (window.schrittSetzen) window.schrittSetzen(3); await warte(300) } },
     { k: 'tour4', ziel: 'fuss', vor: async () => { await uebungAnlegen(); if (window.schrittSetzen) window.schrittSetzen(4); await warte(300) } },

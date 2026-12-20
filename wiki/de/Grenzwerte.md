@@ -12,7 +12,7 @@ Seit 0.18.0 stehen Grenzwerte und Einstellungen in Schritt 3 im Reiter **Grenzen
 - **Auch bei Motor aus** (ab 0.4.1, nur bei Luas, die es kennen): Angehakt (Standard) kommt der Alarm auch, wenn der Motorschalter (z. B. SF) auf aus steht. Nimmst du den Haken weg, schweigt dieser Alarm, solange der Motor aus ist; das Studio zeigt dann oben ein gelbes Band mit allen solchen Alarmen. «alle» setzt oder löscht den Haken bei allen Alarmen. Fehlercodes und Abschaltgründe kommen immer und haben keinen Haken. Kennt das Lua auf der Funke die Einstellung noch nicht, kommt der Alarm dort weiter; das Band sagt das.
 - **Werte anpassen** (nur unter «Erweitert»): Faktor, Versatz, Einheit und Nachkommastellen eines Werts, z. B. Drehzahl ÷ 2. Gilt überall, auch für die Grenzwerte.
 - **Einstellungen** des Luas, z. B. Akku und Kapazität.
-- **Vorlage** (nur unter «Erweitert»): «Standard des Luas» oder eine eigene Vorlage laden; **Als Vorlage speichern**; **Von Modell kopieren** übernimmt alles von einem anderen Modell.
+- **Von anderem Modell übernehmen** holt alles von einem anderen Modell. **Vorlage** (nur unter «Erweitert»): «Standard des Luas» oder eine eigene Vorlage laden; **Als Vorlage speichern**.
 
 Alles wird am PC automatisch gespeichert.
 
