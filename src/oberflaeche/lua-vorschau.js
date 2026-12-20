@@ -806,8 +806,7 @@
       const by = h - pad - bh - (zt ? th : 0)
       const vh = by - (pad + th) - pad
       Z.wert(b - pad, pad + th / 2 + max(0, vh - th) / 2, wert, gr(max(th, min(vh + th, 44))), tf, 'end', b * 0.55, true)
-      Z.rund(pad, by, b - 2 * pad, bh, 3, C.spur)
-      if (q.anteil > 0) Z.rund(pad, by, max(2, (b - 2 * pad) * q.anteil), bh, 3, fg)
+      Z.balken(pad, by, b - 2 * pad, bh, q.anteil, fg)       // wie die Preset-Balken: Spur als Rahmen, Füllung 2 px innen
       if (zt) Z.text(b - pad, h - pad - th / 2, zt, gth, C.gelb, 'end', b - 2 * pad)
     } else if (d === 'balken_s') {
       Z.text(tcx, pad + th / 2, q.titel, gth, C.titel, 'middle', tb)
@@ -815,8 +814,8 @@
       const bt = 2 * pad + th, bhoch = h - pad - vh - zh - pad - bt
       const bb = min(b * 0.4, 40), bx = (b - bb) / 2
       if (bhoch > 4) {
-        Z.rund(bx, bt, bb, bhoch, 3, C.spur)
-        if (q.anteil > 0) { const f = max(2, bhoch * q.anteil); Z.rund(bx, bt + bhoch - f, bb, f, 3, fg) }
+        Z.rund(bx, bt, bb, bhoch, 3, C.spur)                  // Spur als Rahmen, Füllung 2 px innen
+        if (q.anteil > 0) { const f = max(2, (bhoch - 4) * q.anteil); Z.rund(bx + 2, bt + bhoch - 2 - f, bb - 4, f, 2, fg) }
       }
       Z.wert(b / 2, h - pad - zh - vh / 2, wert, gr(vh), tf, 'middle', b - 2 * pad, true)
       if (zt) Z.text(b / 2, h - pad - th / 2, zt, gth, C.gelb, 'middle', b - 2 * pad)
@@ -1128,14 +1127,14 @@
       Z.text(b - 8, tg * 0.75 + 4, wert, gr(tg * 1.15), C.weiss, 'end', b * 0.48)
       const by = tg + 8, bh = max(6, h - by - 8)
       Z.rechteck(l, by, b - l - 8, bh, C.spur)
-      if (q.anteil > 0) Z.rechteck(l, by, (b - l - 8) * q.anteil, bh, fb)
+      if (q.anteil > 0) Z.rechteck(l + 2, by + 2, max(2, (b - l - 12) * q.anteil), bh - 4, fb)
     } else if (d === 'balken_s') {
       const tg = min(16, max(11, b * 0.14)), vt = tg * 1.2
       oben(false)
       Z.text(b / 2, tg * 0.75 + 6, q.titel, gr(tg), C.titel, 'middle', b - 6)
       const by = tg + 10, bh = max(10, h - by - vt - 6), bb = min(b - 12, max(14, b * 0.4)), bx = (b - bb) / 2
       Z.rechteck(bx, by, bb, bh, C.spur)
-      if (q.anteil > 0) Z.rechteck(bx, by + bh * (1 - q.anteil), bb, bh * q.anteil, fb)
+      if (q.anteil > 0) Z.rechteck(bx + 2, by + 2 + (bh - 4) * (1 - q.anteil), bb - 4, max(2, (bh - 4) * q.anteil), fb)
       Z.text(b / 2, h - vt * 0.6 - 2, wert, gr(vt), C.weiss, 'middle', b - 6)
     } else if (d === 'kurve') {
       const tg = min(16, max(11, h * 0.16)), l = 14 * s

@@ -599,11 +599,11 @@ function vorschau(p) {
     txt(cx, cy + r * 0.15, r * 0.42, zahl)
   } else if (d === 'balken_w') {
     const y = klein + 6, h = p.h - y - 6
-    rect(6, y, p.b - 12, h, '#343944'); rect(6, y, (p.b - 12) * anteil, h, farbe)
+    rect(6, y, p.b - 12, h, '#343944'); rect(8, y + 2, Math.max(2, (p.b - 16) * anteil), h - 4, farbe)
     txt(p.b / 2, y + h * 0.7, Math.min(h * 0.7, 22), zahl)
   } else if (d === 'balken_s') {
     const x = p.b * 0.3, b = p.b * 0.4, y = klein + 6, h = p.h - y - 22
-    rect(x, y, b, h, '#343944'); rect(x, y + h * (1 - anteil), b, h * anteil, farbe)
+    rect(x, y, b, h, '#343944'); rect(x + 2, y + 2 + (h - 4) * (1 - anteil), b - 4, Math.max(2, (h - 4) * anteil), farbe)
     txt(p.b / 2, p.h - 6, 14, zahl)
   } else if (d === 'kurve') {
     const e = document.createElementNS(SVG, 'polyline')
