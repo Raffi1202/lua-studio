@@ -964,8 +964,14 @@
   }
   STILE.electric = { name: 'Electric 0.15.0', linie: true, hintergrund: C.bg, flaeche: linieFlaeche, platz: liniePlatz, kurz: linieKurz,
     zahlKomma: true, seiten: 3, regeln: { kopf: 'electric', seiten: 3, zaehler: true }, texte: LINIE_TEXTE }
+  // Heli 1.21.0 nach der Linie (ansicht.lua wie Electric 0.15.0): Kopfleiste OK · Governor · SCHARF, keine Zählertaste
+  // in Studio-Ansichten (der Zähler ist ein Platz, ansicht.lua kürzt keinen Platz). Seiten 2 und 3 haben denselben Aufbau wie bei Electric (Elektrik,
+  // Flüge) und werden mit dessen Beispielseiten gezeigt.
+  STILE.heli_alt = STILE.heli
+  STILE.heli = { ...STILE.electric, name: 'Heli 1.21.0', kurz: null, regeln: { kopf: 'heli', seiten: 3, zaehler: false },
+    texte: { de: { ...LINIE_TEXTE.de, gov: 'AKTIV' }, en: { ...LINIE_TEXTE.en, gov: 'ACTIVE' } } }
   // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
-  const LINIE_AB = { electric: '0.15.0' }
+  const LINIE_AB = { electric: '0.15.0', heli: '1.21.0' }
   const kleiner = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false }
   function stil(lua, version) {
     if (LINIE_AB[lua] && version && kleiner(version, LINIE_AB[lua])) return STILE[lua + '_alt'] || null

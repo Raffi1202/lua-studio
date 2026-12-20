@@ -11,6 +11,8 @@ const S = require('../src/studio/studio')
 
 const ALT = JSON.parse(fs.readFileSync(path.join(__dirname, 'eingefroren/electric-0.14.1.json'), 'utf8'))
 const NEU = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/luas/electric.json'), 'utf8'))
+const HELI_ALT = JSON.parse(fs.readFileSync(path.join(__dirname, 'eingefroren/heli-1.20.0.json'), 'utf8'))
+const HELI_NEU = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/luas/heli.json'), 'utf8'))
 const ueberlappt = (p, q) => p.x < q.x + q.b && q.x < p.x + p.b && p.y < q.y + q.h && q.y < p.y + p.h
 const lage = (p) => [p.x, p.y, p.b, p.h]
 
@@ -32,10 +34,7 @@ test('Reservierte Flächen: Kopfleiste und Meldezeile, Leiste, Zählertaste 6/43
   assert.deepStrictEqual(NEU.reserviert.map(lage), r.map(lage), 'electric.json nimmt dieselben Flächen')
 })
 
-test('Presets Electric: Original, Gross, Viele Werte in allen sechs Grössen, sauber auf dem Raster', () => {
-  const p = LINIE.presets('electric')
-  assert.deepStrictEqual(p.map((x) => x.s), ['original', 'gross', 'viele'])
-  const res = LINIE.reserviert('electric', { de: 'Z' })
+function sauberAufDemRaster(p, res) {
   for (const x of p) {
     assert.strictEqual(x.ansichten.length, 6)
     for (const a of x.ansichten) {
@@ -50,6 +49,12 @@ test('Presets Electric: Original, Gross, Viele Werte in allen sechs Grössen, sa
       })
     }
   }
+}
+
+test('Presets Electric: Original, Gross, Viele Werte in allen sechs Grössen, sauber auf dem Raster', () => {
+  const p = LINIE.presets('electric')
+  assert.deepStrictEqual(p.map((x) => x.s), ['original', 'gross', 'viele'])
+  sauberAufDemRaster(p, LINIE.reserviert('electric', { de: 'Z' }))
   // Zahlen aus den Skizzen des Konzepts (800 × 480)
   const v = (s) => p.find((x) => x.s === s).ansichten.find((a) => a.breite === 800)
   assert.deepStrictEqual(v('original').plaetze.map(lage).slice(0, 5), [[6, 82, 192, 196], [204, 82, 192, 196], [403, 82, 192, 196], [601, 82, 192, 196], [6, 284, 192, 144]])
@@ -72,11 +77,15 @@ test('Electric: Zusatzzeile, Bereich und Farbe gehören zum Wert (wandern beim T
   assert.deepStrictEqual(akku.farbe, [139, 194, 24])
 })
 
-test('Versionsweiche: Linie erst ab Electric 0.15.0, andere Luas noch nicht', () => {
+test('Versionsweiche: Linie erst ab Electric 0.15.0 und Heli 1.21.0, andere Luas noch nicht', () => {
   assert.strictEqual(LINIE.istLinie('electric', '0.14.1'), false)
   assert.strictEqual(LINIE.istLinie('electric', '0.15.0'), true)
   assert.strictEqual(LINIE.istLinie('electric', null), true)
-  for (const l of ['heli', 'jet', 'glider', 'dlg', 'gas_ecu', 'gas_carb']) { assert.strictEqual(LINIE.istLinie(l, '9.9.9'), false); assert.strictEqual(LINIE.presets(l), null) }
+  assert.strictEqual(LINIE.istLinie('heli', '1.20.0'), false)
+  assert.strictEqual(LINIE.istLinie('heli', '1.21.0'), true)
+  assert.deepStrictEqual(S.presets(HELI_NEU).map((x) => x.s), ['original', 'gross', 'viele'])
+  assert.ok(S.presets(HELI_ALT).some((x) => x.s === 'original'), 'Heli 1.20.0: bisherige Vorlage')
+  for (const l of ['jet', 'glider', 'dlg', 'gas_ecu', 'gas_carb']) { assert.strictEqual(LINIE.istLinie(l, '9.9.9'), false); assert.strictEqual(LINIE.presets(l), null) }
   // Studio-Kern: Presets aus der Linie, «Standard des Luas» entfällt
   assert.deepStrictEqual(S.presets(NEU).map((x) => x.s), ['original', 'gross', 'viele'])
   assert.ok(S.presets(ALT).some((x) => x.s === 'original'), 'alte Beschreibung: bisherige Vorlage')
@@ -108,6 +117,59 @@ test('Bestehendes Projekt: Studio-Datei mit alter und neuer Beschreibung Byte f�
     werk: Object.fromEntries(b.einstellungen.map((e) => [e.s, e.werk])) })
   const alt = F.bauen(S.dateiDaten(projekt, meta(ALT))).text
   const neu = F.bauen(S.dateiDaten(projekt, meta(NEU))).text
+  assert.ok(alt.length > 500)
+  assert.strictEqual(neu, alt)
+})
+
+// ---------- Heli 1.21.0 ----------
+test('Presets Heli: Governor und Zähler über Spalte 1–2 wie seite1.lua, sauber auf dem Raster', () => {
+  const p = LINIE.presets('heli')
+  assert.deepStrictEqual(p.map((x) => x.s), ['original', 'gross', 'viele'])
+  sauberAufDemRaster(p, LINIE.reserviert('heli', null))
+  const v = (s) => p.find((x) => x.s === s).ansichten.find((a) => a.breite === 800)
+  // seite1.lua: Ringe y 82 (196), Governor x 6 y 284 b 391 (2 Spalten), darunter der Zähler, rechts 4 Kacheln (92)
+  assert.deepStrictEqual(v('original').plaetze.map((q) => [q.w, q.darstellung, ...lage(q)]), [
+    ['lua:akku_proz', 'ring', 6, 82, 192, 196], ['lua:drehzahl', 'ring', 204, 82, 192, 196], ['lua:strom', 'ring', 403, 82, 192, 196],
+    ['lua:reglertemp', 'ring', 601, 82, 192, 196], ['lua:governor', 'status', 6, 284, 391, 134], ['lua:fluege', 'zahl', 6, 424, 391, 50],
+    ['lua:rssi', 'zahl', 403, 284, 192, 92], ['lua:bec', 'zahl', 601, 284, 192, 92], ['lua:zelle', 'zahl', 403, 382, 192, 92],
+    ['lua:verbraucht', 'zahl', 601, 382, 192, 92]])
+  assert.strictEqual(v('gross').plaetze.length, 8)
+  assert.strictEqual(v('viele').plaetze.length, 14)
+  // Studio-Ansichten von Heli zeichnen keine Zählertaste: nur Kopfleiste/Meldezeile bzw. Leiste reserviert
+  assert.deepStrictEqual(HELI_NEU.reserviert.filter((r) => r.breite === 800).map(lage), [[0, 0, 800, 76]])
+  // Electric bleibt, wie es war
+  const e = LINIE.presets('electric')[0].ansichten.find((a) => a.breite === 800)
+  assert.deepStrictEqual(lage(e.plaetze[4]), [6, 284, 192, 144])
+})
+
+test('heli.json 1.21.0: was Lua-Studio setzen darf, bleibt gleich; Gruppen wie im Funkenmenü', () => {
+  const ohne = (e) => { const x = { ...e }; delete x.gruppe; return JSON.stringify(x) }
+  assert.strictEqual(HELI_NEU.luaVersion, '1.21.0')
+  assert.deepStrictEqual(new Set(HELI_NEU.einstellungen.map((e) => e.s)), new Set(HELI_ALT.einstellungen.map((e) => e.s)))
+  for (const e of HELI_ALT.einstellungen) assert.strictEqual(ohne(HELI_NEU.einstellungen.find((x) => x.s === e.s)), ohne(e), e.s)
+  assert.deepStrictEqual(HELI_NEU.werte, HELI_ALT.werte)
+  assert.deepStrictEqual(HELI_NEU.standard.grenzen, HELI_ALT.standard.grenzen)
+  const gruppen = [...new Set(HELI_NEU.einstellungen.map((e) => e.gruppe.de))]
+  assert.deepStrictEqual(gruppen, LINIE.LUAS.heli.menue.filter((g) => g !== 'grenzen'))
+  assert.deepStrictEqual(HELI_NEU.einstellungen.filter((e) => e.gruppe.de === 'Felder und Skalen').map((e) => e.s), ['rpm_max', 'a_max', 't_max'])
+  // Werte der Wertegruppen gibt es alle in der Beschreibung
+  const werte = new Set(HELI_NEU.werte.map((w) => w.s))
+  for (const g of LINIE.LUAS.heli.gruppen) for (const w of g.werte) assert.ok(werte.has(w), w)
+  // Standard = Preset «Original» (784 × 316 und 800 × 480)
+  const o = LINIE.presets('heli')[0]
+  assert.deepStrictEqual(HELI_NEU.standard.ansichten.map((a) => JSON.stringify(a)),
+    o.ansichten.filter((a) => (a.breite === 784 && a.hoehe === 316) || (a.breite === 800 && a.hoehe === 480)).map((a) => JSON.stringify(a)))
+})
+
+test('Heli: bestehende Studio-Datei mit alter und neuer Beschreibung Byte für Byte gleich', () => {
+  const F = require('../src/format/format')
+  const projekt = S.neuesProjekt(HELI_ALT, { fenster: [{ breite: 784, hoehe: 316 }, { breite: 800, hoehe: 480 }] })
+  projekt.einstellungen.kapaz = 5000; projekt.einstellungen.rpm_max = 2600
+  projekt.grenzen['lua:reglertemp'] = { ...projekt.grenzen['lua:reglertemp'], warnung: 80 }
+  const meta = (b) => ({ funke: 'X', modell: 'Test', luaVersion: '1.20.0', formate: [1, 2], immerAlarm: [], extra: [],
+    werk: Object.fromEntries(b.einstellungen.map((e) => [e.s, e.werk])) })
+  const alt = F.bauen(S.dateiDaten(projekt, meta(HELI_ALT))).text
+  const neu = F.bauen(S.dateiDaten(projekt, meta(HELI_NEU))).text
   assert.ok(alt.length > 500)
   assert.strictEqual(neu, alt)
 })

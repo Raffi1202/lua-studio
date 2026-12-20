@@ -97,7 +97,7 @@ Schmuck braucht ein Lua, das Format 2 kann. Für ältere Luas schreibt das Studi
 | Lua | Studio-Unterstützung |
 |---|---|
 | [Electric](https://github.com/Raffi1202/electric-lua) 0.15.0 | format 2, «auch bei Motor aus» |
-| [Heli](https://github.com/Raffi1202/heli-lua) 1.20.0 | format 2, «auch bei Motor aus» |
+| [Heli](https://github.com/Raffi1202/heli-lua) 1.21.0 | format 2, «auch bei Motor aus» |
 | [Jet](https://github.com/Raffi1202/jet-lua) 0.11.0 | format 2, «auch bei Motor aus» |
 | [Glider](https://github.com/Raffi1202/glider-lua) 0.10.1 | format 1, «auch bei Motor aus» |
 | [Gas Engine ECU / Carb](https://github.com/Raffi1202/gas-engine-lua) 1.17.0 / 0.17.0 | format 1, «auch bei Motor aus» |
