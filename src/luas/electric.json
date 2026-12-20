@@ -1,14 +1,14 @@
 {
  "lua": "electric",
- "luaVersion": "0.14.1",
+ "luaVersion": "0.15.0",
  "formate": [
   1,
   2
  ],
  "beiMotorAus": true,
  "hinweis": {
-  "de": "Electric zeichnet oben die Kopfleiste selbst (Modellname, Flugzeit, Schalter, Empfang). Grenzwerte gelten je Wert, auch wenn er auf keinem Platz steht.",
-  "en": "Electric draws the top bar itself (model name, flight time, switches, signal). Limits apply per value, even if it is on no field."
+  "de": "Electric zeichnet oben die Kopfleiste und die Meldezeile selbst (kompakt: die Leiste), im Vollbild 800 × 480 dazu unten links die Zählertaste «Flüge». Grenzwerte gelten je Wert, auch wenn er auf keinem Platz steht.",
+  "en": "Electric draws the top bar and the message line itself (compact: the bar), in full screen 800 × 480 also the counter button «Flights» bottom left. Limits apply per value, even if it is on no field."
  },
  "reserviert": [
   {
@@ -17,10 +17,34 @@
    "x": 0,
    "y": 0,
    "b": 800,
+   "h": 76,
+   "was": {
+    "de": "Kopfleiste und Meldezeile",
+    "en": "Top bar and message line"
+   }
+  },
+  {
+   "breite": 640,
+   "hoehe": 360,
+   "x": 0,
+   "y": 0,
+   "b": 640,
    "h": 56,
    "was": {
-    "de": "Kopfzeile",
-    "en": "Top bar"
+    "de": "Kopfleiste und Meldezeile",
+    "en": "Top bar and message line"
+   }
+  },
+  {
+   "breite": 480,
+   "hoehe": 320,
+   "x": 0,
+   "y": 0,
+   "b": 480,
+   "h": 45,
+   "was": {
+    "de": "Kopfleiste und Meldezeile",
+    "en": "Top bar and message line"
    }
   },
   {
@@ -29,7 +53,31 @@
    "x": 0,
    "y": 0,
    "b": 784,
-   "h": 33,
+   "h": 36,
+   "was": {
+    "de": "Leiste",
+    "en": "Bar"
+   }
+  },
+  {
+   "breite": 630,
+   "hoehe": 258,
+   "x": 0,
+   "y": 0,
+   "b": 630,
+   "h": 28,
+   "was": {
+    "de": "Leiste",
+    "en": "Bar"
+   }
+  },
+  {
+   "breite": 472,
+   "hoehe": 210,
+   "x": 0,
+   "y": 0,
+   "b": 472,
+   "h": 21,
    "was": {
     "de": "Leiste",
     "en": "Bar"
@@ -38,13 +86,13 @@
   {
    "breite": 800,
    "hoehe": 480,
-   "x": 8,
-   "y": 432,
-   "b": 232,
+   "x": 6,
+   "y": 434,
+   "b": 192,
    "h": 40,
    "was": {
-    "de": "Flüge, öffnet die Flugliste",
-    "en": "Flights, opens the flight list"
+    "de": "Zählertaste «Flüge», öffnet die Flüge-Seite",
+    "en": "Counter button «Flights», opens the flights page"
    }
   }
  ],
@@ -589,7 +637,7 @@
    },
    "einheit": "V",
    "stellen": 2,
-   "min": 3.0,
+   "min": 3,
    "max": 4.2,
    "darstellungen": [
     "zahl",
@@ -662,7 +710,10 @@
   {
    "s": "akkuart",
    "art": "w",
-   "gruppe": "Akku",
+   "gruppe": {
+    "de": "Akku",
+    "en": "Battery"
+   },
    "name": {
     "de": "Akkuart",
     "en": "Battery type"
@@ -709,7 +760,10 @@
   {
    "s": "zellenzahl",
    "art": "z",
-   "gruppe": "Akku",
+   "gruppe": {
+    "de": "Akku",
+    "en": "Battery"
+   },
    "name": {
     "de": "Zellenzahl (0 = auto)",
     "en": "Cell count (0 = auto)"
@@ -720,414 +774,12 @@
    "einheit": "S"
   },
   {
-   "s": "kapaz",
-   "art": "z",
-   "gruppe": "Akku",
-   "name": {
-    "de": "Kapazität",
-    "en": "Capacity"
-   },
-   "werk": 4500,
-   "min": 0,
-   "max": 50000,
-   "einheit": "mAh"
-  },
-  {
-   "s": "proz_quelle",
-   "art": "w",
-   "gruppe": "Akku",
-   "name": {
-    "de": "Akku % kommt von",
-    "en": "Battery % from"
-   },
-   "werk": 1,
-   "auswahl": [
-    {
-     "wert": 1,
-     "name": {
-      "de": "Regler, sonst gerechnet",
-      "en": "ESC, else calculated"
-     }
-    },
-    {
-     "wert": 2,
-     "name": {
-      "de": "immer gerechnet",
-      "en": "always calculated"
-     }
-    }
-   ],
-   "lua": "prozQuelle"
-  },
-  {
-   "s": "polpaare",
-   "art": "z",
-   "gruppe": "Akku",
-   "name": {
-    "de": "Drehzahl teilen durch",
-    "en": "Divide RPM by"
-   },
-   "werk": 1,
-   "min": 1,
-   "max": 30
-  },
-  {
-   "s": "sw1_name",
-   "art": "t",
-   "gruppe": "Schalter",
-   "name": {
-    "de": "Schalter 1 Name",
-    "en": "Switch 1 name"
-   },
-   "werk": "SCHALTER 1",
-   "max": 12,
-   "lua": "sw1Name"
-  },
-  {
-   "s": "sw2_name",
-   "art": "t",
-   "gruppe": "Schalter",
-   "name": {
-    "de": "Schalter 2 Name",
-    "en": "Switch 2 name"
-   },
-   "werk": "SCHALTER 2",
-   "max": 12,
-   "lua": "sw2Name"
-  },
-  {
-   "s": "erkennung",
-   "art": "w",
-   "gruppe": "Flug",
-   "name": {
-    "de": "Flug erkennen über",
-    "en": "Detect flight by"
-   },
-   "werk": 1,
-   "auswahl": [
-    {
-     "wert": 1,
-     "name": {
-      "de": "Motorschalter",
-      "en": "Motor switch"
-     }
-    },
-    {
-     "wert": 2,
-     "name": {
-      "de": "Strom oder Gas",
-      "en": "Current or throttle"
-     }
-    }
-   ]
-  },
-  {
-   "s": "gas_inv",
-   "art": "b",
-   "gruppe": "Flug",
-   "name": {
-    "de": "Gas umkehren",
-    "en": "Reverse throttle"
-   },
-   "werk": false,
-   "lua": "gasInv"
-  },
-  {
-   "s": "flug_strom",
-   "art": "z",
-   "gruppe": "Flug",
-   "name": {
-    "de": "Flug ab Strom",
-    "en": "Flight from current"
-   },
-   "werk": 3,
-   "min": 1,
-   "max": 200,
-   "einheit": "A",
-   "lua": "flugStrom"
-  },
-  {
-   "s": "gas_schwelle",
-   "art": "z",
-   "gruppe": "Flug",
-   "name": {
-    "de": "Flug ab Gas",
-    "en": "Flight from throttle"
-   },
-   "werk": 10,
-   "min": 1,
-   "max": 100,
-   "einheit": "%",
-   "lua": "gasSchwelle"
-  },
-  {
-   "s": "pause_s",
-   "art": "z",
-   "gruppe": "Flug",
-   "name": {
-    "de": "Pause nach",
-    "en": "Pause after"
-   },
-   "werk": 20,
-   "min": 5,
-   "max": 300,
-   "einheit": "s",
-   "lua": "pauseS"
-  },
-  {
-   "s": "flug_min",
-   "art": "z",
-   "gruppe": "Flug",
-   "name": {
-    "de": "Flug zählt ab",
-    "en": "Flight counts from"
-   },
-   "werk": 30,
-   "min": 0,
-   "max": 600,
-   "einheit": "s",
-   "lua": "flugMin"
-  },
-  {
-   "s": "akku_ende",
-   "art": "b",
-   "gruppe": "Flug",
-   "name": {
-    "de": "Akkuwechsel beendet Flug",
-    "en": "Battery change ends flight"
-   },
-   "werk": true,
-   "lua": "akkuEnde"
-  },
-  {
-   "s": "ansage",
-   "art": "b",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "Alarme ansagen",
-    "en": "Announce alarms"
-   },
-   "werk": true
-  },
-  {
-   "s": "warn_ansage",
-   "art": "b",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "Warnung auch ansagen",
-    "en": "Announce warnings too"
-   },
-   "werk": false,
-   "lua": "warnAnsage"
-  },
-  {
-   "s": "wdh",
-   "art": "z",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "Alarm wiederholen alle",
-    "en": "Repeat alarm every"
-   },
-   "werk": 10,
-   "min": 3,
-   "max": 300,
-   "einheit": "s"
-  },
-  {
-   "s": "schritt",
-   "art": "w",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "Akku % ansagen alle",
-    "en": "Announce battery % every"
-   },
-   "werk": 10,
-   "auswahl": [
-    {
-     "wert": 0,
-     "name": {
-      "de": "aus",
-      "en": "off"
-     }
-    },
-    {
-     "wert": 5,
-     "name": {
-      "de": "5 %",
-      "en": "5 %"
-     }
-    },
-    {
-     "wert": 10,
-     "name": {
-      "de": "10 %",
-      "en": "10 %"
-     }
-    },
-    {
-     "wert": 20,
-     "name": {
-      "de": "20 %",
-      "en": "20 %"
-     }
-    }
-   ]
-  },
-  {
-   "s": "motor_aus",
-   "art": "b",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "«Motor aus» ansagen",
-    "en": "Announce «motor off»"
-   },
-   "werk": true,
-   "lua": "motorAus"
-  },
-  {
-   "s": "sg_proz",
-   "art": "b",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "Ansage: Akku %",
-    "en": "Announce: battery %"
-   },
-   "werk": true,
-   "lua": "sgProz"
-  },
-  {
-   "s": "sg_zeit",
-   "art": "b",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "Ansage: Flugzeit",
-    "en": "Announce: flight time"
-   },
-   "werk": true,
-   "lua": "sgZeit"
-  },
-  {
-   "s": "sg_hoehe",
-   "art": "b",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "Ansage: Höhe",
-    "en": "Announce: altitude"
-   },
-   "werk": false,
-   "lua": "sgHoehe"
-  },
-  {
-   "s": "sg_mah",
-   "art": "b",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "Ansage: Verbraucht",
-    "en": "Announce: used"
-   },
-   "werk": false,
-   "lua": "sgMah"
-  },
-  {
-   "s": "ton",
-   "art": "b",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "Ton bei Alarm",
-    "en": "Tone on alarm"
-   },
-   "werk": true
-  },
-  {
-   "s": "vibration",
-   "art": "b",
-   "gruppe": "Ansagen",
-   "name": {
-    "de": "Vibration bei Alarm",
-    "en": "Vibration on alarm"
-   },
-   "werk": false
-  },
-  {
-   "s": "sprache",
-   "art": "w",
-   "gruppe": "Anzeige",
-   "name": {
-    "de": "Sprache / Language",
-    "en": "Sprache / Language"
-   },
-   "werk": 0,
-   "auswahl": [
-    {
-     "wert": 0,
-     "name": {
-      "de": "wie der Sender",
-      "en": "as the radio"
-     }
-    },
-    {
-     "wert": 1,
-     "name": {
-      "de": "Deutsch",
-      "en": "Deutsch"
-     }
-    },
-    {
-     "wert": 2,
-     "name": {
-      "de": "English",
-      "en": "English"
-     }
-    }
-   ]
-  },
-  {
-   "s": "phase",
-   "art": "b",
-   "gruppe": "Anzeige",
-   "name": {
-    "de": "Flugphase anzeigen",
-    "en": "Show flight mode"
-   },
-   "werk": true
-  },
-  {
-   "s": "design",
-   "art": "w",
-   "gruppe": "Anzeige",
-   "name": {
-    "de": "Design",
-    "en": "Theme"
-   },
-   "werk": 1,
-   "auswahl": [
-    {
-     "wert": 1,
-     "name": {
-      "de": "Wie Funke",
-      "en": "Like radio"
-     }
-    },
-    {
-     "wert": 2,
-     "name": {
-      "de": "Hell",
-      "en": "Light"
-     }
-    },
-    {
-     "wert": 3,
-     "name": {
-      "de": "Dunkel",
-      "en": "Dark"
-     }
-    }
-   ]
-  },
-  {
    "s": "z2modus",
    "art": "w",
-   "gruppe": "Akku",
+   "gruppe": {
+    "de": "Akku",
+    "en": "Battery"
+   },
    "name": {
     "de": "Zellen 2",
     "en": "Cells 2"
@@ -1153,7 +805,10 @@
   {
    "s": "zellenzahl2",
    "art": "z",
-   "gruppe": "Akku",
+   "gruppe": {
+    "de": "Akku",
+    "en": "Battery"
+   },
    "name": {
     "de": "Zellenzahl Akku 2 (0 = Sensor)",
     "en": "Cell count battery 2 (0 = sensor)"
@@ -1165,7 +820,10 @@
   {
    "s": "akkuart2",
    "art": "w",
-   "gruppe": "Akku",
+   "gruppe": {
+    "de": "Akku",
+    "en": "Battery"
+   },
    "name": {
     "de": "Akkuart Akku 2",
     "en": "Battery type battery 2"
@@ -1208,6 +866,489 @@
      }
     }
    ]
+  },
+  {
+   "s": "kapaz",
+   "art": "z",
+   "gruppe": {
+    "de": "Akku",
+    "en": "Battery"
+   },
+   "name": {
+    "de": "Kapazität",
+    "en": "Capacity"
+   },
+   "werk": 4500,
+   "min": 0,
+   "max": 50000,
+   "einheit": "mAh"
+  },
+  {
+   "s": "proz_quelle",
+   "art": "w",
+   "gruppe": {
+    "de": "Akku",
+    "en": "Battery"
+   },
+   "name": {
+    "de": "Akku % kommt von",
+    "en": "Battery % from"
+   },
+   "werk": 1,
+   "auswahl": [
+    {
+     "wert": 1,
+     "name": {
+      "de": "Regler, sonst gerechnet",
+      "en": "ESC, else calculated"
+     }
+    },
+    {
+     "wert": 2,
+     "name": {
+      "de": "immer gerechnet",
+      "en": "always calculated"
+     }
+    }
+   ],
+   "lua": "prozQuelle"
+  },
+  {
+   "s": "polpaare",
+   "art": "z",
+   "gruppe": {
+    "de": "Akku",
+    "en": "Battery"
+   },
+   "name": {
+    "de": "Drehzahl teilen durch",
+    "en": "Divide RPM by"
+   },
+   "werk": 1,
+   "min": 1,
+   "max": 30
+  },
+  {
+   "s": "erkennung",
+   "art": "w",
+   "gruppe": {
+    "de": "Flug",
+    "en": "Flight"
+   },
+   "name": {
+    "de": "Flug erkennen über",
+    "en": "Detect flight by"
+   },
+   "werk": 1,
+   "auswahl": [
+    {
+     "wert": 1,
+     "name": {
+      "de": "Motorschalter",
+      "en": "Motor switch"
+     }
+    },
+    {
+     "wert": 2,
+     "name": {
+      "de": "Strom oder Gas",
+      "en": "Current or throttle"
+     }
+    }
+   ]
+  },
+  {
+   "s": "gas_inv",
+   "art": "b",
+   "gruppe": {
+    "de": "Flug",
+    "en": "Flight"
+   },
+   "name": {
+    "de": "Gas umkehren",
+    "en": "Reverse throttle"
+   },
+   "werk": false,
+   "lua": "gasInv"
+  },
+  {
+   "s": "flug_strom",
+   "art": "z",
+   "gruppe": {
+    "de": "Flug",
+    "en": "Flight"
+   },
+   "name": {
+    "de": "Flug ab Strom",
+    "en": "Flight from current"
+   },
+   "werk": 3,
+   "min": 1,
+   "max": 200,
+   "einheit": "A",
+   "lua": "flugStrom"
+  },
+  {
+   "s": "gas_schwelle",
+   "art": "z",
+   "gruppe": {
+    "de": "Flug",
+    "en": "Flight"
+   },
+   "name": {
+    "de": "Flug ab Gas",
+    "en": "Flight from throttle"
+   },
+   "werk": 10,
+   "min": 1,
+   "max": 100,
+   "einheit": "%",
+   "lua": "gasSchwelle"
+  },
+  {
+   "s": "pause_s",
+   "art": "z",
+   "gruppe": {
+    "de": "Flug",
+    "en": "Flight"
+   },
+   "name": {
+    "de": "Pause nach",
+    "en": "Pause after"
+   },
+   "werk": 20,
+   "min": 5,
+   "max": 300,
+   "einheit": "s",
+   "lua": "pauseS"
+  },
+  {
+   "s": "flug_min",
+   "art": "z",
+   "gruppe": {
+    "de": "Flug",
+    "en": "Flight"
+   },
+   "name": {
+    "de": "Flug zählt ab",
+    "en": "Flight counts from"
+   },
+   "werk": 30,
+   "min": 0,
+   "max": 600,
+   "einheit": "s",
+   "lua": "flugMin"
+  },
+  {
+   "s": "akku_ende",
+   "art": "b",
+   "gruppe": {
+    "de": "Flug",
+    "en": "Flight"
+   },
+   "name": {
+    "de": "Akkuwechsel beendet Flug",
+    "en": "Battery change ends flight"
+   },
+   "werk": true,
+   "lua": "akkuEnde"
+  },
+  {
+   "s": "ansage",
+   "art": "b",
+   "gruppe": {
+    "de": "Warnungen",
+    "en": "Warnings"
+   },
+   "name": {
+    "de": "Alarme ansagen",
+    "en": "Announce alarms"
+   },
+   "werk": true
+  },
+  {
+   "s": "warn_ansage",
+   "art": "b",
+   "gruppe": {
+    "de": "Warnungen",
+    "en": "Warnings"
+   },
+   "name": {
+    "de": "Warnung auch ansagen",
+    "en": "Announce warnings too"
+   },
+   "werk": false,
+   "lua": "warnAnsage"
+  },
+  {
+   "s": "wdh",
+   "art": "z",
+   "gruppe": {
+    "de": "Warnungen",
+    "en": "Warnings"
+   },
+   "name": {
+    "de": "Alarm wiederholen alle",
+    "en": "Repeat alarm every"
+   },
+   "werk": 10,
+   "min": 3,
+   "max": 300,
+   "einheit": "s"
+  },
+  {
+   "s": "ton",
+   "art": "b",
+   "gruppe": {
+    "de": "Warnungen",
+    "en": "Warnings"
+   },
+   "name": {
+    "de": "Ton bei Alarm",
+    "en": "Tone on alarm"
+   },
+   "werk": true
+  },
+  {
+   "s": "vibration",
+   "art": "b",
+   "gruppe": {
+    "de": "Warnungen",
+    "en": "Warnings"
+   },
+   "name": {
+    "de": "Vibration bei Alarm",
+    "en": "Vibration on alarm"
+   },
+   "werk": false
+  },
+  {
+   "s": "sw1_name",
+   "art": "t",
+   "gruppe": {
+    "de": "Schalter",
+    "en": "Switches"
+   },
+   "name": {
+    "de": "Schalter 1 Name",
+    "en": "Switch 1 name"
+   },
+   "werk": "SCHALTER 1",
+   "max": 12,
+   "lua": "sw1Name"
+  },
+  {
+   "s": "sw2_name",
+   "art": "t",
+   "gruppe": {
+    "de": "Schalter",
+    "en": "Switches"
+   },
+   "name": {
+    "de": "Schalter 2 Name",
+    "en": "Switch 2 name"
+   },
+   "werk": "SCHALTER 2",
+   "max": 12,
+   "lua": "sw2Name"
+  },
+  {
+   "s": "schritt",
+   "art": "w",
+   "gruppe": {
+    "de": "Ansagen",
+    "en": "Announcements"
+   },
+   "name": {
+    "de": "Akku % ansagen alle",
+    "en": "Announce battery % every"
+   },
+   "werk": 10,
+   "auswahl": [
+    {
+     "wert": 0,
+     "name": {
+      "de": "aus",
+      "en": "off"
+     }
+    },
+    {
+     "wert": 5,
+     "name": {
+      "de": "5 %",
+      "en": "5 %"
+     }
+    },
+    {
+     "wert": 10,
+     "name": {
+      "de": "10 %",
+      "en": "10 %"
+     }
+    },
+    {
+     "wert": 20,
+     "name": {
+      "de": "20 %",
+      "en": "20 %"
+     }
+    }
+   ]
+  },
+  {
+   "s": "motor_aus",
+   "art": "b",
+   "gruppe": {
+    "de": "Ansagen",
+    "en": "Announcements"
+   },
+   "name": {
+    "de": "«Motor aus» ansagen",
+    "en": "Announce «motor off»"
+   },
+   "werk": true,
+   "lua": "motorAus"
+  },
+  {
+   "s": "sg_proz",
+   "art": "b",
+   "gruppe": {
+    "de": "Ansagen",
+    "en": "Announcements"
+   },
+   "name": {
+    "de": "Ansage: Akku %",
+    "en": "Announce: battery %"
+   },
+   "werk": true,
+   "lua": "sgProz"
+  },
+  {
+   "s": "sg_zeit",
+   "art": "b",
+   "gruppe": {
+    "de": "Ansagen",
+    "en": "Announcements"
+   },
+   "name": {
+    "de": "Ansage: Flugzeit",
+    "en": "Announce: flight time"
+   },
+   "werk": true,
+   "lua": "sgZeit"
+  },
+  {
+   "s": "sg_hoehe",
+   "art": "b",
+   "gruppe": {
+    "de": "Ansagen",
+    "en": "Announcements"
+   },
+   "name": {
+    "de": "Ansage: Höhe",
+    "en": "Announce: altitude"
+   },
+   "werk": false,
+   "lua": "sgHoehe"
+  },
+  {
+   "s": "sg_mah",
+   "art": "b",
+   "gruppe": {
+    "de": "Ansagen",
+    "en": "Announcements"
+   },
+   "name": {
+    "de": "Ansage: Verbraucht",
+    "en": "Announce: used"
+   },
+   "werk": false,
+   "lua": "sgMah"
+  },
+  {
+   "s": "sprache",
+   "art": "w",
+   "gruppe": {
+    "de": "Anzeige",
+    "en": "Display"
+   },
+   "name": {
+    "de": "Sprache / Language",
+    "en": "Sprache / Language"
+   },
+   "werk": 0,
+   "auswahl": [
+    {
+     "wert": 0,
+     "name": {
+      "de": "wie der Sender",
+      "en": "as the radio"
+     }
+    },
+    {
+     "wert": 1,
+     "name": {
+      "de": "Deutsch",
+      "en": "Deutsch"
+     }
+    },
+    {
+     "wert": 2,
+     "name": {
+      "de": "English",
+      "en": "English"
+     }
+    }
+   ]
+  },
+  {
+   "s": "design",
+   "art": "w",
+   "gruppe": {
+    "de": "Anzeige",
+    "en": "Display"
+   },
+   "name": {
+    "de": "Design",
+    "en": "Theme"
+   },
+   "werk": 1,
+   "auswahl": [
+    {
+     "wert": 1,
+     "name": {
+      "de": "Wie Funke",
+      "en": "Like radio"
+     }
+    },
+    {
+     "wert": 2,
+     "name": {
+      "de": "Hell",
+      "en": "Light"
+     }
+    },
+    {
+     "wert": 3,
+     "name": {
+      "de": "Dunkel",
+      "en": "Dark"
+     }
+    }
+   ]
+  },
+  {
+   "s": "phase",
+   "art": "b",
+   "gruppe": {
+    "de": "Anzeige",
+    "en": "Display"
+   },
+   "name": {
+    "de": "Flugphase anzeigen",
+    "en": "Show flight mode"
+   },
+   "werk": true
   }
  ],
  "standard": {
@@ -1288,116 +1429,136 @@
     "plaetze": [
      {
       "x": 5,
-      "y": 38,
+      "y": 41,
       "b": 189,
       "h": 144,
       "w": "lua:akku_proz",
       "darstellung": "ring",
+      "zusatz": "keine",
       "min": 0,
       "max": 100,
-      "zusatz": "keine"
+      "farbe": [
+       139,
+       194,
+       24
+      ]
      },
      {
       "x": 199,
-      "y": 38,
+      "y": 41,
       "b": 189,
       "h": 144,
       "w": "lua:strom",
       "darstellung": "ring",
+      "zusatz": "max",
       "min": 0,
-      "max": 120,
-      "zusatz": "max"
+      "max": 120
      },
      {
       "x": 394,
-      "y": 38,
+      "y": 41,
       "b": 189,
       "h": 144,
       "w": "lua:drehzahl",
       "darstellung": "ring",
+      "zusatz": "max",
       "min": 0,
-      "max": 12000,
-      "zusatz": "max"
+      "max": 12000
      },
      {
       "x": 589,
-      "y": 38,
+      "y": 41,
       "b": 189,
       "h": 144,
       "w": "lua:reglertemp",
       "darstellung": "ring",
+      "zusatz": "max",
       "min": 0,
       "max": 100,
-      "zusatz": "max"
+      "farbe": [
+       139,
+       194,
+       24
+      ]
      },
      {
       "x": 5,
-      "y": 187,
+      "y": 190,
       "b": 189,
-      "h": 59,
+      "h": 58,
       "w": "lua:gas_proz",
-      "darstellung": "zahl",
+      "darstellung": "balken_w",
       "zusatz": "keine"
      },
      {
       "x": 199,
-      "y": 187,
+      "y": 190,
       "b": 189,
-      "h": 59,
+      "h": 58,
       "w": "lua:zelle",
       "darstellung": "zahl",
-      "zusatz": "min"
+      "zusatz": "min",
+      "farbe": [
+       139,
+       194,
+       24
+      ]
      },
      {
       "x": 394,
-      "y": 187,
+      "y": 190,
       "b": 189,
-      "h": 59,
+      "h": 58,
       "w": "lua:verbraucht",
       "darstellung": "zahl",
       "zusatz": "keine"
      },
      {
       "x": 589,
-      "y": 187,
+      "y": 190,
       "b": 189,
-      "h": 59,
+      "h": 58,
       "w": "lua:leistung",
       "darstellung": "zahl",
-      "zusatz": "keine"
+      "zusatz": "max"
      },
      {
       "x": 5,
-      "y": 251,
+      "y": 253,
       "b": 189,
-      "h": 59,
+      "h": 58,
       "w": "lua:hoehe",
       "darstellung": "zahl",
       "zusatz": "max"
      },
      {
       "x": 199,
-      "y": 251,
+      "y": 253,
       "b": 189,
-      "h": 59,
+      "h": 58,
       "w": "lua:speed",
       "darstellung": "zahl",
       "zusatz": "max"
      },
      {
       "x": 394,
-      "y": 251,
+      "y": 253,
       "b": 189,
-      "h": 59,
+      "h": 58,
       "w": "lua:rssi",
       "darstellung": "zahl",
-      "zusatz": "min"
+      "zusatz": "min",
+      "farbe": [
+       139,
+       194,
+       24
+      ]
      },
      {
       "x": 589,
-      "y": 251,
+      "y": 253,
       "b": 189,
-      "h": 59,
+      "h": 58,
       "w": "lua:fluege",
       "darstellung": "zahl",
       "zusatz": "keine"
@@ -1409,110 +1570,131 @@
     "hoehe": 480,
     "plaetze": [
      {
-      "x": 8,
-      "y": 64,
-      "b": 190,
-      "h": 198,
+      "x": 6,
+      "y": 82,
+      "b": 192,
+      "h": 196,
       "w": "lua:akku_proz",
       "darstellung": "ring",
+      "zusatz": "keine",
       "min": 0,
       "max": 100,
+      "farbe": [
+       139,
+       194,
+       24
+      ]
+     },
+     {
+      "x": 204,
+      "y": 82,
+      "b": 192,
+      "h": 196,
+      "w": "lua:strom",
+      "darstellung": "ring",
+      "zusatz": "max",
+      "min": 0,
+      "max": 120
+     },
+     {
+      "x": 403,
+      "y": 82,
+      "b": 192,
+      "h": 196,
+      "w": "lua:drehzahl",
+      "darstellung": "ring",
+      "zusatz": "max",
+      "min": 0,
+      "max": 12000
+     },
+     {
+      "x": 601,
+      "y": 82,
+      "b": 192,
+      "h": 196,
+      "w": "lua:reglertemp",
+      "darstellung": "ring",
+      "zusatz": "max",
+      "min": 0,
+      "max": 100,
+      "farbe": [
+       139,
+       194,
+       24
+      ]
+     },
+     {
+      "x": 6,
+      "y": 284,
+      "b": 192,
+      "h": 144,
+      "w": "lua:gas_proz",
+      "darstellung": "balken_w",
       "zusatz": "keine"
      },
      {
-      "x": 206,
-      "y": 64,
-      "b": 190,
-      "h": 198,
-      "w": "lua:strom",
-      "darstellung": "ring",
-      "min": 0,
-      "max": 120,
-      "zusatz": "max"
-     },
-     {
-      "x": 404,
-      "y": 64,
-      "b": 190,
-      "h": 198,
-      "w": "lua:drehzahl",
-      "darstellung": "ring",
-      "min": 0,
-      "max": 12000,
-      "zusatz": "max"
-     },
-     {
-      "x": 602,
-      "y": 64,
-      "b": 190,
-      "h": 198,
-      "w": "lua:reglertemp",
-      "darstellung": "ring",
-      "min": 0,
-      "max": 100,
-      "zusatz": "max"
-     },
-     {
-      "x": 8,
-      "y": 270,
-      "b": 232,
-      "h": 154,
-      "w": "lua:gas_proz",
-      "darstellung": "balken_w"
-     },
-     {
-      "x": 248,
-      "y": 270,
-      "b": 176,
-      "h": 97,
+      "x": 204,
+      "y": 284,
+      "b": 192,
+      "h": 92,
       "w": "lua:zelle",
       "darstellung": "zahl",
-      "zusatz": "min"
+      "zusatz": "min",
+      "farbe": [
+       139,
+       194,
+       24
+      ]
      },
      {
-      "x": 432,
-      "y": 270,
-      "b": 176,
-      "h": 97,
+      "x": 403,
+      "y": 284,
+      "b": 192,
+      "h": 92,
       "w": "lua:verbraucht",
       "darstellung": "zahl",
       "zusatz": "keine"
      },
      {
-      "x": 616,
-      "y": 270,
-      "b": 176,
-      "h": 97,
+      "x": 601,
+      "y": 284,
+      "b": 192,
+      "h": 92,
       "w": "lua:leistung",
       "darstellung": "zahl",
-      "zusatz": "keine"
+      "zusatz": "max"
      },
      {
-      "x": 248,
-      "y": 375,
-      "b": 176,
-      "h": 97,
+      "x": 204,
+      "y": 382,
+      "b": 192,
+      "h": 92,
       "w": "lua:hoehe",
       "darstellung": "zahl",
       "zusatz": "max"
      },
      {
-      "x": 432,
-      "y": 375,
-      "b": 176,
-      "h": 97,
+      "x": 403,
+      "y": 382,
+      "b": 192,
+      "h": 92,
       "w": "lua:speed",
       "darstellung": "zahl",
       "zusatz": "max"
      },
      {
-      "x": 616,
-      "y": 375,
-      "b": 176,
-      "h": 97,
+      "x": 601,
+      "y": 382,
+      "b": 192,
+      "h": 92,
       "w": "lua:rssi",
       "darstellung": "zahl",
-      "zusatz": "min"
+      "zusatz": "min",
+      "farbe": [
+       139,
+       194,
+       24
+      ]
      }
     ]
    }

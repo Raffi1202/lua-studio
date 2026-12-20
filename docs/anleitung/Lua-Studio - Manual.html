@@ -22,19 +22,19 @@
 </head>
 <body>
 <h1>Lua-Studio – Manual</h1>
-<p class="unter">Version 0.17.1 · 5 Dec 2026 · Deutsche Anleitung: «Lua-Studio - Anleitung»</p>
+<p class="unter">Version 0.18.0 · 20 Dec 2026 · Deutsche Anleitung: «Lua-Studio - Anleitung»</p>
 
 <h2>1. What is Lua-Studio?</h2>
 <p>Lua-Studio is a program for Mac and Windows that belongs to our Ethos Luas (Electric, Heli, Jet, Glider, Gas Engine, DLG).
 <b>Radio live</b>: your FrSky radio's display appears on the computer and you
 operate the radio with mouse and keyboard, over a USB cable in the radio's <b>serial mode</b>.</p>
-<p><b>Models</b> (from 0.2.0, chapter 6): set up boxes, limits and settings per model on the computer and transfer them to the radio. Later: analyse flights.</p>
+<p><b>Models</b> (from 0.2.0, since 0.18.0 in four steps: 1 Model, 2 Preset, 3 Adjust, 4 To the radio; chapter 6): set up per model what the Lua shows, with limits and settings, on the computer and transfer it to the radio. Later: analyse flights.</p>
 <img src="../bilder/Funke%20live.png" alt="Lua-Studio showing the radio display">
 <p class="unter">Picture taken with the Ethos simulator.</p>
 
-<p><b>From 0.13.0:</b> a guided tour with 8 steps starts on the first start (again via Help → «Tutorial …»). Every layout change can be taken back with <b>↶ Undo</b> / <b>↷ Redo</b> or Cmd/Ctrl+Z or Shift+Cmd/Ctrl+Z (one drag is one step, up to 100 steps per model). On start Lua-Studio asks GitHub at most once a day for a newer version and then shows a link to the release page at the top; no download, no personal data; switch off via Help → «Check for updates».</p>
+<p><b>From 0.13.0:</b> a guided tour (from 0.18.0 with 4 steps, matching the four steps of the operation) starts on the first start (again via Help → «Tutorial …»). Every layout change can be taken back in step 3 with <b>↶ Undo</b> / <b>↷ Redo</b> or Cmd/Ctrl+Z or Shift+Cmd/Ctrl+Z (one drag is one step, up to 100 steps per model). On start Lua-Studio asks GitHub at most once a day for a newer version and then shows a link to the release page at the top; no download, no personal data; switch off via Help → «Check for updates».</p>
 
-<p><b>One layout for all models (from 0.14.0):</b> when transferring and with «Save as file» you choose under «Applies to» either «This model only» or «All models (default)». With «all» the file is called <code>Standard.&lt;lua&gt;.lua</code> (e.g. <code>Standard.glider.lua</code>). The Lua uses it for every model without its own studio file; order: choice in the widget menu «Studio layout», then the model's file, then the default, otherwise the built-in display. Changes on the radio stay per model. A default project without a real model is created under «+ Prepare» with «Default for all models». A model really called «Standard» also applies to all. The Luas need a new version for this; Lua-Studio warns if the Lua on the radio is too old. The quick test shows «(Standard)» when the Lua reads the default file.</p>
+<p><b>One layout for all models (from 0.14.0):</b> when transferring and with «Save as file» you choose (with Help → «Advanced», in step 4) under «Applies to» either «This model only» or «All models (default)». With «all» the file is called <code>Standard.&lt;lua&gt;.lua</code> (e.g. <code>Standard.glider.lua</code>). The Lua uses it for every model without its own studio file; order: choice in the widget menu «Studio layout», then the model's file, then the default, otherwise the built-in display. Changes on the radio stay per model. A default project without a real model is created (with «Advanced») under «+ New model» with «Default for all models». A model really called «Standard» also applies to all. The Luas need a new version for this; Lua-Studio warns if the Lua on the radio is too old. The quick test shows «(Standard)» when the Lua reads the default file.</p>
 
 <h2>2. What you need</h2>
 <ul>
@@ -42,14 +42,14 @@ operate the radio with mouse and keyboard, over a USB cable in the radio's <b>se
   <li>Mac (Apple silicon or Intel) or Windows PC (64-bit), USB data cable.</li>
   <li>The matching file from the GitHub release (“Releases” on the right of the repository page):
     <ul>
-      <li>Mac with Apple silicon: <code>Lua-Studio-0.17.1-mac-arm64.dmg</code></li>
-      <li>Mac with Intel: <code>Lua-Studio-0.17.1-mac-x64.dmg</code></li>
-      <li>Windows: <code>Lua-Studio-0.17.1-win-x64.exe</code></li>
+      <li>Mac with Apple silicon: <code>Lua-Studio-0.18.0-mac-arm64.dmg</code></li>
+      <li>Mac with Intel: <code>Lua-Studio-0.18.0-mac-x64.dmg</code></li>
+      <li>Windows: <code>Lua-Studio-0.18.0-win-x64.exe</code></li>
     </ul>
   </li>
 </ul>
 <p>«Radio live» only reads the display and sends keys and touches, the same as operating the radio by hand.
-«Models» only writes to the folder <code>scripts/studio</code> on the radio and backs up the old files on the PC first. Lua-Studio never changes models themselves.</p>
+The four steps («Models») only write to the folder <code>scripts/studio</code> on the radio and backs up the old files on the PC first. Lua-Studio never changes models themselves.</p>
 
 <h2>3. Install</h2>
 <h3>Mac</h3>
@@ -70,15 +70,18 @@ operate the radio with mouse and keyboard, over a USB cable in the radio's <b>se
 <ol>
   <li>Switch the radio on and connect it to the computer with the USB cable.</li>
   <li>The radio asks for the USB mode. Choose <b>Serial</b> (not drive/storage).</li>
-  <li>In Lua-Studio, choose the radio under <b>Connection</b> at the top. Ethos radios are marked with <b>●</b> and are
-      selected automatically. If it says “No radio found”: check cable and mode, then click <b>Search again</b>.</li>
-  <li>Click <b>Connect</b>. The status line shows “Please allow remote control on the radio”.</li>
+  <li>In Lua-Studio click the <b>pill</b> at the top right (it says «No radio»), or click <b>Connect</b> in step 1. Choose the radio there.
+      Ethos radios are marked with <b>●</b> and are selected automatically. If it says “No radio found”:
+      check cable and mode, then click <b>Search again</b>.</li>
+  <li>Click <b>Connect</b>. The pill turns orange («Allow on the radio») and the message line at the bottom asks you to allow remote control on the radio.</li>
   <li><b>Confirm</b> the remote control prompt on the radio. Lua-Studio waits up to 2 minutes.</li>
-  <li>The status line shows <b>Connected</b>, the radio and the Ethos version. The display appears shortly after.</li>
+  <li>The pill turns green («&lt;radio&gt; connected»). The <b>Radio live</b> button at the top shows the display.</li>
 </ol>
+<p>The pill always shows the state: green connected, orange waiting, red error («Connection fault»), grey no radio. Clicking it opens the connection controls (choose radio, search again, connect, disconnect).</p>
 <div class="hinweis">Every new connection has to be allowed on the radio again, also after disconnecting and reconnecting.</div>
 
-<h2>5. Operate</h2>
+<h2>5. Operate (button «Radio live»)</h2>
+<p>With the <b>Radio live</b> button at the top you operate the radio's display remotely. Everything in this chapter still applies there.</p>
 <table>
   <tr><th>On the computer</th><th>On the radio</th></tr>
   <tr><td>Click into the picture</td><td>tap</td></tr>
@@ -101,28 +104,38 @@ Text for the radio's on-screen keyboard (e.g. a model name) goes into <b>Text fo
   <li><b>DE / EN</b> at the top right switches the language.</li>
 </ul>
 
-<h2>6. Setting up models (tab «Models»)</h2>
+<h2>6. Setting up models (the four steps)</h2>
 <p>Here you set up per model what the Lua shows on the radio: boxes, limits and settings. This works for the Luas with studio
-support (Electric, Heli, Jet, Glider, Gas Engine ECU, Gas Engine Carb and DLG; until 21 Nov 2026 called Elektro, Heli RF, Segler, Motoren ECU and Motoren Vergaser). With DLG (discus launch glider, from 0.12.0) the studio view applies to the FLIGHT page only; DLG draws the status bar with the message line on top and the page buttons FLIGHT / F3K / LAUNCHES at the bottom itself, the F3K and LAUNCHES pages stay fixed. DLG has no motor switch, «also when motor off» has no effect there. Templates: «Original (like the Lua)», «Current look» and «F3K contest».
+support (Electric, Heli, Jet, Glider, Gas Engine ECU, Gas Engine Carb and DLG; until 21 Nov 2026 called Elektro, Heli RF, Segler, Motoren ECU and Motoren Vergaser). With DLG (discus launch glider, from 0.12.0) the studio view applies to the FLIGHT page only; DLG draws the header bar with the message line on top and the page buttons FLIGHT / F3K / LAUNCHES at the bottom itself, the F3K and LAUNCHES pages stay fixed. DLG has no motor switch, «also when motor off» has no effect there. Templates: «Original (like the Lua)», «Current look» and «F3K contest».
 The radio does not recalculate anything; it only reads the finished, checked file.</p>
-<p>While no model is open, the tab shows two entry points (from 0.4.0): <b>Set up with the radio</b> (loads the connected
-radio's models or leads to the connection) and <b>Prepare without a radio</b> with the list of prepared models (clickable). The <b>+ Prepare</b> button at the top next to the
-tabs opens the prepare form from anywhere.</p>
+<h3>The four steps (from 0.18.0)</h3>
+<p>The step bar at the top reads <b>1 Model, 2 Preset, 3 Adjust, 4 To the radio</b>. At the bottom right is the green main button («Next: …», in step 4 «To the radio», without a radio «Save to SD card»). Above it the message line shows notes, warnings and errors in one sentence with the reason instead of pop-up windows. Questions appear as their own dialog like in the Luas (title, one sentence, Cancel on the left, Yes on the right; Esc = Cancel).</p>
+<ol>
+  <li><b>Model:</b> the list «My models» (green dot ● = on the radio, circle ○ = prepared only) and two cards: <b>Set up with the radio</b> (connect, then the radio's models are listed on the left; from 0.4.0) and <b>Prepare without a radio</b>. <b>+ New model</b> creates a model.</li>
+  <li><b>Preset:</b> the Lua's presets as pictures with a short description. Click one, then «Next».</li>
+  <li><b>Adjust:</b> swap values (see «Layout»), tabs <b>Look</b> and <b>Limits and settings</b>.</li>
+  <li><b>To the radio:</b> transfer, see below.</li>
+</ol>
+<p>The <b>pill</b> at the top right shows the radio connection (chapter 4). <b>Radio live</b> is a button at the top (chapter 5). Pro functions (free placing, new and deleted boxes, decoration, templates, auto arrange, size guard, identifier, details of the studio file) only exist with <b>Help → Advanced (pro functions)</b>; this switch is off by default. They are marked «Advanced» below.</p>
 <h3>Load models</h3>
 <ol>
   <li>Load the model once on the radio so the Lua writes its info file (model name, window sizes, sensors).</li>
-  <li>Choose the <b>Source</b>: <b>Connected radio</b> (connect in the «Radio live» tab first), <b>SD drive</b> (radio in drive/storage mode) or <b>Folder</b> (export).</li>
+  <li>In step 1, choose on the left under <b>Models from</b>: <b>Connected radio</b> (connect via the pill first), <b>SD drive</b> (radio in drive/storage mode) or <b>Folder</b> (export).</li>
   <li>Click <b>Load models</b> and pick the model in the list.</li>
 </ol>
-<h3>Layout</h3>
+<h3>Layout (step 3)</h3>
+<p>Since 0.18.0 you adjust the look in step 3 «Adjust» without placing boxes: drag a value onto another place, or click a place and choose a value from the list on the right (grouped like the Lua's menu; «on the display» marks values already shown). Position, size and display type stay on the place; extra line, range and colour go with the value. If a value does not fit a place (e.g. a status value on a ring), Lua-Studio refuses it and gives the reason. Also: <b>Compact / Full screen</b>, <b>Page 1–3</b> (the Lua draws pages 2 and 3 itself, they can only be viewed), <b>Dark / Light</b> and <b>Undo / Redo</b>.</p>
+<h3>Advanced (pro functions)</h3>
+<p>Free placing, new and deleted boxes, decoration, loading and saving templates, auto arrange, size guard, identifier and details of the studio file only exist with the switch <b>Advanced (pro functions)</b> in the Help menu. The following list describes this free layout editor; the notes on the preview, the current look and the theme (light/dark) also apply in step 3.</p>
 <ul>
   <li><b>View</b> selects the window size (e.g. 784 × 316 compact or 800 × 480 full screen). The size the Lua last ran in on the radio is marked with <b>●</b> and «last shown on the radio» and is preselected when you open a model. Only changes in this view show up on the radio right away.</li>
   <li>Drag a box to move it, the bottom right corner resizes it. <b>Add box</b> and <b>Remove box</b> (or the Delete key). At most 16 boxes per view.</li>
   <li>On the right for the selected box: value (Lua values, own sensors, channels), display (number, ring/gauge, bar horizontal/vertical, curve, status text), label, range, colours for normal/warning/alarm/background, up to 3 colour steps (colour only) and extra line (minimum, maximum, average).</li>
-  <li>A <b>red</b> frame marks a box that is outside the edge, too small, overlaps another or lies on an area the Lua draws itself (grey hatched, e.g. the status bar). The radio discards boxes that are too small or outside the edge; overlapping ones end up underneath.</li>
+  <li>A <b>red</b> frame marks a box that is outside the edge, too small, overlaps another or lies on an area the Lua draws itself (grey hatched, e.g. the header bar). The radio discards boxes that are too small or outside the edge; overlapping ones end up underneath.</li>
   <li>At the top right you see how much space the settings need (entries, at most 1100).</li>
   <li>The studio draws the preview itself. It shows position, size and type; fonts and details only show on the radio (check with «Radio live» afterwards).</li>
   <li><b>Preview like the Lua</b> (from 0.6.0, Electric first): the preview draws boxes, top bar and the «Flights» field the way Electric draws them on the radio (colours, sizes, extra line MAX/MIN). It shows example values; the font is close to Ethos. The template <b>Original (like the Lua)</b> sets the layout and colours of the built-in display for all display sizes. <b>Not adjustable</b> via the studio file (Electric 0.6.1 draws them only in its built-in display): footers like «6S 23.1V», «at 46 A», «0.6 Wh», the «AUF 0» button (reset), the colour stripes on top of the boxes and titles that follow the language of the radio. The template hint lists the same. From 0.7.0 also for <b>Jet</b> (page 1 like the Lua; «runs» instead of «flights»), from 0.7.2 for <b>Heli</b> (own top bar with clock and profile/rate). From 0.7.3 also for <b>Glider</b> (own colours, square boxes; the full screen is scaled from the compact view below the top bar). From 0.8.0 also for <b>Gas Engine ECU and Carb</b> (full screen also scaled from the compact view). From 0.8.1 (with Gas Engine 1.11.0 / 0.11.0) the displays <b>Cylinders</b> (value «cylinder max») and <b>Tank</b> (value «tank %», with «REFUELLED») are available, each at most once per view, at least 160 × 220 px; the template «Original» uses them in full screen like page 1. Not adjustable: the RPM arc with colour zones and the top bar.</li>
+  <li><b>Uniform line</b> (from 0.18.0, Electric from 0.15.0): preview and presets «Original», «Large» and «Many values» follow the new grid of the Luas (full screen 800 × 480, compact 784 × 316, rings 66/12 and 48/9, tiles with radius 8, stripe and bar in the state colour only for watched values, counter button «Flights» at the bottom left, header bar and message line kept free). Older Electric versions and the other Luas keep the previous preview.</li>
   <li><b>Current look of the Luas:</b> From 0.17.0 the preview draws all Luas in their current look: colours as in Ethos 26.2 (light and dark) and the header bar of each Lua in its factory setting (pills on the left, fields and page counter on the right, room for the message line below). The header bar is set in the widget menu on the radio (Display › Header bar), not yet in Lua-Studio.</li>
   <li><b>Theme light / dark</b> (from 0.16.0): All Luas have the setting «Theme» with «Like radio», «Light» and «Dark». When it is «Light» or «Dark», the preview shows that theme. With «Like radio», «Theme: Dark / Light» above the tools selects how the preview looks. In the light theme the preview converts the colours of the studio file like the Luas: near white becomes dark text, light colours are darkened. A box with its own background keeps its colours; if that background is dark, title and values stay light.</li>
   <li><b>Arrange automatically</b> (from 0.4.0): one click makes all gaps between the boxes and to the edge equal and fills the area.
@@ -135,17 +148,17 @@ tabs opens the prepare form from anywhere.</p>
       the column with such an area keeps its width. If a box would become too small or the boxes interlock, the studio changes
       nothing and says why. <b>Undo</b> takes the arrangement back. Decorations stay where they are. From 0.4.1, with «New grid» the boxes of the last row fill the free space of that row, also next to an area of the Lua such as «Flights».</li>
 </ul>
-<h3>Unit and decoration (from 0.3.0; symbols up to 0.10.7)</h3>
+<h3>Unit and decoration (from 0.3.0; symbols up to 0.10.7; only under «Advanced»)</h3>
 <p>Only with a Lua version that supports Lua-Studio format 2. Otherwise the studio shows a note and writes format 1.</p>
 <ul>
   <li><b>Symbols are gone from 0.11.0</b> (decision 22 Nov 2026): no symbol choice, no symbol images. Old projects and studio files with symbols are loaded, the symbols dropped and reported once («Symbols are no longer supported and were removed»); the layout stays.</li>
   <li><b>Unit:</b> at the value (small) or none. If the unit is already a word of its own in the title (e.g. «Battery %», «Current (A)»), the Lua does not show it again. The title keeps its normal size; the symbol is reduced to the title height (masks 12 and 16 px, from 0.10.6). The former choice «bold top left» is gone from 0.10.4; old settings count as «at the value».</li>
   <li><b>Old symbol images on the radio</b> (studio/symbole): when transferring, Lua-Studio offers to delete them (tick «Delete symbols»); without the tick they stay.</li>
   <li><b>Decoration:</b> <b>+ Text</b>, <b>+ Line</b>, <b>+ Frame</b> places free elements without a value, at most 24 per view, below the boxes. Drag to move; position, size and colour on the right; Delete removes.</li>
-  <li><b>Preset</b> sets the layout to the Lua's look («Lua default» or the Lua's templates). New models start with the template «Original» where Lua-Studio has one; to change it, delete or move boxes. Limits and settings stay.</li>
+  <li><b>Preset</b> (step 2, with «Advanced» also as a template) sets the layout to the Lua's look («Lua default» or the Lua's templates). New models start with the template «Original» where Lua-Studio has one; to change it, delete or move boxes. Limits and settings stay.</li>
 </ul>
 <h3>Radio quick test (from 0.3.1)</h3>
-<p>After a transfer to a connected radio the studio checks by itself after a few seconds, once the radio has reloaded the model. With a connected radio you can press <b>Radio quick test</b> in the «Transfer» tab at any time (not available for SD drive and folder). It reads the Lua's info file and the radio's Lua log and reports:</p>
+<p>After a transfer to a connected radio the studio checks by itself after a few seconds, once the radio has reloaded the model. With a connected radio you can press <b>Radio quick test</b> in step 4 at any time (not available for SD drive and folder). It reads the Lua's info file and the radio's Lua log and reports:</p>
 <ul>
   <li>whether the Lua loaded the studio file and whether it found invalid fields;</li>
   <li>whether the Lua supports the format and found sensors;</li>
@@ -154,19 +167,20 @@ tabs opens the prepare form from anywhere.</p>
 </ul>
 <p>If it says «Info file not rewritten since the transfer», switch the model on the radio once and test again.</p>
 <h3>Size guard</h3>
-<p>The size guard at the bottom shows file, elements, tables, estimated Lua memory when loading, boxes, graphs, lists, decoration, symbols and bitmap memory, each with a traffic light. A <b>red</b> line blocks the transfer and states the reason.</p>
-<h3>Limits &amp; settings</h3>
+<p>The size guard is a pro function (only visible with «Advanced»). It shows file, elements, tables, estimated Lua memory when loading, boxes, graphs, lists, decoration, symbols and bitmap memory, each with a traffic light. A <b>red</b> line blocks the transfer; the message line states the reason.</p>
+<h3>Limits and settings (step 3)</h3>
+<p>Since 0.18.0 limits and settings are in step 3 in the tab <b>Limits and settings</b>, in groups in the order of the radio menu, with the limit table open.</p>
 <ul>
   <li><b>Limits</b> apply per value for the whole model, no matter in which box the value is. New models start with the Lua's factory limits. An empty field switches that level off; if <b>both</b> are empty, the radio uses the factory limit (completely off only with <b>Off</b>); «factory: …» only shows for values without an entry yet. <b>Off</b> switches an alarm off completely. For own sensors «Alarm when» must be chosen, and with «below» the alarm must be lower than the warning (with «above» higher) – otherwise the studio does not transfer.</li>
   <li><b>Also with motor off</b> (from 0.4.1, only for Luas that support it): ticked (default), the alarm also sounds while the motor switch (e.g. SF) is off. Untick it and this alarm stays silent while the motor is off; the Studio then shows a yellow band listing all such alarms. «all» ticks or unticks every alarm. Error codes and shutdown reasons always sound and have no tick box. If the Lua on the radio does not know this setting yet, the alarm still sounds there; the band says so.</li>
-  <li><b>Adjust values:</b> factor, offset, unit and decimals of a value, e.g. RPM ÷ 2. Applies everywhere, also to the limits.</li>
+  <li><b>Adjust values</b> (only under «Advanced»): factor, offset, unit and decimals of a value, e.g. RPM ÷ 2. Applies everywhere, also to the limits.</li>
   <li><b>Settings</b> of the Lua, e.g. battery and capacity.</li>
-  <li><b>Template:</b> load «Lua default» or an own template; <b>Save as template</b>; <b>From model</b> copies everything from another model.</li>
+  <li><b>Template</b> (only under «Advanced»): load «Lua default» or an own template; <b>Save as template</b>; <b>From model</b> copies everything from another model.</li>
 </ul>
 <p>Everything is saved on the PC automatically.</p>
 <h3>Transfer</h3>
 <ol>
-  <li>Tab <b>Transfer</b>, then <b>Transfer to the radio</b>.</li>
+  <li>Step 4 «To the radio», then the green button <b>To the radio</b>.</li>
   <li>The studio checks the file, backs up the old file on the PC, writes the new one, reads it back and compares. With a connected radio it reloads the model; otherwise switch the model on the radio once.</li>
   <li>If you changed something in the widget menu on the radio, the studio shows the changes and takes them over when the box is ticked. Without the tick they keep applying on the radio on top of the new file.</li>
   <li>If you only changed a view the Lua does not show on the radio right now (e.g. compact while the radio shows full screen), the studio asks before transferring.</li>
@@ -177,11 +191,11 @@ tabs opens the prepare form from anywhere.</p>
 
 <h3>Prepare without a radio (from 0.3.0)</h3>
 <ol>
-  <li><b>+ Prepare</b> at the top (or <b>+ Prepare a new model</b> on the start page). As before, this also works with source «Prepared (without radio)», <b>Load models</b>, then <b>Prepare new model …</b></li>
-  <li>Enter the display group, the Lua and the model name <b>exactly as on the radio</b>. The studio shows the identifier the radio uses for the file.</li>
-  <li>Design as usual. Own sensors are only available after the first connection; the Lua's values work right away.</li>
-  <li>In <b>Transfer</b> choose an SD drive (card reader or radio as drive) or a folder. The studio writes to <code>scripts/studio/</code> and writes nothing if the same identifier exists there with different case.</li>
-  <li>Later with the radio: open the radio's model, tab «Limits &amp; settings», choose the matching entry under <b>Prepared</b> and <b>Apply</b>. The model list shows «prepared layout available» when the identifier matches.</li>
+  <li>In step 1 click <b>+ New model</b> (bottom left, also on the card «Prepare without a radio»). Prepared models are in the list «My models» (circle ○ = prepared only, green dot ● = on the radio).</li>
+  <li>Enter the display group, the Lua and the model name <b>exactly as on the radio</b>. The studio shows the identifier the radio uses for the file under «Advanced».</li>
+  <li>Continue with step 2 (Preset) and 3 (Adjust). Own sensors are only available after the first connection; the Lua's values work right away.</li>
+  <li>In step 4 choose an SD drive under <b>Target</b> (card reader or radio as drive) or a folder. The green button then reads <b>Save to SD card</b>. The studio writes to <code>scripts/studio/</code> and writes nothing if the same identifier exists there with different case.</li>
+  <li>Later with the radio: open the radio's model, step 3, tab «Limits and settings», choose the matching entry under <b>Prepared</b> and <b>Apply</b>. The model list shows «prepared layout available» when the identifier matches.</li>
   <li>The × in the list moves a prepared model to the trash.</li>
 </ol>
 
@@ -204,7 +218,7 @@ tabs opens the prepare form from anywhere.</p>
   <tr><td>Picture does not change</td><td>Disconnect and connect again.</td></tr>
   <tr><td>Mac: program does not start</td><td>See chapter 3 (Open Anyway). Copy the app from the DMG into Applications first.</td></tr>
 </table>
-<p><b>«Load models» stays empty</b> (from 0.8.2 with a hint): the Lua writes its info file only after the model with the widget has been loaded once on the radio. Lua-Studio looks for it in <code>scripts/studio</code> on the SD card and in internal storage. <b>Fallback:</b> in the «Transfer» tab use <b>Save as file …</b> and copy the file <code>&lt;id&gt;.&lt;lua&gt;.lua</code> by hand to <code>scripts/studio</code> (folder <code>studio</code> next to the Lua folder), then change the model once. Symbols are not included in this file.</p>
+<p><b>«Load models» stays empty</b> (from 0.8.2 with a hint): the Lua writes its info file only after the model with the widget has been loaded once on the radio. Lua-Studio looks for it in <code>scripts/studio</code> on the SD card and in internal storage. <b>Fallback:</b> in step 4 use <b>Save as file …</b> and copy the file <code>&lt;id&gt;.&lt;lua&gt;.lua</code> by hand to <code>scripts/studio</code> (folder <code>studio</code> next to the Lua folder), then change the model once. Symbols are not included in this file.</p>
 <h2>9. Reporting a problem (from 0.3.3)</h2>
 <p>Lua-Studio keeps an <b>error log</b> of what happens: start (version, operating system), connecting and disconnecting,
 loading models, every step of a transfer, the radio quick test, blocks by the size guard and <b>every error</b> with the

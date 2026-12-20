@@ -55,18 +55,16 @@
     $('quelle').value = String(st.quellen.findIndex((q) => q.art === 'vorbereitet'))
     await modelleLaden()
     const m = st.modelle.find((x) => x.kennung === r.modell.kennung && x.lua === r.modell.lua)
+    st.neuAngelegt = true
     if (m) await modellOeffnen(m)
     await warte(300)
   }
+  // Tour mit 4 Schritten, gleich wie der Ablauf (0.18.0): 1 Modell, 2 Preset, 3 Anpassen, 4 Auf die Funke
   const SCHRITTE = [
-    { k: 'tour1', ziel: null, vor: async () => { if (typeof startSeiteZeigen === 'function' && !uebung) startSeiteZeigen() } },
-    { k: 'tour2', ziel: 'vLua', vor: async () => { await vorbereitenStart(); await warte(200) } },
-    { k: 'tour3', ziel: 'vorbereitenForm' },
-    { k: 'tour4', ziel: 'presetWahl', vor: uebungAnlegen },
-    { k: 'tour5', ziel: 'flaecheRahmen', vor: async () => { const u = document.querySelector('[data-unter="anordnung"]'); if (u) u.click(); await warte(200) } },
-    { k: 'tour6', ziel: 'unterGrenzen', vor: async () => { const u = document.querySelector('[data-unter="grenzen"]'); if (u) u.click(); await warte(200) } },
-    { k: 'tour7', ziel: 'waechter', vor: async () => { const u = document.querySelector('[data-unter="anordnung"]'); if (u) u.click(); await warte(200) } },
-    { k: 'tour8', ziel: 'unterUebertragen', vor: async () => { const u = document.querySelector('[data-unter="uebertragen"]'); if (u) u.click(); await warte(200) } },
+    { k: 'tour1', ziel: 'modellListe', vor: async () => { if (window.schrittSetzen) window.schrittSetzen(1); if (typeof startSeiteZeigen === 'function' && !uebung) startSeiteZeigen(); await warte(200) } },
+    { k: 'tour2', ziel: 'galerie', vor: async () => { await uebungAnlegen(); if (window.schrittSetzen) window.schrittSetzen(2); await warte(300) } },
+    { k: 'tour3', ziel: 'unterAnordnung', vor: async () => { await uebungAnlegen(); if (window.schrittSetzen) window.schrittSetzen(3); await warte(300) } },
+    { k: 'tour4', ziel: 'fuss', vor: async () => { await uebungAnlegen(); if (window.schrittSetzen) window.schrittSetzen(4); await warte(300) } },
   ]
   let i = -1, schicht = null
   function aufbauen() {
@@ -114,9 +112,9 @@
     document.removeEventListener('keydown', taste)
     if (uebung) {
       const u = uebung; uebung = null
-      if (frage === 'loeschen' || (frage === true && confirm(text('tourLoeschen')))) {
+      if (frage === 'loeschen' || (frage === true && (await window.frage(text('tourLoeschen'), text('rfLoeschen'))))) {
         await api.studio('vorbereitetLoeschen', { gruppe: 'L', lua: u.lua, kennung: u.kennung })
-        if (st.m && st.m.kennung === u.kennung && st.m.lua === u.lua) { st.m = null; st.projekt = null; $('editor').hidden = true }
+        if (st.m && st.m.kennung === u.kennung && st.m.lua === u.lua) { st.m = null; st.projekt = null; $('editor').hidden = true; if (window.schrittSetzen) window.schrittSetzen(1) }
         await modelleLaden()
       }
     }

@@ -1,14 +1,17 @@
 :root {
-  --grund: #14161a;
-  --flaeche: #1d2026;
-  --flaeche2: #262a32;
-  --linie: #343944;
-  --text: #e8eaee;
-  --leise: #9aa1ad;
-  --akzent: #3d8bfd;
-  --gut: #34c759;
-  --warn: #ffb020;
-  --fehler: #ff5a52;
+  /* Farben der Luas nach Ethos 26.2, dunkles Design (Konzept Lua-Studio, Entscheid 5 A) */
+  --grund: #15181c;
+  --flaeche: #23282e;
+  --flaeche2: #2c3238;
+  --linie: #3a4047;
+  --text: #f0f0f0;
+  --leise: #9a9a9f;
+  --akzent: #ffb239;
+  --gut: #8bc218;
+  --warn: #ee5d00;
+  --fehler: #e62018;
+  --auf: #000;
+  --r: 8px;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -20,14 +23,18 @@ body {
 }
 button, select, input { font: inherit; color: inherit; }
 button {
-  background: var(--flaeche2); border: 1px solid var(--linie); border-radius: 6px;
-  padding: 6px 12px; cursor: pointer;
+  background: var(--flaeche2); border: 2px solid var(--linie); border-radius: var(--r);
+  padding: 5px 12px; cursor: pointer;
 }
 button:hover:not(:disabled) { border-color: var(--akzent); }
 button:disabled { opacity: .45; cursor: default; }
-button.haupt { background: var(--akzent); border-color: var(--akzent); color: #fff; }
+/* Hauptknopf: grün gefüllt, schwarze Schrift (wie auf der Funke); Nebenknopf grau mit Rand 2 px; Löschen orange */
+button.haupt { background: var(--gut); border-color: var(--gut); color: var(--auf); font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
+button.haupt:disabled { background: var(--flaeche2); border-color: var(--linie); color: var(--leise); opacity: 1; }
+button.neben { background: var(--flaeche2); border-color: var(--linie); color: var(--text); }
+button.loeschen { border-color: var(--warn); }
 select, input[type=text], input[type=number] {
-  background: var(--flaeche2); border: 1px solid var(--linie); border-radius: 6px; padding: 5px 8px;
+  background: var(--flaeche2); border: 1px solid var(--linie); border-radius: var(--r); padding: 5px 8px;
 }
 h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 14px 0 8px; font-weight: 600; }
 .leise { color: var(--leise); }
@@ -46,7 +53,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .sprache button { padding: 4px 8px; border-radius: 0; }
 .sprache button:first-child { border-radius: 6px 0 0 6px; }
 .sprache button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
-.sprache button.aktiv { background: var(--akzent); border-color: var(--akzent); color: #fff; }
+.sprache button.aktiv { background: var(--akzent); border-color: var(--akzent); color: var(--auf); }
 
 .statusleiste { display: flex; align-items: center; gap: 10px; padding: 6px 16px; border-bottom: 1px solid var(--linie); font-size: 13px; }
 .punkt { width: 9px; height: 9px; border-radius: 50%; background: var(--leise); }
@@ -97,7 +104,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .modell-liste { list-style: none; margin: 0; padding: 0; }
 .modell-liste li { padding: 7px 8px; border-radius: 6px; cursor: pointer; margin-bottom: 2px; }
 .modell-liste li:hover { background: var(--flaeche2); }
-.modell-liste li.aktiv { background: var(--akzent); color: #fff; }
+.modell-liste li.aktiv { box-shadow: inset 0 0 0 2px var(--akzent); }
 .modell-liste .marke-klein { font-size: 11px; opacity: .8; margin-left: 4px; }
 .editor { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .editor[hidden] { display: none; }
@@ -105,7 +112,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .unterreiter button { border-radius: 0; border-left: none; }
 .unterreiter button:first-child { border-radius: 6px 0 0 6px; border-left: 1px solid var(--linie); }
 .unterreiter button:last-child { border-radius: 0 6px 6px 0; }
-.unterreiter button.aktiv { background: var(--akzent); color: #fff; border-color: var(--akzent); }
+.unterreiter button.aktiv { background: var(--akzent); color: var(--auf); border-color: var(--akzent); }
 .unter { flex: 1; overflow: auto; padding: 0 16px 16px; min-height: 0; }
 .unter[hidden] { display: none; }
 .werkzeuge { display: flex; align-items: center; gap: 8px; padding: 10px 0; flex-wrap: wrap; }
@@ -223,3 +230,121 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .verlauf-knoepfe button:before { margin-right: 4px; }
 #rueckgaengig:before { content: '↶'; }
 #wiederholen:before { content: '↷'; }
+
+/* ---------- 0.18.0: einfache Bedienung in vier Schritten (Konzept Lua-Studio, Entscheide 1–7 A) ---------- */
+.kopf { gap: 14px; }
+.reiter-knopf.neben { border-bottom: 2px solid var(--linie); border-radius: var(--r); padding: 5px 12px; }
+.reiter-knopf.neben.aktiv { border-color: var(--akzent); }
+.schritte-leiste { display: flex; gap: 6px; }
+.schritte-leiste button { background: none; border: none; border-bottom: 3px solid transparent; border-radius: 0; color: var(--leise); display: inline-flex; align-items: center; gap: 8px; padding: 6px 8px; }
+.schritte-leiste .nr { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--linie); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.schritte-leiste button.erledigt { color: var(--text); }
+.schritte-leiste button.erledigt .nr { border-color: var(--gut); color: var(--gut); }
+.schritte-leiste button.aktuell { color: var(--text); font-weight: 700; border-bottom-color: var(--akzent); }
+.schritte-leiste button.aktuell .nr { background: var(--akzent); border-color: var(--akzent); color: var(--auf); }
+.schritte-leiste button:disabled { opacity: 1; color: #6b6f75; }
+/* Verbindung als Pille wie die Zustandspille der Luas */
+.pille-menue { position: relative; }
+.pille { border-radius: 999px; padding: 4px 16px; font-weight: 700; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; border: 2px solid; min-width: 150px; }
+.pille.gruen { background: var(--gut); border-color: var(--gut); color: var(--auf); }
+.pille.orange { background: var(--warn); border-color: var(--warn); color: var(--auf); }
+.pille.rot { background: var(--fehler); border-color: var(--fehler); color: #fff; }
+.pille.grau { background: var(--flaeche2); border-color: var(--linie); color: var(--leise); }
+.verbindung-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; background: var(--flaeche); border: 2px solid var(--akzent); border-radius: var(--r); padding: 10px 12px; width: min(640px, 90vw); box-shadow: 0 8px 30px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 6px; }
+.verbindung-panel[hidden] { display: none; }
+.verbindung-panel .verbindung { margin-left: 0; flex-wrap: wrap; }
+.verbindung-panel .statusleiste { border: none; padding: 2px 0; }
+.verbindung-panel p { margin: 0; }
+/* Erweitert (Entscheid 2 A): Profi-Funktionen nur mit dem Schalter in den Einstellungen */
+body:not(.erweitert) .nur-erweitert { display: none !important; }
+body:not(.erweitert) .kasten .griff { display: none; }
+body:not(.erweitert) .kasten { cursor: grab; }
+/* Studio: Inhalt und Fusszeile mit Meldezeile und Knöpfen */
+.studio { flex-direction: column; }
+.studio-inhalt { flex: 1; display: flex; min-height: 0; }
+.schritt1 { flex: 1; display: flex; min-height: 0; }
+.schritt1[hidden] { display: none; }
+.schritt1 .modelle { width: 340px; }
+.schritt1 .start-seite { display: flex; }
+.modell-liste .zeichen, .legende .zeichen { color: var(--leise); }
+.modell-liste .zeichen.funke, .legende .zeichen.funke { color: var(--gut); }
+.quelle-block { border-top: 1px solid var(--linie); }
+.fuss { border-top: 1px solid var(--linie); background: var(--flaeche); padding: 8px 16px; display: flex; flex-direction: column; gap: 8px; }
+.meldezeile { min-height: 30px; border-radius: var(--r); padding: 5px 12px; font-size: 13px; display: flex; align-items: center; }
+.meldezeile:empty { visibility: hidden; }
+.meldezeile.hinweis { background: var(--akzent); color: var(--auf); }
+.meldezeile.warnung { background: var(--warn); color: var(--auf); }
+.meldezeile.fehler { background: var(--fehler); color: #fff; }
+.fuss-knoepfe { display: flex; align-items: center; gap: 10px; }
+.fuss-knoepfe .haupt { padding: 8px 22px; }
+.fuss-knoepfe .neben:empty, .fuss-knoepfe .haupt:empty { display: none; }
+/* Umschalter wie in den Luas: gewählt im Akzent mit schwarzer Schrift */
+.umschalter { display: inline-flex; border: 2px solid var(--linie); border-radius: var(--r); overflow: hidden; }
+.umschalter:empty { display: none; }
+.umschalter button { border: none; border-radius: 0; background: var(--flaeche2); text-transform: uppercase; font-size: 12px; font-weight: 600; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px; }
+.umschalter button.aktiv { background: var(--akzent); color: var(--auf); }
+.umschalter button:disabled { opacity: .5; }
+.umschalter svg { width: 20px; height: 14px; }
+.umschalter svg rect { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.werkzeuge.einfach .verlauf-knoepfe { margin-left: 0; }
+/* Seite zum Ansehen (2 Elektrik, 3 Flüge): keine Plätze, keine Werteliste */
+.flaeche-rahmen.nur-ansehen + .eigenschaften { display: none; }
+/* Werteliste nach Gruppen */
+.werteliste h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 12px 0 4px; font-weight: 600; }
+.werteliste .gewaehlt-titel { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 0 0 2px; }
+.werteliste .gewaehlt-wert { font-weight: 700; margin: 0 0 6px; }
+.werteliste .wert { display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; background: none; border: 2px solid transparent; padding: 4px 8px; margin: 1px 0; cursor: pointer; }
+.werteliste .wert:hover:not(:disabled) { background: var(--flaeche2); border-color: transparent; }
+.werteliste .wert.gewaehlt { border-color: var(--akzent); }
+.werteliste .wert .auf { font-size: 11px; color: var(--leise); }
+.werteliste .wert.leer { color: var(--leise); }
+.werteliste .tipp { font-size: 12px; color: var(--leise); margin-top: 10px; }
+.werteliste details summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 12px 0 4px; font-weight: 600; }
+.kasten.ziel { outline: 2px solid var(--akzent); outline-offset: -2px; }
+.kasten.gewaehlt { outline: 2px dashed var(--akzent); }
+.zieh-geist { position: fixed; pointer-events: none; z-index: 50; background: var(--akzent); color: var(--auf); border-radius: var(--r); padding: 3px 10px; font-size: 12px; font-weight: 700; }
+/* Galerie der Presets (Schritt 2): zwei Bilder nebeneinander */
+.galerie { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 12px 0; }
+.preset-karte { background: var(--flaeche); border: 2px solid var(--linie); border-radius: var(--r); padding: 10px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 6px; }
+.preset-karte:hover { border-color: var(--akzent); }
+.preset-karte.gewaehlt { border-color: var(--akzent); }
+.preset-karte svg { width: 100%; height: auto; display: block; border-radius: 4px; }
+.preset-karte .kopfzeile { display: flex; align-items: center; gap: 10px; }
+.preset-karte strong { font-size: 15px; }
+.preset-karte .pille-klein { border-radius: 999px; background: var(--akzent); color: var(--auf); font-size: 11px; font-weight: 700; padding: 2px 10px; }
+.preset-karte .leise { font-size: 12px; }
+/* Grenzen und Einstellungen: Gruppen wie im Menü der Funke, aufklappbar */
+.gruppen details { border: 1px solid var(--linie); border-radius: var(--r); margin: 8px 0; background: var(--flaeche); }
+.gruppen summary { cursor: pointer; padding: 8px 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); font-weight: 600; }
+.gruppen details[open] summary { color: var(--text); border-bottom: 1px solid var(--linie); }
+.gruppen details > :not(summary) { margin: 8px 12px; }
+.gruppen-teil:not(.eingebaut) { display: none; }
+/* Schritt 4 */
+.funke-karte { max-width: 900px; padding: 12px 0; }
+.nebenweg { margin-top: 24px; }
+/* Rückfrage wie in den Luas: Titel, ein Satz, links Abbrechen, rechts Ja; Rand im Akzent */
+.rueckfrage { width: min(460px, 92vw); background: var(--flaeche); color: var(--text); border: 2px solid var(--akzent); border-radius: 14px; padding: 18px 20px; }
+.rueckfrage::backdrop { background: rgba(0,0,0,.6); }
+.rueckfrage h2 { font-size: 18px; color: var(--text); margin: 0 0 10px; letter-spacing: .04em; }
+.rueckfrage p { margin: 0 0 18px; white-space: pre-line; }
+.rueckfrage .zeile { display: flex; gap: 10px; }
+.rueckfrage button { min-width: 120px; padding: 8px 16px; }
+/* Serial-Anleitung in Bildern */
+.serial-bilder { display: flex; gap: 12px; }
+.serial-bilder figure { margin: 0; flex: 1; background: var(--grund); border-radius: var(--r); padding: 8px; text-align: center; font-size: 12px; color: var(--leise); }
+.serial-bilder svg { width: 100%; height: 60px; }
+.sb-linie { fill: none; stroke: var(--leise); stroke-width: 2; }
+.sb-akzent { fill: var(--akzent); }
+.sb-flaeche { fill: var(--flaeche2); }
+.sb-kabel { stroke: var(--leise); stroke-width: 3; fill: none; }
+.sb-text { font: 700 10px sans-serif; fill: var(--auf); }
+.sb-text.hell { fill: var(--leise); }
+.start-karte { border-radius: var(--r); border-width: 2px; }
+.tour-karte { background: var(--flaeche); border: 2px solid var(--akzent); color: var(--text); }
+.tour-zahl { color: var(--akzent); }
+.tour-loch { box-shadow: inset 0 0 0 2px var(--akzent); }
+.tour-weiter { background: var(--gut); color: var(--auf); font-weight: 700; }
+.update-leiste { background: var(--flaeche2); color: var(--text); border-bottom: 2px solid var(--akzent); }
+.update-leiste a { color: var(--akzent); }
+body:not(.erweitert) .deko { pointer-events: none; }
+input[type=checkbox], input[type=radio] { accent-color: var(--akzent); }

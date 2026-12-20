@@ -19,6 +19,10 @@ const BEISPIEL = {
     { x: 4, y: 200, b: 250, h: 100 }, { x: 268, y: 196, b: 230, h: 112 }, { x: 512, y: 204, b: 260, h: 96, darstellung: 'balken_w' }],
 }
 const KOPF = [{ x: 0, y: 0, b: 784, h: 33 }]
+// Die Tests mit «Electric 800 × 480» prüfen den Algorithmus an der alten Anordnung (Electric 0.14.1, Abstand 8, Feld
+// «Flüge» 8/432/232/40). Seit 0.18.0 steht in src/luas/electric.json die Linie; die alte Beschreibung liegt eingefroren
+// in test/eingefroren/electric-0.14.1.json.
+const ALT_ELECTRIC = path.join(__dirname, 'eingefroren/electric-0.14.1.json')
 
 test('Beispiel aus dem Konzeptblatt: gleich breit je Zeile, G = 5', () => {
   const r = anordnen({ ansicht: BEISPIEL, reserviert: KOPF, G: 5, art: 'gleich', mindest: mindest(784) })
@@ -45,7 +49,7 @@ test('Verhältnis behalten und Nur verteilen', () => {
 })
 
 test('Electric 800 × 480 bleibt Pixel für Pixel gleich (mit Kopfzeile und Flüge-Feld)', () => {
-  const b = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/luas/electric.json'), 'utf8'))
+  const b = JSON.parse(fs.readFileSync(ALT_ELECTRIC, 'utf8'))
   const a = b.standard.ansichten.find((x) => x.breite === 800)
   const res = b.reserviert.filter((x) => x.breite === 800 && x.hoehe === 480)
   for (const art of ['gleich', 'verhaeltnis']) {
@@ -132,8 +136,8 @@ test('Nachprüfung 0.4.0: alle Standardbelegungen mit allen Arten ok; Nur vertei
       }
     }
   }
-  // Electric 800 × 480 bleibt auch bei «Nur verteilen» gleich
-  const b = JSON.parse(fs.readFileSync(path.join(dir, 'electric.json'), 'utf8'))
+  // Electric 800 × 480 (alte Anordnung 0.14.1) bleibt auch bei «Nur verteilen» gleich
+  const b = JSON.parse(fs.readFileSync(ALT_ELECTRIC, 'utf8'))
   const a = b.standard.ansichten.find((x) => x.breite === 800)
   const r = anordnen({ ansicht: a, reserviert: b.reserviert.filter((x) => x.breite === 800), G: 8, art: 'verteilen', mindest: mindest(800) })
   r.plaetze.forEach((q, i) => assert.deepStrictEqual([q.x, q.y], [a.plaetze[i].x, a.plaetze[i].y]))
@@ -152,7 +156,7 @@ test('Nachprüfung 0.4.0: Überlappung und reservierte Fläche werden vorher gem
 
 test('Raster: unvollständige letzte Zeile füllt den freien Platz der Zeile (Sendertest 21.11.: 11 Kästchen Electric 800 × 480)', () => {
   const AN = require('../src/studio/anordnen')
-  const b = require('../src/luas/electric.json')
+  const b = JSON.parse(fs.readFileSync(ALT_ELECTRIC, 'utf8'))
   const res = b.reserviert.filter((r) => r.breite === 800 && r.hoehe === 480)
   const plaetze = Array.from({ length: 11 }, (_, i) => ({ x: (i % 5) * 150, y: 60 + Math.floor(i / 5) * 130, b: 140, h: 120, darstellung: 'zahl' }))
   const r = AN.raster({ ansicht: { breite: 800, hoehe: 480, plaetze }, reserviert: res, G: 8, mindest: { zahl: [60, 40] } })
@@ -176,7 +180,7 @@ test('Raster: unvollständige letzte Zeile füllt den freien Platz der Zeile (Se
 
 test('Raster: Lücke neben «Flüge» wird auch gefüllt, wenn die letzte Zeile gleich viele Kästchen wie freie Zellen hat (Prüfbefund 0.4.1)', () => {
   const AN = require('../src/studio/anordnen')
-  const res = require('../src/luas/electric.json').reserviert.filter((r) => r.breite === 800 && r.hoehe === 480)
+  const res = JSON.parse(fs.readFileSync(ALT_ELECTRIC, 'utf8')).reserviert.filter((r) => r.breite === 800 && r.hoehe === 480)
   for (const n of [3, 10]) {
     const plaetze = Array.from({ length: n }, (_, i) => ({ x: (i % 4) * 190, y: 60 + Math.floor(i / 4) * 130, b: 180, h: 120, darstellung: 'zahl' }))
     const r = AN.raster({ ansicht: { breite: 800, hoehe: 480, plaetze }, reserviert: res, G: 8, mindest: { zahl: [60, 40] } })
@@ -186,4 +190,25 @@ test('Raster: Lücke neben «Flüge» wird auch gefüllt, wenn die letzte Zeile 
     if (zeile.some((p) => p.y < 432 + 40 && p.y + p.h > 432)) assert.strictEqual(zeile[0].x, 248, `n=${n}: beginnt rechts neben «Flüge»`)
     assert.strictEqual(zeile[zeile.length - 1].x + zeile[zeile.length - 1].b, 792, `n=${n}: bis zum Rand`)
   }
+})
+
+test('Linie (0.18.0): Raster um die Zählertaste von Electric 0.15.0 (6/434/192/40), Abstand 6', () => {
+  const b = require('../src/luas/electric.json')
+  const res = b.reserviert.filter((r) => r.breite === 800 && r.hoehe === 480)
+  assert.deepStrictEqual(res.map((r) => [r.x, r.y, r.b, r.h]), [[0, 0, 800, 76], [6, 434, 192, 40]])
+  // 11 Kästchen: drei volle Reihen zu vier Spalten, die letzte Reihe rechts neben der Zählertaste bis zum Rand
+  const plaetze = Array.from({ length: 11 }, (_, i) => ({ x: (i % 5) * 150, y: 60 + Math.floor(i / 5) * 130, b: 140, h: 120, darstellung: 'zahl' }))
+  const r = raster({ ansicht: { breite: 800, hoehe: 480, plaetze }, reserviert: res, G: 6, mindest: { zahl: [60, 40] } })
+  assert.ok(r.ok, r.grund)
+  assert.strictEqual(r.plaetze[0].y, 82, 'Inhalt ab y 82 (unter Kopfleiste und Meldezeile)')
+  const y = Math.max(...r.plaetze.map((p) => p.y))
+  const zeile = r.plaetze.filter((p) => p.y === y).sort((p, q) => p.x - q.x)
+  assert.strictEqual(zeile[0].x, 204, 'beginnt rechts neben der Zählertaste')
+  assert.strictEqual(zeile[zeile.length - 1].x + zeile[zeile.length - 1].b, 794, 'bis zum Rand (Abstand 6)')
+  for (const p of r.plaetze) for (const q of res) assert.ok(!ueberlappt(p, q), 'nie auf der reservierten Fläche')
+  // Preset «Original» der Linie lässt sich anordnen, ohne dass ein Platz mehr als 1 px wandert
+  const a = b.standard.ansichten.find((x) => x.breite === 800)
+  const g = anordnen({ ansicht: a, reserviert: res, G: 6, art: 'gleich', mindest: mindest(800) })
+  assert.ok(g.ok)
+  g.plaetze.forEach((q, i) => ['x', 'y', 'b', 'h'].forEach((k) => assert.ok(Math.abs(q[k] - a.plaetze[i][k]) <= 1, `Platz ${i} ${k}`)))
 })

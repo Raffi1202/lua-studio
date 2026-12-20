@@ -1,62 +1,38 @@
 # Erste Schritte (Tutorial)
 
-Lua-Studio hat ab 0.13.0 eine geführte Tour mit 8 Schritten. Sie startet beim ersten Start von selbst und jederzeit über **Hilfe → Tutorial …**. **Überspringen** oder **Esc** bricht ab, die Pfeiltasten blättern. Für die Tour legt Lua-Studio ein Übungsmodell «Tutorial» an und fragt am Ende, ob es gelöscht werden soll. Deine eigenen Modelle bleiben unberührt.
+Lua-Studio hat eine geführte Tour mit 4 Schritten (ab 0.18.0), passend zu den vier Schritten der Bedienung. Sie startet beim ersten Start von selbst und jederzeit über **Hilfe → Tutorial …**. **Überspringen** oder **Esc** bricht ab, die Pfeiltasten blättern. Für die Tour legt Lua-Studio ein Übungsmodell «Tutorial» an und fragt am Ende, ob es gelöscht werden soll. Deine eigenen Modelle bleiben unberührt.
 
-## 1. Willkommen
+## 1. Modell
 
-Willkommen bei Lua-Studio! Hier stellst du am PC ein, was deine Luas auf der Funke zeigen. In 8 Schritten zum ersten Modell. Mit Esc oder «Überspringen» brichst du jederzeit ab.
+Willkommen bei Lua-Studio! In vier Schritten stellst du am PC ein, was dein Lua auf der Funke zeigt. Schritt 1 «Modell»: Hier stehen deine Modelle. Mit «+ Neues Modell» legst du eins an; für das Tutorial macht Lua-Studio gleich ein Übungsmodell «Tutorial». Mit Esc oder «Überspringen» brichst du jederzeit ab.
 
-![Willkommen](../bilder/tutorial-de-1.png)
+![Modell](../bilder/tutorial-de-1.png)
 
-## 2. Lua wählen
+## 2. Preset
 
-Lua wählen: Hier wählst du, für welches Lua das Modell ist, z. B. Electric oder DLG.
+Schritt 2 «Preset»: Jedes Bild zeigt ein Preset so, wie das Lua es auf der Funke zeichnet. Ein Bild anklicken, dann «Weiter».
 
-![Lua wählen](../bilder/tutorial-de-2.png)
+![Preset](../bilder/tutorial-de-2.png)
 
-## 3. Modell und Kennung
+## 3. Anpassen
 
-Modell und Kennung: Gib den Modellnamen wie auf der Funke ein. Die Kennung verbindet das Modell mit seiner Studio-Datei. Für das Tutorial legt Lua-Studio im nächsten Schritt ein Übungsmodell «Tutorial» an.
+Schritt 3 «Anpassen»: Einen Wert auf einen anderen Platz ziehen, dann tauschen die beiden. Oder einen Platz anklicken und rechts einen Wert wählen. Grenzwerte und Einstellungen stehen im Reiter «Grenzen und Einstellungen», in derselben Ordnung wie im Menü der Funke.
 
-![Modell und Kennung](../bilder/tutorial-de-3.png)
+![Anpassen](../bilder/tutorial-de-3.png)
 
-## 4. Vorlage wählen
+## 4. Auf die Funke
 
-Vorlage wählen: «Original (wie das Lua)» ist ein guter Start. Weitere Vorlagen bringt das Lua mit. Mit «Anwenden» übernimmst du sie.
+Schritt 4 «Auf die Funke»: Der grosse Knopf unten rechts speichert auf die Funke, ohne Funke auf die SD-Karte. In der Meldezeile steht danach in einem Satz, was passiert ist.
 
-![Vorlage wählen](../bilder/tutorial-de-4.png)
-
-## 5. Platz anklicken
-
-Platz anklicken: Klick auf ein Kästchen. Rechts wählst du Wert, Darstellung und Titel. Kästchen lassen sich verschieben und in der Grösse ändern. Verschoben? Mit «Rückgängig» oder Cmd/Ctrl+Z zurück.
-
-![Platz anklicken](../bilder/tutorial-de-5.png)
-
-## 6. Grenzen und Alarm
-
-Grenzen und Alarm: Warn- und Alarmgrenzen je Wert, z. B. Akku 30 % / 20 %. Sie gelten auch, wenn der Wert auf keinem Kästchen steht.
-
-![Grenzen und Alarm](../bilder/tutorial-de-6.png)
-
-## 7. Vorschau prüfen
-
-Vorschau prüfen: Die Vorschau zeichnet so wie das Lua auf der Funke. Grüne Punkte im Grössenwächter heissen: Die Datei passt in den Speicher der Funke.
-
-![Vorschau prüfen](../bilder/tutorial-de-7.png)
-
-## 8. Übertragen und Schnelltest
-
-Übertragen: Mit verbundener Funke direkt übertragen, sonst «Als Datei speichern» für die SD-Karte. Danach zeigt der Schnelltest, ob das Lua die Datei liest.
-
-![Übertragen und Schnelltest](../bilder/tutorial-de-8.png)
+![Auf die Funke](../bilder/tutorial-de-4.png)
 
 ## Ein Layout für alle Modelle
 
-Unter **Übertragen** bei «Gilt für» **Für alle Modelle (Standard)** wählen. Lua-Studio schreibt dann `Standard.<lua>.lua`; das Lua nimmt sie für jedes Modell ohne eigene Studio-Datei. Reihenfolge: Wahl im Widget-Menü «Studio-Layout» → Datei des Modells → Standard → eingebaute Anzeige. Änderungen am Sender bleiben je Modell. Ein Standard-Projekt ohne Modell: **+ Vorbereiten → Standard für alle Modelle**. Braucht eine neue Version des Luas (Lua-Studio warnt).
+Mit **Hilfe → Erweitert (Profi-Funktionen)** in Schritt 4 bei «Gilt für» **Für alle Modelle (Standard)** wählen. Lua-Studio schreibt dann `Standard.<lua>.lua`; das Lua nimmt sie für jedes Modell ohne eigene Studio-Datei. Reihenfolge: Wahl im Widget-Menü «Studio-Layout» → Datei des Modells → Standard → eingebaute Anzeige. Änderungen am Sender bleiben je Modell. Ein Standard-Projekt ohne Modell: **+ Neues Modell → Standard für alle Modelle** (mit «Erweitert»). Braucht eine neue Version des Luas (Lua-Studio warnt).
 
 ## Rückgängig und Wiederholen
 
-Jede Änderung am Layout lässt sich zurücknehmen: Verschieben, Grösse ändern, Hinzufügen, Löschen, Wert, Darstellung, Titel, Farbe, Grenzen, Vorlage anwenden, Anordnen. Knöpfe **↶ Rückgängig** und **↷ Wiederholen** oben rechts im Modell (der Tooltip sagt, was zurückgenommen wird), Tasten **Cmd/Ctrl+Z** und **Shift+Cmd/Ctrl+Z** bzw. **Ctrl+Y**, auf dem Mac auch im Menü **Bearbeiten**. Ein Ziehvorgang ist ein Schritt. Der Verlauf gilt je Modell (bis 100 Schritte) und bleibt nach dem Übertragen erhalten, bis Lua-Studio geschlossen wird.
+Jede Änderung am Layout lässt sich zurücknehmen: Werte tauschen, bei «Erweitert» auch Verschieben, Grösse ändern, Hinzufügen, Löschen, Darstellung, Titel, Farbe, Grenzen, Vorlage anwenden, Anordnen. Knöpfe **↶ Rückgängig** und **↷ Wiederholen** in Schritt 3 (der Tooltip sagt, was zurückgenommen wird), Tasten **Cmd/Ctrl+Z** und **Shift+Cmd/Ctrl+Z** bzw. **Ctrl+Y**, auf dem Mac auch im Menü **Bearbeiten**. Ein Ziehvorgang ist ein Schritt. Der Verlauf gilt je Modell (bis 100 Schritte) und bleibt nach dem Übertragen erhalten, bis Lua-Studio geschlossen wird.
 
 ## Hinweis auf neue Versionen
 

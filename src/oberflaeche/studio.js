@@ -49,7 +49,7 @@ function symboleVerwerfen(projekt) {
     if (a.deko && a.deko.some((d) => d.art === 'symbol')) { a.deko = a.deko.filter((d) => d.art !== 'symbol'); weg = true }
   }
   delete projekt.symboleAus
-  if (weg) alert(t('symboleEntfernt'))
+  if (weg) window.melde(t('symboleEntfernt'), 'warnung')
   return weg
 }
 // Fenstergrössen, in denen das Lua auf der Funke zuletzt lief (Info-Datei «fenster»)
@@ -58,6 +58,12 @@ function fensterListe(info) { const f = info && info.fenster; return Array.isArr
 function aufFunke(a) { if (!st.m || st.m.vorbereitet) return false; return fensterListe(st.m.info).some((x) => x.breite === a.breite && x.hoehe === a.hoehe) }
 // Ansicht vorwählen, in der das Lua auf der Funke zuletzt lief, sonst die erste
 function ansichtVorwaehlen() { const i = st.projekt.ansichten.findIndex((a) => aufFunke(a)); st.ansicht = i >= 0 ? i : 0 }
+// Wird die Studio-Datei Format 2? (wie dateiDatenMitInfo: nur, wenn das Lua es kann und die Gestaltung es braucht)
+function format2Wird() {
+  if (!kann2() || !st.projekt) return false
+  return st.projekt.ansichten.filter((a) => a.plaetze && a.plaetze.length).slice(0, 2)
+    .some((a) => (a.deko && a.deko.length) || a.plaetze.some((p) => p.einheitZeigen !== undefined))
+}
 function kann2() { const f = st.m && st.m.info && st.m.info.formate; return Array.isArray(f) && f.includes(2) }
 // Kennung wie Format v1 §2.1 (byteweise)
 function kennungAus(n) {
@@ -118,6 +124,16 @@ function funkeAnzeige(f) {
 const EINHEIT_EN = { 'U/min': 'rpm' }
 function einheitAnzeige(e) { return sprache === 'en' && EINHEIT_EN[e] ? EINHEIT_EN[e] : e }
 function beschreibung() { return st.m ? st.luas[st.m.lua] : null }
+// Version des Luas: die auf der Funke (Modell der Funke), sonst die der Beschreibung (vorbereitete Modelle)
+function luaVersion() { return (st.m && st.m.info && st.m.info.luaVersion) || (beschreibung() || {}).luaVersion || null }
+// Vorschau-Stil passend zur Version (ab Electric 0.15.0 die einheitliche Linie, davor die alte Zeichnung)
+function luaStil() { return st.m && window.LUA_VORSCHAU ? LUA_VORSCHAU.stil(st.m.lua, luaVersion()) : null }
+// Lua auf der Linie (window.LINIE), aber auf der Funke läuft eine ältere Version: Plätze der Linie passen nicht zum alten Lua
+function luaZuAlt() {
+  if (!st.m || st.m.vorbereitet || !window.LINIE) return false
+  const ab = LINIE.LUAS[st.m.lua] && LINIE.LUAS[st.m.lua].ab, v = st.m.info && st.m.info.luaVersion
+  return !!(ab && v && LINIE.versionKleiner(String(v), ab))
+}
 function ansichtAktuell() { return st.projekt ? st.projekt.ansichten[st.ansicht] : null }
 
 // Werte, die ein Kästchen zeigen kann: Lua-Werte, eigene Sensoren (aus der Info-Datei), Kanäle
@@ -182,6 +198,7 @@ function waechterZeigen(r) {
   for (const x of r.wegfall) w.appendChild(el('span', { class: 'hinweis', text: t('wegfall_' + x) }))
   if (r.verworfen.length) w.appendChild(el('span', { class: 'hinweis', text: `${t('verworfen')}: ${[...new Set(r.verworfen)].join(', ')}` }))
   if (r.fehler.length) w.appendChild(el('span', { class: 'hinweis rot', text: `${t('gesperrt')}: ${r.fehler.join(' · ')}` }))
+  if (window.schritteAnzeigen) window.schritteAnzeigen()
 }
 
 // ---------- Quellen und Modelle ----------
@@ -227,12 +244,16 @@ async function modelleLaden() {
 function modellListeZeigen() {
   const ul = $('modellListe')
   ul.textContent = ''
-  $('keineModelle').hidden = st.modelle.length > 0
-  for (const m of st.modelle) {
+  // «Meine Modelle» (0.18.0): die Modelle der Quelle (z. B. der Funke) und dazu die vorbereiteten
+  const liste = [...st.modelle]
+  if (!st.quelle || st.quelle.art !== 'vorbereitet') for (const v of st.vorbereitete || []) if (!liste.some((m) => m.vorbereitet && m.kennung === v.kennung && m.lua === v.lua && m.info.funke === v.info.funke)) liste.push(v)
+  $('keineModelle').hidden = liste.length > 0
+  for (const m of liste) {
     const titel = (m.info && m.info.modell) || m.kennung
     const vb = !m.vorbereitet && passendeVorbereitete(m).some((v) => v.kennung.toLowerCase() === m.kennung.toLowerCase())
     const li = el('li', { onclick: () => modellOeffnen(m) }, [
       m.vorbereitet ? el('span', { class: 'weg', text: '×', title: t('vorbereitetLoeschen'), onclick: (ev) => { ev.stopPropagation(); vorbereitetLoeschen(m) } }) : null,
+      el('span', { class: 'zeichen' + (m.vorbereitet ? '' : ' funke'), text: m.vorbereitet ? '○ ' : '● ', title: t(m.vorbereitet ? 'zeichenVorbereitet' : 'zeichenFunke') }),
       el('span', { text: titel }),
       el('span', { class: 'marke-klein', text: ` · ${luaName(m.lua)}${m.vorbereitet ? ' · ' + (st.gruppen[gruppeVon(m.info.fenster)] || {}).name : ''}${m.studioDatei || m.alteStudioDatei ? ' · ' + t('mitStudio') : ''}${m.funkeDatei ? ' · ' + t('mitFunkeAenderung') : ''}${m.bekannt ? '' : ' · ' + t('luaUnbekannt')}${m.altLua ? ' · ⚠ ' + t('altesLua').replace('{alt}', m.altLua) : ''}${m.doppelt ? ' · ⚠ ' + t('doppelt') : ''}${vb ? ' · ' + t('vorbereitungDa') : ''}` }),
     ])
@@ -247,7 +268,7 @@ function passendeVorbereitete(m) {
   return st.vorbereitete.filter((v) => v.lua === m.lua && g && gruppeVon(v.info.fenster) === g)
 }
 async function vorbereitetLoeschen(m) {
-  if (!confirm(t('vorbereitetLoeschenFrage'))) return
+  if (!(await window.frage(t('vorbereitetLoeschenFrage'), t('rfLoeschen')))) return
   await api.studio('vorbereitetLoeschen', { gruppe: gruppeVon(m.info.fenster), lua: m.lua, kennung: m.kennung })
   if (st.m === m) { st.m = null; st.projekt = null; $('editor').hidden = true }
   modelleLaden()
@@ -277,10 +298,12 @@ async function modellOeffnen(m) {
   verlauf(); verlaufKnoepfe()
   pruefen()
   if (r.neu) geaendert(true)
+  st.seite = 1
+  if (window.nachModellOeffnen) window.nachModellOeffnen(!!r.neu)
   // Konzept Abschnitt 5: Modell der Funke ohne eigene Gestaltung, Vorbereitung mit derselben Kennung vorhanden -> gleich anbieten
   if (r.neu && !m.vorbereitet) {
     const v = passendeVorbereitete(m).find((x) => x.kennung.toLowerCase() === m.kennung.toLowerCase())
-    if (v && confirm(`${t('vorbereitetAngebot')}\n${v.info.modell} (${v.kennung})`)) await vonVorbereitetKopieren(true, v.kennung)
+    if (v && (await window.frage(`${t('vorbereitetAngebot')}\n${v.info.modell}`, t('rfUebernehmen')))) await vonVorbereitetKopieren(true, v.kennung)
   }
 }
 
@@ -319,7 +342,7 @@ function flaecheZeigen() {
   f.style.height = a.hoehe * s + 'px'
   const probleme = anordnungPruefen(a)
   // Vorschau wie im Lua: Hintergrund, Kopfzeile und feste Felder echt gezeichnet (statt schraffiert)
-  const stil = st.m && window.LUA_VORSCHAU && LUA_VORSCHAU.stil(st.m.lua)
+  const stil = luaStil()
   if (stil) LUA_VORSCHAU.design(designHell())
   designWahlZeigen()
   f.style.background = stil ? stil.hintergrund : ''
@@ -330,22 +353,29 @@ function flaecheZeigen() {
     stil.flaeche(g, a, luaKontext(stil, a))
     f.appendChild(g)
   }
+  // Seiten, die das Lua ganz selbst zeichnet (Electric: 2 Elektrik, 3 Flüge): nur ansehen, keine Plätze
+  const nurAnsehen = !!(stil && stil.seiten && (st.seite || 1) > 1)
+  $('flaecheRahmen').classList.toggle('nur-ansehen', nurAnsehen)
+  if (nurAnsehen) { anordnungMeldungZeigen([], a); return }
   for (const r of reserviert(a)) {
     const z = el('div', { class: 'reserviert' + (stil ? ' lua' : ''), text: name(r.name), title: name(r.was || r.name) || undefined })
     z.style.left = r.x * s + 'px'; z.style.top = r.y * s + 'px'; z.style.width = r.b * s + 'px'; z.style.height = r.h * s + 'px'
     f.appendChild(z)
   }
   if (kann2()) (a.deko || []).forEach((d, i) => f.appendChild(dekoElement(d, i, a, s)))
-  a.plaetze.forEach((p, i) => {
+  a.plaetze.forEach((p0, i) => {
+    // Plätze über der Zählertaste kürzt das Lua (ansicht.lua kurz); die Vorschau zeigt sie gleich
+    const p = stil && stil.kurz ? stil.kurz(a, p0) : p0
     const k = el('div', { class: 'kasten' + (i === st.gewaehlt ? ' gewaehlt' : '') + (probleme.has(i) ? ' fehler' : ''), title: probleme.get(i) || '' })
+    k.dataset.index = i
     k.style.left = p.x * s + 'px'; k.style.top = p.y * s + 'px'; k.style.width = p.b * s + 'px'; k.style.height = p.h * s + 'px'
-    if (stil) { k.classList.add('lua'); k.appendChild(luaPlatz(stil, p, a)) } else {
+    if (stil) { k.classList.add('lua'); k.appendChild(luaPlatz(stil, p === p0 ? p : { ...p0, ...p }, a)) } else {
       k.style.background = rgbHex(p.hintergrund, '#1d2026')
       k.appendChild(vorschau(p))
     }
     const griff = el('div', { class: 'griff' })
     k.appendChild(griff)
-    k.addEventListener('pointerdown', (ev) => ziehenStart(ev, i, ev.target === griff))
+    k.addEventListener('pointerdown', (ev) => (window.tauschenStart && !document.body.classList.contains('erweitert') ? window.tauschenStart(ev, i) : ziehenStart(ev, i, ev.target === griff)))
     f.appendChild(k)
   })
   $('platzWeg').disabled = st.gewaehlt < 0 && st.gewaehltDeko < 0
@@ -354,9 +384,12 @@ function flaecheZeigen() {
   $('format2Hinweis').textContent = kann2() ? `${(a.deko || []).length} / ${MAX_DEKO} ${t('schmuckElemente')}` : t('symboleNurFormat2')
   $('zentrieren').disabled = st.gewaehlt < 0
   $('platzNeu').disabled = a.plaetze.length >= MAX_PLAETZE
-  const fehler = [...new Set(probleme.values())]
+  anordnungMeldungZeigen([...new Set(probleme.values())], a)
+}
+function anordnungMeldungZeigen(fehler, a) {
   $('anordnungMeldung').textContent = `${a.plaetze.length} / ${MAX_PLAETZE} ${t('plaetze')}` + (fehler.length ? ` · ${fehler.join(' · ')}` : '')
   $('anordnungMeldung').style.color = fehler.length ? 'var(--fehler)' : ''
+  if (typeof meldungAnpassen === 'function') meldungAnpassen(fehler)
 }
 
 // Prüfungen des Studios (Format v1, 6.3 und 7): Rand, Mindestgrösse, Überlappung, Kurven
@@ -428,7 +461,7 @@ function designWahlZeigen() {
 const helligkeit = (f) => (0.299 * f[0] + 0.587 * f[1] + 0.114 * f[2]) / 255
 function luaKontext(stil, a) {
   const T = (stil.texte && (stil.texte[sprache] || stil.texte.en)) || {}
-  return { ansicht: a, T, regeln: stil.regeln, reserviert: reserviert(a), modell: String((st.m && st.m.info && st.m.info.modell) || 'DEMO').toUpperCase(), phase: phaseZeigen(), zyl: zylAnzahl(), hell: designHell(), zeit: st.testWerte && st.testWerte.zeit,
+  return { ansicht: a, T, regeln: stil.regeln, seite: st.seite || 1, reserviert: reserviert(a), modell: String((st.m && st.m.info && st.m.info.modell) || 'DEMO').toUpperCase(), phase: phaseZeigen(), zyl: zylAnzahl(), hell: designHell(), zeit: st.testWerte && st.testWerte.zeit,
     symbol: (svg, q, farbe, th, pad) => symbolUndEinheit(svg, q.p, farbe, q.einheit, q.zeit || q.darstellung === 'status', q.titel, th, pad) }
 }
 // Einheit doppelt? Steht sie schon als eigenes Wort im Titel (z. B. «Akku %», «Strom (A)»), dann nicht am Wert.
@@ -448,10 +481,20 @@ function einheitImTitel(einheit, titel) {
 // (sonst 12), auf der Titelzeile zentriert; der Titel behält seine normale Grösse.
 function symbolUndEinheit(svg, p, farbe, einheit, zeitOderStatus, titel, th, pad) {
   if (!kann2()) return { ein: 0, amWert: true }
+  // Luas auf der Linie: «Einheit im Titel» gilt nur in Format 2 (ansicht.lua berechne); Format 1 zeigt die Einheit immer
+  const ls = luaStil()
+  if (ls && ls.linie && !format2Wird()) return { ein: 0, amWert: !zeitOderStatus }
   const B = displayBreite(ansichtAktuell().breite)
   const r = Math.round(4 * B / 800)
   let x = r, da = false
   return { ein: da ? x : 0, amWert: !(p.einheitZeigen === false || zeitOderStatus || einheitImTitel(einheit, titel)) }
+}
+// Wert mit Warn- oder Alarmgrenze (wie das Lua: Zustand st vorhanden) -> Balken links bzw. Streifen grün statt Akzent
+function ueberwacht(k) {
+  if (!k || k === 'leer' || !st.projekt) return false
+  const werk = ((beschreibung() || {}).standard || {}).grenzen || {}
+  const g = st.projekt.grenzen[k] || werk[k]
+  return !!(g && !g.aus && (typeof g.warnung === 'number' || typeof g.alarm === 'number'))
 }
 // Werte mit Gas % in Prozent (Electric/Jet: gas_proz, Gas ECU/Carb: gas)
 const GAS_WERT = ['lua:gas_proz', 'lua:gas']
@@ -480,8 +523,8 @@ function platzInfo(p, stil) {
   let statusText = def.zustaende && def.zustaende[1] ? name({ de: def.zustaende[1].de, en: def.zustaende[1].en }) : t('status')
   let statusFarbe = def.zustaende && def.zustaende[1] && def.zustaende[1].farbe ? rgbHex(def.zustaende[1].farbe) : null
   if ((p.w === 'lua:motor' || p.w === 'lua:scharf') && T.scharf) { statusText = T.scharf; statusFarbe = null }
-  return { p, w: p.w, leer: !p.w || p.w === 'leer', darstellung: p.darstellung || 'zahl', titel: p.titel || (def.titelLaufend ? name(def.titelLaufend) : (w ? w.text : '—')),
-    einheit, zeit: !!def.zeit, zahlText, zeitText: mmss(wert), anteil: Math.max(0, Math.min(1, (wert - lo) / (hi - lo))),
+  return { p, w: p.w, leer: !p.w || p.w === 'leer', ueberwacht: ueberwacht(p.w), darstellung: p.darstellung || 'zahl', titel: p.titel || (def.titelLaufend ? name(def.titelLaufend) : (w ? w.text : '—')),
+    einheit, zeit: !!def.zeit || !!(stil && stil.linie && p.w === 'lua:flugzeit'), zahlText, zeitText: mmss(wert), anteil: Math.max(0, Math.min(1, (wert - lo) / (hi - lo))),
     farbeWert, hintergrund: p.hintergrund ? rgbHex(p.hintergrund) : null, zusatz: p.zusatz, statusText, statusFarbe }
 }
 function luaPlatz(stil, p, a) {
@@ -723,7 +766,12 @@ if (api.beiBearbeiten) api.beiBearbeiten(bearbeiten)
 // Automatisch anordnen (0.4.0): Zerlegung in Zeilen und Spalten, gleiche Abstände G, Fläche füllen; Rechnung im Hauptprozess
 // (src/studio/anordnen.js). Standardabstand: 8 px im Vollbild, sonst 5 px. Schmuck bleibt, wo er ist.
 const VOLLBILD = [[800, 480], [640, 360], [480, 320]]
-function abstandStandard(a) { return a && VOLLBILD.some(([b, h]) => b === a.breite && h === a.hoehe) ? 8 : 5 }
+function abstandStandard(a) {
+  // Luas auf der Linie: Abstand gp der Linie (800 × 480: 6, 784 × 316: 5)
+  const s = luaStil()
+  if (a && s && s.linie && window.LINIE) return LINIE.layout(a.breite, a.hoehe).gp
+  return a && VOLLBILD.some(([b, h]) => b === a.breite && h === a.hoehe) ? 8 : 5
+}
 function abstandAnzeigen() {
   const o = $('abstandG').querySelector('option[value=auto]')
   if (o) o.textContent = t('abstandAuto').replace('{g}', st.projekt ? abstandStandard(ansichtAktuell()) : '5/8')
@@ -797,6 +845,7 @@ function platzWeg() {
 
 // Eigenschaften des gewählten Kästchens
 function eigenschaftenZeigen() {
+  if (window.werteListeZeigen && !document.body.classList.contains('erweitert')) return window.werteListeZeigen()
   const box = $('eigenschaften')
   box.textContent = ''
   const a = ansichtAktuell()
@@ -1006,8 +1055,9 @@ function grenzenZeigen() {
       for (const o of e.auswahl || []) eingabe.appendChild(el('option', { value: o.wert, text: o.name ? name(o.name) : name({ de: o.de, en: o.en }), selected: o.wert === v }))
     } else if (e.art === 't') eingabe = el('input', { type: 'text', value: v ?? '', maxlength: e.max || 12, oninput: (x) => setze(x.target.value) })
     else eingabe = el('input', { type: 'number', value: v, min: e.min, max: e.max, oninput: (x) => { const n = Number(x.target.value); if (Number.isFinite(n) && n >= e.min && n <= e.max) { x.target.style.color = ''; setze(Number.isInteger(n) ? n : n) } else x.target.style.color = 'var(--fehler)' } })
-    te.appendChild(el('tr', {}, [el('td', { text: name(e.name) }), el('td', {}, [eingabe]), el('td', { class: 'leise', text: e.einheit || '' })]))
+    te.appendChild(el('tr', { 'data-s': e.s }, [el('td', { text: name(e.name) }), el('td', {}, [eingabe]), el('td', { class: 'leise', text: e.einheit || '' })]))
   }
+  if (window.grenzenGruppen) window.grenzenGruppen()
   vorlagenZeigen()
 }
 
@@ -1035,7 +1085,7 @@ async function vorlagenZeigen() {
 async function vonVorbereitetKopieren(schonGefragt, kennung) {
   const k = kennung || $('vonVorbereitet').value
   const v = st.vorbereitete.find((x) => x.kennung === k && x.lua === st.m.lua)
-  if (!v || (schonGefragt !== true && !confirm(t('vorbereitetFrage')))) return
+  if (!v || (schonGefragt !== true && !(await window.frage(t('vorbereitetFrage'), t('rfUebernehmen'))))) return
   const p = await api.studio('projektLesen', { funkeName: v.info.funke, lua: v.lua, kennung: v.kennung })
   if (!p) return
   const { vorbereitetInfo, ...rest } = p
@@ -1063,9 +1113,9 @@ function presetHinweis() {
   $('presetWahl').title = teile.join(' · ')
   $('presetInfo').textContent = teile.join(' · ')
 }
-async function presetAnwenden() {
+async function presetAnwenden(ohneFrage) {
   const v = $('presetWahl').value
-  if (!v || !confirm(t('presetFrage'))) return
+  if (!v || (ohneFrage !== true && !(await window.frage(t('presetFrage'), t('rfPreset'))))) return
   const fenster = (st.m.info && st.m.info.fenster) || []
   const r = await api.studio('presetAnwenden', { lua: st.m.lua, s: v.slice(2), projekt: st.projekt, fenster })
   if (!r.ok) return
@@ -1090,7 +1140,7 @@ function dekoFehler(d, a) {
 }
 function dekoElement(d, i, a, s) {
   const g = dekoGrenzen(d, a)
-  const lv = st.m && window.LUA_VORSCHAU && LUA_VORSCHAU.stil(st.m.lua)
+  const lv = luaStil()
   const farbe = rgbHex(lv && Array.isArray(d.farbe) && designHell() ? LUA_VORSCHAU.hellFarbe(d.farbe, lv.hellText) : d.farbe, '#c8ccd4')
   const fehler = dekoFehler(d, a)
   const e = el('div', { class: `deko ${d.art}${i === st.gewaehltDeko ? ' gewaehlt' : ''}${fehler ? ' fehler' : ''}`, title: fehler || t('deko_' + d.art) })
@@ -1176,7 +1226,7 @@ function dekoEigenschaften(box, a, d) {
 
 async function vorlageLaden() {
   const n = $('vorlage').value
-  if (!confirm(t('vorlageFrage'))) return
+  if (!(await window.frage(t('vorlageFrage'), t('rfUebernehmen')))) return
   if (!n) {
     const vi = st.projekt.vorbereitetInfo
     st.projekt = (await api.studio('projekt', { funkeName: '__neu__', lua: st.m.lua, kennung: '__neu__', info: st.m.info })).projekt
@@ -1202,7 +1252,7 @@ async function vorlageSpeichern() {
 
 async function vonModellKopieren() {
   const k = $('vonModell').value
-  if (!k || !confirm(t('kopierenFrage'))) return
+  if (!k || !(await window.frage(t('kopierenFrage'), t('rfUebernehmen')))) return
   const p = await api.studio('projektLesen', { funkeName: funkeName(), lua: st.m.lua, kennung: k })
   if (!p) return
   const { vorbereitetInfo: _fremd, ...rest } = JSON.parse(JSON.stringify(p))
@@ -1256,23 +1306,24 @@ function kennungVon(name) {
   return k || 'modell'
 }
 // Vorbereitete Modelle mit Darstellungen des Luas (z. B. Zylinder/Tank): Version auf der Funke unbekannt, darum warnen
-function extraWarnungOk() {
+async function extraWarnungOk() {
   if (!st.m || !st.m.vorbereitet) return true
   const b = beschreibung() || {}
   const ex = Object.keys(b.darstellungenExtra || {}).filter((d) => !d.startsWith('_'))
   const benutzt = [...new Set(st.projekt.ansichten.flatMap((a) => a.plaetze.map((p) => p.darstellung)).filter((d) => ex.includes(d)))]
   if (!benutzt.length) return true
-  return confirm(t('extraWarnung').replace('{was}', benutzt.map(darstellungName).join(', ')).replace('{lua}', luaName(st.m.lua)).replace('{version}', b.luaVersion || t('neueVersion')))
+  return window.frage(t('extraWarnung').replace('{was}', benutzt.map(darstellungName).join(', ')).replace('{lua}', luaName(st.m.lua)).replace('{version}', b.luaVersion || t('neueVersion')))
 }
 // pfad: nur über die Steuerschnittstelle (ohne Dialog); beim Klick kommt hier das Ereignis an
 async function exportDatei(pfad) {
   if (!st.m || !st.projekt) return
   if (typeof pfad !== 'string') pfad = undefined
-  if (!extraWarnungOk()) return
+  if (!(await extraWarnungOk())) return
   const r = await api.studio('exportDatei', { lua: st.m.lua, kennung: zielKennung(), projekt: st.projekt, meta: meta(), pfad })
   if (r.abgebrochen) return
   $('schritte').textContent = ''
-  if (!r.ok) { $('schritte').appendChild(el('li', { class: 'fehler', text: `${t('fehler')}: ${fehlerText(String(r.fehler).startsWith('pruefen|') ? r.fehler : 'u_' + r.fehler)}` })); return }
+  if (!r.ok) { const f = `${t('fehler')}: ${fehlerText(String(r.fehler).startsWith('pruefen|') ? r.fehler : 'u_' + r.fehler)}`; $('schritte').appendChild(el('li', { class: 'fehler', text: f })); window.melde(f, 'fehler'); return }
+  window.melde(t('gespeichertDatei'), 'hinweis')
   const bb = beschreibung() || {}
   const neueWahl = NEUE_WAHL[st.m.lua] && bb.luaVersion && !versionKleinerUI(bb.luaVersion, NEUE_WAHL[st.m.lua])
   $('schritte').appendChild(el('li', { class: 'gut', text: neueWahl ? t('exportDateiGespeichert').replace('{pfad}', r.pfad) : t('exportDateiOk').replace('{pfad}', r.pfad).replace('{datei}', `${st.m.kennung}.${st.m.lua}.lua`) }))
@@ -1319,8 +1370,9 @@ async function uebertragenZeigen() {
   if (vorbereitet && !st.exportZiele) await exportZieleZeigen()
   const q = zielSpec()
   $('zielText').textContent = vorbereitet ? t('exportHinweis') : q ? `${t('ziel')}: ${q.text}` : ''
-  $('uebertragenKnopf').disabled = !q
+  $('uebertragenKnopf').disabled = !q || !!(window.sperreSatz && window.sperreSatz())
   $('uebertragenKnopf').textContent = t(vorbereitet ? 'exportKnopf' : 'uebertragenKnopf')
+  if (window.schritteAnzeigen && st.schritt === 4) window.schritteAnzeigen()
   $('schnelltestKnopf').hidden = vorbereitet || !q || q.art !== 'funke'
   $('schnelltestKnopf').nextElementSibling.hidden = $('schnelltestKnopf').hidden
   $('funkeUebernehmenZeile').hidden = true
@@ -1404,11 +1456,11 @@ function wertePruefen() {
 async function uebertragenStart() {
   const ziel = zielSpec()
   if (!ziel || !st.projekt) return
-  if (st.m.doppelt) { alert(t('doppeltLang')); return }
-  if (!extraWarnungOk()) return
+  if (st.m.doppelt) { window.melde(t('doppeltLang'), 'fehler'); return }
+  if (!(await extraWarnungOk())) return
   const pr = await pruefen()
   if (!pr || !pr.ok) return
-  if (pr.fehler.length) { alert(pr.fehler.join('\n')); return }
+  if (pr.fehler.length) { window.melde(pr.fehler.join(' · '), 'fehler'); return }
   // Nur Ansichten geändert, die die Funke gerade nicht zeigt? Dann sähe der User keine Änderung
   if (!st.m.vorbereitet && st.ansichtenStand) {
     const alt = JSON.parse(st.ansichtenStand)
@@ -1416,13 +1468,13 @@ async function uebertragenStart() {
     const fenster = fensterListe(st.m.info)
     st.geaendertGroessen = geaendert.map((a) => ({ breite: a.breite, hoehe: a.hoehe }))
     if (geaendert.length && fenster.length && !geaendert.some(aufFunke) &&
-      !confirm(`${t('nichtSichtbarFrage')}\n${t('geaendert')}: ${geaendert.map((a) => `${a.breite} × ${a.hoehe}`).join(', ')}\n${t('aufFunke')}: ${fenster.map((f) => `${f.breite} × ${f.hoehe}`).join(', ')}`)) return
+      !(await window.frage(`${t('nichtSichtbarFrage')}\n${t('geaendert')}: ${geaendert.map((a) => `${a.breite} × ${a.hoehe}`).join(', ')}\n${t('aufFunke')}: ${fenster.map((f) => `${f.breite} × ${f.hoehe}`).join(', ')}`))) return
   }
-  if (pr.wegfall.length && !confirm(pr.wegfall.map((x) => t('wegfall_' + x)).join('\n') + '\n\n' + t('trotzdemFrage'))) return
+  if (pr.wegfall.length && !(await window.frage(pr.wegfall.map((x) => t('wegfall_' + x)).join('\n') + '\n\n' + t('trotzdemFrage')))) return
   const wf = wertePruefen()
-  if (wf.length) { alert(`${t('fTitel')}\n\n${wf.join('\n')}`); return }
+  if (wf.length) { window.melde(`${t('fTitel')} ${wf.join(' · ')}`, 'fehler'); return }
   const probleme = st.projekt.ansichten.map(anordnungPruefen).reduce((n, m) => n + m.size, 0)
-  if (probleme && !confirm(t('anordnungFehlerFrage'))) return
+  if (probleme && !(await window.frage(t('anordnungFehlerFrage')))) return
   $('schritte').textContent = ''
   $('schnelltestListe').textContent = ''
   $('uebertragenKnopf').disabled = true
@@ -1439,8 +1491,12 @@ async function uebertragenStart() {
   const symboleLoeschen = !$('symboleLoeschenZeile').hidden && $('symboleLoeschen').checked ? st.symboleAngekuendigt || [] : []
   const r = await api.studio('uebertragen', { spec: ziel, funkeName: funkeName(), lua: st.m.lua, kennung: zielKennung(), projekt: st.projekt, meta: meta(), funkeUebernehmen: !fuerAlle() && !$('funkeUebernehmenZeile').hidden && $('funkeUebernehmen').checked, symbole, symboleLoeschen })
   $('uebertragenKnopf').disabled = false
-  if (!r.ok) $('schritte').appendChild(el('li', { class: 'fehler', text: `${t('fehler')}: ${fehlerText(r.fehler.startsWith('pruefen|') ? r.fehler : r.fehler.includes('|') ? r.fehler : 'u_' + r.fehler)}` }))
-  else {
+  if (!r.ok) {
+    const f = `${t('fehler')}: ${fehlerText(r.fehler.startsWith('pruefen|') ? r.fehler : r.fehler.includes('|') ? r.fehler : 'u_' + r.fehler)}`
+    $('schritte').appendChild(el('li', { class: 'fehler', text: f }))
+    window.melde(f, 'fehler')
+  } else {
+    window.melde(t(ziel.art === 'funke' ? 'gespeichertFunke' : 'gespeichertKarte'), 'hinweis')
     if (r.projekt) st.projekt = { ...st.projekt, einstellungen: r.projekt.einstellungen, werte: r.projekt.werte, grenzen: r.projekt.grenzen, ansichten: r.projekt.ansichten }
     $('schritte').appendChild(el('li', { class: 'gut', text: t('uebertragenFertig') }))
     st.ansichtenStand = JSON.stringify(st.projekt.ansichten)
@@ -1513,7 +1569,8 @@ async function vorbereitetOeffnen(m) {
   if (x) modellOeffnen(x)
 }
 async function startFunke() {
-  if (!st.quellen.some((q) => q.art === 'funke')) { reiterWechseln('live'); $('ziel').focus(); return }
+  // ohne Funke: die Verbindung (Pille oben rechts) aufklappen
+  if (!st.quellen.some((q) => q.art === 'funke')) { setTimeout(() => { $('verbindungPanel').hidden = false; $('ziel').focus() }, 0); return }
   $('quelle').value = String(st.quellen.findIndex((q) => q.art === 'funke'))
   await modelleLaden()
 }
@@ -1521,8 +1578,10 @@ async function startFunke() {
 async function vorbereitenStart() {
   if ($('bereichStudio').hidden) reiterWechseln('studio')
   await quellenSuchen()
-  $('quelle').value = String(st.quellen.findIndex((q) => q.art === 'vorbereitet'))
-  await modelleLaden()
+  // Modelle der Funke bleiben in der Liste; ohne Quelle die vorbereiteten laden
+  if (!st.quelle) { $('quelle').value = String(st.quellen.findIndex((q) => q.art === 'vorbereitet')); await modelleLaden() }
+  else $('quelle').value = String(Math.max(0, st.quellen.findIndex((q) => q.art === st.quelle.art && (q.wurzel || '') === (st.quelle.wurzel || ''))))
+  if (window.schrittSetzen && st.schritt !== 1) window.schrittSetzen(1)
   vorbereitenFormZeigen()
   // Formular links kurz hervorheben, damit man sieht, wo es aufgeht
   const f = $('vorbereitenBlock'); f.classList.remove('hervor'); void f.offsetWidth; f.classList.add('hervor')
@@ -1530,6 +1589,8 @@ async function vorbereitenStart() {
 
 function unterWechseln(u) {
   if (u === 'uebertragen') $('schritte').textContent = ''
+  if ($('unterGalerie')) $('unterGalerie').hidden = true
+  st.schritt = u === 'uebertragen' ? 4 : 3
   document.querySelectorAll('[data-unter]').forEach((b) => b.classList.toggle('aktiv', b.dataset.unter === u))
   $('unterAnordnung').hidden = u !== 'anordnung'
   $('unterGrenzen').hidden = u !== 'grenzen'
@@ -1538,6 +1599,7 @@ function unterWechseln(u) {
   if (u === 'grenzen') grenzenZeigen()
   if (u === 'uebertragen') uebertragenZeigen()
   if (u === 'anordnung') flaecheZeigen()
+  if (window.schritteAnzeigen) window.schritteAnzeigen()
 }
 
 document.querySelectorAll('[data-reiter]').forEach((b) => b.addEventListener('click', () => reiterWechseln(b.dataset.reiter)))
@@ -1545,7 +1607,6 @@ document.querySelectorAll('[data-unter]').forEach((b) => b.addEventListener('cli
 $('quelleSuchen').addEventListener('click', quellenSuchen)
 $('startFunke').addEventListener('click', startFunke)
 $('startVorbereiten').addEventListener('click', vorbereitenStart)
-$('vorbereitenOben').addEventListener('click', vorbereitenStart)
 $('modelleLaden').addEventListener('click', modelleLaden)
 $('ansicht').addEventListener('change', (e) => { st.ansicht = Number(e.target.value); st.gewaehlt = -1; st.gewaehltDeko = -1; vergessen(); flaecheZeigen(); eigenschaftenZeigen(); abstandAnzeigen() })
 $('platzNeu').addEventListener('click', platzNeu)
@@ -1568,6 +1629,11 @@ function vorbereitenFormZeigen() {
   $('vorbereitenForm').hidden = false
   const g = $('vGruppe'); g.textContent = ''
   for (const [k, x] of Object.entries(st.gruppen)) g.appendChild(el('option', { value: k, text: x.name }))
+  // Funke angeschlossen: ihre Displaygruppe gilt, die Auswahl «Funke» entfällt (Konzept Abschnitt 7)
+  const fm = st.quelle && st.quelle.art === 'funke' && st.modelle.find((m) => !m.vorbereitet && m.info && fensterListe(m.info).length)
+  const gk = fm && gruppeVon(fm.info.fenster)
+  if (gk && st.gruppen[gk]) g.value = gk
+  $('vGruppeZeile').hidden = !!(gk && st.gruppen[gk])
   const l = $('vLua'); l.textContent = ''
   for (const [k, b] of Object.entries(st.luas)) l.appendChild(el('option', { value: k, text: `${luaName(k)} ${b.luaVersion || ''}` }))
   $('vName').value = ''; $('vKennung').textContent = ''; $('vMeldung').textContent = ''
@@ -1580,15 +1646,16 @@ $('vAnlegen').addEventListener('click', async () => {
   const r = await api.studio('vorbereitetNeu', { gruppe: $('vGruppe').value, lua: $('vLua').value, modellname: $('vName').value })
   if (!r.ok) { $('vMeldung').textContent = fehlerText(r.fehler); return }
   $('vorbereitenForm').hidden = true
+  st.neuAngelegt = true
   await modelleLaden()
-  const m = st.modelle.find((x) => x.kennung === r.modell.kennung && x.lua === r.modell.lua && x.info.funke === r.modell.info.funke)
+  const m = st.modelle.concat(st.vorbereitete || []).find((x) => x.kennung === r.modell.kennung && x.lua === r.modell.lua && x.info.funke === r.modell.info.funke)
   if (m) modellOeffnen(m)
 })
 $('uebertragenKnopf').addEventListener('click', uebertragenStart)
 $('schnelltestKnopf').addEventListener('click', () => schnelltest())
 window.addEventListener('resize', () => { if (st.projekt && !$('bereichStudio').hidden) flaecheZeigen() })
 document.addEventListener('keydown', (ev) => {
-  if ($('bereichStudio').hidden || (st.gewaehlt < 0 && st.gewaehltDeko < 0) || ['INPUT', 'SELECT'].includes(ev.target.tagName)) return
+  if ($('bereichStudio').hidden || (st.gewaehlt < 0 && st.gewaehltDeko < 0) || ['INPUT', 'SELECT'].includes(ev.target.tagName) || !document.body.classList.contains('erweitert')) return
   if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); platzWeg() }
 })
 window.addEventListener('spracheGewechselt', () => { abstandAnzeigen(); if (st.projekt) allesZeigen(); if (!$('bereichStudio').hidden) quellenSuchen(); modellListeZeigen() })

@@ -3,7 +3,7 @@
 🇬🇧 English · 🇩🇪 Deutsch
 
 ## English
-Lua-Studio is a program for Mac and Windows that belongs to our Ethos Luas (Electric, Heli, Jet, Glider, Gas Engine, DLG). **Radio live**: your FrSky radio's display appears on the computer and you operate the radio with mouse and keyboard, over a USB cable in the radio's **serial mode**.
+Lua-Studio is a program for Mac and Windows that belongs to our Ethos Luas (Electric, Heli, Jet, Glider, Gas Engine, DLG). **Radio live**: your FrSky radio's display appears on the computer and you operate the radio with mouse and keyboard, over a USB cable in the radio's **serial mode**. Since 0.18.0, setting up a model takes four steps: 1 Model, 2 Preset, 3 Adjust, 4 To the radio.
 
 - [Installation](en/Installation.md)
 - [Connect the radio](en/Connect-radio.md)
@@ -18,7 +18,7 @@ Lua-Studio is a program for Mac and Windows that belongs to our Ethos Luas (Elec
 - [Changelog](en/Changelog.md)
 
 ## Deutsch
-Lua-Studio ist ein Programm für Mac und Windows. Es gehört zu unseren Ethos-Luas (Electric, Heli, Jet, Glider, Gas Engine, DLG). **Funke live**: Das Display deiner FrSky-Funke erscheint am Computer, und du bedienst die Funke mit Maus und Tastatur. Das geht über ein USB-Kabel im **Serialmodus** der Funke.
+Lua-Studio ist ein Programm für Mac und Windows. Es gehört zu unseren Ethos-Luas (Electric, Heli, Jet, Glider, Gas Engine, DLG). **Funke live**: Das Display deiner FrSky-Funke erscheint am Computer, und du bedienst die Funke mit Maus und Tastatur. Das geht über ein USB-Kabel im **Serialmodus** der Funke. Ein Modell einzustellen geht seit 0.18.0 in vier Schritten: 1 Modell, 2 Preset, 3 Anpassen, 4 Auf die Funke.
 
 - [Installation](de/Installation.md)
 - [Funke verbinden](de/Funke-verbinden.md)

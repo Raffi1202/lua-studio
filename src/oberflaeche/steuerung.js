@@ -25,6 +25,10 @@
       offen: st.m ? { kennung: st.m.kennung, lua: st.m.lua, vorbereitet: !!st.m.vorbereitet, luaVersion: st.m.info && st.m.info.luaVersion, funke: funkeAnzeige(st.m.info && st.m.info.funke) } : null,
       reiter: reiterAktiv(),
       unterreiter: unterAktiv(),
+      schritt: st.schritt || 1,
+      seite: st.seite || 1,
+      erweitert: document.body.classList.contains('erweitert'),
+      meldung: { text: text('meldezeile'), art: (document.getElementById('meldezeile').className.split(' ')[1] || '') },
       ansicht: a ? { index: st.ansicht, breite: a.breite, hoehe: a.hoehe } : null,
       ansichten: st.projekt ? st.projekt.ansichten.map((x) => ({ breite: x.breite, hoehe: x.hoehe, plaetze: x.plaetze.length })) : [],
       plaetze: a ? a.plaetze.map(platzDaten) : [],
@@ -90,6 +94,7 @@
       document.getElementById('quelle').value = String(st.quellen.findIndex((q) => q.art === 'vorbereitet'))
       await modelleLaden()
       const m = st.modelle.find((x) => x.kennung === r.modell.kennung && x.lua === r.modell.lua && x.info.funke === r.modell.info.funke)
+      st.neuAngelegt = true
       if (m) await modellOeffnen(m)
       await warte(300); return { ok: true, kennung: r.modell.kennung }
     },
@@ -103,7 +108,7 @@
       const sel = document.getElementById('ansicht'); sel.value = String(i); sel.dispatchEvent(new Event('change'))   // wie die Auswahl
       return { ansicht: i }
     },
-    async tour({ schritt }) {   // Tutorial-Tour: Schritt 0–7 zeigen; ohne Schritt beenden (Übungsmodell löschen)
+    async tour({ schritt }) {   // Tutorial-Tour: Schritt 0–3 zeigen; ohne Schritt beenden (Übungsmodell löschen)
       if (schritt === undefined) { await window.tourEnde(true); return { ende: true } }
       await window.tourSchritt(Number(schritt)); await warte(300); return { schritt: Number(schritt) }
     },
@@ -162,16 +167,24 @@
       return { schritte: liste('schritte'), kennung: zielKennung(), hinweis: $('fuerAlleHinweis').textContent }
     },
     async schnelltest() { await schnelltest(); return { punkte: liste('schnelltestListe') } },
+    // 0.18.0: vier Schritte, Seiten der Vorschau, «Erweitert», Werte tauschen (dieselben Funktionen wie die Oberfläche)
+    async schritt({ n }) { window.schrittSetzen(Number(n)); await warte(300); return { schritt: st.schritt } },
+    async seite({ n }) { window.seiteSetzen(Number(n)); await warte(200); return { seite: st.seite, meldung: text('meldezeile') } },
+    async erweitert({ an }) { window.erweitertSetzen(!!an); await warte(100); return { erweitert: document.body.classList.contains('erweitert') } },
+    async tauschen({ von, nach }) { const ok = window.werteTauschen(Number(von), Number(nach)); return { getauscht: ok, plaetze: ansichtAktuell().plaetze.map(platzDaten), meldung: text('meldezeile') } },
+    async wert({ index, w }) { const ok = window.wertSetzen(Number(index), String(w)); return { gesetzt: ok, plaetze: ansichtAktuell().plaetze.map(platzDaten), meldung: text('meldezeile') } },
+    async galerie() { window.schrittSetzen(2); await warte(200); return { karten: [...document.querySelectorAll('#galerie .preset-karte')].map((k) => ({ s: k.dataset.preset, gewaehlt: k.classList.contains('gewaehlt'), text: k.textContent })) } },
   }
 
   async function ausfuehren({ name: n, args }) {
     const f = BEFEHLE[n]
     if (!f) return { ok: false, fehler: 'befehl', befehle: Object.keys(BEFEHLE) }
     const meldungen = []
-    const c = window.confirm, a = window.alert
+    const c = window.confirm, a = window.alert, fr = window.frage
     window.confirm = (m) => { meldungen.push(String(m)); return true }
     window.alert = (m) => { meldungen.push(String(m)) }
-    try { return { ok: true, ...(await f(args || {})), meldungen } } catch (e) { return { ok: false, fehler: String(e && e.message || e), meldungen } } finally { window.confirm = c; window.alert = a }
+    window.frage = async (m) => { meldungen.push(String(m)); return true }   // eigene Rückfrage (0.18.0): gilt als «Ja»
+    try { return { ok: true, ...(await f(args || {})), meldungen } } catch (e) { return { ok: false, fehler: String(e && e.message || e), meldungen } } finally { window.confirm = c; window.alert = a; window.frage = fr }
   }
 
   window.__steuerung = { zustand: zustandDaten, vorschau: vorschauDaten, ausfuehren }

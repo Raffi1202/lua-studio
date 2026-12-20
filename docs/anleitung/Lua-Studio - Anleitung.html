@@ -22,19 +22,19 @@
 </head>
 <body>
 <h1>Lua-Studio – Anleitung</h1>
-<p class="unter">Version 0.17.1 · Stand 5.12.2026 · English manual: «Lua-Studio - Manual»</p>
+<p class="unter">Version 0.18.0 · Stand 20.12.2026 · English manual: «Lua-Studio - Manual»</p>
 
 <h2>1. Was ist Lua-Studio?</h2>
 <p>Lua-Studio ist ein Programm für Mac und Windows. Es gehört zu unseren Ethos-Luas (Electric, Heli, Jet, Glider, Gas Engine, DLG).
 <b>Funke live</b>: Das Display deiner FrSky-Funke erscheint am Computer, und du
 bedienst die Funke mit Maus und Tastatur. Das geht über ein USB-Kabel im <b>Serialmodus</b> der Funke.</p>
-<p><b>Modelle</b> (ab 0.2.0, Kapitel 6): je Modell Kästchen, Grenzwerte und Einstellungen am Computer einstellen und auf die Funke übertragen. Später: Flüge auswerten.</p>
+<p><b>Modelle</b> (ab 0.2.0, seit 0.18.0 in vier Schritten: 1 Modell, 2 Preset, 3 Anpassen, 4 Auf die Funke; Kapitel 6): je Modell einstellen, was das Lua zeigt, samt Grenzwerten und Einstellungen, am Computer und auf die Funke übertragen. Später: Flüge auswerten.</p>
 <img src="../bilder/Funke%20live.png" alt="Lua-Studio mit dem Display der Funke">
 <p class="unter">Bild aus dem Ethos-Simulator.</p>
 
-<p><b>Ab 0.13.0:</b> Eine geführte Tour mit 8 Schritten startet beim ersten Start (wieder über Hilfe → «Tutorial …»). Jede Änderung am Layout lässt sich mit <b>↶ Rückgängig</b> / <b>↷ Wiederholen</b> oder Cmd/Ctrl+Z bzw. Shift+Cmd/Ctrl+Z zurücknehmen (ein Ziehvorgang ist ein Schritt, je Modell bis 100 Schritte). Beim Start fragt Lua-Studio höchstens einmal am Tag bei GitHub nach einer neueren Version und zeigt dann oben einen Link auf die Release-Seite; kein Download, keine persönlichen Daten; ausschalten über Hilfe → «Nach Updates suchen».</p>
+<p><b>Ab 0.13.0:</b> Eine geführte Tour (ab 0.18.0 mit 4 Schritten, passend zu den vier Schritten der Bedienung) startet beim ersten Start (wieder über Hilfe → «Tutorial …»). Jede Änderung am Layout lässt sich in Schritt 3 mit <b>↶ Rückgängig</b> / <b>↷ Wiederholen</b> oder Cmd/Ctrl+Z bzw. Shift+Cmd/Ctrl+Z zurücknehmen (ein Ziehvorgang ist ein Schritt, je Modell bis 100 Schritte). Beim Start fragt Lua-Studio höchstens einmal am Tag bei GitHub nach einer neueren Version und zeigt dann oben einen Link auf die Release-Seite; kein Download, keine persönlichen Daten; ausschalten über Hilfe → «Nach Updates suchen».</p>
 
-<p><b>Ein Layout für alle Modelle (ab 0.14.0):</b> Beim Übertragen und bei «Als Datei speichern» wählst du unter «Gilt für» entweder «Nur dieses Modell» oder «Für alle Modelle (Standard)». Bei «alle» heisst die Datei <code>Standard.&lt;lua&gt;.lua</code> (z. B. <code>Standard.glider.lua</code>). Das Lua nimmt sie für jedes Modell ohne eigene Studio-Datei; Reihenfolge: Wahl im Widget-Menü «Studio-Layout», dann die Datei des Modells, dann Standard, sonst die eingebaute Anzeige. Änderungen am Sender bleiben je Modell. Ein Standard-Projekt ohne echtes Modell legst du unter «+ Vorbereiten» mit «Standard für alle Modelle» an. Ein Modell, das wirklich «Standard» heisst, gilt ebenfalls für alle. Die Luas brauchen dafür eine neue Version; Lua-Studio warnt, wenn das Lua auf der Funke zu alt ist. Der Schnelltest zeigt «(Standard)», wenn das Lua die Standard-Datei liest.</p>
+<p><b>Ein Layout für alle Modelle (ab 0.14.0):</b> Beim Übertragen und bei «Als Datei speichern» wählst du (mit Hilfe → «Erweitert», in Schritt 4) unter «Gilt für» entweder «Nur dieses Modell» oder «Für alle Modelle (Standard)». Bei «alle» heisst die Datei <code>Standard.&lt;lua&gt;.lua</code> (z. B. <code>Standard.glider.lua</code>). Das Lua nimmt sie für jedes Modell ohne eigene Studio-Datei; Reihenfolge: Wahl im Widget-Menü «Studio-Layout», dann die Datei des Modells, dann Standard, sonst die eingebaute Anzeige. Änderungen am Sender bleiben je Modell. Ein Standard-Projekt ohne echtes Modell legst du (mit «Erweitert») unter «+ Neues Modell» mit «Standard für alle Modelle» an. Ein Modell, das wirklich «Standard» heisst, gilt ebenfalls für alle. Die Luas brauchen dafür eine neue Version; Lua-Studio warnt, wenn das Lua auf der Funke zu alt ist. Der Schnelltest zeigt «(Standard)», wenn das Lua die Standard-Datei liest.</p>
 
 <h2>2. Was du brauchst</h2>
 <ul>
@@ -42,14 +42,14 @@ bedienst die Funke mit Maus und Tastatur. Das geht über ein USB-Kabel im <b>Ser
   <li>Mac (Apple-Chip oder Intel) oder Windows-PC (64 Bit), USB-Datenkabel.</li>
   <li>Die passende Datei aus dem GitHub-Release (Seite «Releases» rechts im Repo):
     <ul>
-      <li>Mac mit Apple-Chip: <code>Lua-Studio-0.17.1-mac-arm64.dmg</code></li>
-      <li>Mac mit Intel: <code>Lua-Studio-0.17.1-mac-x64.dmg</code></li>
-      <li>Windows: <code>Lua-Studio-0.17.1-win-x64.exe</code></li>
+      <li>Mac mit Apple-Chip: <code>Lua-Studio-0.18.0-mac-arm64.dmg</code></li>
+      <li>Mac mit Intel: <code>Lua-Studio-0.18.0-mac-x64.dmg</code></li>
+      <li>Windows: <code>Lua-Studio-0.18.0-win-x64.exe</code></li>
     </ul>
   </li>
 </ul>
 <p>«Funke live» liest nur das Display und schickt Tasten und Berührungen, so als würdest du die Funke selbst bedienen.
-«Modelle» schreibt nur in den Ordner <code>scripts/studio</code> der Funke und sichert vorher die alten Dateien am PC. Modelle selbst ändert Lua-Studio nicht.</p>
+Die vier Schritte («Modelle») schreiben nur in den Ordner <code>scripts/studio</code> der Funke und sichert vorher die alten Dateien am PC. Modelle selbst ändert Lua-Studio nicht.</p>
 
 <h2>3. Installieren</h2>
 <h3>Mac</h3>
@@ -71,15 +71,18 @@ bedienst die Funke mit Maus und Tastatur. Das geht über ein USB-Kabel im <b>Ser
 <ol>
   <li>Funke einschalten und mit dem USB-Kabel an den Computer stecken.</li>
   <li>Auf der Funke erscheint die Auswahl für den USB-Modus. <b>Serial</b> wählen (nicht Laufwerk/Speicher).</li>
-  <li>In Lua-Studio oben bei <b>Verbindung</b> die Funke wählen. Ethos-Funken sind mit <b>●</b> markiert und werden
-      automatisch vorgewählt. Steht dort «Keine Funke gefunden»: Kabel und Modus prüfen, dann <b>Neu suchen</b>.</li>
-  <li><b>Verbinden</b> klicken. Die Statuszeile zeigt «Bitte am Sender die Fernsteuerung erlauben».</li>
+  <li>In Lua-Studio oben rechts die <b>Pille</b> anklicken (zeigt «Keine Funke») oder in Schritt 1 <b>Verbinden</b> klicken. Dort die Funke wählen.
+      Ethos-Funken sind mit <b>●</b> markiert und werden automatisch vorgewählt. Steht dort «Keine Funke gefunden»:
+      Kabel und Modus prüfen, dann <b>Neu suchen</b>.</li>
+  <li><b>Verbinden</b> klicken. Die Pille wird orange («An der Funke freigeben»), die Meldezeile unten sagt, dass du die Fernsteuerung am Sender erlauben sollst.</li>
   <li>Auf der Funke die Abfrage zur Fernsteuerung <b>bestätigen</b>. Lua-Studio wartet bis zu 2 Minuten.</li>
-  <li>Die Statuszeile zeigt <b>Verbunden</b>, Sender und Ethos-Version. Kurz danach erscheint das Display.</li>
+  <li>Die Pille wird grün («&lt;Funke&gt; verbunden»). Mit dem Knopf <b>Funke live</b> oben erscheint das Display.</li>
 </ol>
+<p>Die Pille zeigt immer den Zustand: grün verbunden, orange wartet, rot Fehler («Verbindung gestört»), grau keine Funke. Ein Klick darauf öffnet die Bedienelemente der Verbindung (Funke wählen, Neu suchen, Verbinden, Trennen).</p>
 <div class="hinweis">Jede neue Verbindung muss am Sender neu erlaubt werden, auch nach Trennen und Wiederverbinden.</div>
 
-<h2>5. Bedienen</h2>
+<h2>5. Bedienen (Knopf «Funke live»)</h2>
+<p>Mit dem Knopf <b>Funke live</b> oben bedienst du das Display der Funke fern. Was in diesem Kapitel steht, gilt dort weiter.</p>
 <table>
   <tr><th>Am Computer</th><th>Auf der Funke</th></tr>
   <tr><td>Klick ins Bild</td><td>tippen</td></tr>
@@ -103,26 +106,36 @@ und klickst <b>Senden</b>. Vorher muss auf der Funke ein Textfeld offen sein.</p
   <li><b>DE / EN</b> oben rechts wechselt die Sprache.</li>
 </ul>
 
-<h2>6. Modelle einstellen (Reiter «Modelle»)</h2>
+<h2>6. Modelle einstellen (die vier Schritte)</h2>
 <p>Hier stellst du je Modell ein, was das Lua auf der Funke zeigt: Kästchen, Grenzwerte und Einstellungen. Das geht für die
-Luas mit Studio-Unterstützung (Electric, Heli, Jet, Glider, Gas Engine ECU, Gas Engine Carb und DLG; bis 21.11.2026 hiessen sie Elektro, Heli RF, Segler, Motoren ECU und Motoren Vergaser). Bei DLG (Wurfgleiter, ab 0.12.0) gilt die Studio-Ansicht nur für die Seite FLUG; die Statusleiste mit Meldezeile oben und die Seitentasten FLUG / F3K / STARTS unten zeichnet DLG selbst, die Seiten F3K und STARTS bleiben fest. DLG hat keinen Motorschalter, «auch bei Motor aus» wirkt dort nicht. Vorlagen: «Original (wie das Lua)», «Heutiges Aussehen» und «F3K-Wettbewerb».
+Luas mit Studio-Unterstützung (Electric, Heli, Jet, Glider, Gas Engine ECU, Gas Engine Carb und DLG; bis 21.11.2026 hiessen sie Elektro, Heli RF, Segler, Motoren ECU und Motoren Vergaser). Bei DLG (Wurfgleiter, ab 0.12.0) gilt die Studio-Ansicht nur für die Seite FLUG; die Kopfleiste mit Meldezeile oben und die Seitentasten FLUG / F3K / STARTS unten zeichnet DLG selbst, die Seiten F3K und STARTS bleiben fest. DLG hat keinen Motorschalter, «auch bei Motor aus» wirkt dort nicht. Vorlagen: «Original (wie das Lua)», «Heutiges Aussehen» und «F3K-Wettbewerb».
 Die Funke rechnet dabei nichts nach. Sie liest nur die fertige, geprüfte Datei.</p>
-<p>Solange kein Modell offen ist, zeigt der Reiter zwei Einstiege (ab 0.4.0): <b>Mit Funke einstellen</b> (lädt die Modelle der
-verbundenen Funke bzw. führt zur Verbindung) und <b>Ohne Funke vorbereiten</b> mit der Liste der vorbereiteten Modelle (anklickbar). Der Knopf <b>+ Vorbereiten</b> oben neben den
-Reitern öffnet das Vorbereiten-Formular von überall.</p>
+<h3>Die vier Schritte (ab 0.18.0)</h3>
+<p>Oben steht die Schrittleiste: <b>1 Modell, 2 Preset, 3 Anpassen, 4 Auf die Funke</b>. Unten rechts ist der grüne Hauptknopf («Weiter: …», in Schritt 4 «Auf die Funke», ohne Funke «Auf SD-Karte speichern»). Darüber steht die Meldezeile: Hinweise, Warnungen und Fehler in einem Satz mit dem Grund, statt Popup. Rückfragen kommen als eigener Dialog wie in den Luas (Titel, ein Satz, links Abbrechen, rechts Ja; Esc = Abbrechen).</p>
+<ol>
+  <li><b>Modell:</b> Liste «Meine Modelle» (grüner Punkt ● = auf der Funke, Kreis ○ = nur vorbereitet) und zwei Karten: <b>Mit Funke einstellen</b> (verbinden, dann stehen die Modelle der Funke links; ab 0.4.0) und <b>Ohne Funke vorbereiten</b>. <b>+ Neues Modell</b> legt ein Modell an.</li>
+  <li><b>Preset:</b> Die Presets des Luas als Bilder mit kurzer Beschreibung. Anklicken, dann «Weiter».</li>
+  <li><b>Anpassen:</b> Werte tauschen (siehe «Anordnung»), Reiter <b>Aussehen</b> und <b>Grenzen und Einstellungen</b>.</li>
+  <li><b>Auf die Funke:</b> Übertragen, siehe unten.</li>
+</ol>
+<p>Die Verbindung zur Funke zeigt die <b>Pille</b> oben rechts (Kapitel 4). <b>Funke live</b> ist ein Knopf oben (Kapitel 5). Profi-Funktionen (freies Verschieben, Kästchen neu und löschen, Schmuck, Vorlagen, automatisch anordnen, Grössenwächter, Kennung, Einzelheiten der Studio-Datei) gibt es nur mit <b>Hilfe → Erweitert (Profi-Funktionen)</b>; dieser Schalter ist ab Werk aus. Sie sind unten als «Erweitert» gekennzeichnet.</p>
 <h3>Modelle laden</h3>
 <ol>
   <li>Das Modell einmal auf der Funke laden, damit das Lua seine Info-Datei schreibt (Modellname, Fenstergrössen, Sensoren).</li>
-  <li>Bei <b>Quelle</b> wählen: <b>Verbundene Funke</b> (vorher im Reiter «Funke live» verbinden), <b>SD-Laufwerk</b> (Funke im Modus Laufwerk/Speicher) oder <b>Ordner</b> (Export).</li>
+  <li>In Schritt 1 links bei <b>Modelle von</b> wählen: <b>Verbundene Funke</b> (vorher über die Pille verbinden), <b>SD-Laufwerk</b> (Funke im Modus Laufwerk/Speicher) oder <b>Ordner</b> (Export).</li>
   <li><b>Modelle laden</b> und das Modell in der Liste anklicken.</li>
 </ol>
-<h3>Anordnung</h3>
+<h3>Anordnung (Schritt 3)</h3>
+<p>Seit 0.18.0 passt du das Aussehen in Schritt 3 «Anpassen» an, ohne Kästchen zu setzen: Einen Wert auf einen anderen Platz ziehen oder einen Platz anklicken und rechts einen Wert aus der Liste wählen (gruppiert wie im Menü des Luas; «auf dem Display» markiert Werte, die schon gezeigt werden). Lage, Grösse und Anzeigeart bleiben am Platz; Zusatzzeile, Bereich und Farbe wandern mit dem Wert. Passt ein Wert nicht auf einen Platz (z. B. ein Statuswert auf einen Ring), lehnt Lua-Studio ihn mit Grund ab. Dazu: <b>Kompakt / Vollbild</b>, <b>Seite 1–3</b> (Seiten 2 und 3 zeichnet das Lua selbst, sie lassen sich nur ansehen), <b>Dunkel / Hell</b> sowie <b>Rückgängig / Wiederholen</b>.</p>
+<h3>Erweitert (Profi-Funktionen)</h3>
+<p>Freies Verschieben, Kästchen neu und löschen, Schmuck, Vorlagen laden und speichern, automatisch anordnen, Grössenwächter, Kennung und Einzelheiten der Studio-Datei gibt es nur mit dem Schalter <b>Erweitert (Profi-Funktionen)</b> im Hilfe-Menü. Die folgende Liste beschreibt diesen freien Layout-Editor; die Hinweise zur Vorschau, zum heutigen Aussehen und zum Design (Hell/Dunkel) gelten auch in Schritt 3.</p>
 <ul>
   <li><b>Ansicht</b> wählt die Fenstergrösse (z. B. 784 × 316 kompakt oder 800 × 480 Vollbild). Mit <b>●</b> und «lief zuletzt auf der Funke» markiert ist die Grösse, in der das Lua auf der Funke zuletzt lief; sie ist beim Öffnen vorgewählt. Nur Änderungen in dieser Ansicht siehst du auf der Funke sofort.</li>
   <li>Kästchen ziehen verschiebt, die Ecke unten rechts ändert die Grösse. <b>Kästchen hinzufügen</b> und <b>Kästchen entfernen</b> (oder Entf-Taste). Höchstens 16 Kästchen je Ansicht.</li>
   <li>Rechts für das gewählte Kästchen: Wert (Werte des Luas, eigene Sensoren, Kanäle), Darstellung (Zahl, Ring/Tacho, Balken waagrecht/senkrecht, Kurve, Status-Text), Beschriftung, Bereich, Farben für normal/Warnung/Alarm/Hintergrund, bis zu 3 Farbstufen (nur Farbe) und Zusatzzeile (Minimum, Maximum, Mittelwert).</li>
-  <li><b>Rot</b> umrandet ist ein Kästchen, das über den Rand ragt, zu klein ist, ein anderes überlappt oder auf einer Fläche liegt, die das Lua selbst zeichnet (grau schraffiert, z. B. die Statusleiste). Zu kleine Kästchen und solche über dem Rand verwirft die Funke; überlappende liegen unter anderen.</li>
+  <li><b>Rot</b> umrandet ist ein Kästchen, das über den Rand ragt, zu klein ist, ein anderes überlappt oder auf einer Fläche liegt, die das Lua selbst zeichnet (grau schraffiert, z. B. die Kopfleiste). Zu kleine Kästchen und solche über dem Rand verwirft die Funke; überlappende liegen unter anderen.</li>
   <li><b>Vorschau wie im Lua</b> (ab 0.6.0, zuerst Electric): Die Vorschau zeichnet Kästchen, Kopfzeile und das Feld «Flüge» so, wie Electric sie auf der Funke zeichnet (Farben, Masse, Zusatzzeile MAX/MIN). Angezeigt werden Beispielwerte; die Schrift ist an Ethos angenähert. Die Vorlage <b>Original (wie das Lua)</b> setzt die Anordnung und Farben der eingebauten Anzeige, für alle Displaygrössen. <b>Nicht einstellbar</b> über die Studio-Datei (Electric 0.6.1 zeichnet sie nur in der eingebauten Anzeige): Fusszeilen wie «6S 23,1V», «bei 46 A», «0,6 Wh», der Knopf «AUF 0», die Farbstreifen oben an den Kästchen und Titel, die mit der Sprache der Funke wechseln. Diese Liste steht auch im Hinweis der Vorlage. Ab 0.7.0 auch für <b>Jet</b> (Seite 1 wie im Lua; «Läufe» statt «Flüge»), ab 0.7.2 für <b>Heli</b> (eigene Kopfzeile mit Uhrzeit und Profil/Rate). Ab 0.7.3 auch für <b>Glider</b> (eigene Farben, eckige Kästchen; das Vollbild ist aus der Kompaktansicht unter der Kopfzeile umgerechnet). Ab 0.8.0 auch für <b>Gas Engine ECU und Carb</b> (Vollbild ebenso aus der Kompaktansicht). Ab 0.8.1 (mit Gas Engine 1.11.0 / 0.11.0) gibt es die Darstellungen <b>Zylinder</b> (Wert «Zylinder max») und <b>Tank</b> (Wert «Tank %», mit «VOLLGETANKT»), je höchstens einmal je Ansicht, mindestens 160 × 220 px; die Vorlage «Original» nutzt sie im Vollbild wie Seite 1. Nicht einstellbar bleiben der Drehzahl-Bogen mit Farbzonen und die Kopfzeile.</li>
+  <li><b>Einheitliche Linie</b> (ab 0.18.0, Electric ab 0.15.0): Vorschau und Presets «Original», «Gross» und «Viele Werte» folgen dem neuen Raster der Luas (Vollbild 800 × 480, Kompakt 784 × 316, Ringe 66/12 bzw. 48/9, Kacheln mit Radius 8, Streifen und Balken nur bei überwachten Werten in der Zustandsfarbe, Zählertaste «Flüge» unten links, Kopfleiste und Meldezeile frei). Ältere Electric-Versionen und die anderen Luas zeigen die bisherige Vorschau.</li>
   <li><b>Heutiges Aussehen der Luas:</b> Ab 0.17.0 zeichnet die Vorschau alle Luas im heutigen Aussehen: Farben wie Ethos 26.2 (hell und dunkel) und die Kopfleiste jedes Luas in seiner Werkseinstellung (links Pillen, rechts Felder und Seitenzähler, darunter Platz für die Meldezeile). Die Kopfleiste stellst du im Widget-Menü der Funke ein (Anzeige › Kopfleiste), in Lua-Studio noch nicht.</li>
   <li><b>Design Hell / Dunkel</b> (ab 0.16.0): Alle Luas haben die Einstellung «Design» mit «Wie Funke», «Hell» und «Dunkel». Steht sie auf «Hell» oder «Dunkel», zeigt die Vorschau dieses Design. Bei «Wie Funke» wählt man über den Werkzeugen mit «Design: Dunkel / Hell», wie die Vorschau aussieht. Im hellen Design rechnet die Vorschau die Farben aus der Studio-Datei wie die Luas um: fast Weiss wird dunkle Schrift, helle Farben werden abgedunkelt. Ein Platz mit eigenem Hintergrund behält seine Farben; ist sein Hintergrund dunkel, bleiben Titel und Werte hell.</li>
   <li><b>Automatisch anordnen</b> (ab 0.4.0): Ein Klick setzt alle Abstände zwischen den Kästchen und zum Rand gleich und füllt die Fläche.
@@ -137,17 +150,17 @@ Reitern öffnet das Vorbereiten-Formular von überall.</p>
   <li>Oben rechts steht, wie viel Platz die Einstellungen brauchen (Angaben, höchstens 1100).</li>
   <li>Die Vorschau zeichnet das Studio selbst. Sie zeigt Lage, Grösse und Art; Schrift und Feinheiten zeigt erst die Funke (danach mit «Funke live» kontrollieren).</li>
 </ul>
-<h3>Einheit und Schmuck (ab 0.3.0; Symbole bis 0.10.7)</h3>
+<h3>Einheit und Schmuck (ab 0.3.0; Symbole bis 0.10.7; nur unter «Erweitert»)</h3>
 <p>Nur mit einer Lua-Version, die das Lua-Studio-Format 2 kann. Sonst steht der Hinweis «Symbole und Schmuck gibt es erst mit …», und das Studio schreibt Format 1.</p>
 <ul>
   <li><b>Symbole entfallen ab 0.11.0</b> (Entscheid 22.11.2026): keine Symbolwahl, keine Symbolbilder. Alte Projekte und Studio-Dateien mit Symbolen werden geladen, die Symbole verworfen und einmal gemeldet («Symbole werden nicht mehr unterstützt und wurden entfernt»); das Layout bleibt.</li>
   <li><b>Einheit:</b> am Wert (klein) oder keine. Steht die Einheit schon als eigenes Wort im Titel (z. B. «Akku %», «Strom (A)»), zeigt das Lua sie nicht noch einmal. Der Titel hat seine normale Grösse; das Symbol wird auf die Titelhöhe verkleinert (Masken 12 und 16 px, ab 0.10.6). Die frühere Wahl «fett oben links» gibt es ab 0.10.4 nicht mehr; alte Einstellungen gelten als «am Wert».</li>
   <li><b>Alte Symbolbilder auf der Funke</b> (studio/symbole): Lua-Studio bietet beim Übertragen an, sie zu löschen (Haken «Symbole löschen»); ohne Haken bleiben sie liegen.</li>
   <li><b>Schmuck:</b> <b>+ Text</b>, <b>+ Linie</b>, <b>+ Rahmen</b> setzt frei platzierte Elemente ohne Wert, höchstens 24 je Ansicht. Sie liegen unter den Kästchen. Ziehen verschiebt, rechts stehen Lage, Grösse und Farbe; Entf löscht.</li>
-  <li><b>Preset</b> setzt die Anordnung auf das Aussehen des Luas («Standard des Luas» oder Vorlagen des Luas). Neue Modelle beginnen mit der Vorlage «Original», wo Lua-Studio eine hat; zum Anpassen Kästchen löschen oder verschieben. Grenzwerte und Einstellungen bleiben.</li>
+  <li><b>Preset</b> (Schritt 2, mit «Erweitert» auch als Vorlage) setzt die Anordnung auf das Aussehen des Luas («Standard des Luas» oder Vorlagen des Luas). Neue Modelle beginnen mit der Vorlage «Original», wo Lua-Studio eine hat; zum Anpassen Kästchen löschen oder verschieben. Grenzwerte und Einstellungen bleiben.</li>
 </ul>
 <h3>Funken-Schnelltest (ab 0.3.1)</h3>
-<p>Nach dem Übertragen auf eine verbundene Funke prüft das Studio nach einigen Sekunden selbst, sobald die Funke das Modell neu geladen hat. Den Knopf <b>Funken-Schnelltest</b> im Reiter «Übertragen» kannst du bei verbundener Funke jederzeit drücken (bei SD-Laufwerk und Ordner gibt es ihn nicht). Das Studio liest die Info-Datei des Luas und das Lua-Log der Funke und meldet:</p>
+<p>Nach dem Übertragen auf eine verbundene Funke prüft das Studio nach einigen Sekunden selbst, sobald die Funke das Modell neu geladen hat. Den Knopf <b>Funken-Schnelltest</b> in Schritt 4 kannst du bei verbundener Funke jederzeit drücken (bei SD-Laufwerk und Ordner gibt es ihn nicht). Das Studio liest die Info-Datei des Luas und das Lua-Log der Funke und meldet:</p>
 <ul>
   <li>ob das Lua die Studio-Datei geladen hat und ob es ungültige Felder gefunden hat;</li>
   <li>ob das Lua das Format kann und ob es Sensoren gefunden hat;</li>
@@ -156,19 +169,20 @@ Reitern öffnet das Vorbereiten-Formular von überall.</p>
 </ul>
 <p>Steht «Info-Datei seit dem Übertragen nicht neu geschrieben», das Modell auf der Funke einmal wechseln und erneut prüfen.</p>
 <h3>Grössenwächter</h3>
-<p>Unten im Reiter steht immer der Grössenwächter. Er zeigt Datei, Elemente, Tabellen, den geschätzten Lua-Speicher beim Laden, Kästchen, Kurven, Listen, Schmuck, Symbole und Bildspeicher, jeweils mit Ampel. Ist eine Zeile <b>rot</b>, lässt sich nicht übertragen; der Grund steht dabei.</p>
-<h3>Grenzwerte &amp; Einstellungen</h3>
+<p>Der Grössenwächter ist eine Profi-Funktion (nur bei «Erweitert» sichtbar). Er zeigt Datei, Elemente, Tabellen, den geschätzten Lua-Speicher beim Laden, Kästchen, Kurven, Listen, Schmuck, Symbole und Bildspeicher, jeweils mit Ampel. Ist eine Zeile <b>rot</b>, lässt sich nicht übertragen; den Grund nennt die Meldezeile.</p>
+<h3>Grenzen und Einstellungen (Schritt 3)</h3>
+<p>Seit 0.18.0 stehen Grenzwerte und Einstellungen in Schritt 3 im Reiter <b>Grenzen und Einstellungen</b>, in Gruppen in der Reihenfolge des Funkenmenüs, mit offener Grenzwerte-Tabelle.</p>
 <ul>
   <li><b>Grenzwerte</b> gelten je Wert für das ganze Modell, egal in welchem Kästchen der Wert steht. Neue Modelle beginnen mit den Werkgrenzen des Luas. Ein leeres Feld schaltet diese Stufe aus; sind <b>beide</b> leer, nimmt die Funke die Werkgrenze (ganz aus nur mit <b>Aus</b>); «Werk: …» erscheint nur bei Werten, für die noch kein Eintrag besteht. Mit <b>Aus</b> schaltest du einen Alarm ganz aus. Bei eigenen Sensoren muss «Alarm wenn» gewählt sein, und bei «unter» muss der Alarm tiefer liegen als die Warnung (bei «über» höher) – sonst überträgt das Studio nicht.</li>
   <li><b>Auch bei Motor aus</b> (ab 0.4.1, nur bei Luas, die es kennen): Angehakt (Standard) kommt der Alarm auch, wenn der Motorschalter (z. B. SF) auf aus steht. Nimmst du den Haken weg, schweigt dieser Alarm, solange der Motor aus ist; das Studio zeigt dann oben ein gelbes Band mit allen solchen Alarmen. «alle» setzt oder löscht den Haken bei allen Alarmen. Fehlercodes und Abschaltgründe kommen immer und haben keinen Haken. Kennt das Lua auf der Funke die Einstellung noch nicht, kommt der Alarm dort weiter; das Band sagt das.</li>
-  <li><b>Werte anpassen:</b> Faktor, Versatz, Einheit und Nachkommastellen eines Werts, z. B. Drehzahl ÷ 2. Gilt überall, auch für die Grenzwerte.</li>
+  <li><b>Werte anpassen</b> (nur unter «Erweitert»): Faktor, Versatz, Einheit und Nachkommastellen eines Werts, z. B. Drehzahl ÷ 2. Gilt überall, auch für die Grenzwerte.</li>
   <li><b>Einstellungen</b> des Luas, z. B. Akku und Kapazität.</li>
-  <li><b>Vorlage:</b> «Standard des Luas» oder eine eigene Vorlage laden; <b>Als Vorlage speichern</b>; <b>Von Modell kopieren</b> übernimmt alles von einem anderen Modell.</li>
+  <li><b>Vorlage</b> (nur unter «Erweitert»): «Standard des Luas» oder eine eigene Vorlage laden; <b>Als Vorlage speichern</b>; <b>Von Modell kopieren</b> übernimmt alles von einem anderen Modell.</li>
 </ul>
 <p>Alles wird am PC automatisch gespeichert.</p>
 <h3>Übertragen</h3>
 <ol>
-  <li>Reiter <b>Übertragen</b>, dann <b>Auf die Funke übertragen</b>.</li>
+  <li>Schritt 4 «Auf die Funke», dann der grüne Knopf <b>Auf die Funke</b>.</li>
   <li>Das Studio prüft die Datei, sichert die alte Datei am PC, schreibt die neue, liest sie zurück und vergleicht. Bei verbundener Funke lädt es das Modell neu; sonst das Modell auf der Funke einmal wechseln.</li>
   <li>Hast du an der Funke im Widget-Menü etwas geändert, zeigt das Studio die Änderungen und übernimmt sie, wenn der Haken gesetzt ist. Ohne Haken gelten sie auf der Funke weiter über der neuen Datei.</li>
   <li>Hast du nur eine Ansicht geändert, die das Lua auf der Funke gerade nicht zeigt (z. B. kompakt, die Funke zeigt Vollbild), fragt das Studio vorher nach.</li>
@@ -179,11 +193,11 @@ Reitern öffnet das Vorbereiten-Formular von überall.</p>
 
 <h3>Ohne Funke vorbereiten (ab 0.3.0)</h3>
 <ol>
-  <li><b>+ Vorbereiten</b> oben (oder auf der Startseite <b>+ Neues Modell vorbereiten</b>). Das geht auch wie bisher: bei <b>Quelle</b> «Vorbereitet (ohne Funke)» wählen, <b>Modelle laden</b>, dann <b>Neues Modell vorbereiten …</b></li>
-  <li>Displaygruppe (X18RS/X20S/X20PRO, X14 oder X18/Twin X Lite), Lua und den Modellnamen <b>genau wie auf der Funke</b> eingeben. Das Studio zeigt die Kennung, unter der die Funke die Datei sucht.</li>
-  <li>Gestalten wie gewohnt. Eigene Sensoren gibt es erst nach dem ersten Verbinden; die Werte des Luas gehen sofort.</li>
-  <li>Im Reiter <b>Übertragen</b> ein SD-Laufwerk (Kartenleser oder Funke als Laufwerk) oder einen Ordner wählen. Das Studio schreibt nach <code>scripts/studio/</code> und schreibt nichts, wenn dort dieselbe Kennung in anderer Gross-/Kleinschreibung liegt.</li>
-  <li>Später mit Funke: Beim Modell der Funke im Reiter «Grenzwerte &amp; Einstellungen» unter <b>Vorbereitung</b> die passende Vorbereitung wählen und <b>Übernehmen</b>. Die Liste der Modelle zeigt «Vorbereitung vorhanden», wenn die Kennung passt.</li>
+  <li>In Schritt 1 <b>+ Neues Modell</b> (links unten, auch auf der Karte «Ohne Funke vorbereiten»). Vorbereitete Modelle stehen in der Liste «Meine Modelle» (Kreis ○ = nur vorbereitet, grüner Punkt ● = auf der Funke).</li>
+  <li>Displaygruppe (X18RS/X20S/X20PRO, X14 oder X18/Twin X Lite), Lua und den Modellnamen <b>genau wie auf der Funke</b> eingeben. Die Kennung, unter der die Funke die Datei sucht, zeigt das Studio unter «Erweitert».</li>
+  <li>Weiter mit Schritt 2 (Preset) und 3 (Anpassen). Eigene Sensoren gibt es erst nach dem ersten Verbinden; die Werte des Luas gehen sofort.</li>
+  <li>In Schritt 4 bei <b>Ziel</b> ein SD-Laufwerk (Kartenleser oder Funke als Laufwerk) oder einen Ordner wählen. Der grüne Knopf heisst dann <b>Auf SD-Karte speichern</b>. Das Studio schreibt nach <code>scripts/studio/</code> und schreibt nichts, wenn dort dieselbe Kennung in anderer Gross-/Kleinschreibung liegt.</li>
+  <li>Später mit Funke: Beim Modell der Funke in Schritt 3 im Reiter «Grenzen und Einstellungen» unter <b>Vorbereitung</b> die passende Vorbereitung wählen und <b>Übernehmen</b>. Die Liste der Modelle zeigt «Vorbereitung vorhanden», wenn die Kennung passt.</li>
   <li>Das × in der Liste legt eine Vorbereitung in den Papierkorb.</li>
 </ol>
 
@@ -207,7 +221,7 @@ Reitern öffnet das Vorbereiten-Formular von überall.</p>
   <tr><td>Mac: Programm startet nicht</td><td>Kapitel 3 (Trotzdem öffnen). Programm aus dem DMG zuerst in «Programme» kopieren.</td></tr>
 </table>
 
-<p><b>«Modelle laden» bleibt leer</b> (ab 0.8.2 mit Hinweis): Das Lua schreibt seine Info-Datei erst, wenn das Modell mit dem Widget einmal auf der Funke geladen war. Lua-Studio sucht sie im Ordner <code>scripts/studio</code> auf der SD-Karte und im internen Speicher. <b>Notlösung:</b> Im Reiter «Übertragen» <b>Als Datei speichern …</b> und die Datei <code>&lt;Kennung&gt;.&lt;lua&gt;.lua</code> von Hand nach <code>scripts/studio</code> kopieren (Ordner <code>studio</code> neben dem Lua-Ordner), dann das Modell einmal wechseln. Symbole sind in dieser Datei nicht enthalten.</p>
+<p><b>«Modelle laden» bleibt leer</b> (ab 0.8.2 mit Hinweis): Das Lua schreibt seine Info-Datei erst, wenn das Modell mit dem Widget einmal auf der Funke geladen war. Lua-Studio sucht sie im Ordner <code>scripts/studio</code> auf der SD-Karte und im internen Speicher. <b>Notlösung:</b> In Schritt 4 <b>Als Datei speichern …</b> und die Datei <code>&lt;Kennung&gt;.&lt;lua&gt;.lua</code> von Hand nach <code>scripts/studio</code> kopieren (Ordner <code>studio</code> neben dem Lua-Ordner), dann das Modell einmal wechseln. Symbole sind in dieser Datei nicht enthalten.</p>
 <h2>9. Fehler melden (ab 0.3.3)</h2>
 <p>Lua-Studio schreibt in einem <b>Fehlerprotokoll</b> mit, was passiert: Start (Version, Betriebssystem), Verbinden und Trennen,
 Modelle laden, jeden Schritt beim Übertragen, Funken-Schnelltest, Sperren des Grössenwächters und <b>jeden Fehler</b> mit

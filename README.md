@@ -14,7 +14,7 @@ A program for Mac and Windows that belongs to our FrSky Ethos Lua widgets (Elect
 
 **Radio live:** your FrSky radio's display appears on the computer and you operate the radio with mouse and keyboard, over USB in the radio's serial mode. **Models:** set up boxes, limits and settings of the Luas per model on the PC and transfer them to the radio – or prepare a model without the radio and export it to the SD card.
 
-![Lua-Studio Models view with the layout preview of the Electric widget (800 × 480 full screen)](docs/bilder/Studio%20live%20EN.png)
+![Lua-Studio step 3 «Adjust» with the preview of the Electric widget (800 × 480 full screen)](docs/bilder/Studio%20live%20EN.png)
 
 *Models view with a prepared model, no radio connected.*
 
@@ -36,9 +36,18 @@ FrSky radios with Ethos 26.2 or newer and a colour display (display groups X18RS
 **Manual:** [Wiki](wiki/Home.md#english) · [English (PDF)](docs/Lua-Studio%20-%20Manual.pdf) · [Deutsch (PDF)](docs/Lua-Studio%20-%20Anleitung.pdf) ·
 **Report a problem:** in the app Help › Error log › «Save for support (ZIP)», attach the ZIP to an issue.
 
+## Four steps (from 0.18.0)
+
+1. **Model:** choose a model of the radio or a prepared one, or create a new one.
+2. **Preset:** choose a preset by its picture.
+3. **Adjust:** swap values (drag a value onto another place, or click a place and pick its value from the list), set limits and settings.
+4. **To the radio:** write the studio file to the radio or save it to an SD card.
+
+The free layout editor (placing, decoration, templates, size guard) is under Help → **Advanced**.
+
 ## Tutorial, undo, update notice (from 0.13.0)
 
-- **Tutorial:** a guided tour with 8 steps on the first start and via Help → Tutorial (see the [wiki](wiki/en/Tutorial.md)).
+- **Tutorial:** a guided tour with 4 steps on the first start and via Help → Tutorial (see the [wiki](wiki/en/Tutorial.md)).
 - **Undo / redo:** every layout change, buttons ↶ ↷, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z or Ctrl+Y.
 - **New version notice:** on start Lua-Studio asks the public GitHub API at most once a day for newer releases and shows a bar with a link to the release page. No download, no installation, no personal data sent (only the normal request to api.github.com). Off via Help → Check for updates.
 
@@ -50,7 +59,7 @@ Transfer or «Save as file» with «All models (default)»: the file `Standard.<
 
 | Lua | Studio support |
 |---|---|
-| [Electric](https://github.com/Raffi1202/electric-lua) 0.14.1 | format 2, «also when motor off» |
+| [Electric](https://github.com/Raffi1202/electric-lua) 0.15.0 | format 2, «also when motor off» |
 | [Heli](https://github.com/Raffi1202/heli-lua) 1.20.0 | format 2, «also when motor off» |
 | [Jet](https://github.com/Raffi1202/jet-lua) 0.11.0 | format 2, «also when motor off» |
 | [Glider](https://github.com/Raffi1202/glider-lua) 0.10.1 | format 1, «also when motor off» |

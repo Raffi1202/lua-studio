@@ -161,8 +161,18 @@ function gasVollbild(beschreibung) {
   ] }
 }
 
+// Ab 0.18.0: Luas auf der einheitlichen Linie (linie.js, z. B. Electric ab 0.15.0) bekommen die Presets im Raster der
+// Linie (Original, Gross, Viele Werte) mit denselben Zahlen wie linie.lua; die übrigen bleiben wie bisher.
+const LINIE = require('../oberflaeche/linie')
+function liniePresets(beschreibung) {
+  if (!beschreibung || !LINIE.istLinie(beschreibung.lua, beschreibung.luaVersion)) return null
+  return LINIE.presets(beschreibung.lua)
+}
+
 // Vorlage «Original» für ein Lua oder null, wenn das Studio für dieses Lua keine kennt
 function original(beschreibung) {
+  const linie = liniePresets(beschreibung)
+  if (linie) return linie.find((p) => p.s === 'original') || null
   const farben = beschreibung && FARBEN[beschreibung.lua]
   const std = beschreibung && beschreibung.standard && beschreibung.standard.ansichten
   if (!farben || !Array.isArray(std) || !std.length) return null
@@ -189,6 +199,8 @@ function original(beschreibung) {
 // Weitere Vorlagen «Original» je Lua (ab 0.10.0). Glider zeigt im dritten Ring «Antriebsakku», wenn das Modell einen Antrieb
 // hat, sonst «Empfang»: darum zusätzlich «Original (reiner Segler)» mit Empfang statt Antriebsakku.
 function originalVarianten(beschreibung) {
+  const linie = liniePresets(beschreibung)
+  if (linie) return linie
   const o = original(beschreibung)
   if (!o) return []
   const r = [o]

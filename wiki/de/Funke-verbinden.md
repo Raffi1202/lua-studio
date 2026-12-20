@@ -6,14 +6,16 @@
 
 1. Funke einschalten und mit dem USB-Kabel an den Computer stecken.
 2. Auf der Funke erscheint die Auswahl für den USB-Modus. **Serial** wählen (nicht Laufwerk/Speicher).
-3. In Lua-Studio oben bei **Verbindung** die Funke wählen. Ethos-Funken sind mit **●** markiert und werden automatisch vorgewählt. Steht dort «Keine Funke gefunden»: Kabel und Modus prüfen, dann **Neu suchen**.
-4. **Verbinden** klicken. Die Statuszeile zeigt «Bitte am Sender die Fernsteuerung erlauben».
+3. In Lua-Studio oben rechts die **Pille** anklicken (zeigt «Keine Funke») oder in Schritt 1 **Verbinden** klicken. Dort die Funke wählen. Ethos-Funken sind mit **●** markiert und werden automatisch vorgewählt. Steht dort «Keine Funke gefunden»: Kabel und Modus prüfen, dann **Neu suchen**.
+4. **Verbinden** klicken. Die Pille wird orange («An der Funke freigeben»), die Meldezeile unten sagt, dass du die Fernsteuerung am Sender erlauben sollst.
 5. Auf der Funke die Abfrage zur Fernsteuerung **bestätigen**. Lua-Studio wartet bis zu 2 Minuten.
-6. Die Statuszeile zeigt **Verbunden**, Sender und Ethos-Version. Kurz danach erscheint das Display.
+6. Die Pille wird grün («<Funke> verbunden»). Mit dem Knopf **Funke live** oben erscheint das Display.
+
+Die Pille zeigt immer den Zustand: grün verbunden, orange wartet, rot Fehler («Verbindung gestört»), grau keine Funke.
 
  Jede neue Verbindung muss am Sender neu erlaubt werden, auch nach Trennen und Wiederverbinden.
 
-## Bedienen
+## Bedienen (Knopf «Funke live»)
 
 | Am Computer | Auf der Funke |
 |---|---|

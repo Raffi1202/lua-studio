@@ -52,9 +52,18 @@ FrSky-Sender mit Ethos 26.2 oder neuer und Farbdisplay (Displaygruppen X18RS/X20
 
 Dazu: Knöpfe für alle Tasten, Textfeld für die Bildschirmtastatur, Bildschirmfoto als PNG, Lua-Log der Funke, Deutsch/Englisch.
 
+## Vier Schritte (ab 0.18.0)
+
+1. **Modell:** Modell der Funke oder ein vorbereitetes wählen oder ein neues anlegen.
+2. **Preset:** ein Preset nach seinem Bild wählen.
+3. **Anpassen:** Werte tauschen (Wert auf einen anderen Platz ziehen oder Platz anklicken und den Wert aus der Liste wählen), Grenzen und Einstellungen setzen.
+4. **Auf die Funke:** Studio-Datei auf die Funke schreiben oder auf eine SD-Karte speichern.
+
+Den freien Layout-Editor (Kästchen verschieben, Schmuck, Vorlagen, Grössenwächter) gibt es unter Hilfe → **Erweitert**.
+
 ## Tutorial, Rückgängig, Update-Hinweis (ab 0.13.0)
 
-- **Tutorial:** geführte Tour mit 8 Schritten beim ersten Start und über Hilfe → Tutorial (siehe [Wiki](wiki/de/Erste-Schritte.md)).
+- **Tutorial:** geführte Tour mit 4 Schritten beim ersten Start und über Hilfe → Tutorial (siehe [Wiki](wiki/de/Erste-Schritte.md)).
 - **Rückgängig / Wiederholen:** jede Änderung am Layout, Knöpfe ↶ ↷, Cmd/Ctrl+Z und Shift+Cmd/Ctrl+Z bzw. Ctrl+Y.
 - **Hinweis auf neue Version:** Beim Start fragt Lua-Studio höchstens einmal am Tag die öffentliche GitHub-API nach neueren Releases und zeigt eine Leiste mit Link auf die Release-Seite. Kein Download, keine Installation, keine persönlichen Daten (nur die normale Anfrage an api.github.com). Ausschalten über Hilfe → Nach Updates suchen.
 
@@ -87,7 +96,7 @@ Schmuck braucht ein Lua, das Format 2 kann. Für ältere Luas schreibt das Studi
 
 | Lua | Studio-Unterstützung |
 |---|---|
-| [Electric](https://github.com/Raffi1202/electric-lua) 0.14.1 | format 2, «auch bei Motor aus» |
+| [Electric](https://github.com/Raffi1202/electric-lua) 0.15.0 | format 2, «auch bei Motor aus» |
 | [Heli](https://github.com/Raffi1202/heli-lua) 1.20.0 | format 2, «auch bei Motor aus» |
 | [Jet](https://github.com/Raffi1202/jet-lua) 0.11.0 | format 2, «auch bei Motor aus» |
 | [Glider](https://github.com/Raffi1202/glider-lua) 0.10.1 | format 1, «auch bei Motor aus» |

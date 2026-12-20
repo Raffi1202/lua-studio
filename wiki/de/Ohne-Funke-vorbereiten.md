@@ -2,11 +2,11 @@
 
 # Ohne Funke vorbereiten
 
-1. **+ Vorbereiten** oben (oder auf der Startseite **+ Neues Modell vorbereiten**). Das geht auch wie bisher: bei **Quelle** «Vorbereitet (ohne Funke)» wählen, **Modelle laden**, dann **Neues Modell vorbereiten …**
-2. Displaygruppe (X18RS/X20S/X20PRO, X14 oder X18/Twin X Lite), Lua und den Modellnamen **genau wie auf der Funke** eingeben. Das Studio zeigt die Kennung, unter der die Funke die Datei sucht.
-3. Gestalten wie gewohnt. Eigene Sensoren gibt es erst nach dem ersten Verbinden; die Werte des Luas gehen sofort.
-4. Im Reiter **Übertragen** ein SD-Laufwerk (Kartenleser oder Funke als Laufwerk) oder einen Ordner wählen. Das Studio schreibt nach `scripts/studio/` und schreibt nichts, wenn dort dieselbe Kennung in anderer Gross-/Kleinschreibung liegt.
-5. Später mit Funke: Beim Modell der Funke im Reiter «Grenzwerte & Einstellungen» unter **Vorbereitung** die passende Vorbereitung wählen und **Übernehmen**. Die Liste der Modelle zeigt «Vorbereitung vorhanden», wenn die Kennung passt.
+1. In Schritt 1 **+ Neues Modell** (links unten, auch auf der Karte «Ohne Funke vorbereiten»). Vorbereitete Modelle stehen in der Liste «Meine Modelle» (Kreis = nur vorbereitet, grüner Punkt = auf der Funke).
+2. Displaygruppe (X18RS/X20S/X20PRO, X14 oder X18/Twin X Lite), Lua und den Modellnamen **genau wie auf der Funke** eingeben. Die Kennung, unter der die Funke die Datei sucht, zeigt das Studio unter «Erweitert».
+3. Weiter mit Schritt 2 (Preset) und 3 (Anpassen). Eigene Sensoren gibt es erst nach dem ersten Verbinden; die Werte des Luas gehen sofort.
+4. In Schritt 4 bei **Ziel** ein SD-Laufwerk (Kartenleser oder Funke als Laufwerk) oder einen Ordner wählen. Der grüne Knopf heisst dann **Auf SD-Karte speichern**. Das Studio schreibt nach `scripts/studio/` und schreibt nichts, wenn dort dieselbe Kennung in anderer Gross-/Kleinschreibung liegt.
+5. Später mit Funke: Beim Modell der Funke in Schritt 3 im Reiter «Grenzen und Einstellungen» unter **Vorbereitung** die passende Vorbereitung wählen und **Übernehmen**. Die Liste der Modelle zeigt «Vorbereitung vorhanden», wenn die Kennung passt.
 6. Das × in der Liste legt eine Vorbereitung in den Papierkorb.
 
 ---

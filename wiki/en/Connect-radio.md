@@ -6,14 +6,16 @@
 
 1. Switch the radio on and connect it to the computer with the USB cable.
 2. The radio asks for the USB mode. Choose **Serial** (not drive/storage).
-3. In Lua-Studio, choose the radio under **Connection** at the top. Ethos radios are marked with **●** and are selected automatically. If it says “No radio found”: check cable and mode, then click **Search again**.
-4. Click **Connect**. The status line shows “Please allow remote control on the radio”.
+3. In Lua-Studio click the **pill** at the top right (it says «No radio»), or click **Connect** in step 1. Choose the radio there. Ethos radios are marked with **●** and are selected automatically. If it says “No radio found”: check cable and mode, then click **Search again**.
+4. Click **Connect**. The pill turns orange («Allow on the radio») and the message line at the bottom asks you to allow remote control on the radio.
 5. **Confirm** the remote control prompt on the radio. Lua-Studio waits up to 2 minutes.
-6. The status line shows **Connected**, the radio and the Ethos version. The display appears shortly after.
+6. The pill turns green («<radio> connected»). The **Radio live** button at the top shows the display.
+
+The pill always shows the state: green connected, orange waiting, red error («Connection fault»), grey no radio.
 
  Every new connection has to be allowed on the radio again, also after disconnecting and reconnecting.
 
-## Operate
+## Operate (button «Radio live»)
 
 | On the computer | On the radio |
 |---|---|

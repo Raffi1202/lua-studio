@@ -2,6 +2,20 @@
 
 New entries in English. Older entries in German.
 
+## 0.18.0 (20 Dec 2026)
+
+- **Simple operation in four steps:** 1 Model, 2 Preset, 3 Adjust, 4 To the radio. A step bar at the top, one main button at the bottom right («Next: …»), a message line above it for notes, warnings and errors (one sentence with the reason, instead of pop-up windows).
+- **Presets as pictures:** step 2 shows the presets of the Lua as small previews with a short description («4 rings, 1 large field, 6 tiles · 11 places»); the chosen one is marked.
+- **Swap values instead of placing fields:** in step 3 you drag a value onto another place or click a place and choose its value from a list (grouped like the menu of the Lua, «on the display» marks values already shown). Position, size and display type stay on the place; extra line, range and colour go with the value. Values that do not fit a place (e.g. a status value on a ring) are refused with a reason. Pages 2 and 3 of the Lua can be viewed, the Lua draws them itself.
+- **Limits and settings** in groups in the order of the radio menu, with the limit table open.
+- **Radio connection as a pill** in the top bar (green connected, orange waiting, red error, grey no radio); the old connection controls open from it. «Radio live» is now a button.
+- **Questions like in the Luas:** own dialog with title, one sentence, Cancel on the left and Yes on the right (Esc = Cancel).
+- **«Advanced» switch** (Help menu): free placing, new and deleted fields, decoration, templates, auto arrange, size guard and studio file details. Off by default.
+- **Uniform line (Electric 0.15.0):** preview, presets «Original», «Large» and «Many values» and the description follow the new layout of the Luas (grid 800 × 480 and 784 × 316, rings 66/12 and 48/9, tiles with radius 8, stripe and bar in the state colour only for watched values, counter button «Flights» at the bottom left, header bar and message line reserved). Older Electric versions and the other Luas keep their previous preview.
+- **Electric 0.15.0:** description with the menu groups of the Lua (Battery, Flight, Warnings, Switches, Announcements, Display). What Lua-Studio may set stays the same; studio files (format v1 and 2) stay valid and load unchanged.
+- **Tutorial** with 4 steps, like the new procedure.
+- **Colours** of the program like the Luas in the dark theme.
+
 ## 0.17.1 (5 Dec 2026)
 
 Stable release.

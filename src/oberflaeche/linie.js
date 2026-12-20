@@ -1,0 +1,206 @@
+'use strict'
+// Einheitliche Linie in Lua-Studio (ab 0.18.0): Raster und Presets mit denselben Zahlen wie linie.lua 1.0.0 der Luas
+// (Konzept «Ethos-Luas – einheitliche Linie», Abschnitte 3 und 4; Konzept «Lua-Studio – Design und Bedienung», Abschnitt 6).
+// Läuft im Hauptprozess (require) und in der Oberfläche (window.LINIE). Rechnet nur Zahlen, zeichnet nichts.
+;(function () {
+  const { floor, max, min, round } = Math
+  const GRUEN = [139, 194, 24]               // Grün der Linie (Ethos 26.2), gleich in Hell und Dunkel
+
+  // Raster wie Z.layout in linie.lua: Vollbild 800 × 480 (Faktor = kleiner von B/800 und H/480), Kompakt 784 × 316
+  // (Faktor = kleiner von B/784 und H/316, kein Zusatzfaktor 0,72 mehr). Die Ringreihe bleibt fest, die unteren
+  // Reihen füllen den Rest.
+  function layout(W, H) {
+    const kompakt = H < W * 0.5 || W < 400 || H < 250
+    const s = kompakt ? min(W / 784, H / 316) : min(W / 800, H / 480)
+    const L = { W, H, s, kompakt, klein: W < 560, tipp: 32 }
+    if (kompakt) {
+      L.gp = max(2, floor(5 * s + 0.5))
+      L.kh = floor(36 * s)                 // Leiste
+      L.y0 = L.kh + L.gp                   // Ringreihe ab y 41
+      L.ringH = floor(144 * s)
+    } else {
+      L.gp = max(3, floor(6 * s + 0.5))
+      L.kh = floor(56 * s)                 // Grenze, über der das Lua Studio-Plätze nach unten schiebt
+      L.sb = floor(44 * s)                 // Kopfleiste
+      L.top = floor(50 * s)                // Oberkante der Meldezeile
+      L.mh = floor(26 * s)                 // Höhe der Meldezeile
+      L.y0 = L.top + L.mh + L.gp           // Inhalt ab y 82
+      L.ringH = floor(196 * s)
+    }
+    L.spB = (W - 5 * L.gp) / 4             // Spaltenbreite (Vollbild 192,5, Kompakt 189,75)
+    return L
+  }
+  // linke Kante der Spalte i (1 … 4)
+  const spalte = (L, i) => L.gp + (i - 1) * (L.spB + L.gp)
+  // Fläche wie Z.rund im Lua: x, y, b und h je für sich abgerundet
+  const flaeche = (x, y, b, h) => ({ x: floor(x), y: floor(y), b: floor(b), h: floor(h) })
+
+  // Fenstergrössen, in denen die Presets gelten (wie «Original» bisher: X18RS/X20, X14, X18/Twin X Lite)
+  const VOLLBILD = [[800, 480], [640, 360], [480, 320]]
+  const KOMPAKT = [[784, 316], [630, 258], [472, 210]]
+  // Mindestgrössen der Darstellungen bei 800 px Breite (Format v1 §7); das Lua verwirft kleinere Plätze
+  const MINDEST = { zahl: [90, 50], ring: [110, 110], balken_w: [140, 40], balken_s: [50, 110], kurve: [180, 90], status: [120, 40] }
+  const mindestH = (d, W) => round((MINDEST[d] || MINDEST.zahl)[1] * W / 800)
+
+  // Reservierte Flächen nach der Linie (das Lua zeichnet sie selbst): Vollbild Kopfleiste und Meldezeile (y 0 bis
+  // Unterkante der Meldezeile), Kompakt die Leiste; dazu im Vollbild 800 × 480 die Zählertaste unten links.
+  function reserviert(lua, zaehler) {
+    const r = []
+    for (const [W, H] of VOLLBILD) {
+      const L = layout(W, H)
+      r.push({ breite: W, hoehe: H, x: 0, y: 0, b: W, h: L.top + L.mh, was: { de: 'Kopfleiste und Meldezeile', en: 'Top bar and message line' } })
+    }
+    for (const [W, H] of KOMPAKT) {
+      const L = layout(W, H)
+      r.push({ breite: W, hoehe: H, x: 0, y: 0, b: W, h: L.kh, was: { de: 'Leiste', en: 'Bar' } })
+    }
+    if (zaehler) {
+      const L = layout(800, 480)
+      const fh = max(floor(40 * L.s), L.tipp)
+      r.push({ breite: 800, hoehe: 480, ...flaeche(L.gp, L.H - L.gp - fh, L.spB, fh), was: zaehler })
+    }
+    return r
+  }
+
+  // ---------- Presets auf dem Raster (Entscheid 3 A) ----------
+  // Ein Platz: Fläche, Wert, Anzeigeart des Platzes, dazu, was zum Wert gehört (Zusatzzeile, Bereich).
+  function platz(f, w, d, wertArt) {
+    const p = { ...f, w, darstellung: d }
+    const a = wertArt && wertArt[w]
+    if (a) for (const k of ['zusatz', 'min', 'max', 'farbe']) if (a[k] !== undefined) p[k] = Array.isArray(a[k]) ? [...a[k]] : a[k]
+    return p
+  }
+
+  // Luas mit Ringreihe (Electric; Heli und Jet, sobald sie gemeldet sind). Vollbild nach seite1.lua: Ringreihe,
+  // darunter Spalte 1 Grossfeld und Zählertaste, Spalten 2–4 zwei Kachelreihen. Kompakt: vier Ringe, zwei Reihen
+  // mit je vier Feldern, das letzte Feld ist der Zähler.
+  // art: 'original' | 'gross' | 'viele'; d: { ringe[4], gross, kacheln[6], grosse[3] (für «gross»), oben[8] (für
+  // «viele»), kompakt[8], zaehler, wertArt }
+  function vollbild(W, H, art, d) {
+    const L = layout(W, H), g = L.gp, s = L.s
+    const pl = []
+    const y2 = L.y0 + L.ringH + g
+    const h2 = H - y2 - g
+    const fh = max(floor(40 * s), L.tipp)
+    const mitTaste = W === 800 && H === 480       // die Zählertaste zeichnet das Lua nur im Vollbild 800 × 480 selbst
+    const zH = mitTaste ? fh : max(fh, mindestH('zahl', W))
+    if (art === 'viele') {
+      // statt der Ringe zwei Kachelreihen so hoch wie die Kacheln darunter (800 × 480: 92, Abstand 6, y 88 und 186 wie
+      // die Skizze im Konzept), an die Reihe darunter angelehnt; höchstens so hoch, dass sie in die Ringreihe passen
+      const hf = min((h2 - g) / 2, (L.ringH - g) / 2)
+      for (let r = 0; r < 2; r++) for (let i = 1; i <= 4; i++) {
+        const y = y2 - (2 - r) * (hf + g)
+        pl.push(platz(flaeche(spalte(L, i), y, L.spB, hf), d.oben[r * 4 + i - 1], 'zahl', d.wertArt))
+      }
+    } else {
+      for (let i = 1; i <= 4; i++) pl.push(platz(flaeche(spalte(L, i), L.y0, L.spB, L.ringH), d.ringe[i - 1], 'ring', d.wertArt))
+    }
+    // Spalte 1: Grossfeld, darunter die Zählertaste (800 × 480 reserviert, sonst ein Platz mit dem Zähler)
+    pl.push(platz(flaeche(g, y2, L.spB, h2 - zH - g), d.gross, 'balken_w', d.wertArt))
+    if (!mitTaste) pl.push(platz(flaeche(g, H - g - zH, L.spB, zH), d.zaehler, 'zahl', d.wertArt))
+    if (art === 'gross') {
+      for (let i = 2; i <= 4; i++) pl.push(platz(flaeche(spalte(L, i), y2, L.spB, h2 - zH - g), d.grosse[i - 2], 'zahl', d.wertArt))
+    } else {
+      const hf = (h2 - g) / 2
+      for (let i = 1; i <= 6; i++) {
+        const col = (i - 1) % 3, row = floor((i - 1) / 3)
+        pl.push(platz(flaeche(spalte(L, col + 2), y2 + row * (hf + g), L.spB, hf), d.kacheln[i - 1], 'zahl', d.wertArt))
+      }
+    }
+    return { breite: W, hoehe: H, plaetze: pl }
+  }
+  function kompakt(W, H, d) {
+    const L = layout(W, H), g = L.gp
+    const pl = []
+    for (let i = 1; i <= 4; i++) pl.push(platz(flaeche(spalte(L, i), L.y0, L.spB, L.ringH), d.ringe[i - 1], 'ring', d.wertArt))
+    const y2 = L.y0 + L.ringH + g
+    const hf = (H - y2 - 2 * g) / 2
+    for (let i = 1; i <= 8; i++) {
+      const x = spalte(L, ((i - 1) % 4) + 1), y = y2 + floor((i - 1) / 4) * (hf + g)
+      pl.push(platz(flaeche(x, y, L.spB, hf), d.kompakt[i - 1], i === 1 ? 'balken_w' : 'zahl', d.wertArt))
+    }
+    return { breite: W, hoehe: H, plaetze: pl }
+  }
+  function ringPresets(d) {
+    const NAMEN = {
+      original: { de: 'Original', en: 'Original' },
+      gross: { de: 'Gross', en: 'Large' },
+      viele: { de: 'Viele Werte', en: 'Many values' },
+    }
+    const HINWEIS = {
+      original: { de: 'Die Hauptseite des Luas: vier Ringe, darunter Grossfeld und Kacheln.', en: 'The main page of the Lua: four rings, below them the large field and tiles.' },
+      gross: { de: 'Vier Ringe, darunter in jeder Spalte ein Grossfeld; grosse Werte.', en: 'Four rings, below them one large field per column; large values.' },
+      viele: { de: 'Statt der Ringe zwei Kachelreihen, darunter wie «Original».', en: 'Two rows of tiles instead of the rings, below them like «Original».' },
+    }
+    return ['original', 'gross', 'viele'].map((art) => ({
+      s: art, name: NAMEN[art], hinweis: HINWEIS[art],
+      // Reihenfolge wie die bisherige Vorlage «Original»: 784 × 316, 800 × 480, dann die umgerechneten Grössen
+      ansichten: [kompakt(...KOMPAKT[0], d), ...VOLLBILD.map(([W, H]) => vollbild(W, H, art, d)), ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, d))],
+    }))
+  }
+
+  // ---------- Je Lua ----------
+  // ab: Version, ab der das Lua nach der Linie zeichnet (Vorschau, Presets, reservierte Flächen gelten ab dort)
+  // seiten: Seitenfolge wie der Seitenzähler der Funke (1 Hauptseite, 2 Elektrik, 3 Flüge, dann eigene Seiten)
+  // gruppen: Wertegruppen der Liste «Wert wählen» (Schlüssel ohne «lua:»); Werte ohne Gruppe kommen unter «Weitere»
+  const LUAS = {
+    electric: {
+      ab: '0.15.0',
+      seiten: [
+        { n: 1, name: { de: 'Hauptseite', en: 'Main page' } },
+        { n: 2, name: { de: 'Elektrik', en: 'Electrics' } },
+        { n: 3, name: { de: 'Flüge', en: 'Flights' } },
+      ],
+      zaehler: { de: 'Zählertaste «Flüge», öffnet die Flüge-Seite', en: 'Counter button «Flights», opens the flights page' },
+      // Gruppen im Reiter «Grenzen und Einstellungen» in der Reihenfolge des Funkenmenüs (felder.lua 0.15.0); «grenzen»
+      // steht für die Tabelle der Grenzwerte, die übrigen sind die Gruppen der Einstellungen (beschreibung «gruppe»)
+      menue: ['Akku', 'Flug', 'grenzen', 'Warnungen', 'Schalter', 'Ansagen', 'Anzeige'],
+      gruppen: [
+        { name: { de: 'Akku', en: 'Battery' }, werte: ['akku_proz', 'zelle', 'zelle_diff', 'spannung', 'verbraucht', 'verbraucht_proz', 'energie', 'akku2_proz', 'zelle_2', 'spannung_2'] },
+        { name: { de: 'Antrieb', en: 'Drive' }, werte: ['strom', 'drehzahl', 'reglertemp', 'leistung', 'gas_proz', 'motor'] },
+        { name: { de: 'Flug', en: 'Flight' }, werte: ['hoehe', 'vario', 'speed', 'flugzeit', 'fluege'] },
+        { name: { de: 'Empfang', en: 'Signal' }, werte: ['rssi', 'lq', 'vfr_24', 'vfr_900', 'rx_vfr', 'rssi_24', 'rssi_900', 'bec', 'bec_2'] },
+      ],
+      // Was zum Wert gehört (wandert beim Tauschen mit): Zusatzzeile MIN/MAX, Bereich der Ringe und die Farbe wie auf
+      // der eingebauten Hauptseite (seite1.lua: Akku, Reglertemp., Zelle, Empfang und BEC grün; ohne Farbe = Akzent)
+      wertArt: {
+        'lua:akku_proz': { zusatz: 'keine', min: 0, max: 100, farbe: GRUEN }, 'lua:strom': { zusatz: 'max', min: 0, max: 120 },
+        'lua:drehzahl': { zusatz: 'max', min: 0, max: 12000 }, 'lua:reglertemp': { zusatz: 'max', min: 0, max: 100, farbe: GRUEN },
+        'lua:gas_proz': { zusatz: 'keine' }, 'lua:zelle': { zusatz: 'min', farbe: GRUEN }, 'lua:zelle_diff': { zusatz: 'max' },
+        'lua:verbraucht': { zusatz: 'keine' }, 'lua:leistung': { zusatz: 'max' }, 'lua:hoehe': { zusatz: 'max' },
+        'lua:speed': { zusatz: 'max' }, 'lua:rssi': { zusatz: 'min', farbe: GRUEN }, 'lua:bec': { zusatz: 'min', farbe: GRUEN },
+        'lua:vario': { zusatz: 'keine' }, 'lua:flugzeit': { zusatz: 'keine' }, 'lua:fluege': { zusatz: 'keine' },
+      },
+      presets: {
+        ringe: ['lua:akku_proz', 'lua:strom', 'lua:drehzahl', 'lua:reglertemp'],
+        gross: 'lua:gas_proz',
+        kacheln: ['lua:zelle', 'lua:verbraucht', 'lua:leistung', 'lua:hoehe', 'lua:speed', 'lua:rssi'],
+        grosse: ['lua:zelle', 'lua:verbraucht', 'lua:flugzeit'],
+        oben: ['lua:akku_proz', 'lua:strom', 'lua:drehzahl', 'lua:reglertemp', 'lua:zelle_diff', 'lua:bec', 'lua:vario', 'lua:flugzeit'],
+        kompakt: ['lua:gas_proz', 'lua:zelle', 'lua:verbraucht', 'lua:leistung', 'lua:hoehe', 'lua:speed', 'lua:rssi', 'lua:fluege'],
+        zaehler: 'lua:fluege',
+      },
+    },
+  }
+
+  function versionKleiner(a, b) {
+    const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number)
+    for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0)
+    return false
+  }
+  // Zeichnet das Lua in dieser Version nach der Linie? (ohne Version: ja, z. B. vorbereitete Modelle)
+  function istLinie(lua, version) {
+    const l = LUAS[lua]
+    return !!l && (!version || !versionKleiner(version, l.ab))
+  }
+  // Presets der Linie für ein Lua (null = das Lua ist noch nicht auf der Linie, das Studio nimmt die bisherigen)
+  function presets(lua) {
+    const l = LUAS[lua]
+    if (!l || !l.presets) return null
+    return ringPresets({ ...l.presets, wertArt: l.wertArt })
+  }
+
+  const LINIE = { layout, spalte, flaeche, reserviert, presets, istLinie, versionKleiner, LUAS, VOLLBILD, KOMPAKT, MINDEST }
+  if (typeof module !== 'undefined' && module.exports) module.exports = LINIE
+  else window.LINIE = LINIE
+})()

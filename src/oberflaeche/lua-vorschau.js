@@ -92,7 +92,7 @@
   // Schlüssel wie zeichnen.lua von Electric, Jet und Heli: kachel = panel, weiss = Haupttext, titel/gelb = Nebentext,
   // spur = leere Spur, hblau = Akzent
   const electricTab = (e) => ({ bg: e.bg, kachel: e.panel, rand: e.rand, linie: e.rand, weiss: e.text, titel: e.dim, grau: e.grau,
-    spur: e.leer, gelb: e.dim, hblau: e.akzent, orange: e.orange, rot: e.rot, gruen: e.gruen, dunkel: e.dunkel })
+    spur: e.leer, gelb: e.dim, hblau: e.akzent, akzent: e.akzent, orange: e.orange, rot: e.rot, gruen: e.gruen, dunkel: e.dunkel })
   const CD = electricTab(ED), CH = electricTab(EH)
   const C = { ...CD }
   // Flächenfarbe -> Schriftfarbe (Tabelle sf der Luas, Vergleich nach Farbwert): Grün, Orange und Rot als Schrift im
@@ -145,7 +145,7 @@
     Z.rechteck(0, 0, W, sb, E.panel)
     const ph = max(22, floor(28 * s)), py = floor((sb - ph) / 2), gr = ph * 0.92 / (1.25 * s), ab = max(4, floor(6 * s))
     let x = W - 10 * s
-    x -= Z.text(x, mitte, `1/${kopf.seiten}`, 16, E.dim, 'end')[0] + 14 * s
+    x -= Z.text(x, mitte, `${kopf.seite || 1}/${kopf.seiten}`, 16, E.dim, 'end')[0] + 14 * s
     const grenze = W * (klein ? 0.5 : 0.42)
     for (const f of [...kopf.felder].reverse()) {
       if (x <= grenze) continue
@@ -325,20 +325,21 @@
     }
   }
 
-  const STILE = {
-    electric: { name: 'Electric 0.14.0', hintergrund: C.bg, flaeche: electricFlaeche, platz: electricPlatz, zahlKomma: true,
-      texte: { de: { ok: 'OK', scharf: 'SCHARF', empfang: 'Empfang', fluege: '8 Flüge' }, en: { ok: 'OK', scharf: 'ARMED', empfang: 'Link', fluege: '8 flights' } } },
-  }
+  // Electric bis 0.14.x (vor der Linie): bleibt für Modelle, auf deren Funke noch ein älteres Electric läuft, und als
+  // Grundlage von Jet und Heli, bis diese auf der Linie sind
+  const ALT_ELECTRIC = { name: 'Electric 0.14.0', hintergrund: C.bg, flaeche: electricFlaeche, platz: electricPlatz, zahlKomma: true,
+    texte: { de: { ok: 'OK', scharf: 'SCHARF', empfang: 'Empfang', fluege: '8 Flüge' }, en: { ok: 'OK', scharf: 'ARMED', empfang: 'Link', fluege: '8 flights' } } }
+  const STILE = { electric_alt: ALT_ELECTRIC }
 
   // Jet 0.11.0: ansicht.lua und zeichnen.lua wie Electric (gleiche Farben, Kacheln); anders sind die Turbinen-Pille
   // (Beispiel: läuft, grün), der Empfangsbalken im Kopf, die Kompaktleiste (36 statt 47) und das Feld «Läufe»
-  STILE.jet = { ...STILE.electric, name: 'Jet 0.11.0', regeln: { jet: true, kopf: 'jet', kompaktKopf: 36 },
+  STILE.jet = { ...ALT_ELECTRIC, name: 'Jet 0.11.0', regeln: { jet: true, kopf: 'jet', kompaktKopf: 36 },
     texte: { de: { ok: 'OK', scharf: 'LÄUFT', empfang: 'Empfang', fluege: '8 Läufe' }, en: { ok: 'OK', scharf: 'RUNNING', empfang: 'Link', fluege: '8 runs' } } }
 
   // Heli 1.20.0 (src/heli/ansicht.lua, kern.lua, kopf.lua): gleiche Farben und Kacheln; Titel mindestens 10 px, Einheit
   // im Ring tiefer (r·0,42) und nicht fett, Status-Wert grösser. Kopfleiste und Kompaktleiste wie Glider (Massstab
   // der Leisten ohne den Faktor 0,72 der Kompaktansicht).
-  STILE.heli = { ...STILE.electric, name: 'Heli 1.20.0', regeln: { thMin: 10, heli: true },
+  STILE.heli = { ...ALT_ELECTRIC, name: 'Heli 1.20.0', regeln: { thMin: 10, heli: true },
     flaeche(svg, a, k) {
       const kompakt = a.hoehe < a.breite * 0.5
       const L = { W: a.breite, H: a.hoehe, kompakt, s: kompakt ? min(a.breite / 784, a.hoehe / 316) : min(a.breite / 800, a.hoehe / 480) }
@@ -648,6 +649,329 @@
   STILE.gas_ecu = { ...GAS, name: 'Gas Engine ECU 1.17.0', texte: { de: { ...GAS_KOPF_DE, ...GAS_DE }, en: { ...GAS_KOPF_EN, ...GAS_EN } } }
   STILE.gas_carb = { ...GAS, name: 'Gas Engine Carb 0.17.0', texte: { de: { ...GAS_KOPF_DE, ...GAS_DE }, en: { ...GAS_KOPF_EN, ...GAS_EN } } }
 
+  // ---------- Einheitliche Linie (ab Lua-Studio 0.18.0): Electric 0.15.0 (linie.lua 1.0.0, ansicht.lua, seite2.lua, seite3.lua) ----------
+  // Raster wie Z.layout der Linie (window.LINIE, kein Faktor 0,72 mehr), Kachel Radius 8 / Rand 1, Balken links bzw.
+  // Streifen oben in der Zustandsfarbe (überwacht: grün) oder im Akzent, Ring in zwei festen Grössen, Zählertaste.
+  // Seiten 2 und 3 nur als Ansicht mit Beispielwerten (wie die Simulatorbilder des Luas).
+  const LL = (W, H) => { const L = window.LINIE.layout(W, H); return { ...L, klein: W < 560 } }
+  function linieZeichner(svg, L) {
+    const Z = zeichner(svg, L)
+    const hoehe = (gr) => { const ziel = gr * 1.25 * L.s + 0.5; let i = 0; for (let k = 1; k < SCHRIFT.length; k++) if (SCHRIFT[k] <= ziel) i = k; return SCHRIFT[i] }
+    Z.hoehe = hoehe
+    // Z.wert: ab Grösse 20 Zahl und Einheit getrennt mit 20 % der Schrifthöhe Abstand; ohne Wert der graue Strich
+    Z.wert = (x, ym, t, gr, f, ausr = 'start', maxB, fett) => {
+      if (t === null || t === undefined) { const b = floor(gr * 0.7 * L.s + 0.5), d = max(2, floor(gr * 0.09 * L.s + 0.5)); Z.rechteck(ausr === 'middle' ? x - b / 2 : ausr === 'end' ? x - b : x, ym - d / 2, b, d, E.grau); return [b, 0] }
+      const m = gr >= 20 ? /^(.*\S) (\S+)$/.exec(String(t)) : null
+      if (!m) return Z.text(x, ym, t, gr, f, ausr, maxB, fett)
+      const ziel = gr * 1.25 * L.s + 0.5
+      let i = 0
+      for (let k = 1; k < SCHRIFT.length; k++) if (SCHRIFT[k] <= ziel) i = k
+      const mass = () => { const h = SCHRIFT[i]; return [textBreite(m[1], h), textBreite(m[2], h), floor(h * 0.2)] }
+      let [ba, be, lz] = mass()
+      while (maxB && ba + lz + be > maxB && i > 0) { i--; [ba, be, lz] = mass() }
+      const h = SCHRIFT[i], bt = ba + lz + be
+      const x0 = floor(ausr === 'end' ? x - bt : ausr === 'middle' ? x - bt / 2 : x)
+      const y = floor(ym - h / 2) + h * 0.8
+      for (const dx of fett ? [0, 1] : [0]) for (const [xx, tt] of [[x0, m[1]], [x0 + ba + lz, m[2]]]) {
+        const e = document.createElementNS(NS, 'text')
+        for (const [k, v] of Object.entries({ x: xx + dx, y, fill: f, 'font-size': em(h), 'font-family': FAMILIE })) e.setAttribute(k, v)
+        e.textContent = tt; svg.appendChild(e)
+      }
+      return [bt, h]
+    }
+    // Kachel: Radius 8, Rand 1 (Alarm 3 in Rot), Innenfläche mit 2 px abgeschrägten Ecken
+    Z.kachel = (x, y, b, h, rand, innen) => {
+      Z.rund(x, y, b, h, floor(8 * L.s), rand || C.rand)
+      const d = rand ? max(2, floor(3 * L.s + 0.5)) : 1
+      Z.rund(x + d, y + d, b - 2 * d, h - 2 * d, 2, innen || C.kachel)
+    }
+    Z.balken = (x, y, b, h, anteil, f) => {
+      Z.rund(x, y, b, h, 3 * L.s, C.spur)
+      const a = max(0, min(1, anteil || 0))
+      if (a > 0) Z.rund(x + 2, y + 2, max(2, (b - 4) * a), h - 4, 2 * L.s, f)
+    }
+    Z.knopf = (x, y, b, h, t, f, voll, gr, tf) => {
+      const r = 8 * L.s
+      Z.rund(x, y, b, h, r, f)
+      if (!voll) { const d = max(2, floor(2 * L.s + 0.5)); Z.rund(x + d, y + d, b - 2 * d, h - 2 * d, r - d, C.kachel) }
+      Z.text(x + b / 2, y + h / 2, t, gr || 15, voll ? E.dunkel : (tf || C.weiss), 'middle', b - 10 * L.s, true)
+    }
+    return Z
+  }
+
+  // Kompaktleiste der Linie (zeichnen.lua leisteB1): 36 hoch, links die Zeit 18 fett, rechts der Empfang 15,
+  // dazwischen Zustand (mind. 90), Flugphase und Motor; Pillen 26 hoch
+  function linieLeiste(Z, k, kopf) {
+    const L = Z.L, s = L.s, W = L.W, sb = L.kh
+    Z.rechteck(0, 0, W, sb, C.kachel)
+    let x = 8 * s
+    const zt = k.zeit || '4:26'
+    Z.text(x, sb / 2, zt, 18, C.weiss, 'start', null, true)
+    x += Z.breite(zt, 18) + 12 * s
+    const rb = Z.text(W - 8 * s, sb / 2, kopf.empfangLeiste, 15, C.weiss, 'end')[0]
+    const rest = W - 8 * s - rb - 12 * s
+    const ph = max(18, floor(26 * s)), py = floor((sb - ph) / 2), gr = ph * 0.92 / (1.25 * s), ab = max(4, floor(6 * s))
+    const pille = (t, f, voll, mind, tf) => {
+      let b = max(mind || 0, Z.breite(t, gr) + ph * 0.8)
+      if (x + b > rest) b = rest - x
+      if (b < ph * 1.5) return
+      pilleK(Z, x, py, b, ph, t, f, voll, gr, tf)
+      x += b + ab
+    }
+    pille(k.T.ok, E.gruen, true, 90 * s)
+    if (k.phase) pille(k.phase, E.akzent, false, null, E.text)
+    pille(k.T.scharf, E.akzent, true)
+  }
+
+  // Hintergrund der Seite: Kopfleiste (Seitenzähler n/3) bzw. Kompaktleiste, die Meldezeile bleibt leer (keine Meldung),
+  // im Vollbild 800 × 480 die Zählertaste. Seiten 2 und 3 zeichnet das Lua ganz (nur Ansicht).
+  function linieFlaeche(svg, a, k) {
+    const L = LL(a.breite, a.hoehe)
+    const Z = linieZeichner(svg, L)
+    const P = k.regeln || {}
+    Z.rechteck(0, 0, a.breite, a.hoehe, C.bg)
+    const kopf = { ...KOPF[P.kopf || 'electric'](k.T, k, L.W), seiten: P.seiten || 3, seite: k.seite || 1, empfangLeiste: 'VFR 97 %' }
+    if (L.kompakt) linieLeiste(Z, k, kopf)
+    else kopfleiste(Z, kopf)
+    const seite = k.seite || 1
+    // Zahlen der Beispielseiten wie Z.zahl: deutsch mit Komma
+    const kx = { ...k, zahl: (x, d) => { const t = Number(x).toFixed(d); return k.T === LINIE_TEXTE.de ? t.replace('.', ',') : t } }
+    if (seite === 2) return linieSeite2(Z, kx)
+    if (seite === 3) return linieSeite3(Z, kx)
+    if (P.zaehler && L.W === 800 && L.H === 480) {
+      Z.rund(6, 434, 192, 40, 8 * L.s, C.spur)
+      Z.text(6 + 96, 454, k.T.zaehler, 16, C.weiss, 'middle', 192 - 12 * L.s, true)
+    }
+  }
+
+  // Platz der Studio-Datei wie zeichnePlatz/berechne in ansicht.lua (ohne Zustand: überwachte Werte grün, sonst Akzent)
+  function liniePlatz(svg, b, h, q, k) {
+    const L = LL(k.ansicht.breite, k.ansicht.hoehe)
+    const Z = linieZeichner(svg, L)
+    const s = L.s, komp = L.kompakt
+    const gr = (px) => max(6, px / (1.25 * s))
+    Z.kachel(0, 0, b, h, null, q.hintergrund)
+    if (q.leer) return
+    const fg = q.farbeWert || C.hblau
+    const tf = sfarbe(fg)
+    const streifen = q.ueberwacht ? C.gruen : C.akzent
+    const th = min(18, max(9, h * 0.2)), pad = max(4, floor(6 * s)), gth = gr(th)
+    const tx = floor((komp ? 12 : 16) * s), tb = max(8, b - tx - pad), tcx = (tx + b - pad) / 2
+    const eh = k.symbol(svg, q, fg, th, pad).amWert ? q.einheit : ''
+    const zahl = q.zeit ? q.zeitText : q.zahlText
+    const wert = q.zeit ? zahl : (eh ? `${zahl} ${eh}` : zahl)
+    const zt = q.zusatz && q.zusatz !== 'keine' ? `${{ min: 'MIN ', max: 'MAX ', mittel: 'Ø ' }[q.zusatz]}${wert}` : null
+    let d = q.darstellung
+    let ring = null
+    if (d === 'ring') {
+      for (const r of [[66, 12, 32, 28], [48, 9, 24, 22]]) {
+        const ra = r[0] * s
+        if (h - (r[2] + r[3]) * s >= ra * 1.71 && b >= 2 * ra + 12 * s) { ring = { ra, sw: r[1] * s, ob: r[2] * s, un: r[3] * s }; break }
+      }
+      if (!ring) d = 'zahl'                                  // keine der zwei Ringgrössen passt: als Zahl
+    }
+    if (d !== 'ring' && d !== 'balken_s') {
+      if (komp) Z.rechteck(3 * s, 8 * s, max(2, floor(3 * s + 0.5)), h - 16 * s, streifen)
+      else Z.rechteck(4 * s, 10 * s, max(2, floor(4 * s + 0.5)), h - 20 * s, streifen)
+    }
+    if (d === 'status') {
+      Z.text(tx, pad + th / 2, q.titel, gth, C.titel, 'start', tb)
+      Z.wert(b / 2, (h + th) / 2 + pad / 2, q.statusText, gr(min(h * 0.4, 34)), sfarbe(q.statusFarbe || C.gruen), 'middle', b - 2 * pad, true)
+    } else if (d === 'ring') {
+      const { ra, sw, ob, un } = ring, gross = ra > 60 * s
+      Z.rechteck(10 * s, 3 * s, b - 20 * s, max(2, floor((gross ? 4 : 3) * s + 0.5)), streifen)
+      Z.text(b / 2, (gross ? 19 : 14) * s, q.titel, gross ? 14 : 12, C.titel, 'middle', b - 16 * s)
+      const cx = b / 2, cy = ob + ra + (h - ob - un - ra * 1.71) / 2
+      Z.bogen(cx, cy, ra - sw, ra, 225, 495, C.spur)
+      if (q.anteil > 0) Z.bogen(cx, cy, ra - sw, ra, 225, 225 + q.anteil * 270, fg)
+      const lang = String(zahl).length > 3
+      const zg = gross ? (lang ? 34 : 42) : (lang ? 20 : 24)
+      const vy = cy - 4 * s
+      const hw = Z.wert(cx, vy, zahl, zg, C.weiss, 'middle', 2 * (ra - sw) - 6 * s, true)[1]
+      if (eh && !q.zeit) Z.text(cx, vy + max(hw || 0, 16 * s) / 2 + (gross ? 9 : 7) * s, eh, 9, C.titel, 'middle', 2 * (ra - sw) - 10 * s)
+      if (zt) Z.text(cx, h - (gross ? 16 : 12) * s, zt, gross ? 12 : 10, C.titel, 'middle', b - 16 * s)
+    } else if (d === 'balken_w') {
+      Z.text(tx, pad + th / 2, q.titel, gth, C.titel, 'start', max(8, b * 0.5 - (tx - pad)))
+      const bh = max(6, floor(h * 0.22))
+      const by = h - pad - bh - (zt ? th : 0)
+      const vh = by - (pad + th) - pad
+      Z.wert(b - pad, pad + th / 2 + max(0, vh - th) / 2, wert, gr(max(th, min(vh + th, 44))), tf, 'end', b * 0.55, true)
+      Z.rund(pad, by, b - 2 * pad, bh, 3, C.spur)
+      if (q.anteil > 0) Z.rund(pad, by, max(2, (b - 2 * pad) * q.anteil), bh, 3, fg)
+      if (zt) Z.text(b - pad, h - pad - th / 2, zt, gth, C.gelb, 'end', b - 2 * pad)
+    } else if (d === 'balken_s') {
+      Z.text(tcx, pad + th / 2, q.titel, gth, C.titel, 'middle', tb)
+      const vh = min(30, max(12, h * 0.16)), zh = zt ? th : 0
+      const bt = 2 * pad + th, bhoch = h - pad - vh - zh - pad - bt
+      const bb = min(b * 0.4, 40), bx = (b - bb) / 2
+      if (bhoch > 4) {
+        Z.rund(bx, bt, bb, bhoch, 3, C.spur)
+        if (q.anteil > 0) { const f = max(2, bhoch * q.anteil); Z.rund(bx, bt + bhoch - f, bb, f, 3, fg) }
+      }
+      Z.wert(b / 2, h - pad - zh - vh / 2, wert, gr(vh), tf, 'middle', b - 2 * pad, true)
+      if (zt) Z.text(b / 2, h - pad - th / 2, zt, gth, C.gelb, 'middle', b - 2 * pad)
+    } else if (d === 'kurve') {
+      Z.text(tx, pad + th / 2, q.titel, gth, C.titel, 'start', max(8, b * 0.5 - (tx - pad)))
+      Z.wert(b - pad, pad + th / 2, wert, gr(th * 1.3), tf, 'end', b * 0.48, true)
+      const px = pad, py = 2 * pad + th, pb = b - 2 * pad, ph = h - 3 * pad - th - (zt ? th : 0)
+      if (ph > 4) {
+        Z.rechteck(px, py + ph, pb, 1, C.linie)
+        let vor = null
+        for (let j = 0; j <= 60; j++) {
+          const sx = px + pb * j / 60, sy = py + ph - ph * (0.35 + 0.25 * Math.sin(j / 7) + 0.1 * Math.sin(j / 2.3))
+          if (vor) Z.linie(vor[0], vor[1], sx, sy, fg)
+          vor = [sx, sy]
+        }
+      }
+      if (zt) Z.text(b - pad, h - pad - th / 2, zt, gth, C.gelb, 'end', b - 2 * pad)
+    } else {
+      Z.text(tx, pad + th / 2, q.titel, gth, C.titel, 'start', tb)
+      const vy = pad + th + (h - 2 * pad - th - (zt ? th : 0)) / 2
+      Z.wert(b - pad, vy, wert, gr(min(h * 0.42, 52)), tf, 'end', b - 2 * pad, true)
+      if (zt) Z.text(b - pad, h - pad - th / 2, zt, gth, C.gelb, 'end', b - 2 * pad)
+    }
+  }
+  // Plätze, die die Zählertaste (x 6–198, y 434–474) überdecken, kürzt das Lua (ansicht.lua kurz)
+  function linieKurz(a, p) {
+    if (!(a.breite === 800 && a.hoehe === 480 && p.x < 198 && p.y + p.h > 428 && p.x + p.b > 6)) return p
+    if (p.y < 428 - 30) return { ...p, h: 428 - p.y }
+    if (p.x + p.b > 240) return { ...p, x: 204, b: p.x + p.b - 204 }
+    return p
+  }
+
+  // Seite 2 «Elektrik» (seite2.lua) mit Beispielwerten: Antrieb 6S mit Zellensensor, BEC, Empfang mit drei Zeilen
+  function linieSeite2(Z, k) {
+    const L = Z.L, s = L.s, g = L.gp, W = L.W, H = L.H, komp = L.kompakt, T = k.T
+    const hA = floor((komp ? 150 : 240) * s), yE = L.y0 + hA + g, hE = H - g - yE
+    const zellen = [3.86, 3.85, 3.86, 3.84, 3.85, 3.86]
+    const sp = [
+      { titel: `${T.eAntrieb} 6S`, u: k.zahl(23.1, 1) + ' V', zellen, links: `Δ ${k.zahl(0.02, 2)} V`, rechts: `MIN ${k.zahl(3.84, 2)} V` },
+      { titel: 'BEC', u: k.zahl(8.2, 1) + ' V', anteil: 8.2 / 8.4, rechts: `MIN ${k.zahl(8.1, 1)} V` },
+    ]
+    const n = sp.length, b = (W - (n + 1) * g) / n
+    sp.forEach((x, i) => linieAkku(Z, g + i * (b + g), L.y0, b, hA, x, k))
+    const bE = W - 2 * g
+    Z.kachel(g, yE, bE, hE)
+    Z.text(g + 12 * s, yE + (komp ? 13 : 17) * s, T.empfangT, komp ? 12 : 14, C.titel, 'start', bE * 0.5)
+    const z = [['LQ', '100 %', 1, `MIN 100`], [T.e24, '98 %', 0.98, 'RSSI 78 dB'], ['900 MHz', '91 %', 0.91, 'RSSI 64 dB']]
+    const r0 = yE + (komp ? 36 : 48) * s
+    const rs = min((komp ? 26 : 32) * s, (yE + hE - 10 * s - r0) / max(1, z.length - 1))
+    const lg = komp ? 10 : 13, vg = komp ? 13 : 16, kg = komp ? 10 : 12
+    const lx = g + 12 * s
+    const nb = max(...z.map((r) => Z.breite(r[0], lg))), vb = max(...z.map((r) => Z.breite(r[1], vg))) + 4, kb2 = max(...z.map((r) => Z.breite(r[3], kg)))
+    const bx = lx + max(nb + 10 * s, (komp ? 78 : 98) * s)
+    const rechts = g + bE - 12 * s
+    const wx0 = rechts - kb2 - 16 * s
+    const bl = min(bE * 0.42, wx0 - vb - 10 * s - bx)
+    const wx = bx + bl + 10 * s + vb
+    const bh = max(6, floor((komp ? 10 : 14) * s))
+    z.forEach((r, i) => {
+      const ym = r0 + i * rs
+      Z.text(lx, ym, r[0], lg, C.titel, 'start', bx - lx - 6 * s)
+      if (bl > 8) Z.balken(bx, ym - bh / 2, bl, bh, r[2], C.gruen)
+      Z.wert(wx, ym, r[1], vg, C.weiss, 'end', vb + 4, true)
+      Z.text(rechts, ym, r[3], kg, C.titel, 'end', rechts - wx - 8 * s)
+    })
+  }
+  function linieAkku(Z, x, y, b, h, k, kx) {
+    const L = Z.L, s = L.s, komp = L.kompakt
+    Z.kachel(x, y, b, h)
+    const ty = y + (komp ? 15 : 20) * s
+    const ub = Z.wert(x + b - 12 * s, ty, k.u, komp ? 22 : 34, C.weiss, 'end', b * 0.55, true)[0] || 0
+    Z.text(x + 12 * s, ty, k.titel, komp ? 12 : 14, C.titel, 'start', b - 30 * s - ub)
+    const fy = y + h - (komp ? 11 : 18) * s
+    if (k.links) Z.text(x + 12 * s, fy, k.links, komp ? 10 : 13, C.titel, 'start', b * 0.48)
+    if (k.rechts) Z.text(x + b - 12 * s, fy, k.rechts, komp ? 10 : 13, C.titel, 'end', b * 0.48)
+    const oben = y + (komp ? 30 : 44) * s, unten = fy - (komp ? 10 : 16) * s
+    if (k.zellen) {
+      const n = k.zellen.length, fb = (b - 24 * s) / n
+      let vg = komp ? 12 : 15
+      if (fb < 40 * s) vg = komp ? 10 : 12
+      const vh = Z.hoehe(vg), rh = unten - oben
+      const bh = floor(min(rh - vh - 6 * s, (komp ? 70 : 120) * s)), bb = floor(min(44 * s, fb * 0.62))
+      const x0 = x + 12 * s + fb / 2 - bb / 2, dy = (rh - bh - vh - 4 * s) / 2, tyz = floor(bh + 3 * s)
+      k.zellen.forEach((u, i) => {
+        const bx = floor(x0 + fb * i), by = floor(oben + dy)
+        Z.rechteck(bx, by, bb, bh, C.spur)
+        const fh = floor((bh - 4) * max(0, min(1, (u - 3.3) / 0.9)))
+        if (fh > 0) Z.rechteck(bx + 2, by + bh - 2 - fh, bb - 4, fh, C.gruen)
+        Z.text(bx + floor(bb / 2), by + tyz + vh / 2, kx.zahl(u, 2), vg, C.weiss, 'middle')
+      })
+    } else {
+      const bh = (komp ? 22 : 34) * s, my = (oben + unten) / 2
+      Z.balken(x + 12 * s, my - bh / 2, b - 24 * s, bh, k.anteil, C.gruen)
+    }
+  }
+
+  // Seite 3 «Flüge» (seite3.lua) mit Beispielflügen: Flug 8 läuft, Flug 6 gewählt
+  function linieSeite3(Z, k) {
+    const L = Z.L, s = L.s, g = L.gp, W = L.W, H = L.H, komp = L.kompakt, T = k.T, y0 = L.y0
+    const kh = max(floor((komp ? 32 : 40) * s), 32)
+    const h = H - y0 - kh - 2 * g, bl = (W - 3 * g) / 2, xl = 2 * g + bl, br = W - g - xl
+    Z.kachel(g, y0, bl, h); Z.kachel(xl, y0, br, h)
+    const tg = komp ? 14 : 17, ty = y0 + (komp ? 17 : 18) * s
+    Z.text(g + 12 * s, ty, T.flug.replace('%s', '6'), tg, C.weiss, 'start', bl - 24 * s, true)
+    const D = [[T.dauer, '6:48'], [T.dVerbrauch, '2950 mAh'], [T.dEnergie, k.zahl(66.7, 1) + ' Wh'], [T.dStrom, '92 A'], [T.dLeistung, '2010 W'],
+      [T.dTemp, '61 °C'], [T.dHoehe, '98 m'], [T.dSpeed, '142 km/h'], [T.dZelle, k.zahl(3.58, 2) + ' V'], [T.dAkku, '34 %']]
+    const oben = (komp ? 32 : 36) * s, zh = (h - oben - 6 * s) / 5
+    const bg = komp ? 10 : 12, wg = komp ? 17 : 22, hb = Z.hoehe(bg), hw = Z.hoehe(wg)
+    const eine = zh < hb + hw + 2, sb = bl / 2 - 18 * s, pad = max(0, (zh - hb - hw - 2) / 2)
+    D.forEach((d, i) => {
+      const cx = g + 12 * s + (i % 2) * (bl / 2), cy = y0 + oben + floor(i / 2) * zh
+      if (eine) {
+        const vb = Z.wert(cx + sb, cy + zh / 2, d[1], bg, C.weiss, 'end', sb * 0.6, true)[0] || 0
+        Z.text(cx, cy + zh / 2, d[0], bg, C.titel, 'start', sb - vb - 6 * s)
+      } else {
+        Z.text(cx, cy + pad + hb / 2, d[0], bg, C.titel, 'start', sb)
+        Z.wert(cx, cy + pad + hb + 2 + hw / 2, d[1], wg, C.weiss, 'start', sb, true)
+      }
+    })
+    Z.text(xl + 12 * s, ty, T.flugListe, tg, C.weiss, 'start', br * 0.5, true)
+    Z.text(xl + br - 12 * s, ty, T.fertig.replace('%s', '7'), komp ? 11 : 13, C.titel, 'end', br * 0.4)
+    const sp = [xl + 14 * s, xl + br * 0.40, xl + br * 0.72, xl + br - 14 * s]
+    const yk = y0 + (komp ? 40 : 42) * s, hg = komp ? 10 : 12
+    const kopf = [T.nr, T.dauer, T.dVerbrauch, T.dHoehe]
+    if (Z.breite(kopf[2], hg) > sp[2] - sp[1] - 6 * s || Z.breite(kopf[3], hg) > sp[3] - sp[2] - 6 * s) { kopf[2] = 'mAh'; kopf[3] = 'Max m' }
+    kopf.forEach((t, i) => Z.text(sp[i], yk, t, hg, C.titel, i === 0 ? 'start' : 'end'))
+    const yl = y0 + (komp ? 49 : 51) * s
+    Z.rechteck(xl + 10 * s, yl, br - 20 * s, 1, C.linie)
+    const ys = yl + 4 * s, platz = y0 + h - 4 * s - ys
+    const sicht = max(1, min(6, floor(platz / 32))), rh = platz / sicht
+    const e = [[`8 ${T.laeuft}`, '4:13', '1830', '102 m', 'laeuft'], ['7', '7:02', '3110', '96 m'], ['6', '6:48', '2950', '98 m', 'wahl'],
+      ['5', '5:55', '2620', '88 m'], ['4', '7:20', '3240', '105 m'], ['3', '6:10', '2780', '92 m']]
+    const zg = komp ? 14 : 17
+    e.slice(0, sicht).forEach((r, j) => {
+      const yy = ys + j * rh, rx = xl + 6 * s, rb = br - 12 * s
+      if (r[4] === 'laeuft') { Z.rund(rx, yy + 1, rb, rh - 2, 6 * s, C.akzent); Z.rund(rx + 2, yy + 3, rb - 4, rh - 6, 6 * s - 2, C.kachel) }
+      else if (r[4] === 'wahl') Z.rund(rx, yy + 1, rb, rh - 2, 6 * s, C.spur)
+      for (let i = 0; i < 4; i++) Z.wert(sp[i], yy + rh / 2, r[i], zg, C.weiss, i === 0 ? 'start' : 'end', i === 0 ? br * 0.3 : null, r[4] === 'wahl')
+    })
+    const kb = (W - 4 * g) / 3, ky = H - g - kh, kg = komp ? 14 : 15
+    Z.knopf(g, ky, kb, kh, T.zurueck, C.titel, false, kg, C.weiss)
+    Z.knopf(2 * g + kb, ky, kb, kh, T.flugLoeschen.replace('%s', '6'), C.orange, false, kg, C.weiss)
+    Z.knopf(3 * g + 2 * kb, ky, kb, kh, T.listeLoeschen, C.orange, false, kg, C.weiss)
+  }
+
+  const LINIE_TEXTE = {
+    de: { ok: 'OK', scharf: 'SCHARF', empfang: 'Empfang', zaehler: '8 Flüge', empfangT: 'EMPFANG', eAntrieb: 'ANTRIEB', e24: '2,4 GHz',
+      flug: 'FLUG %s', flugListe: 'FLÜGE', fertig: '%s fertig', laeuft: 'läuft', nr: 'Nr', dauer: 'Dauer', dVerbrauch: 'Verbrauch', dEnergie: 'Energie',
+      dStrom: 'Max. Strom', dLeistung: 'Max. Leistung', dTemp: 'Max. Reglertemp.', dZelle: 'Min. Zelle', dHoehe: 'Max. Höhe', dSpeed: 'Max. Speed',
+      dAkku: 'Akku am Ende', zurueck: '< ZURÜCK', flugLoeschen: 'FLUG %s LÖSCHEN', listeLoeschen: 'LISTE LÖSCHEN' },
+    en: { ok: 'OK', scharf: 'ARMED', empfang: 'Link', zaehler: '8 flights', empfangT: 'SIGNAL', eAntrieb: 'FLIGHT PACK', e24: '2.4 GHz',
+      flug: 'FLIGHT %s', flugListe: 'FLIGHTS', fertig: '%s done', laeuft: 'running', nr: 'No', dauer: 'Duration', dVerbrauch: 'Used', dEnergie: 'Energy',
+      dStrom: 'Max. current', dLeistung: 'Max. power', dTemp: 'Max. ESC temp', dZelle: 'Min. cell', dHoehe: 'Max. altitude', dSpeed: 'Max. speed',
+      dAkku: 'Battery at end', zurueck: '< BACK', flugLoeschen: 'DELETE FLIGHT %s', listeLoeschen: 'CLEAR LIST' },
+  }
+  STILE.electric = { name: 'Electric 0.15.0', linie: true, hintergrund: C.bg, flaeche: linieFlaeche, platz: liniePlatz, kurz: linieKurz,
+    zahlKomma: true, seiten: 3, regeln: { kopf: 'electric', seiten: 3, zaehler: true }, texte: LINIE_TEXTE }
+  // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
+  const LINIE_AB = { electric: '0.15.0' }
+  const kleiner = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false }
+  function stil(lua, version) {
+    if (LINIE_AB[lua] && version && kleiner(version, LINIE_AB[lua])) return STILE[lua + '_alt'] || null
+    return STILE[lua] || null
+  }
+
   // Studio-Farbregel der Luas, nur im hellen Design: fast weiss oder grau (L >= 0,85, max - min <= 24) -> Text R(24, 29, 36)
   // (ersatz: Gas nimmt den Haupttext R(90, 85, 90)), sonst ab L >= 0,6 gleicher Farbton auf L = 0,45 abgedunkelt;
   // dunklere Farben bleiben
@@ -663,5 +987,5 @@
     Object.assign(E, hell ? EH : ED); Object.assign(C, hell ? CH : CD); Object.assign(G, hell ? GH : GD)
     for (const s of Object.values(STILE)) s.hintergrund = GRUND_G.has(s.flaeche) ? G.bg : C.bg
   }
-  window.LUA_VORSCHAU = { stil: (lua) => STILE[lua] || null, layout, design, hellFarbe }
+  window.LUA_VORSCHAU = { stil, layout, design, hellFarbe }
 })()

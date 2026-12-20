@@ -9,17 +9,37 @@
 <body>
   <header class="kopf">
     <div class="marke">Lua-Studio</div>
-    <nav class="reiter"><button class="reiter-knopf aktiv" data-reiter="live" data-t="reiterLive"></button><button class="reiter-knopf" data-reiter="studio" data-t="reiterModelle"></button><button id="vorbereitenOben" class="neben vorbereiten-oben" data-t="vorbereitenOben"></button></nav>
-    <div class="verbindung">
-      <label for="ziel" data-t="verbindung"></label>
-      <select id="ziel"></select>
-      <input id="simPort" type="number" min="1024" max="65535" value="8981" hidden>
-      <button id="suchen" class="neben" data-t="aktualisieren"></button>
-      <button id="verbinden" class="haupt" data-t="verbinden"></button>
+    <nav class="schritte-leiste" id="schritteLeiste">
+      <button data-schritt="1"><span class="nr">1</span><span data-t="schrittModell"></span></button>
+      <button data-schritt="2"><span class="nr">2</span><span data-t="schrittPreset"></span></button>
+      <button data-schritt="3"><span class="nr">3</span><span data-t="schrittAnpassen"></span></button>
+      <button data-schritt="4"><span class="nr">4</span><span data-t="schrittFunke"></span></button>
+    </nav>
+    <span class="fuellen"></span>
+    <div class="pille-menue">
+      <button id="verbindungPille" class="pille grau" aria-haspopup="true" aria-expanded="false"></button>
+      <div id="verbindungPanel" class="verbindung-panel" hidden>
+        <div class="verbindung">
+          <label for="ziel" data-t="verbindung"></label>
+          <select id="ziel"></select>
+          <input id="simPort" type="number" min="1024" max="65535" value="8981" hidden>
+          <button id="suchen" class="neben" data-t="aktualisieren"></button>
+          <button id="verbinden" class="haupt" data-t="verbinden"></button>
+        </div>
+        <div class="statusleiste">
+          <span id="punkt" class="punkt"></span>
+          <span id="statusText"></span>
+          <span id="info" class="leise"></span>
+          <span class="fuellen"></span>
+          <span id="takt" class="leise"></span>
+        </div>
+        <p class="leise klein" data-t="serialKurz"></p>
+      </div>
     </div>
+    <nav class="reiter"><button class="neben reiter-knopf" data-reiter="live" data-t="reiterLive"></button><button class="reiter-knopf aktiv" data-reiter="studio" data-t="reiterModelle" hidden></button></nav>
     <div class="hilfe-menue">
       <button id="hilfeKnopf" class="neben" data-t="hilfeMenue" aria-haspopup="true"></button>
-      <div id="hilfeListe" class="hilfe-liste" hidden><button id="tutorialAuf" data-t="tutorialMenue"></button><button id="protokollAuf" data-t="protokollMenue"></button><button id="updateSchalter"></button></div>
+      <div id="hilfeListe" class="hilfe-liste" hidden><button id="tutorialAuf" data-t="tutorialMenue"></button><button id="protokollAuf" data-t="protokollMenue"></button><button id="updateSchalter"></button><button id="erweitertSchalter"></button></div>
     </div>
     <div class="sprache">
       <button data-sprache="de">DE</button><button data-sprache="en">EN</button>
@@ -51,15 +71,7 @@
     <p id="protokollMeldung" class="leise klein"></p>
   </dialog>
 
-  <div class="statusleiste">
-    <span id="punkt" class="punkt"></span>
-    <span id="statusText"></span>
-    <span id="info" class="leise"></span>
-    <span class="fuellen"></span>
-    <span id="takt" class="leise"></span>
-  </div>
-
-  <main class="live" id="bereichLive">
+  <main class="live" id="bereichLive" hidden>
     <section class="anzeige">
       <div class="anzeige-werkzeuge">
         <label for="zoom" data-t="groesse"></label>
@@ -112,49 +124,85 @@
       </section>
     </aside>
   </main>
-  <main class="studio" id="bereichStudio" hidden>
-    <aside class="modelle">
-      <div class="block">
-        <h2 data-t="quelle"></h2>
-        <select id="quelle"></select>
-        <div class="zeile"><button id="quelleSuchen" class="neben" data-t="aktualisieren"></button><button id="modelleLaden" class="haupt" data-t="modelleLaden"></button></div>
-        <p id="quelleMeldung" class="leise klein"></p>
-      </div>
-      <div class="block" id="vorbereitenBlock" hidden>
-        <button id="vorbereitenAuf" class="neben" data-t="vorbereitenNeu"></button>
-        <div id="vorbereitenForm" hidden>
-          <label class="klein leise" data-t="gruppe"></label><select id="vGruppe"></select>
-          <label class="klein leise" data-t="luaWahl"></label><select id="vLua"></select>
-          <p class="klein leise" data-t="vorbereitenZone"></p>
-          <label class="klein leise" data-t="modellnameFunke"></label><input id="vName" type="text" maxlength="40">
-          <p class="leise klein"><span data-t="kennung"></span>: <code id="vKennung"></code></p>
-          <div class="zeile"><button id="vAnlegen" class="haupt" data-t="anlegen"></button><button type="button" id="vStandard" data-t="vStandard"></button><button id="vAbbrechen" class="neben" data-t="abbrechen"></button></div>
-          <p id="vMeldung" class="leise klein"></p>
+  <main class="studio" id="bereichStudio">
+    <div class="studio-inhalt">
+    <section class="schritt1" id="schritt1">
+      <aside class="modelle">
+        <div class="block modell-liste-block">
+          <h2 data-t="meineModelle"></h2>
+          <ul id="modellListe" class="modell-liste"></ul>
+          <p id="keineModelle" class="leise klein" data-t="keineModelle"></p>
+          <p class="leise klein legende"><span class="zeichen funke">●</span> <span data-t="zeichenFunke"></span> &nbsp; <span class="zeichen">○</span> <span data-t="zeichenVorbereitet"></span></p>
         </div>
-      </div>
-      <div class="block modell-liste-block">
-        <h2 data-t="modelle"></h2>
-        <ul id="modellListe" class="modell-liste"></ul>
-        <p id="keineModelle" class="leise klein" data-t="keineModelle"></p>
-      </div>
-    </aside>
+        <div class="block" id="vorbereitenBlock">
+          <button id="vorbereitenAuf" class="neben" data-t="neuesModell" hidden></button>
+          <div id="vorbereitenForm" hidden>
+            <label class="klein leise" data-t="modellnameFunke"></label><input id="vName" type="text" maxlength="40">
+            <label class="klein leise" data-t="luaWahl"></label><select id="vLua"></select>
+            <span id="vGruppeZeile"><label class="klein leise" data-t="gruppe"></label><select id="vGruppe"></select></span>
+            <p class="klein leise nur-erweitert" data-t="vorbereitenZone"></p>
+            <p class="leise klein nur-erweitert"><span data-t="kennung"></span>: <code id="vKennung"></code></p>
+            <div class="zeile"><button id="vAbbrechen" class="neben" data-t="abbrechen"></button><button type="button" id="vStandard" class="neben nur-erweitert" data-t="vStandard"></button><span class="fuellen"></span><button id="vAnlegen" class="haupt" data-t="anlegen"></button></div>
+            <p id="vMeldung" class="leise klein"></p>
+          </div>
+        </div>
+        <div class="block quelle-block">
+          <h2 data-t="quelle"></h2>
+          <select id="quelle"></select>
+          <div class="zeile"><button id="quelleSuchen" class="neben" data-t="aktualisieren"></button><button id="modelleLaden" class="neben" data-t="modelleLaden"></button></div>
+          <p id="quelleMeldung" class="leise klein"></p>
+        </div>
+      </aside>
+      <section class="start-seite" id="startSeite">
+        <div class="start-karte">
+          <h3 data-t="startFunkeTitel"></h3>
+          <p class="leise" id="startFunkeText"></p>
+          <div class="serial-bilder" id="serialBilder">
+            <figure>
+              <svg viewBox="0 0 120 70" aria-hidden="true"><rect x="4" y="24" width="56" height="22" rx="4" class="sb-linie"/><rect x="60" y="29" width="18" height="12" rx="2" class="sb-akzent"/><path d="M78 35 H116" class="sb-kabel"/></svg>
+              <figcaption data-t="serialBild1"></figcaption>
+            </figure>
+            <figure>
+              <svg viewBox="0 0 120 70" aria-hidden="true"><rect x="10" y="6" width="100" height="58" rx="6" class="sb-linie"/><rect x="22" y="16" width="76" height="16" rx="8" class="sb-flaeche"/><rect x="22" y="38" width="76" height="16" rx="8" class="sb-akzent"/><text x="60" y="50" text-anchor="middle" class="sb-text">Serial</text><text x="60" y="28" text-anchor="middle" class="sb-text hell">Storage</text></svg>
+              <figcaption data-t="serialBild2"></figcaption>
+            </figure>
+          </div>
+          <button id="startFunke" class="neben"></button>
+        </div>
+        <div class="start-karte">
+          <h3 data-t="startVorbereitenTitel"></h3>
+          <p class="leise" data-t="startVorbereitenText"></p>
+          <button id="startVorbereiten" class="neben" data-t="startVorbereitenKnopf"></button>
+          <p class="leise klein" id="startVorbereitete"></p>
+        </div>
+      </section>
+    </section>
     <section class="editor" id="editor" hidden>
       <div class="editor-kopf">
         <div><strong id="modellName"></strong> <span id="modellUnter" class="leise"></span></div>
         <nav class="unterreiter">
-          <button class="aktiv" data-unter="anordnung" data-t="anordnung"></button>
-          <button data-unter="grenzen" data-t="grenzenEinstellungen"></button>
-          <button data-unter="uebertragen" data-t="uebertragen"></button>
-          <span class="verlauf-knoepfe"><button id="rueckgaengig" data-t="rueckgaengig" disabled></button><button id="wiederholen" data-t="wiederholen" disabled></button></span>
+          <button class="aktiv" data-unter="anordnung" data-t="reiterAussehen"></button>
+          <button data-unter="grenzen" data-t="reiterGrenzen"></button>
+          <button data-unter="uebertragen" data-t="uebertragen" hidden></button>
         </nav>
-        <span id="zaehlung" class="leise klein"></span>
+        <span id="zaehlung" class="leise klein nur-erweitert"></span>
+      </div>
+
+      <div class="unter" id="unterGalerie" hidden>
+        <div class="galerie" id="galerie"></div>
       </div>
 
       <div class="unter" id="unterAnordnung">
-        <div class="werkzeuge">
+        <div class="werkzeuge einfach">
+          <span class="umschalter" id="ansichtKnoepfe"></span>
+          <span class="umschalter" id="seitenKnoepfe"></span>
+          <span class="umschalter" id="designKnoepfe"><button data-design="dunkel" data-t="designDunkel"></button><button data-design="hell" data-t="designHell"></button></span>
+          <span class="verlauf-knoepfe"><button id="rueckgaengig" class="neben" data-t="rueckgaengig" disabled></button><button id="wiederholen" class="neben" data-t="wiederholen" disabled></button></span>
+        </div>
+        <div class="werkzeuge nur-erweitert">
           <label data-t="ansicht"></label><select id="ansicht"></select>
           <button id="platzNeu" class="neben" data-t="platzNeu"></button>
-          <button id="platzWeg" class="neben" data-t="platzWeg" disabled></button>
+          <button id="platzWeg" class="neben loeschen" data-t="platzWeg" disabled></button>
           <button id="anordnenKnopf" class="neben" data-t="anordnen"></button>
           <select id="anordnenArt" aria-label="Art">
             <option value="gleich" data-t="artGleich"></option>
@@ -170,7 +218,7 @@
           <button id="zentrieren" class="neben" data-t="zentrieren" disabled></button>
           <span id="anordnungMeldung" class="leise klein"></span>
         </div>
-        <div class="werkzeuge">
+        <div class="werkzeuge nur-erweitert">
           <label data-t="preset"></label><select id="presetWahl"></select>
           <button id="presetAnwenden" class="neben" data-t="presetAnwenden"></button>
           <span id="dekoWerkzeuge"><label data-t="schmuck"></label>
@@ -192,58 +240,63 @@
 
       <div class="unter" id="unterGrenzen" hidden>
         <div class="werkzeuge">
-          <label data-t="vorlage"></label><select id="vorlage"></select>
-          <button id="vorlageLaden" class="neben" data-t="vorlageLaden"></button>
-          <input id="vorlageName" type="text" maxlength="40" data-tp="vorlageName">
-          <button id="vorlageSpeichern" class="neben" data-t="vorlageSpeichern"></button>
           <label data-t="vonModell"></label><select id="vonModell"></select>
-          <button id="vonModellKopieren" class="neben" data-t="kopieren"></button>
+          <button id="vonModellKopieren" class="neben" data-t="uebernehmen"></button>
           <span id="vorbereitungZeile"><label data-t="vonVorbereitet"></label><select id="vonVorbereitet"></select>
           <button id="vonVorbereitetKopieren" class="neben" data-t="uebernehmen"></button></span>
+          <span class="zusammen nur-erweitert"><label data-t="vorlage"></label><select id="vorlage"></select>
+          <button id="vorlageLaden" class="neben" data-t="vorlageLaden"></button>
+          <input id="vorlageName" type="text" maxlength="40" data-tp="vorlageName">
+          <button id="vorlageSpeichern" class="neben" data-t="vorlageSpeichern"></button></span>
         </div>
-        <h2 data-t="grenzwerte"></h2>
-        <p class="leise klein" data-t="tonBleibt"></p>
-        <div id="motorAusBand" class="motor-aus-band" role="alert" hidden></div>
-        <table class="tabelle" id="tabGrenzen"></table>
-        <h2 data-t="werteAnpassen"></h2>
-        <table class="tabelle" id="tabWerte"></table>
-        <h2 data-t="einstellungen"></h2>
-        <table class="tabelle" id="tabEinstellungen"></table>
+        <div id="grenzenGruppen" class="gruppen"></div>
+        <div id="grenzenTeil" class="gruppen-teil">
+          <p class="leise klein" data-t="tonBleibt"></p>
+          <div id="motorAusBand" class="motor-aus-band" role="alert" hidden></div>
+          <table class="tabelle" id="tabGrenzen"></table>
+        </div>
+        <div id="werteTeil" class="gruppen-teil"><table class="tabelle" id="tabWerte"></table></div>
+        <table class="tabelle" id="tabEinstellungen" hidden></table>
       </div>
 
       <div class="unter" id="unterUebertragen" hidden>
-        <p id="zielText"></p>
-        <p id="exportZeile" hidden><label data-t="exportZiel"></label> <select id="exportZiel"></select></p>
-        <p><button id="exportDateiKnopf" class="neben" data-t="exportDatei"></button> <span class="leise klein" data-t="exportDateiHilfe"></span></p>
-        <label class="haken" id="funkeUebernehmenZeile" hidden><input id="funkeUebernehmen" type="checkbox" checked> <span data-t="funkeUebernehmen"></span></label>
-        <label class="haken" id="symboleLoeschenZeile" hidden><input id="symboleLoeschen" type="checkbox"> <span id="symboleLoeschenText"></span></label>
-        <details id="symboleListe" class="leise klein" hidden><summary data-t="symboleNamenZeigen"></summary><p id="symboleNamen"></p></details>
-        <p id="funkeHinweis" class="leise klein"></p>
-        <p class="haken"><span data-t="fuerWen"></span> <select id="fuerAlle"><option value="modell" data-t="nurDiesesModell"></option><option value="alle" data-t="alleModelle"></option></select> <span id="fuerAlleHinweis" class="leise klein"></span></p>
-        <button id="uebertragenKnopf" class="haupt" data-t="uebertragenKnopf"></button>
-        <ol id="schritte" class="schritte"></ol>
-        <p><button id="schnelltestKnopf" class="neben" data-t="schnelltest"></button> <span class="leise klein" data-t="schnelltestHinweis"></span></p>
-        <ul id="schnelltestListe" class="schritte"></ul>
+        <div class="funke-karte">
+          <p id="zielText"></p>
+          <p id="exportZeile" hidden><label data-t="exportZiel"></label> <select id="exportZiel"></select></p>
+          <label class="haken" id="funkeUebernehmenZeile" hidden><input id="funkeUebernehmen" type="checkbox" checked> <span data-t="funkeUebernehmen"></span></label>
+          <label class="haken" id="symboleLoeschenZeile" hidden><input id="symboleLoeschen" type="checkbox"> <span id="symboleLoeschenText"></span></label>
+          <details id="symboleListe" class="leise klein" hidden><summary data-t="symboleNamenZeigen"></summary><p id="symboleNamen"></p></details>
+          <p id="funkeHinweis" class="leise klein"></p>
+          <p class="haken nur-erweitert"><span data-t="fuerWen"></span> <select id="fuerAlle"><option value="modell" data-t="nurDiesesModell"></option><option value="alle" data-t="alleModelle"></option></select> <span id="fuerAlleHinweis" class="leise klein"></span></p>
+          <ol id="schritte" class="schritte"></ol>
+          <p><button id="schnelltestKnopf" class="neben" data-t="schnelltest"></button> <span class="leise klein" data-t="schnelltestHinweis"></span></p>
+          <ul id="schnelltestListe" class="schritte"></ul>
+          <p class="nebenweg"><button id="exportDateiKnopf" class="neben" data-t="exportDatei"></button> <span class="leise klein" data-t="exportDateiHilfe"></span></p>
+        </div>
       </div>
-      <div class="waechter" id="waechter"></div>
+      <div class="waechter nur-erweitert" id="waechter"></div>
     </section>
-    <section class="start-seite" id="startSeite">
-      <div class="start-karte">
-        <h3 data-t="startFunkeTitel"></h3>
-        <p class="leise" id="startFunkeText"></p>
-        <button id="startFunke" class="haupt"></button>
+    </div>
+    <footer class="fuss" id="fuss">
+      <div id="meldezeile" class="meldezeile" role="status" aria-live="polite"></div>
+      <div class="fuss-knoepfe">
+        <button id="fussNeben" class="neben"></button>
+        <span class="fuellen"></span>
+        <button id="fussHaupt" class="haupt"></button>
+        <button id="uebertragenKnopf" class="haupt" data-t="uebertragenKnopf" hidden></button>
       </div>
-      <div class="start-karte">
-        <h3 data-t="startVorbereitenTitel"></h3>
-        <p class="leise" data-t="startVorbereitenText"></p>
-        <button id="startVorbereiten" class="haupt" data-t="startVorbereitenKnopf"></button>
-        <p class="leise klein" id="startVorbereitete"></p>
-      </div>
-    </section>
+    </footer>
   </main>
+  <dialog id="rueckfrage" class="rueckfrage">
+    <h2 id="rfTitel"></h2>
+    <p id="rfSatz"></p>
+    <div class="zeile"><button id="rfNein" class="neben" data-t="abbrechen"></button><span class="fuellen"></span><button id="rfJa" class="haupt" data-t="ja"></button></div>
+  </dialog>
   <script src="app.js"></script>
+  <script src="linie.js"></script>
   <script src="lua-vorschau.js"></script>
   <script src="studio.js"></script>
+  <script src="ablauf.js"></script>
   <script src="protokoll.js"></script>
   <script src="tour.js"></script>
   <script src="steuerung.js"></script>

@@ -4,6 +4,7 @@
 
 Alle Änderungen: [CHANGELOG.md](../../CHANGELOG.md). Releases: siehe GitHub-Releases dieses Repos.
 
+- 0.18.0 (20 Dec 2026): einfache Bedienung in vier Schritten (Modell, Preset, Anpassen, Auf die Funke), Presets als Bilder, Werte tauschen statt Felder setzen, Verbindung als Pille, Schalter «Erweitert» für die Profi-Funktionen, Rückfragen wie in den Luas, Electric 0.15.0, Tutorial mit 4 Schritten
 - 0.17.1 (5 Dec 2026)
 - 0.17.0 (5 Dec 2026, erste stabile Version)
 - 0.16.3 (29 Nov 2026)
