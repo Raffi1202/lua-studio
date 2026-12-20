@@ -970,8 +970,17 @@
   STILE.heli_alt = STILE.heli
   STILE.heli = { ...STILE.electric, name: 'Heli 1.21.0', kurz: null, regeln: { kopf: 'heli', seiten: 3, zaehler: false },
     texte: { de: { ...LINIE_TEXTE.de, gov: 'AKTIV' }, en: { ...LINIE_TEXTE.en, gov: 'ACTIVE' } } }
+  // Gas Engine ECU 1.18.0 / Carb 0.18.0 nach der Linie (kopf.lua, kompakt.lua): Zustand OK · «MOTOR LÄUFT», kompakt
+  // OK · «LÄUFT», keine Zählertaste; Zylinder- und Tank-Plätze zeichnen die Routinen von Seite 1 (hier wie bisher gasPlatz).
+  // Muss nach GAS_KOPF_* stehen.
+  for (const [lua, name] of [['gas_ecu', 'Gas Engine ECU 1.18.0'], ['gas_carb', 'Gas Engine Carb 0.18.0']]) {
+    STILE[lua + '_alt'] = STILE[lua]
+    STILE[lua] = { ...STILE.electric, name, kurz: null, regeln: { kopf: 'gas', seiten: 3, zaehler: false },
+      platz: (svg, b, h, q, k) => (q.darstellung === 'zylinder' || q.darstellung === 'tank' ? gasPlatz : liniePlatz)(svg, b, h, q, k),
+      texte: { de: { ...LINIE_TEXTE.de, ...GAS_DE, motor: GAS_KOPF_DE.motor, scharf: GAS_KOPF_DE.ok }, en: { ...LINIE_TEXTE.en, ...GAS_EN, motor: GAS_KOPF_EN.motor, scharf: GAS_KOPF_EN.ok } } }
+  }
   // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
-  const LINIE_AB = { electric: '0.15.0', heli: '1.21.0' }
+  const LINIE_AB = { electric: '0.15.0', heli: '1.21.0', gas_ecu: '1.18.0', gas_carb: '0.18.0' }
   const kleiner = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false }
   function stil(lua, version) {
     if (LINIE_AB[lua] && version && kleiner(version, LINIE_AB[lua])) return STILE[lua + '_alt'] || null

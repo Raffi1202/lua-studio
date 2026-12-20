@@ -145,6 +145,37 @@
     }))
   }
 
+  // Gas Engine ECU / Carb (seite1.lua, kompakt.lua der Linie). Vollbild: drei Kästen ZYLINDER, DREHZAHL, KRAFTSTOFF
+  // (247 / 282 / 247 von 776), darunter die Fusszeile Höhe, Steigen, Speed (56 hoch). Die freie Fläche beginnt bei Gas
+  // unter der eigenen Kopfzeile (ansicht.lua «oben»: Vollbild 80 bzw. mindestens 52, Kompakt 36 bzw. mindestens 23).
+  // Kompakt: vier Ringe, zwei Reihen mit je vier Feldern wie kompakt.lua.
+  function gasOben(W, H) {
+    if (H < W * 0.5) return max(23, floor(36 * min(W / 784, H / 316) + 0.5))
+    return max(52, floor(80 * min(W / 800, H / 480)))
+  }
+  function gasVollbild(W, H, d) {
+    const L = layout(W, H), g = L.gp, s = L.s
+    const top = max(L.y0, gasOben(W, H))
+    const fh = floor(56 * s), fy = H - g - fh, h = fy - g - top
+    const frei = W - 4 * g, b1 = floor(frei * 247 / 776), b2 = frei - 2 * b1
+    const x2 = g + b1 + g, x3 = x2 + b2 + g
+    const pl = [
+      platz(flaeche(g, top, b1, h), 'lua:cht_max', 'zylinder', d.wertArt),
+      platz(flaeche(x2, top, b2, h), 'lua:rpm', 'ring', d.wertArt),
+      platz(flaeche(x3, top, b1, h), 'lua:tank_proz', 'tank', d.wertArt),
+    ]
+    const fb = (W - 4 * g) / 3
+    d.fuss.forEach((w, i) => pl.push(platz(flaeche(g + i * (fb + g), fy, fb, fh), w, 'zahl', d.wertArt)))
+    return { breite: W, hoehe: H, plaetze: pl }
+  }
+  function gasPresets(d) {
+    return [{ s: 'original', name: { de: 'Original', en: 'Original' },
+      hinweis: { de: 'Die Seite «Motor» des Luas: Zylinder, Drehzahl und Kraftstoff, darunter Höhe, Steigen und Speed; kompakt vier Ringe und acht Felder.',
+        en: 'The «Engine» page of the Lua: cylinders, RPM and fuel, below them altitude, climb and speed; compact four rings and eight fields.' },
+      ansichten: [kompakt(...KOMPAKT[0], { ...d, kompaktErste: 'zahl' }), ...VOLLBILD.map(([W, H]) => gasVollbild(W, H, d)),
+        ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, { ...d, kompaktErste: 'zahl' }))] }]
+  }
+
   // ---------- Je Lua ----------
   // ab: Version, ab der das Lua nach der Linie zeichnet (Vorschau, Presets, reservierte Flächen gelten ab dort)
   // seiten: Seitenfolge wie der Seitenzähler der Funke (1 Hauptseite, 2 Elektrik, 3 Flüge, dann eigene Seiten)
@@ -233,6 +264,30 @@
     },
   }
 
+  // Gas Engine ECU 1.18.0 / Carb 0.18.0: nur das Preset «Original» (Seite «Motor»). Die Seiten 2 «Elektrik» und
+  // 3 «Flüge» zeichnet das Lua selbst; Lua-Studio zeigt von ihnen keine Vorschau. Gruppen wie felder.lua M.gruppen.
+  function gasEintrag(ab, kompaktFelder, ohne) {
+    const e = {
+      ab,
+      seiten: [{ n: 1, name: { de: 'Motor', en: 'Engine' } }],
+      menue: ['Motor', 'Kraftstoff', 'Akkus (Zellen- oder Spannungssensor)', 'Motor: Grenzwerte (0 = aus)', 'grenzen', 'Warnungen', 'Schalter', 'Felder und Skalen', 'Anzeige'],
+      gruppen: [
+        { name: { de: 'Motor', en: 'Engine' }, werte: ['rpm', 'cht1', 'cht2', 'cht3', 'cht4', 'cht5', 'cht_max', 'cht_diff', 'druck', 'ecu_v', 'gas', 'laufzeit', 'zustand', 'zuendung'] },
+        { name: { de: 'Kraftstoff', en: 'Fuel' }, werte: ['tank_proz', 'tank_ml', 'restzeit', 'fluss', 'verbrauch'] },
+        { name: { de: 'Flug und Empfang', en: 'Flight and reception' }, werte: ['hoehe', 'vario', 'speed', 'rssi', 'rx1_rssi', 'rx2_rssi', 'rx_batt'] },
+        { name: { de: 'Akkus', en: 'Batteries' }, werte: ['akku1_zelle', 'akku1_v', 'akku2_zelle', 'akku2_v', 'akku3_zelle', 'akku3_v', 'akku_diff', 'kanalstrom_max'] },
+      ],
+      wertArt: {},
+      presets: { art: 'gas', ringe: ['lua:rpm', 'lua:cht_max', 'lua:tank_proz', 'lua:akku1_zelle'], kompakt: kompaktFelder,
+        fuss: ['lua:hoehe', 'lua:vario', 'lua:speed'] },
+    }
+    // Werte, die das Lua nicht kennt (Carb: kein Kraftstoffdruck, keine ECU-Spannung), aus den Gruppen nehmen
+    for (const g of e.gruppen) g.werte = g.werte.filter((w) => !(ohne || []).includes(w))
+    return e
+  }
+  LUAS.gas_ecu = gasEintrag('1.18.0', ['lua:druck', 'lua:ecu_v', 'lua:cht_diff', 'lua:fluss', 'lua:verbrauch', 'lua:gas', 'lua:hoehe', 'lua:vario'])
+  LUAS.gas_carb = gasEintrag('0.18.0', ['lua:cht_diff', 'lua:fluss', 'lua:verbrauch', 'lua:gas', 'lua:hoehe', 'lua:vario', 'lua:speed', 'lua:rx_batt'], ['druck', 'ecu_v'])
+
   function versionKleiner(a, b) {
     const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number)
     for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0)
@@ -247,6 +302,7 @@
   function presets(lua) {
     const l = LUAS[lua]
     if (!l || !l.presets) return null
+    if (l.presets.art === 'gas') return gasPresets({ ...l.presets, wertArt: l.wertArt })
     return ringPresets({ ...l.presets, wertArt: l.wertArt }, l.hinweise)
   }
 

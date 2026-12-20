@@ -77,7 +77,7 @@ test('Electric: Zusatzzeile, Bereich und Farbe gehören zum Wert (wandern beim T
   assert.deepStrictEqual(akku.farbe, [139, 194, 24])
 })
 
-test('Versionsweiche: Linie erst ab Electric 0.15.0 und Heli 1.21.0, andere Luas noch nicht', () => {
+test('Versionsweiche: Linie erst ab Electric 0.15.0, Heli 1.21.0 und Gas Engine 1.18.0 / 0.18.0, andere Luas noch nicht', () => {
   assert.strictEqual(LINIE.istLinie('electric', '0.14.1'), false)
   assert.strictEqual(LINIE.istLinie('electric', '0.15.0'), true)
   assert.strictEqual(LINIE.istLinie('electric', null), true)
@@ -85,7 +85,12 @@ test('Versionsweiche: Linie erst ab Electric 0.15.0 und Heli 1.21.0, andere Luas
   assert.strictEqual(LINIE.istLinie('heli', '1.21.0'), true)
   assert.deepStrictEqual(S.presets(HELI_NEU).map((x) => x.s), ['original', 'gross', 'viele'])
   assert.ok(S.presets(HELI_ALT).some((x) => x.s === 'original'), 'Heli 1.20.0: bisherige Vorlage')
-  for (const l of ['jet', 'glider', 'dlg', 'gas_ecu', 'gas_carb']) { assert.strictEqual(LINIE.istLinie(l, '9.9.9'), false); assert.strictEqual(LINIE.presets(l), null) }
+  for (const l of ['jet', 'glider', 'dlg']) { assert.strictEqual(LINIE.istLinie(l, '9.9.9'), false); assert.strictEqual(LINIE.presets(l), null) }
+  for (const [l, vor, ab] of [['gas_ecu', '1.17.0', '1.18.0'], ['gas_carb', '0.17.0', '0.18.0']]) {
+    assert.strictEqual(LINIE.istLinie(l, vor), false, l)
+    assert.strictEqual(LINIE.istLinie(l, ab), true, l)
+    assert.deepStrictEqual(LINIE.presets(l).map((x) => x.s), ['original'], l)
+  }
   // Studio-Kern: Presets aus der Linie, «Standard des Luas» entfällt
   assert.deepStrictEqual(S.presets(NEU).map((x) => x.s), ['original', 'gross', 'viele'])
   assert.ok(S.presets(ALT).some((x) => x.s === 'original'), 'alte Beschreibung: bisherige Vorlage')
@@ -183,11 +188,21 @@ for (const [lua, alt, version] of [['gas_ecu', 'gas_ecu-1.17.0', '1.18.0'], ['ga
     const ohne = (e) => { const x = { ...e }; delete x.gruppe; return JSON.stringify(x) }
     assert.deepStrictEqual(new Set(N.einstellungen.map((e) => e.s)), new Set(A.einstellungen.map((e) => e.s)))
     for (const e of A.einstellungen) assert.strictEqual(ohne(N.einstellungen.find((x) => x.s === e.s)), ohne(e), e.s)
-    for (const k of ['werte', 'standard', 'reserviert', 'darstellungenExtra', 'formate']) assert.deepStrictEqual(N[k], A[k], k)
+    for (const k of ['werte', 'reserviert', 'darstellungenExtra', 'formate']) assert.deepStrictEqual(N[k], A[k], k)
+    assert.deepStrictEqual(N.standard.grenzen, A.standard.grenzen)
+    // Standard = Preset «Original» der Linie (784 × 316 und 800 × 480)
+    const o = LINIE.presets(lua)[0]
+    assert.deepStrictEqual(N.standard.ansichten.map((x) => JSON.stringify(x)),
+      o.ansichten.filter((x) => (x.breite === 784 && x.hoehe === 316) || (x.breite === 800 && x.hoehe === 480)).map((x) => JSON.stringify(x)))
     // felder.lua M.gruppen (Linie): Gruppen mit Studio-Einstellungen in dieser Reihenfolge, jede Einstellung genau in einer
     assert.deepStrictEqual([...new Set(N.einstellungen.map((e) => e.gruppe.de))], ['Motor', 'Kraftstoff', 'Akkus (Zellen- oder Spannungssensor)',
       'Motor: Grenzwerte (0 = aus)', 'Warnungen', 'Schalter', 'Felder und Skalen', 'Anzeige'])
     for (const e of N.einstellungen) assert.ok(e.gruppe.de && e.gruppe.en, e.s)
+    assert.deepStrictEqual([...new Set(N.einstellungen.map((e) => e.gruppe.de))], LINIE.LUAS[lua].menue.filter((g) => g !== 'grenzen'))
+    // Werte der Wertegruppen und der Presets gibt es alle in der Beschreibung
+    const werte = new Set(N.werte.map((w) => w.s))
+    for (const g of LINIE.LUAS[lua].gruppen) for (const w of g.werte) assert.ok(werte.has(w), w)
+    for (const a of o.ansichten) for (const q of a.plaetze) assert.ok(werte.has(q.w.replace(/^lua:/, '')), `${a.breite} ${q.w}`)
     const projekt = S.neuesProjekt(A, { fenster: [{ breite: 784, hoehe: 316 }, { breite: 800, hoehe: 480 }] })
     projekt.einstellungen.tank = 1200; projekt.einstellungen.zyl_anz = 2
     const meta = (b) => ({ funke: 'X', modell: 'Test', luaVersion: A.luaVersion, formate: [1], immerAlarm: [], extra: [],
@@ -198,3 +213,30 @@ for (const [lua, alt, version] of [['gas_ecu', 'gas_ecu-1.17.0', '1.18.0'], ['ga
     assert.strictEqual(F.bauen(S.dateiDaten(projekt, meta(N))).text, a)
   })
 }
+
+test('Presets Gas Engine: nur «Original» wie Seite 1 (ansicht.lua, kompakt.lua), sauber auf dem Raster', () => {
+  for (const lua of ['gas_ecu', 'gas_carb']) {
+    const N = JSON.parse(fs.readFileSync(path.join(__dirname, `../src/luas/${lua}.json`), 'utf8'))
+    const p = LINIE.presets(lua)
+    assert.strictEqual(p.length, 1)
+    // Mindestgrössen: Linie, dazu Zylinder und Tank aus der Beschreibung
+    const MIN = { ...LINIE.MINDEST }
+    for (const [d, x] of Object.entries(N.darstellungenExtra)) if (x.min) MIN[d] = [x.min.b, x.min.h]
+    for (const a of p[0].ansichten) {
+      const f = a.breite / 800
+      a.plaetze.forEach((q, i) => {
+        const [mb, mh] = MIN[q.darstellung]
+        assert.ok(q.b >= Math.round(mb * f) && q.h >= Math.round(mh * f), `${lua} ${a.breite} Platz ${i} Mindestgrösse`)
+        assert.ok(q.x >= 0 && q.y >= 0 && q.x + q.b <= a.breite && q.y + q.h <= a.hoehe, `${lua} ${a.breite} Platz ${i} im Bild`)
+        a.plaetze.forEach((o, j) => { if (j > i) assert.ok(!ueberlappt(q, o), `${lua} ${a.breite} ${i}/${j} überlappen`) })
+        // Reserviert wie in der Beschreibung des Luas (ansicht.lua «oben»)
+        for (const r of N.reserviert.filter((z) => z.breite === a.breite && z.hoehe === a.hoehe)) assert.ok(!ueberlappt(q, r), `${lua} ${a.breite} Platz ${i} reserviert`)
+      })
+    }
+    assert.strictEqual(p[0].ansichten.length, 6)
+    const v = p[0].ansichten.find((a) => a.breite === 800)
+    assert.deepStrictEqual(v.plaetze.slice(0, 3).map((q) => [q.w, q.darstellung]), [['lua:cht_max', 'zylinder'], ['lua:rpm', 'ring'], ['lua:tank_proz', 'tank']])
+    const k = p[0].ansichten.find((a) => a.breite === 784)
+    assert.strictEqual(k.plaetze.length, 12)
+  }
+})

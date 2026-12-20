@@ -1821,7 +1821,7 @@
       "x": 5,
       "y": 41,
       "b": 189,
-      "h": 135,
+      "h": 144,
       "w": "lua:rpm",
       "darstellung": "ring"
      },
@@ -1829,88 +1829,142 @@
       "x": 199,
       "y": 41,
       "b": 189,
-      "h": 135,
+      "h": 144,
       "w": "lua:cht_max",
       "darstellung": "ring"
      },
      {
-      "x": 393,
+      "x": 394,
       "y": 41,
       "b": 189,
-      "h": 135,
+      "h": 144,
       "w": "lua:tank_proz",
       "darstellung": "ring"
      },
      {
-      "x": 587,
+      "x": 589,
       "y": 41,
       "b": 189,
-      "h": 135,
+      "h": 144,
       "w": "lua:akku1_zelle",
       "darstellung": "ring"
      },
      {
       "x": 5,
-      "y": 181,
+      "y": 190,
       "b": 189,
-      "h": 62,
+      "h": 58,
       "w": "lua:druck",
       "darstellung": "zahl"
      },
      {
       "x": 199,
-      "y": 181,
+      "y": 190,
       "b": 189,
-      "h": 62,
+      "h": 58,
       "w": "lua:ecu_v",
       "darstellung": "zahl"
      },
      {
-      "x": 393,
-      "y": 181,
+      "x": 394,
+      "y": 190,
       "b": 189,
-      "h": 62,
+      "h": 58,
       "w": "lua:cht_diff",
       "darstellung": "zahl"
      },
      {
-      "x": 587,
-      "y": 181,
+      "x": 589,
+      "y": 190,
       "b": 189,
-      "h": 62,
+      "h": 58,
       "w": "lua:fluss",
       "darstellung": "zahl"
      },
      {
       "x": 5,
-      "y": 248,
+      "y": 253,
       "b": 189,
-      "h": 62,
+      "h": 58,
       "w": "lua:verbrauch",
       "darstellung": "zahl"
      },
      {
       "x": 199,
-      "y": 248,
+      "y": 253,
       "b": 189,
-      "h": 62,
+      "h": 58,
       "w": "lua:gas",
       "darstellung": "zahl"
      },
      {
-      "x": 393,
-      "y": 248,
+      "x": 394,
+      "y": 253,
       "b": 189,
-      "h": 62,
+      "h": 58,
       "w": "lua:hoehe",
       "darstellung": "zahl"
      },
      {
-      "x": 587,
-      "y": 248,
+      "x": 589,
+      "y": 253,
       "b": 189,
-      "h": 62,
+      "h": 58,
       "w": "lua:vario",
+      "darstellung": "zahl"
+     }
+    ]
+   },
+   {
+    "breite": 800,
+    "hoehe": 480,
+    "plaetze": [
+     {
+      "x": 6,
+      "y": 82,
+      "b": 247,
+      "h": 330,
+      "w": "lua:cht_max",
+      "darstellung": "zylinder"
+     },
+     {
+      "x": 259,
+      "y": 82,
+      "b": 282,
+      "h": 330,
+      "w": "lua:rpm",
+      "darstellung": "ring"
+     },
+     {
+      "x": 547,
+      "y": 82,
+      "b": 247,
+      "h": 330,
+      "w": "lua:tank_proz",
+      "darstellung": "tank"
+     },
+     {
+      "x": 6,
+      "y": 418,
+      "b": 258,
+      "h": 56,
+      "w": "lua:hoehe",
+      "darstellung": "zahl"
+     },
+     {
+      "x": 270,
+      "y": 418,
+      "b": 258,
+      "h": 56,
+      "w": "lua:vario",
+      "darstellung": "zahl"
+     },
+     {
+      "x": 535,
+      "y": 418,
+      "b": 258,
+      "h": 56,
+      "w": "lua:speed",
       "darstellung": "zahl"
      }
     ]

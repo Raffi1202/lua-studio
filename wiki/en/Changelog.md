@@ -4,7 +4,7 @@
 
 All changes: [CHANGELOG.md](../../CHANGELOG.md) (German). Releases: see the GitHub releases of this repository.
 
-- 0.18.0 (20 Dec 2026): simple operation in four steps (Model, Preset, Adjust, To the radio), presets as pictures, swap values instead of placing fields, radio connection as a pill, «Advanced» switch for the pro functions, questions like in the Luas, Electric 0.15.0 and Heli 1.21.0 on the uniform line, Gas Engine 1.18.0 / 0.18.0 with the menu groups, tutorial with 4 steps
+- 0.18.0 (20 Dec 2026): simple operation in four steps (Model, Preset, Adjust, To the radio), presets as pictures, swap values instead of placing fields, radio connection as a pill, «Advanced» switch for the pro functions, questions like in the Luas, Electric 0.15.0, Heli 1.21.0 and Gas Engine 1.18.0 / 0.18.0 on the uniform line (with the menu groups), tutorial with 4 steps
 - 0.17.1 (5 Dec 2026)
 - 0.17.0 (5 Dec 2026, first stable release)
 - 0.16.3 (29 Nov 2026)
