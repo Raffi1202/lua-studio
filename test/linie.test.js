@@ -90,6 +90,12 @@ test('Versionsweiche: Linie erst ab Electric 0.15.0, Heli 1.21.0 und Gas Engine 
     assert.strictEqual(LINIE.istLinie(l, vor), false, l)
     assert.strictEqual(LINIE.istLinie(l, ab), true, l)
     assert.deepStrictEqual(LINIE.presets(l).map((x) => x.s), ['original'], l)
+    // Studio-Kern: neue Beschreibung nur «Original» der Linie, alte Beschreibung bisherige Vorlagen
+    const N = JSON.parse(fs.readFileSync(path.join(__dirname, `../src/luas/${l}.json`), 'utf8'))
+    const A = JSON.parse(fs.readFileSync(path.join(__dirname, `eingefroren/${l}-${vor}.json`), 'utf8'))
+    assert.deepStrictEqual(S.presets(N).map((x) => x.s), ['original'], l)
+    assert.deepStrictEqual(S.presets(A).map((x) => x.s), ['original', 'standard'], l)
+    assert.ok(S.presets(A)[0].ansichten.find((a) => a.breite === 800).plaetze.some((q) => q.darstellung === 'zylinder'), l)
   }
   // Studio-Kern: Presets aus der Linie, «Standard des Luas» entfällt
   assert.deepStrictEqual(S.presets(NEU).map((x) => x.s), ['original', 'gross', 'viele'])

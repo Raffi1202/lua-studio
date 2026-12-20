@@ -56,7 +56,8 @@ test('Vorschau: Kopfleiste in der Werkseinstellung jedes Luas', () => {
   assert.match(kopf('heli'), /pillen: \[pOk\(T, 112\), \{ t: T\.gov, f: 'gruen', voll: false \}, \{ t: T\.scharf, f: 'akzent', voll: true \}\], felder: \[VFR, 'akku'\]/)
   assert.match(kopf('glider'), /seiten: 3, pillen: \[pOk\(T, 112\), pPhase\(T\), \{ t: W < 560 \? T\.motorAusK : T\.motorAus, f: 'gruen', voll: false \}\], felder: \[VFR, \['', k\.zeit \|\| '4:26'\]\]/)
   assert.match(kopf('dlg'), /pillen: \[pOk\(T, 112\), pPhase\(T\)\], felder: \[VFR, \['#', '5'\]\]/)
-  assert.match(kopf('gas'), /pillen: \[pOk\(T, 112\), \{ t: T\.motor, f: 'akzent', voll: true \}\], felder: \[VFR, \['', k\.zeit \|\| '4:26'\]\]/)
+  // Gas ab der Linie: unter 560 breit die Kurzform wie kopf.lua (L.klein, motorLaeuftK); der alte Stil hat kein motorK
+  assert.match(kopf('gas'), /pillen: \[pOk\(T, 112\), \{ t: W < 560 && T\.motorK \? T\.motorK : T\.motor, f: 'akzent', voll: true \}\], felder: \[VFR, \['', k\.zeit \|\| '4:26'\]\]/)
   // Masse aus kopf.lua: Leiste 44, Pille max(22, 28 s), Seitenzähler 10 s vom Rand, Felder nie links von 42 % (klein 50 %)
   assert.match(quelle, /const sb = floor\(44 \* s\), mitte = sb \/ 2/)
   assert.match(quelle, /const ph = max\(22, floor\(28 \* s\)\), py = floor\(\(sb - ph\) \/ 2\), gr = ph \* 0\.92 \/ \(1\.25 \* s\)/)
