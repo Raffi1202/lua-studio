@@ -23,6 +23,7 @@ New entries in English. Older entries in German.
 - **Older Lua on the radio:** if the radio runs a version before the uniform line (e.g. DLG 0.6.0, Heli 1.20.0, Jet 0.12.1), the gallery shows the same templates as Lua-Studio 0.17.x (e.g. «F3K contest»); on the line each preset appears once.
 - **Tabs «Look» / «Limits and settings»** with an accent line under the selected one; «Radio» instead of «display group» in the texts.
 - **Colours** of the program like the Luas in the dark theme.
+- **Preview:** bars on freely placed fields now have a frame like the presets.
 
 ## 0.17.1 (5 Dec 2026)
 
