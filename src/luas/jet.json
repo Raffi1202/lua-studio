@@ -7,8 +7,8 @@
  ],
  "beiMotorAus": true,
  "hinweis": {
-  "de": "Jet zeichnet oben die Kopfleiste und die Meldezeile selbst (kompakt: die Leiste), im Vollbild 800 × 480 dazu unten links die Zählertaste «Läufe». Im Vollbild ersetzt die Ansicht nur Seite 1; Seite 2 «Elektrik», Seite 3 «Läufe» und Seite 4 «Turbinen» zeichnet Jet selbst. Grenzwerte gelten je Wert, auch wenn er auf keinem Platz steht. Abschaltung und Turbinen-Ansagen sind fest.",
-  "en": "Jet draws the top bar and the message line itself (compact: the bar), in full screen 800 × 480 also the counter button «Runs» bottom left. In full screen the view replaces page 1 only; Jet draws page 2 «Electrics», page 3 «Runs» and page 4 «Turbines» itself. Limits apply per value, even if it is on no field. Shutdown and turbine announcements are fixed."
+  "de": "Jet zeichnet oben die Kopfleiste und die Meldezeile selbst (kompakt: die Leiste), im grossen Vollbild dazu unten links die Zählertaste «Läufe». Im Vollbild ersetzt die Ansicht nur Seite 1; Seite 2 «Elektrik», Seite 3 «Läufe» und Seite 4 «Turbinen» zeichnet Jet selbst. Grenzwerte gelten je Wert, auch wenn er auf keinem Platz steht. Abschaltung und Turbinen-Ansagen sind fest.",
+  "en": "Jet draws the top bar and the message line itself (compact: the bar), in the large full screen also the counter button «Runs» bottom left. In full screen the view replaces page 1 only; Jet draws page 2 «Electrics», page 3 «Runs» and page 4 «Turbines» itself. Limits apply per value, even if it is on no field. Shutdown and turbine announcements are fixed."
  },
  "reserviert": [
   {

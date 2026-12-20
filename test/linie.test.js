@@ -370,3 +370,45 @@ test('Ältere Lua-Version auf der Funke: dieselben Vorlagen wie Lua-Studio 0.17.
     assert.strictEqual(fs.readFileSync(path.join(__dirname, `../src/luas/vorher/${lua}.json`), 'utf8'), fs.readFileSync(path.join(__dirname, `eingefroren/${lua}-${v}.json`), 'utf8'), lua)
   }
 })
+
+// ---------- Beispielseiten wie die Simulatorbilder der Luas ----------
+test('Beispielseiten: Heli Seite 3 eigen, Carb mit Min. Zelle, Jet rot und 93 %', () => {
+  const alt = { window: global.window, document: global.document }
+  global.window = { LINIE }
+  global.document = { createElement: () => ({ getContext: () => ({ measureText: (t) => ({ width: t.length * 7 }) }) }), createElementNS: () => ({ setAttribute () {}, appendChild () {} }) }
+  try {
+    delete require.cache[require.resolve('../src/oberflaeche/lua-vorschau.js')]
+    require('../src/oberflaeche/lua-vorschau.js')
+    const V = global.window.LUA_VORSCHAU
+    const k = (lua) => { const st = V.stil(lua, null); return { st, T: st.texte.de, zahl: (x, d) => Number(x).toFixed(d).replace('.', ',') } }
+    // Heli: eigene Seite 3 wie «Heli - Sim 800x480 20 Flugliste» (acht Werte in vier Zeilen, «14 gesamt»)
+    const h = k('heli'), J = h.st.regeln.seite3Daten(h)
+    assert.strictEqual(J.zeilen, 4)
+    assert.strictEqual(J.rechtsOben, '14 gesamt')
+    assert.deepStrictEqual(J.D.map((d) => d[0]), ['Dauer', 'Verbrauch', 'Max. Drehzahl', 'Max. Strom', 'Max. Reglertemp.', 'Min. Zelle', 'Min. BEC', 'Akku am Ende'])
+    assert.deepStrictEqual(J.kopf, ['Nr', 'Dauer', 'mAh', 'Max °C'])
+    // Carb: neunter Wert «Min. Zelle» (Simulatorbild Carb 07), ECU «Min. ECU-Akku»
+    const c = k('gas_carb'), e = k('gas_ecu')
+    assert.deepStrictEqual(c.st.regeln.seite3Daten(c).D.at(-1), ['Min. Zelle', '3,84 V'])
+    assert.strictEqual(c.st.regeln.seite3Daten(c).D.length, 9)
+    assert.strictEqual(e.st.regeln.seite3Daten(e).D.at(-1)[0], 'Min. ECU-Akku')
+    // Jet: «Temperatur zu tief» und «Abschaltung» mit eigener Farbe
+    const j = k('jet'), JJ = j.st.regeln.seite3Daten(j)
+    assert.ok(JJ.D.find((d) => d[1] === 'Temperatur zu tief')[2])
+    assert.ok(JJ.e.find((r) => r[3] === 'Abschaltung')[5])
+  } finally { global.window = alt.window; global.document = alt.document }
+})
+
+test('Beschreibungen: keine Pixelzahlen in sichtbaren Texten (Name, Hinweis, Beschreibung)', () => {
+  const dir = path.join(__dirname, '../src/luas')
+  const sichtbar = []
+  const lauf = (o, schluessel) => {
+    if (typeof o === 'string') { if (['name', 'hinweis', 'beschreibung', 'text', 'titel'].includes(schluessel)) sichtbar.push(o); return }
+    if (o && typeof o === 'object') for (const [s, w] of Object.entries(o)) lauf(w, ['de', 'en'].includes(s) ? schluessel : s)
+  }
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+    sichtbar.length = 0
+    lauf(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), '')
+    for (const t of sichtbar) assert.ok(!/\d{3} ?[×x] ?\d{3}/.test(t), `${f}: ${t.slice(0, 80)}`)
+  }
+})

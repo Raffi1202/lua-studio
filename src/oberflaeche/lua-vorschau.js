@@ -338,7 +338,7 @@
   // Jet 0.11.0: ansicht.lua und zeichnen.lua wie Electric (gleiche Farben, Kacheln); anders sind die Turbinen-Pille
   // (Beispiel: läuft, grün), der Empfangsbalken im Kopf, die Kompaktleiste (36 statt 47) und das Feld «Läufe»
   STILE.jet = { ...ALT_ELECTRIC, name: 'Jet 0.11.0', regeln: { jet: true, kopf: 'jet', kompaktKopf: 36 },
-    texte: { de: { ok: 'OK', scharf: 'LÄUFT', empfang: 'Empfang', fluege: '8 Läufe' }, en: { ok: 'OK', scharf: 'RUNNING', empfang: 'Link', fluege: '8 runs' } } }
+    texte: { de: { ok: 'OK', scharf: 'LÄUFT', empfang: 'Empfang', fluege: '6 Läufe' }, en: { ok: 'OK', scharf: 'RUNNING', empfang: 'Link', fluege: '6 runs' } } }
 
   // Heli 1.20.0 (src/heli/ansicht.lua, kern.lua, kopf.lua): gleiche Farben und Kacheln; Titel mindestens 10 px, Einheit
   // im Ring tiefer (r·0,42) und nicht fett, Status-Wert grösser. Kopfleiste und Kompaktleiste wie Glider (Massstab
@@ -924,6 +924,8 @@
     } else {
       const bh = (komp ? 22 : 34) * s, my = (oben + unten) / 2
       Z.balken(x + 12 * s, my - bh / 2, b - 24 * s, bh, k.anteil, C.gruen)
+      // prozent: Ladestand zentriert unter dem Balken (Jet RX-AKKU 2 «93 %»)
+      if (k.prozent) Z.wert(x + b / 2, my + bh / 2 + (komp ? 12 : 18) * s, k.prozent, komp ? 13 : 16, C.weiss, 'middle', b - 24 * s, true)
     }
   }
 
@@ -939,21 +941,24 @@
     Z.text(g + 12 * s, ty, J && J.titel ? J.titel : T.flug.replace('%s', nr), tg, C.weiss, 'start', bl - 24 * s, true)
     const D = J ? J.D : [[T.dauer, '6:48'], [T.dVerbrauch, '2950 mAh'], [T.dEnergie, k.zahl(66.7, 1) + ' Wh'], [T.dStrom, '92 A'], [T.dLeistung, '2010 W'],
       [T.dTemp, '61 °C'], [T.dHoehe, '98 m'], [T.dSpeed, '142 km/h'], [T.dZelle, k.zahl(3.58, 2) + ' V'], [T.dAkku, '34 %']]
-    const oben = (komp ? 32 : 36) * s, zh = (h - oben - 6 * s) / 5
+    // J.zeilen: Zeilen im Werteraster (Heli 4), Standard 5
+    const oben = (komp ? 32 : 36) * s, zh = (h - oben - 6 * s) / (J && J.zeilen ? J.zeilen : 5)
     const bg = komp ? 10 : 12, wg = komp ? 17 : 22, hb = Z.hoehe(bg), hw = Z.hoehe(wg)
     const eine = zh < hb + hw + 2, sb = bl / 2 - 18 * s, pad = max(0, (zh - hb - hw - 2) / 2)
     D.forEach((d, i) => {
       const cx = g + 12 * s + (i % 2) * (bl / 2), cy = y0 + oben + floor(i / 2) * zh
       if (eine) {
-        const vb = Z.wert(cx + sb, cy + zh / 2, d[1], bg, C.weiss, 'end', sb * 0.6, true)[0] || 0
+        const vb = Z.wert(cx + sb, cy + zh / 2, d[1], bg, d[2] || C.weiss, 'end', sb * 0.6, true)[0] || 0
         Z.text(cx, cy + zh / 2, d[0], bg, C.titel, 'start', sb - vb - 6 * s)
       } else {
         Z.text(cx, cy + pad + hb / 2, d[0], bg, C.titel, 'start', sb)
-        Z.wert(cx, cy + pad + hb + 2 + hw / 2, d[1], wg, C.weiss, 'start', sb, true)
+        // d[2]: eigene Farbe des Werts (Jet «Temperatur zu tief» rot)
+        Z.wert(cx, cy + pad + hb + 2 + hw / 2, d[1], d[2] ? bg + 4 : wg, d[2] || C.weiss, 'start', sb, true)
       }
     })
     Z.text(xl + 12 * s, ty, T.flugListe, tg, C.weiss, 'start', br * 0.5, true)
-    Z.text(xl + br - 12 * s, ty, T.fertig.replace('%s', J ? J.fertig : '7'), komp ? 11 : 13, C.titel, 'end', br * 0.4)
+    // J.rechtsOben: eigener Text rechts oben (Heli «14 gesamt»), sonst «… fertig»
+    Z.text(xl + br - 12 * s, ty, J && J.rechtsOben ? J.rechtsOben : T.fertig.replace('%s', J ? J.fertig : '7'), komp ? 11 : 13, C.titel, 'end', br * 0.4)
     const sp = [xl + 14 * s, xl + br * 0.40, xl + br * 0.72, xl + br - 14 * s]
     const yk = y0 + (komp ? 40 : 42) * s, hg = komp ? 10 : 12
     const kopf = J ? J.kopf.slice() : [T.nr, T.dauer, T.dVerbrauch, T.dHoehe]
@@ -976,7 +981,8 @@
       const yy = ys + j * rh, rx = xl + 6 * s, rb = br - 12 * s
       if (r[4] === 'laeuft') { Z.rund(rx, yy + 1, rb, rh - 2, 6 * s, C.akzent); Z.rund(rx + 2, yy + 3, rb - 4, rh - 6, 6 * s - 2, C.kachel) }
       else if (r[4] === 'wahl') Z.rund(rx, yy + 1, rb, rh - 2, 6 * s, C.spur)
-      for (let i = 0; i < 4; i++) Z.wert(sp[i], yy + rh / 2, r[i], zg, C.weiss, i === 0 ? 'start' : 'end', i === 0 ? br * 0.3 : null, r[4] === 'wahl')
+      // r[5]: eigene Farbe der letzten Spalte (Jet «Abschaltung» rot)
+      for (let i = 0; i < 4; i++) Z.wert(sp[i], yy + rh / 2, r[i], zg, i === 3 && r[5] ? r[5] : C.weiss, i === 0 ? 'start' : 'end', i === 0 ? br * 0.3 : null, r[4] === 'wahl')
     })
     const kb = (W - 4 * g) / 3, ky = H - g - kh, kg = komp ? 14 : 15
     // J.knoepfe: eigene Knopfreihe [Text, Randfarbe, Textfarbe]
@@ -1179,8 +1185,22 @@
   // in Studio-Ansichten (der Zähler ist ein Platz, ansicht.lua kürzt keinen Platz). Seiten 2 und 3 haben denselben Aufbau wie bei Electric (Elektrik,
   // Flüge) und werden mit dessen Beispielseiten gezeigt.
   STILE.heli_alt = STILE.heli
-  STILE.heli = { ...STILE.electric, name: 'Heli 1.21.0', kurz: null, regeln: { kopf: 'heli', seiten: 3, zaehler: false, seite2: heliSeite2 },
-    texte: { de: { ...LINIE_TEXTE.de, gov: 'AKTIV', eAkku: 'AKKU', eBec: 'BEC-SPANNUNG' }, en: { ...LINIE_TEXTE.en, gov: 'ACTIVE', eAkku: 'BATTERY', eBec: 'BEC VOLTAGE' } } }
+  // Heli Seite 3 «Flüge» (heli-lua seite3.lua) wie das Simulatorbild «Heli - Sim 800x480 20 Flugliste»: Flug 11 gewählt,
+  // acht Werte in vier Zeilen, Liste Nr | Dauer | mAh | Max °C, rechts oben «14 gesamt»
+  const heliSeite3 = (k) => {
+    const T = k.T
+    return {
+      nr: '11', zeilen: 4, rechtsOben: T.gesamt.replace('%s', '14'),
+      D: [[T.dauer, '5:41'], [T.dVerbrauch, '4105 mAh'], [T.dRpm, `2320 ${T.uRpm}`], [T.dStrom, '212 A'],
+        [T.dTemp, '91 °C'], [T.dZelle, k.zahl(3.49, 2) + ' V'], [T.dBec, k.zahl(7.6, 1) + ' V'], [T.dAkku, '15 %']],
+      kopf: [T.nr, T.dauer, 'mAh', 'Max °C'],
+      e: [[`14 ${T.laeuft}`, '2:38', '1730', '72 °C', 'laeuft'], ['13', '5:01', '3760', '85 °C'], ['12', '3:18', '2260', '74 °C'],
+        ['11', '5:41', '4105', '91 °C', 'wahl'], ['10', '4:35', '3420', '81 °C'], ['9', '5:12', '3980', '88 °C']],
+    }
+  }
+  STILE.heli = { ...STILE.electric, name: 'Heli 1.21.0', kurz: null, regeln: { kopf: 'heli', seiten: 3, zaehler: false, seite2: heliSeite2, seite3Daten: heliSeite3 },
+    texte: { de: { ...LINIE_TEXTE.de, gov: 'AKTIV', eAkku: 'AKKU', eBec: 'BEC-SPANNUNG', dRpm: 'Max. Drehzahl', dBec: 'Min. BEC', uRpm: 'U/min', gesamt: '%s gesamt' },
+      en: { ...LINIE_TEXTE.en, gov: 'ACTIVE', eAkku: 'BATTERY', eBec: 'BEC VOLTAGE', dRpm: 'Max. RPM', dBec: 'Min. BEC', uRpm: 'rpm', gesamt: '%s total' } } }
   // Gas Engine Seite 2 «Elektrik» (seite2.lua) wie das Simulatorbild «Gas Engine Carb - Sim 800x480 05 Seite 2 Elektrik»:
   // oben AKKU 1 (4S mit Zellen) und AKKU 2, unten links der Empfang je Empfänger (RX1: VFR und 2,4 GHz), rechts RXBATT
   function gasSeite2(Z, k) {
@@ -1218,7 +1238,7 @@
     const T = k.T
     const D = [[T.dVerbrauch, '572 ml'], [T.gDurchfluss, '17 ml/min'], [T.gZylinder, '171 °C'], [T.gDrehzahl, '8240 U/min'],
       [T.gMaxFluss, '101 ml/min'], [T.dHoehe, '410 m'], [T.gSteigen, `+${k.zahl(3.6, 1)} m/s`], [T.gSinken, `-${k.zahl(3.1, 1)} m/s`]]
-    if (ecu) D.push([T.gEcu, k.zahl(7.5, 1) + ' V'])
+    D.push(ecu ? [T.gEcu, k.zahl(7.5, 1) + ' V'] : [T.dZelle, k.zahl(3.84, 2) + ' V'])
     return {
       titel: T.gGesamt, nr: '', fertig: '3', D, fuss: T.gSchnitt.replace('%s', '187'),
       kopf: [T.nr, T.dauer, T.dVerbrauch, T.gZylinder],
@@ -1250,7 +1270,7 @@
     const sp = [
       { titel: `${T.eEcu} 2S`, u: k.zahl(7.9, 1) + ' V', zellen: [3.95, 3.96], links: `Δ ${k.zahl(0.01, 2)} V`, rechts: `MIN ${k.zahl(3.95, 2)} V` },
       { titel: `${T.eRx} 2S`, u: k.zahl(7.9, 1) + ' V', zellen: [3.95, 3.94], links: `Δ ${k.zahl(0.01, 2)} V`, rechts: `MIN ${k.zahl(3.94, 2)} V` },
-      { titel: `${T.eRx} 2`, u: k.zahl(7.8, 1) + ' V', anteil: 0.93, rechts: `MIN ${k.zahl(7.8, 1)} V` },
+      { titel: `${T.eRx} 2`, u: k.zahl(7.8, 1) + ' V', anteil: 0.93, prozent: '93 %', rechts: `MIN ${k.zahl(7.8, 1)} V` },
     ]
     const n = sp.length, b = (W - (n + 1) * g) / n
     sp.forEach((x, i) => linieAkku(Z, g + i * (b + g), L.y0, b, hA, x, k))
@@ -1283,11 +1303,11 @@
     const T = k.T
     return {
       nr: '2', fertig: '5',
-      D: [[T.dauer, '2:05'], [T.dVerbrauch, '640 ml'], [T.dTurbinen, '1'], [T.dEnde, T.eTief], [T.dEgt, '690 °C'], [T.dRpm, k.zahl(120500, 0).replace(/\B(?=(\d{3})+(?!\d))/g, "'")],
+      D: [[T.dauer, '2:05'], [T.dVerbrauch, '640 ml'], [T.dTurbinen, '1'], [T.dEnde, T.eTief, C.rot], [T.dEgt, '690 °C'], [T.dRpm, k.zahl(120500, 0).replace(/\B(?=(\d{3})+(?!\d))/g, "'")],
         [T.dHoehe, '95 m'], [T.dSpeed, '240 km/h'], [T.dEcu, k.zahl(7.8, 1) + ' V'], [T.dKraftstoff, '72 %']],
       kopf: [T.nr, T.dauer, T.dVerbrauch, T.dEnde],
       e: [[`6 ${T.laeuft}`, '4:13', '1080', '-', 'laeuft'], ['5', '7:40', '2610', T.eSf], ['4', '7:12', '2480', T.eSf], ['3', '7:55', '2700', T.eSf],
-        ['2', '2:05', '640', T.eAbsch, 'wahl'], ['1', '6:58', '2390', T.eSf]],
+        ['2', '2:05', '640', T.eAbsch, 'wahl', C.rot], ['1', '6:52', '2480', T.eSf]],
     }
   }
   const JET_DE = { scharf: 'LÄUFT', zaehler: '6 Läufe', flug: 'LAUF %s', flugListe: 'LÄUFE', fertig: '%s fertig', laeuft: 'läuft',
@@ -1387,7 +1407,7 @@
     const bE = W - 2 * g
     Z.kachel(g, yE, bE, hE)
     Z.text(g + 12 * s, yE + (komp ? 13 : 17) * s, T.empfangT, komp ? 12 : 14, C.titel, 'start', bE * 0.5)
-    const z = [['VFR', '97 %', 0.97, `${T.tiefst} 92`], [T.e900, '91 %', 0.91, (komp && W < 600 ? '' : 'LQ - ') + `${T.tiefst} 85`]]
+    const z = [['VFR', '97 %', 0.97, `${T.tiefst} 97`], [T.e900, '91 %', 0.91, (komp && W < 600 ? '' : 'LQ - ') + `${T.tiefst} 85`]]
     const r0 = yE + hE * (komp ? 0.46 : 0.48)
     const rs = min(hE * (komp ? 0.33 : 0.32), (yE + hE - 10 * s - r0) / max(1, z.length - 1))
     const lg = komp ? 10 : 13, vg2 = komp ? 13 : 16, kg = komp ? 10 : 12
@@ -1407,7 +1427,8 @@
       Z.text(rechts, ym, r[3], kg, C.titel, 'end', rechts - wx - 8 * s)
     })
   }
-  // Seite STARTS (seite3.lua lage/zeichne) mit sechs Beispielstarts, neuester oben, Bestwert grün
+  // Seite STARTS (seite3.lua lage/zeichne) mit fünf Beispielstarts wie «DLG - Sim 800x480 12 Seite STARTS» (passend zu «# 5»
+  // in der Kopfleiste), neuester oben, Bestwert grün
   function dlgSeite3(Z, k, unten) {
     const L = Z.L, s = L.s, g = L.gp, W = L.W, komp = L.kompakt, T = k.T, tipp = 32
     const y = L.y0, fh = unten - g - y, fb = W - 2 * g
@@ -1422,8 +1443,8 @@
     Z.pfeil(xr + pb * 0.32, ky + kh * 0.36, pb * 0.36, kh * 0.28, false, C.weiss)
     Z.knopf(xh, ky, pb, kh, '', C.titel, false)
     Z.pfeil(xh + pb * 0.32, ky + kh * 0.36, pb * 0.36, kh * 0.28, true, C.weiss)
-    const st = [[1, 52, 48], [2, 61, 55], [3, 74, 52], [4, 88, 62], [5, 45, 50], [6, 96, 58]]
-    Z.text(g + 12 * s, ky + kh / 2, T.bestwert.replace('%s', '62').replace('%s', '4'), komp ? 14 : 17, sfarbe(C.gruen), 'start', xa - 2 * pb - 24 * s - g - 12 * s, true)
+    const st = [[1, 58, 47], [2, 200, 58], [3, 161, 52], [4, 245, 49], [5, 72, 55]]
+    Z.text(g + 12 * s, ky + kh / 2, T.bestwert.replace('%s', '58').replace('%s', '2'), komp ? 14 : 17, sfarbe(C.gruen), 'start', xa - 2 * pb - 24 * s - g - 12 * s, true)
     const xb = max(floor((komp ? 40 : 46) * s), tipp)
     const sp = [g + 16 * s, g + fb * 0.40, g + fb * 0.68]
     const hg = komp ? 10 : 12, yk = ky + kh + (komp ? 9 : 12) * s
@@ -1435,7 +1456,7 @@
     const ys = yl + 3 * s, platz = y + fh - 4 * s - ys
     const sicht = max(1, min(6, floor(platz / tipp))), rh = platz / sicht, zg = komp ? 15 : 20
     for (let j = 0; j < sicht && j < st.length; j++) {
-      const e = st[st.length - 1 - j], ym = ys + j * rh + rh / 2, best = e[0] === 4
+      const e = st[st.length - 1 - j], ym = ys + j * rh + rh / 2, best = e[0] === 2
       Z.text(sp[0], ym, String(e[0]), zg, C.titel, 'start')
       Z.wert(sp[1], ym, zeitT(e[1]), zg, C.weiss, 'end', sp[1] - sp[0] - 30 * s)
       Z.wert(sp[2], ym, `${e[2]} m`, zg, best ? sfarbe(C.gruen) : C.weiss, 'end', sp[2] - sp[1] - 16 * s, best)

@@ -501,6 +501,8 @@ function ueberwacht(k) {
 }
 // Werte mit Gas % in Prozent (Electric/Jet: gas_proz, Gas ECU/Carb: gas)
 const GAS_WERT = ['lua:gas_proz', 'lua:gas']
+// Beispielwerte der Zähler, passend zur Kopfleiste der Vorschau
+const ZAEHLER_BEISPIEL = { 'lua:fluege': 8, 'lua:laeufe': 6, 'lua:launches': 5 }
 // Angaben eines Platzes für die Vorschau (Beispielwert 62 % des Bereichs)
 function platzInfo(p, stil) {
   const w = wertInfo(p.w)
@@ -509,8 +511,9 @@ function platzInfo(p, stil) {
   let hi = p.max !== undefined ? p.max : (def.max !== undefined ? def.max : 100)
   if (hi <= lo) hi = lo + 1
   // Beispielwert 62 % des Bereichs; für Vergleichsbilder mit dem Simulator feste Testwerte (nur über die Steuerschnittstelle)
-  // Flugzähler: Beispiel 8 wie im Text der Kopfleiste («8 Flüge»), nicht 62 % des Bereichs
-  let wert = st.testWerte && typeof st.testWerte[p.w] === 'number' ? st.testWerte[p.w] : (p.w === 'lua:fluege' ? Math.min(hi, Math.max(lo, 8)) : lo + (hi - lo) * 0.62)
+  // Zähler: Beispiel wie im Text der Kopfleiste (Electric/Heli «8 Flüge», Jet «6 Läufe», DLG «# 5»), nicht 62 % des Bereichs
+  const zb = ZAEHLER_BEISPIEL[p.w]
+  let wert = st.testWerte && typeof st.testWerte[p.w] === 'number' ? st.testWerte[p.w] : (zb !== undefined ? Math.min(hi, Math.max(lo, zb)) : lo + (hi - lo) * 0.62)
   // Einstellung «Gas umkehren» (gas_inv): das Lua rechnet Gas % = 100 − Gas %
   const ein = st.projekt && st.projekt.einstellungen
   if (ein && (ein.gas_inv === true || ein.gas_inv === 1) && GAS_WERT.includes(p.w)) wert = 100 - wert
