@@ -207,7 +207,7 @@
     glider: (T, k, W) => ({ seiten: 3, pillen: [pOk(T, 112), pPhase(T), { t: W < 560 ? T.motorAusK : T.motorAus, f: 'gruen', voll: false }], felder: [VFR, ['', k.zeit || '4:26']],
       empfang: '92 %', kompakt: [pOk(T, 90), { t: W < 700 ? T.motorAusK : T.motorAus, f: 'gruen', voll: false }, pPhase(T)] }),
     // DLG: Zustand · Flugphase | VFR · Flugnummer
-    dlg: (T) => ({ seiten: 3, pillen: [pOk(T, 112), pPhase(T)], felder: [VFR, ['#', '5']] }),
+    dlg: (T) => ({ seiten: 3, pillen: [pOk(T, 112), pPhase(T)], felder: [VFR, ['#', '5']] }),   // ab 0.7.0 mit 4 Seiten (STILE.dlg)
     // Gas Engine ECU / Carb: Zustand · Motor | VFR · Flugzeit
     gas: (T, k, W) => ({ seiten: 3, pillen: [pOk(T, 112), { t: W < 560 && T.motorK ? T.motorK : T.motor, f: 'akzent', voll: true }], felder: [VFR, ['', k.zeit || '4:26']],
       empfang: '92 %', kompakt: [pOk(T, 90), { t: T.motor, f: 'akzent', voll: true }] }),
@@ -979,8 +979,198 @@
       platz: (svg, b, h, q, k) => (q.darstellung === 'zylinder' || q.darstellung === 'tank' ? gasPlatz : liniePlatz)(svg, b, h, q, k),
       texte: { de: { ...LINIE_TEXTE.de, ...GAS_DE, motor: GAS_KOPF_DE.motor, motorK: GAS_KOPF_DE.ok, scharf: GAS_KOPF_DE.ok }, en: { ...LINIE_TEXTE.en, ...GAS_EN, motor: GAS_KOPF_EN.motor, motorK: GAS_KOPF_EN.ok, scharf: GAS_KOPF_EN.ok } } }
   }
+  // DLG 0.7.0 nach der Linie (seite1.lua, zeichnen.lua Z.tasten): Kopfleiste OK · Flugphase | VFR · Flugnummer, unten die
+  // Seitentasten FLUG | ELEKTRIK | STARTS | F3K (Vollbild 40, Kompakt 32 hoch, nie unter 32 px; die offene grün gefüllt).
+  // Das Phasenband und die Kacheln sind Plätze der Studio-Datei.
+  function dlgTasten(Z, k) {
+    const L = Z.L, s = L.s, g = L.gp
+    const kh = floor(max((L.kompakt ? 32 : 40) * s, 32)), y = L.H - g - kh
+    const seite = k.seite || 1
+    k.T.tasten.forEach((t, i) => {
+      const x = g + i * (L.spB + g), b = i === 3 ? L.W - g - x : L.spB
+      Z.knopf(x, y, b, kh, t, i + 1 === seite ? C.gruen : C.titel, i + 1 === seite, L.kompakt ? 14 : 15, C.weiss)
+    })
+    return y
+  }
+  function dlgLinieFlaeche(svg, a, k) {
+    const L = LL(a.breite, a.hoehe)
+    const Z = linieZeichner(svg, L)
+    Z.rechteck(0, 0, a.breite, a.hoehe, C.bg)
+    const kopf = { ...KOPF.dlg(k.T, k, L.W), seiten: 4, seite: k.seite || 1, empfangLeiste: 'VFR 97 %' }
+    if (L.kompakt) dlgLeiste(Z, k, kopf)
+    else kopfleiste(Z, kopf)
+    const unten = dlgTasten(Z, k)
+    const seite = k.seite || 1
+    const kx = { ...k, zahl: (x, d) => { const t = Number(x).toFixed(d); return k.T.dezKomma ? t.replace('.', ',') : t } }
+    // Dreieck wie Z.pfeil (seite3.lua: Knöpfe hoch und runter)
+    Z.pfeil = (x, y, b, h, hoch, f) => {
+      const e = document.createElementNS(NS, 'path')
+      e.setAttribute('d', hoch ? `M ${x} ${y + h} L ${x + b} ${y + h} L ${x + b / 2} ${y} Z` : `M ${x} ${y} L ${x + b} ${y} L ${x + b / 2} ${y + h} Z`)
+      e.setAttribute('fill', f); svg.appendChild(e)
+    }
+    if (seite === 2) return dlgSeite2(Z, kx, unten)
+    if (seite === 3) return dlgSeite3(Z, kx, unten)
+    if (seite === 4) return dlgSeite4(Z, kx, unten)
+  }
+  // Kompaktleiste (zeichnen.lua Z.kopf): links die Flugzeit, dann der Zustand (mind. 90 breit) und die Flugphase (mit
+  // Studio-Datei immer als Pille, kern.lua: mitBand nur ohne Studio-Ansicht); rechts der Empfang, kein Seitenzähler
+  function dlgLeiste(Z, k, kopf) {
+    const L = Z.L, s = L.s, W = L.W, sb = L.kh
+    Z.rechteck(0, 0, W, sb, C.kachel)
+    let x = 8 * s
+    const zt = k.zeit || '4:26'
+    Z.text(x, sb / 2, zt, 18, C.weiss, 'start', null, true)
+    x += Z.breite(zt, 18) + 12 * s
+    const rb = Z.text(W - 8 * s, sb / 2, kopf.empfangLeiste, 15, C.weiss, 'end')[0]
+    const rest = W - 8 * s - rb - 12 * s
+    const ph = max(18, floor(26 * s)), py = floor((sb - ph) / 2), gr = ph * 0.92 / (1.25 * s)
+    const ab = max(4, floor(6 * s))
+    const pille = (t, f, voll, mind, tf) => {
+      let b = max(mind || 0, Z.breite(t, gr) + ph * 0.8)
+      if (x + b > rest) b = rest - x
+      if (b < ph * 1.5) return
+      pilleK(Z, x, py, b, ph, t, f, voll, gr, tf)
+      x += b + ab
+    }
+    pille(k.T.ok, E.gruen, true, 90 * s)
+    pille(k.T.phase, E.akzent, false, null, E.text)
+  }
+  const zeitT = (t) => `${floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
+  // Seite ELEKTRIK (seite2.lua) mit Beispielwerten: Empfängerakku 2S mit Zellensensor, Empfang VFR und 900 MHz
+  function dlgSeite2(Z, k, unten) {
+    const L = Z.L, s = L.s, g = L.gp, W = L.W, komp = L.kompakt, T = k.T
+    const y0 = L.y0, platz = unten - g - y0
+    const hA = floor(platz * (komp ? 150 / 233 : 240 / 346)), yE = y0 + hA + g, hE = unten - g - yE
+    // Akku-Spalte wie akku() in seite2.lua
+    const b = W - 2 * g, x = g, y = y0, zellen = [4.05, 4.04]
+    Z.kachel(x, y, b, hA)
+    const ty = y + (komp ? 15 : 20) * s
+    const ub = Z.wert(x + b - 12 * s, ty, k.zahl(8.1, 1) + ' V', komp ? 22 : 34, C.weiss, 'end', b * 0.55, true)[0] || 0
+    Z.text(x + 12 * s, ty, `${T.eEmpf} 2S`, komp ? 12 : 14, C.titel, 'start', b - 30 * s - ub)
+    const fy = y + hA - (komp ? 11 : 18) * s
+    Z.text(x + 12 * s, fy, `Δ ${k.zahl(0.01, 2)} V`, komp ? 10 : 13, C.titel, 'start', b * 0.48)
+    Z.text(x + b - 12 * s, fy, `${T.tiefst} ${k.zahl(7.9, 1)} V`, komp ? 10 : 13, C.titel, 'end', b * 0.48)
+    const oben = y + (komp ? 30 : 44) * s, untenA = fy - (komp ? 10 : 16) * s
+    const n = zellen.length, fb = min((b - 24 * s) / n, 61 * s), x0 = x + b / 2 - fb * n / 2
+    const vg = komp ? 12 : 15, vh = Z.hoehe(vg), rh = untenA - oben
+    const bh = floor(min(rh - vh - 6 * s, (komp ? 70 : 120) * s)), bb = floor(min(44 * s, fb * 0.72))
+    const dy = (rh - bh - vh - 4 * s) / 2, tyz = floor(bh + 3 * s)
+    zellen.forEach((u, i) => {
+      const bx = floor(x0 + fb * i + fb / 2 - bb / 2), by = floor(oben + dy)
+      Z.rechteck(bx, by, bb, bh, C.spur)
+      const fh = floor((bh - 4) * max(0, min(1, (u - 3.3) / 0.9)))
+      if (fh > 0) Z.rechteck(bx + 2, by + bh - 2 - fh, bb - 4, fh, C.gruen)
+      Z.text(bx + floor(bb / 2), by + tyz + vh / 2, k.zahl(u, 2), vg, C.weiss, 'middle')
+    })
+    // Empfang: gesamt (VFR) und 900 MHz; im kleinen Kompaktfenster (unter 600 breit) bei 900 MHz nur der Tiefstwert
+    const bE = W - 2 * g
+    Z.kachel(g, yE, bE, hE)
+    Z.text(g + 12 * s, yE + (komp ? 13 : 17) * s, T.empfangT, komp ? 12 : 14, C.titel, 'start', bE * 0.5)
+    const z = [['VFR', '97 %', 0.97, `${T.tiefst} 92`], [T.e900, '91 %', 0.91, (komp && W < 600 ? '' : 'LQ - ') + `${T.tiefst} 85`]]
+    const r0 = yE + hE * (komp ? 0.46 : 0.48)
+    const rs = min(hE * (komp ? 0.33 : 0.32), (yE + hE - 10 * s - r0) / max(1, z.length - 1))
+    const lg = komp ? 10 : 13, vg2 = komp ? 13 : 16, kg = komp ? 10 : 12
+    const lx = g + 12 * s
+    const nb = max(...z.map((r) => Z.breite(r[0], lg))), vb = max(...z.map((r) => Z.breite(r[1], vg2) + 4)), kb2 = max(...z.map((r) => Z.breite(r[3], kg)))
+    const bx = lx + max(nb + 10 * s, (komp ? 78 : 98) * s)
+    const rechts = g + bE - 12 * s
+    const wx0 = rechts - kb2 - 16 * s
+    const bl = min(bE * 0.42, wx0 - vb - 10 * s - bx)
+    const wx = bx + bl + 10 * s + vb
+    const bh2 = max(6, floor((komp ? 10 : 14) * s))
+    z.forEach((r, i) => {
+      const ym = r0 + i * rs
+      Z.text(lx, ym, r[0], lg, C.titel, 'start', bx - lx - 6 * s)
+      if (bl > 8) Z.balken(bx, ym - bh2 / 2, bl, bh2, r[2], C.gruen)
+      Z.wert(wx, ym, r[1], vg2, C.weiss, 'end', vb + 4, true)
+      Z.text(rechts, ym, r[3], kg, C.titel, 'end', rechts - wx - 8 * s)
+    })
+  }
+  // Seite STARTS (seite3.lua lage/zeichne) mit sechs Beispielstarts, neuester oben, Bestwert grün
+  function dlgSeite3(Z, k, unten) {
+    const L = Z.L, s = L.s, g = L.gp, W = L.W, komp = L.kompakt, T = k.T, tipp = 32
+    const y = L.y0, fh = unten - g - y, fb = W - 2 * g
+    Z.kachel(g, y, fb, fh)
+    const kh = max(floor((komp ? 30 : 36) * s), tipp), ky = y + (komp ? 5 : 8) * s, ag = komp ? 12 : 14
+    const ab = max(floor((komp ? 120 : 140) * s), 96, floor(Z.breite(T.alleLoeschen, ag) + 1 + 2 * 14 * s + 0.5))
+    const pb = max(floor((komp ? 40 : 46) * s), tipp)
+    const xa = g + fb - 8 * s - ab
+    Z.knopf(xa, ky, ab, kh, T.alleLoeschen, C.orange, false, ag, C.weiss)
+    const xr = xa - pb - 6 * s, xh = xa - 2 * pb - 12 * s
+    Z.knopf(xr, ky, pb, kh, '', C.titel, false)
+    Z.pfeil(xr + pb * 0.32, ky + kh * 0.36, pb * 0.36, kh * 0.28, false, C.weiss)
+    Z.knopf(xh, ky, pb, kh, '', C.titel, false)
+    Z.pfeil(xh + pb * 0.32, ky + kh * 0.36, pb * 0.36, kh * 0.28, true, C.weiss)
+    const st = [[1, 52, 48], [2, 61, 55], [3, 74, 52], [4, 88, 62], [5, 45, 50], [6, 96, 58]]
+    Z.text(g + 12 * s, ky + kh / 2, T.bestwert.replace('%s', '62').replace('%s', '4'), komp ? 14 : 17, sfarbe(C.gruen), 'start', xa - 2 * pb - 24 * s - g - 12 * s, true)
+    const xb = max(floor((komp ? 40 : 46) * s), tipp)
+    const sp = [g + 16 * s, g + fb * 0.40, g + fb * 0.68]
+    const hg = komp ? 10 : 12, yk = ky + kh + (komp ? 9 : 12) * s
+    Z.text(sp[0], yk, T.sNr, hg, C.titel, 'start')
+    Z.text(sp[1], yk, T.sDauer, hg, C.titel, 'end')
+    Z.text(sp[2], yk, T.sWurf, hg, C.titel, 'end')
+    const yl = floor(yk + (komp ? 8 : 10) * s)
+    Z.rechteck(floor(g + 10 * s), yl, floor(fb - 20 * s + 0.5), 1, C.linie)
+    const ys = yl + 3 * s, platz = y + fh - 4 * s - ys
+    const sicht = max(1, min(6, floor(platz / tipp))), rh = platz / sicht, zg = komp ? 15 : 20
+    for (let j = 0; j < sicht && j < st.length; j++) {
+      const e = st[st.length - 1 - j], ym = ys + j * rh + rh / 2, best = e[0] === 4
+      Z.text(sp[0], ym, String(e[0]), zg, C.titel, 'start')
+      Z.wert(sp[1], ym, zeitT(e[1]), zg, C.weiss, 'end', sp[1] - sp[0] - 30 * s)
+      Z.wert(sp[2], ym, `${e[2]} m`, zg, best ? sfarbe(C.gruen) : C.weiss, 'end', sp[2] - sp[1] - 16 * s, best)
+      Z.knopf(g + fb - 10 * s - xb, ys + j * rh + 2, xb, rh - 4, 'X', C.orange, false, komp ? 13 : 15, C.weiss)
+    }
+  }
+  // Seite F3K (seite4.lua) mit Beispielrunde: Aufgabe A «Letzter Flug» 7', Arbeitszeit läuft, zwei Flüge und der dritte läuft
+  function dlgSeite4(Z, k, unten) {
+    const L = Z.L, s = L.s, g = L.gp, W = L.W, komp = L.kompakt, T = k.T, tipp = 32
+    const y = L.y0, fh = unten - g - y
+    const lb = komp ? floor((W - 3 * g) / 2) : floor(W * 0.45)
+    Z.kachel(g, y, lb, fh)
+    const kb = max(floor((komp ? 40 : 44) * s), tipp), kh = max(floor((komp ? 30 : 35) * s), tipp)
+    const ky = y + (komp ? 4 : 5) * s
+    Z.text(g + lb / 2, ky + kh / 2, `A ${T.a1} 7'`, komp ? 14 : 17, C.weiss, 'middle', lb - 2 * kb - 20 * s, true)
+    Z.text(g + lb / 2, ky + kh + (komp ? 9 : 18) * s, T.arbeitszeit, komp ? 11 : 13, C.titel, 'middle', lb - 20 * s)
+    Z.wert(g + lb / 2, y + fh * (komp ? 0.47 : 0.48), '5:12', komp ? 48 : 64, sfarbe(C.gruen), 'middle', lb - 20 * s, true)
+    const klasse = W >= 700 ? 'L' : W >= 560 ? 'M' : 'S'
+    const hinweis = !(klasse === 'M' || (komp && W < 560))
+    Z.text(g + lb / 2, y + fh - (hinweis ? (komp ? 30 : 46) : (komp ? 16 : 24)) * s, `${T.flugKurz} 0:48`, komp ? 15 : 22, C.titel, 'middle', lb - 20 * s)
+    if (hinweis) Z.text(g + lb / 2, y + fh - (komp ? 11 : 16) * s, T.tippStart, komp ? 10 : 11, C.titel, 'middle', lb - 20 * s)
+    const x2 = 2 * g + lb, rb = W - x2 - g
+    Z.kachel(x2, y, rb, fh)
+    Z.text(x2 + 12 * s, y + (komp ? 17 : 18) * s, T.flugeAufgabe, komp ? 14 : 17, C.weiss, 'start', rb - 24 * s, true)
+    const zh = (komp ? 26 : 32) * s, oben = (komp ? 40 : 48) * s
+    const gn = komp ? 13 : 17, gz = komp ? 15 : 20, gw = komp ? 13 : 17
+    const fl = [[72, null], [95, 95], [48, 'laeuft']]
+    fl.forEach((f, i) => {
+      const yy = y + oben + i * zh
+      Z.text(x2 + 14 * s, yy, String(i + 1), gn, C.titel, 'start')
+      Z.text(x2 + rb * 0.5, yy, zeitT(f[0]), gz, C.weiss, 'end')
+      if (f[1] === 'laeuft') Z.text(x2 + rb - 12 * s, yy, T.laeuft, komp ? 12 : 15, sfarbe(C.gruen), 'end')
+      else if (f[1]) Z.text(x2 + rb - 12 * s, yy, zeitT(f[1]), gw, C.titel, 'end')
+    })
+    Z.text(x2 + 12 * s, y + fh - (komp ? 14 : 18) * s, `${T.wertung} 1:35`, komp ? 13 : 15, C.weiss, 'start', rb - 24 * s, true)
+  }
+  const DLG_TEXTE = {
+    de: { ...LINIE_TEXTE.de, phase: 'Thermik', tasten: ['FLUG', 'ELEKTRIK', 'STARTS', 'F3K'], dezKomma: true, empfangT: 'EMPFANG',
+      eEmpf: 'EMPFÄNGER', e900: '900 MHz', tiefst: 'MIN', alleLoeschen: 'ALLE LÖSCHEN', bestwert: 'Bestwert %s m (Start %s)',
+      sNr: 'NR.', sDauer: 'DAUER', sWurf: 'WURFHÖHE', a1: 'Letzter Flug', arbeitszeit: 'ARBEITSZEIT', flugKurz: 'Flug',
+      tippStart: 'Antippen: Start / Stopp', flugeAufgabe: 'FLÜGE DIESER AUFGABE', laeuft: 'läuft', wertung: 'Wertung' },
+    en: { ...LINIE_TEXTE.en, phase: 'Thermal', tasten: ['FLIGHT', 'ELECTRICS', 'LAUNCHES', 'F3K'], dezKomma: false, empfangT: 'LINK',
+      eEmpf: 'RECEIVER', e900: '900 MHz', tiefst: 'MIN', alleLoeschen: 'DELETE ALL', bestwert: 'Best %s m (launch %s)',
+      sNr: 'NO.', sDauer: 'TIME', sWurf: 'LAUNCH', a1: 'Last flight', arbeitszeit: 'WORKING TIME', flugKurz: 'Flight',
+      tippStart: 'Tap: start / stop', flugeAufgabe: 'FLIGHTS OF THIS TASK', laeuft: 'running', wertung: 'Score' },
+  }
+  STILE.dlg_alt = STILE.dlg
+  // Flugphase als Status (ansicht.lua phaseTF): Name der Phase in der Phasenfarbe aus dem Menü, Werk Phase 1 = Grün
+  // (PHASE_RGB[2]); im hellen Design nach der Studio-Farbregel des Luas (fast weiss -> R(90, 85, 90))
+  const DLG_PHASE_RGB = [34, 197, 94]
+  const dlgLiniePlatz = (svg, b, h, q, k) => liniePlatz(svg, b, h, q.w === 'lua:flight_phase' && q.darstellung === 'status'
+    ? { ...q, statusText: k.T.phase, statusFarbe: hex(k.hell ? hellFarbe(DLG_PHASE_RGB, [90, 85, 90]) : DLG_PHASE_RGB) } : q, k)
+  STILE.dlg = { ...STILE.electric, name: 'DLG 0.7.0', kurz: null, flaeche: dlgLinieFlaeche, platz: dlgLiniePlatz, seiten: 4,
+    regeln: { kopf: 'dlg', seiten: 4, zaehler: false }, texte: DLG_TEXTE }
   // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
-  const LINIE_AB = { electric: '0.15.0', heli: '1.21.0', gas_ecu: '1.18.0', gas_carb: '0.18.0' }
+  const LINIE_AB = { electric: '0.15.0', heli: '1.21.0', gas_ecu: '1.18.0', gas_carb: '0.18.0', dlg: '0.7.0' }
   const kleiner = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false }
   function stil(lua, version) {
     if (LINIE_AB[lua] && version && kleiner(version, LINIE_AB[lua])) return STILE[lua + '_alt'] || null

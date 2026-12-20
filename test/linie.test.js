@@ -77,7 +77,7 @@ test('Electric: Zusatzzeile, Bereich und Farbe gehören zum Wert (wandern beim T
   assert.deepStrictEqual(akku.farbe, [139, 194, 24])
 })
 
-test('Versionsweiche: Linie erst ab Electric 0.15.0, Heli 1.21.0 und Gas Engine 1.18.0 / 0.18.0, andere Luas noch nicht', () => {
+test('Versionsweiche: Linie erst ab Electric 0.15.0, Heli 1.21.0, Gas Engine 1.18.0 / 0.18.0 und DLG 0.7.0, andere Luas noch nicht', () => {
   assert.strictEqual(LINIE.istLinie('electric', '0.14.1'), false)
   assert.strictEqual(LINIE.istLinie('electric', '0.15.0'), true)
   assert.strictEqual(LINIE.istLinie('electric', null), true)
@@ -85,7 +85,9 @@ test('Versionsweiche: Linie erst ab Electric 0.15.0, Heli 1.21.0 und Gas Engine 
   assert.strictEqual(LINIE.istLinie('heli', '1.21.0'), true)
   assert.deepStrictEqual(S.presets(HELI_NEU).map((x) => x.s), ['original', 'gross', 'viele'])
   assert.ok(S.presets(HELI_ALT).some((x) => x.s === 'original'), 'Heli 1.20.0: bisherige Vorlage')
-  for (const l of ['jet', 'glider', 'dlg']) { assert.strictEqual(LINIE.istLinie(l, '9.9.9'), false); assert.strictEqual(LINIE.presets(l), null) }
+  for (const l of ['jet', 'glider']) { assert.strictEqual(LINIE.istLinie(l, '9.9.9'), false); assert.strictEqual(LINIE.presets(l), null) }
+  assert.strictEqual(LINIE.istLinie('dlg', '0.6.0'), false)
+  assert.strictEqual(LINIE.istLinie('dlg', '0.7.0'), true)
   for (const [l, vor, ab] of [['gas_ecu', '1.17.0', '1.18.0'], ['gas_carb', '0.17.0', '0.18.0']]) {
     assert.strictEqual(LINIE.istLinie(l, vor), false, l)
     assert.strictEqual(LINIE.istLinie(l, ab), true, l)
@@ -245,4 +247,96 @@ test('Presets Gas Engine: nur «Original» wie Seite 1 (ansicht.lua, kompakt.lua
     const k = p[0].ansichten.find((a) => a.breite === 784)
     assert.strictEqual(k.plaetze.length, 12)
   }
+})
+
+// ---------- DLG 0.7.0 ----------
+const DLG_ALT = JSON.parse(fs.readFileSync(path.join(__dirname, 'eingefroren/dlg-0.6.0.json'), 'utf8'))
+const DLG_NEU = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/luas/dlg.json'), 'utf8'))
+
+test('Presets DLG: «Original» und «F3K-Wettbewerb» wie seite1.lua, sauber auf dem Raster', () => {
+  const p = LINIE.presets('dlg')
+  assert.deepStrictEqual(p.map((x) => x.s), ['original', 'f3k'])
+  // Studio-Kern: neue Beschreibung nur die Presets der Linie, alte Beschreibung die bisherigen Vorlagen
+  assert.deepStrictEqual(S.presets(DLG_NEU).map((x) => x.s), ['original', 'f3k'])
+  assert.ok(S.presets(DLG_ALT).some((x) => x.s === 'standard'), 'DLG 0.6.0: bisherige Vorlage')
+  const werte = new Set(DLG_NEU.werte.map((w) => w.s))
+  for (const x of p) {
+    assert.strictEqual(x.ansichten.length, 6)
+    for (const a of x.ansichten) {
+      a.plaetze.forEach((q, i) => {
+        assert.ok(werte.has(q.w.replace(/^lua:/, '')), `${x.s} ${a.breite} ${q.w}`)
+        assert.ok(q.x >= 0 && q.y >= 0 && q.x + q.b <= a.breite && q.y + q.h <= a.hoehe, `${x.s} ${a.breite} Platz ${i} im Bild`)
+        a.plaetze.forEach((o, j) => { if (j > i) assert.ok(!ueberlappt(q, o), `${x.s} ${a.breite} ${i}/${j} überlappen`) })
+        for (const r of DLG_NEU.reserviert.filter((z) => z.breite === a.breite && z.hoehe === a.hoehe)) assert.ok(!ueberlappt(q, r), `${x.s} ${a.breite} Platz ${i} reserviert`)
+      })
+    }
+  }
+  // seite1.lua 800 × 480: Phasenband 48 über die ganze Breite, darunter 3 × 2 Kacheln, Knopfreihe 40 unten
+  const v = p[0].ansichten.find((a) => a.breite === 800 && a.hoehe === 480)
+  assert.deepStrictEqual(v.plaetze.map((q) => [q.w, ...lage(q)]), [['lua:flight_phase', 6, 82, 788, 48],
+    ['lua:flight_time', 6, 136, 258, 143], ['lua:launch_height', 270, 136, 258, 143], ['lua:vario', 534, 136, 258, 143],
+    ['lua:altitude', 6, 285, 258, 143], ['lua:rx_battery', 270, 285, 258, 143], ['lua:signal', 534, 285, 258, 143]])
+  // Kompakt 784 × 316: Leiste 36, Phasenband (33, als Status-Platz mindestens 39 wie studio.lua des Luas verlangt),
+  // zwei Reihen mit je 4 Feldern, die zwei letzten bleiben frei
+  const k = p[0].ansichten.find((a) => a.breite === 784 && a.hoehe === 316)
+  assert.deepStrictEqual(k.plaetze.map(lage), [[5, 41, 774, 39], [5, 85, 189, 92], [199, 85, 189, 92], [394, 85, 189, 92],
+    [589, 85, 190, 92], [5, 182, 189, 92], [199, 182, 189, 92]])
+  // Mindestgrösse wie studio.lua von DLG 0.7.0 (Tabellenwert × Breite / 800, gerundet) in allen Grössen
+  for (const x of p) for (const a of x.ansichten) for (const q of a.plaetze) {
+    const [mb, mh] = LINIE.MINDEST[q.darstellung]
+    assert.ok(q.b >= Math.round(mb * a.breite / 800) && q.h >= Math.round(mh * a.breite / 800), `${x.s} ${a.breite} ${q.w} Mindestgrösse`)
+  }
+  // «F3K-Wettbewerb» wie die Vorlage der Beschreibung von DLG 0.7.0
+  const f = p[1].ansichten.find((a) => a.breite === 800 && a.hoehe === 480)
+  assert.deepStrictEqual(f.plaetze.map((q) => q.w), ['lua:f3k_working_time', 'lua:flight_time', 'lua:launch_height', 'lua:altitude', 'lua:launches', 'lua:flight_phase'])
+})
+
+test('dlg.json 0.7.0: was Lua-Studio setzen darf, bleibt gleich; Gruppen wie im Funkenmenü', () => {
+  const ohne = (e) => { const x = { ...e }; delete x.gruppe; return JSON.stringify(x) }
+  assert.strictEqual(DLG_NEU.luaVersion, '0.7.0')
+  assert.deepStrictEqual(new Set(DLG_NEU.einstellungen.map((e) => e.s)), new Set(DLG_ALT.einstellungen.map((e) => e.s)))
+  assert.strictEqual(DLG_NEU.einstellungen.length, 35)
+  for (const e of DLG_ALT.einstellungen) assert.strictEqual(ohne(DLG_NEU.einstellungen.find((x) => x.s === e.s)), ohne(e), e.s)
+  // neue Einstellungen des Luas (Zellen des Empfängerakkus, 900 MHz) sind keine Studio-Einstellungen
+  for (const s of ['rxZellen', 'lq900']) assert.ok(!DLG_NEU.einstellungen.some((e) => e.s === s), s)
+  assert.deepStrictEqual(DLG_NEU.standard.grenzen, DLG_ALT.standard.grenzen)
+  for (const e of DLG_NEU.einstellungen) assert.ok(e.gruppe.de && e.gruppe.en, e.s)
+  assert.deepStrictEqual([...new Set(DLG_NEU.einstellungen.map((e) => e.gruppe.de))], LINIE.LUAS.dlg.menue.filter((g) => g !== 'grenzen'))
+  const werte = new Set(DLG_NEU.werte.map((w) => w.s))
+  for (const g of LINIE.LUAS.dlg.gruppen) for (const w of g.werte) assert.ok(werte.has(w), w)
+  // Standard = Preset «Original» (800 × 480 und 784 × 316)
+  const o = LINIE.presets('dlg')[0]
+  for (const a of DLG_NEU.standard.ansichten) {
+    assert.deepStrictEqual(JSON.stringify(a), JSON.stringify(o.ansichten.find((x) => x.breite === a.breite && x.hoehe === a.hoehe)), `${a.breite}`)
+  }
+  assert.strictEqual(DLG_NEU.standard.ansichten.length, 2)
+})
+
+test('DLG: bestehende Studio-Datei mit alter und neuer Beschreibung Byte für Byte gleich', () => {
+  const F = require('../src/format/format')
+  const projekt = S.neuesProjekt(DLG_ALT, { fenster: [{ breite: 784, hoehe: 316 }, { breite: 800, hoehe: 480 }] })
+  projekt.einstellungen.aufgabe = 3; projekt.einstellungen.ansage = false
+  const meta = (b) => ({ funke: 'X', modell: 'Test', luaVersion: '0.6.0', formate: [1, 2], immerAlarm: [], extra: [],
+    werk: Object.fromEntries(b.einstellungen.map((e) => [e.s, e.werk])) })
+  const alt = F.bauen(S.dateiDaten(projekt, meta(DLG_ALT))).text
+  const neu = F.bauen(S.dateiDaten(projekt, meta(DLG_NEU))).text
+  assert.ok(alt.length > 300)
+  assert.strictEqual(neu, alt)
+})
+
+test('Vorschau DLG: Versionsweiche 0.6.0 alt, ab 0.7.0 Linie mit vier Seiten', () => {
+  // lua-vorschau.js ohne Browser laden (Zeichnen wird hier nicht geprüft, nur die Stile)
+  const alt = { window: global.window, document: global.document }
+  global.window = { LINIE }
+  global.document = { createElement: () => ({ getContext: () => ({ measureText: (t) => ({ width: t.length * 7 }) }) }), createElementNS: () => ({ setAttribute () {}, appendChild () {} }) }
+  try {
+    delete require.cache[require.resolve('../src/oberflaeche/lua-vorschau.js')]
+    require('../src/oberflaeche/lua-vorschau.js')
+    const V = global.window.LUA_VORSCHAU
+    assert.strictEqual(V.stil('dlg', '0.6.0').name, 'DLG 0.6.0')
+    assert.strictEqual(V.stil('dlg', '0.7.0').name, 'DLG 0.7.0')
+    assert.strictEqual(V.stil('dlg', '0.7.0').seiten, 4)
+    assert.deepStrictEqual(V.stil('dlg', '0.7.0').texte.de.tasten, ['FLUG', 'ELEKTRIK', 'STARTS', 'F3K'])
+    assert.deepStrictEqual(LINIE.LUAS.dlg.seiten.map((s) => s.name.de), ['Flug', 'Elektrik', 'Starts', 'F3K'])
+  } finally { global.window = alt.window; global.document = alt.document }
 })

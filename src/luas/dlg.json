@@ -1,13 +1,13 @@
 {
  "lua": "dlg",
- "luaVersion": "0.6.0",
+ "luaVersion": "0.7.0",
  "formate": [
   1,
   2
  ],
  "hinweis": {
-  "de": "DLG zeichnet oben die Statusleiste mit der Meldezeile und unten die Seitentasten FLUG / F3K / STARTS selbst. Die Ansicht ersetzt nur die Seite FLUG; F3K und STARTS bleiben fest. Grenzwerte gelten je Wert, auch wenn er auf keinem Platz steht. Symbole gibt es nicht.",
-  "en": "DLG draws the status bar with the message line at the top and the page buttons FLIGHT / F3K / LAUNCHES at the bottom itself. The view replaces the FLIGHT page only; F3K and LAUNCHES stay fixed. Limits apply per value, even if it is on no field. There are no symbols."
+  "de": "DLG zeichnet oben die Statusleiste mit der Meldezeile und unten die Seitentasten FLUG / ELEKTRIK / STARTS / F3K selbst. Die Ansicht ersetzt nur die Seite FLUG; ELEKTRIK, STARTS und F3K bleiben fest. Grenzwerte gelten je Wert, auch wenn er auf keinem Platz steht. Symbole gibt es nicht.",
+  "en": "DLG draws the status bar with the message line at the top and the page buttons FLIGHT / ELECTRICS / LAUNCHES / F3K at the bottom itself. The view replaces the FLIGHT page only; ELECTRICS, LAUNCHES and F3K stay fixed. Limits apply per value, even if it is on no field. There are no symbols."
  },
  "reserviert": [
   {
@@ -40,7 +40,7 @@
    "x": 0,
    "y": 0,
    "b": 784,
-   "h": 51,
+   "h": 41,
    "name": {
     "de": "Statusleiste und Meldezeile",
     "en": "Status bar and message line"
@@ -265,6 +265,10 @@
   {
    "s": "start_art",
    "art": "w",
+   "gruppe": {
+    "de": "Start und Landung",
+    "en": "Launch and landing"
+   },
    "name": {
     "de": "Start erkennen",
     "en": "Detect launch"
@@ -290,6 +294,10 @@
   {
    "s": "wurf_v",
    "art": "z",
+   "gruppe": {
+    "de": "Start und Landung",
+    "en": "Launch and landing"
+   },
    "name": {
     "de": "Wurf ab Steigen",
     "en": "Launch from climb"
@@ -303,6 +311,10 @@
   {
    "s": "land_art",
    "art": "w",
+   "gruppe": {
+    "de": "Start und Landung",
+    "en": "Launch and landing"
+   },
    "name": {
     "de": "Landung erkennen",
     "en": "Detect landing"
@@ -328,6 +340,10 @@
   {
    "s": "end_h",
    "art": "z",
+   "gruppe": {
+    "de": "Start und Landung",
+    "en": "Launch and landing"
+   },
    "name": {
     "de": "Landung unter Höhe",
     "en": "Landing below alt."
@@ -341,6 +357,10 @@
   {
    "s": "wurf_ende",
    "art": "w",
+   "gruppe": {
+    "de": "Wurfhöhe",
+    "en": "Launch height"
+   },
    "name": {
     "de": "Wurf endet bei",
     "en": "Launch ends at"
@@ -373,6 +393,10 @@
   {
    "s": "wurf_phase",
    "art": "z",
+   "gruppe": {
+    "de": "Wurfhöhe",
+    "en": "Launch height"
+   },
    "name": {
     "de": "Flugphase Nr.",
     "en": "Flight mode no."
@@ -386,6 +410,10 @@
   {
    "s": "aufgabe",
    "art": "w",
+   "gruppe": {
+    "de": "F3K",
+    "en": "F3K"
+   },
    "name": {
     "de": "Aufgabe",
     "en": "Task"
@@ -516,6 +544,10 @@
   {
    "s": "poker_ziel",
    "art": "z",
+   "gruppe": {
+    "de": "F3K",
+    "en": "F3K"
+   },
    "name": {
     "de": "Poker Zielzeit",
     "en": "Poker target time"
@@ -529,6 +561,10 @@
   {
    "s": "ans_az",
    "art": "b",
+   "gruppe": {
+    "de": "F3K",
+    "en": "F3K"
+   },
    "name": {
     "de": "Arbeitszeit ansagen",
     "en": "Announce working time"
@@ -536,84 +572,12 @@
    "werk": true
   },
   {
-   "s": "ans_wurf",
-   "art": "b",
-   "name": {
-    "de": "Wurfhöhe ansagen",
-    "en": "Announce launch height"
-   },
-   "werk": true
-  },
-  {
-   "s": "ans_phase",
-   "art": "b",
-   "name": {
-    "de": "Phasenwechsel ansagen",
-    "en": "Announce flight mode"
-   },
-   "werk": true
-  },
-  {
-   "s": "ans_flug",
-   "art": "b",
-   "name": {
-    "de": "Flugzeit nach Landung",
-    "en": "Flight time on landing"
-   },
-   "werk": true
-  },
-  {
-   "s": "ansage",
-   "art": "b",
-   "name": {
-    "de": "Ton und Ansage bei Alarm",
-    "en": "Sound and voice on alarm"
-   },
-   "werk": true
-  },
-  {
-   "s": "warn_ansage",
-   "art": "b",
-   "name": {
-    "de": "Warnung auch ansagen",
-    "en": "Announce warnings too"
-   },
-   "werk": false
-  },
-  {
-   "s": "zahl",
-   "art": "b",
-   "name": {
-    "de": "Wert mit ansagen",
-    "en": "Announce value"
-   },
-   "werk": true
-  },
-  {
-   "s": "vibration",
-   "art": "b",
-   "name": {
-    "de": "Vibration bei Alarm",
-    "en": "Vibration on alarm"
-   },
-   "werk": true
-  },
-  {
-   "s": "pause",
-   "art": "z",
-   "name": {
-    "de": "Wiederholung alle",
-    "en": "Repeat every"
-   },
-   "werk": 30,
-   "min": 5,
-   "max": 600,
-   "stellen": 0,
-   "einheit": "s"
-  },
-  {
    "s": "fp1",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Phase 1",
     "en": "Mode 1"
@@ -681,6 +645,10 @@
   {
    "s": "fp2",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Phase 2",
     "en": "Mode 2"
@@ -748,6 +716,10 @@
   {
    "s": "fp3",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Phase 3",
     "en": "Mode 3"
@@ -815,6 +787,10 @@
   {
    "s": "fp4",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Phase 4",
     "en": "Mode 4"
@@ -882,6 +858,10 @@
   {
    "s": "fp5",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Phase 5",
     "en": "Mode 5"
@@ -949,6 +929,10 @@
   {
    "s": "fp6",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Phase 6",
     "en": "Mode 6"
@@ -1016,6 +1000,10 @@
   {
    "s": "fp7",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Phase 7",
     "en": "Mode 7"
@@ -1083,6 +1071,10 @@
   {
    "s": "fp8",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Phase 8",
     "en": "Mode 8"
@@ -1150,6 +1142,10 @@
   {
    "s": "pa1",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Ansage Phase 1",
     "en": "Voice mode 1"
@@ -1224,6 +1220,10 @@
   {
    "s": "pa2",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Ansage Phase 2",
     "en": "Voice mode 2"
@@ -1298,6 +1298,10 @@
   {
    "s": "pa3",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Ansage Phase 3",
     "en": "Voice mode 3"
@@ -1372,6 +1376,10 @@
   {
    "s": "pa4",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Ansage Phase 4",
     "en": "Voice mode 4"
@@ -1446,6 +1454,10 @@
   {
    "s": "pa5",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Ansage Phase 5",
     "en": "Voice mode 5"
@@ -1520,6 +1532,10 @@
   {
    "s": "pa6",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Ansage Phase 6",
     "en": "Voice mode 6"
@@ -1594,6 +1610,10 @@
   {
    "s": "pa7",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Ansage Phase 7",
     "en": "Voice mode 7"
@@ -1668,6 +1688,10 @@
   {
    "s": "pa8",
    "art": "w",
+   "gruppe": {
+    "de": "Flugphasen",
+    "en": "Flight modes"
+   },
    "name": {
     "de": "Ansage Phase 8",
     "en": "Voice mode 8"
@@ -1740,8 +1764,120 @@
    ]
   },
   {
+   "s": "ansage",
+   "art": "b",
+   "gruppe": {
+    "de": "Warnungen",
+    "en": "Warnings"
+   },
+   "name": {
+    "de": "Ton und Ansage bei Alarm",
+    "en": "Sound and voice on alarm"
+   },
+   "werk": true
+  },
+  {
+   "s": "warn_ansage",
+   "art": "b",
+   "gruppe": {
+    "de": "Warnungen",
+    "en": "Warnings"
+   },
+   "name": {
+    "de": "Warnung auch ansagen",
+    "en": "Announce warnings too"
+   },
+   "werk": false
+  },
+  {
+   "s": "zahl",
+   "art": "b",
+   "gruppe": {
+    "de": "Warnungen",
+    "en": "Warnings"
+   },
+   "name": {
+    "de": "Wert mit ansagen",
+    "en": "Announce value"
+   },
+   "werk": true
+  },
+  {
+   "s": "vibration",
+   "art": "b",
+   "gruppe": {
+    "de": "Warnungen",
+    "en": "Warnings"
+   },
+   "name": {
+    "de": "Vibration bei Alarm",
+    "en": "Vibration on alarm"
+   },
+   "werk": true
+  },
+  {
+   "s": "pause",
+   "art": "z",
+   "gruppe": {
+    "de": "Warnungen",
+    "en": "Warnings"
+   },
+   "name": {
+    "de": "Wiederholung alle",
+    "en": "Repeat every"
+   },
+   "werk": 30,
+   "min": 5,
+   "max": 600,
+   "stellen": 0,
+   "einheit": "s"
+  },
+  {
+   "s": "ans_wurf",
+   "art": "b",
+   "gruppe": {
+    "de": "Ansagen",
+    "en": "Announcements"
+   },
+   "name": {
+    "de": "Wurfhöhe ansagen",
+    "en": "Announce launch height"
+   },
+   "werk": true
+  },
+  {
+   "s": "ans_phase",
+   "art": "b",
+   "gruppe": {
+    "de": "Ansagen",
+    "en": "Announcements"
+   },
+   "name": {
+    "de": "Phasenwechsel ansagen",
+    "en": "Announce flight mode"
+   },
+   "werk": true
+  },
+  {
+   "s": "ans_flug",
+   "art": "b",
+   "gruppe": {
+    "de": "Ansagen",
+    "en": "Announcements"
+   },
+   "name": {
+    "de": "Flugzeit nach Landung",
+    "en": "Flight time on landing"
+   },
+   "werk": true
+  },
+  {
    "s": "sprache",
    "art": "w",
+   "gruppe": {
+    "de": "Anzeige",
+    "en": "Display"
+   },
    "name": {
     "de": "Sprache / Language",
     "en": "Sprache / Language"
@@ -1774,6 +1910,10 @@
   {
    "s": "design",
    "art": "w",
+   "gruppe": {
+    "de": "Anzeige",
+    "en": "Display"
+   },
    "name": {
     "de": "Design",
     "en": "Theme"
@@ -1876,60 +2016,60 @@
     "hoehe": 316,
     "plaetze": [
      {
-      "x": 3,
-      "y": 51,
-      "b": 778,
-      "h": 32,
+      "x": 5,
+      "y": 41,
+      "b": 774,
+      "h": 39,
       "w": "lua:flight_phase",
       "darstellung": "status"
      },
      {
-      "x": 3,
-      "y": 86,
-      "b": 257,
-      "h": 94,
+      "x": 5,
+      "y": 85,
+      "b": 189,
+      "h": 92,
       "w": "lua:flight_time",
       "darstellung": "zahl"
      },
      {
-      "x": 263,
-      "y": 86,
-      "b": 257,
-      "h": 94,
+      "x": 199,
+      "y": 85,
+      "b": 189,
+      "h": 92,
       "w": "lua:launch_height",
       "darstellung": "zahl"
      },
      {
-      "x": 523,
-      "y": 86,
-      "b": 258,
-      "h": 94,
+      "x": 394,
+      "y": 85,
+      "b": 189,
+      "h": 92,
       "w": "lua:vario",
       "darstellung": "balken_w"
      },
      {
-      "x": 3,
-      "y": 183,
-      "b": 257,
-      "h": 94,
+      "x": 589,
+      "y": 85,
+      "b": 190,
+      "h": 92,
       "w": "lua:altitude",
       "darstellung": "zahl",
       "zusatz": "max"
      },
      {
-      "x": 263,
-      "y": 183,
-      "b": 257,
-      "h": 94,
+      "x": 5,
+      "y": 182,
+      "b": 189,
+      "h": 92,
       "w": "lua:rx_battery",
       "darstellung": "zahl",
       "zusatz": "min"
      },
      {
-      "x": 523,
-      "y": 183,
-      "b": 258,
-      "h": 94,
+      "x": 199,
+      "y": 182,
+      "b": 189,
+      "h": 92,
       "w": "lua:signal",
       "darstellung": "zahl",
       "zusatz": "min"
@@ -1952,272 +2092,5 @@
    }
   }
  },
- "vorlagen": [
-  {
-   "s": "standard",
-   "name": {
-    "de": "Heutiges Aussehen",
-    "en": "Current look"
-   },
-   "ansichten": [
-    {
-     "breite": 800,
-     "hoehe": 480,
-     "plaetze": [
-      {
-       "x": 6,
-       "y": 82,
-       "b": 788,
-       "h": 48,
-       "w": "lua:flight_phase",
-       "darstellung": "status"
-      },
-      {
-       "x": 6,
-       "y": 136,
-       "b": 258,
-       "h": 143,
-       "w": "lua:flight_time",
-       "darstellung": "zahl"
-      },
-      {
-       "x": 270,
-       "y": 136,
-       "b": 258,
-       "h": 143,
-       "w": "lua:launch_height",
-       "darstellung": "zahl"
-      },
-      {
-       "x": 534,
-       "y": 136,
-       "b": 258,
-       "h": 143,
-       "w": "lua:vario",
-       "darstellung": "balken_w"
-      },
-      {
-       "x": 6,
-       "y": 285,
-       "b": 258,
-       "h": 143,
-       "w": "lua:altitude",
-       "darstellung": "zahl",
-       "zusatz": "max"
-      },
-      {
-       "x": 270,
-       "y": 285,
-       "b": 258,
-       "h": 143,
-       "w": "lua:rx_battery",
-       "darstellung": "zahl",
-       "zusatz": "min"
-      },
-      {
-       "x": 534,
-       "y": 285,
-       "b": 258,
-       "h": 143,
-       "w": "lua:signal",
-       "darstellung": "zahl",
-       "zusatz": "min"
-      }
-     ]
-    },
-    {
-     "breite": 784,
-     "hoehe": 316,
-     "plaetze": [
-      {
-       "x": 3,
-       "y": 51,
-       "b": 778,
-       "h": 39,
-       "w": "lua:flight_phase",
-       "darstellung": "status"
-      },
-      {
-       "x": 3,
-       "y": 93,
-       "b": 257,
-       "h": 87,
-       "w": "lua:flight_time",
-       "darstellung": "zahl"
-      },
-      {
-       "x": 263,
-       "y": 93,
-       "b": 257,
-       "h": 87,
-       "w": "lua:launch_height",
-       "darstellung": "zahl"
-      },
-      {
-       "x": 523,
-       "y": 93,
-       "b": 258,
-       "h": 87,
-       "w": "lua:vario",
-       "darstellung": "balken_w"
-      },
-      {
-       "x": 3,
-       "y": 183,
-       "b": 257,
-       "h": 94,
-       "w": "lua:altitude",
-       "darstellung": "zahl",
-       "zusatz": "max"
-      },
-      {
-       "x": 263,
-       "y": 183,
-       "b": 257,
-       "h": 94,
-       "w": "lua:rx_battery",
-       "darstellung": "zahl",
-       "zusatz": "min"
-      },
-      {
-       "x": 523,
-       "y": 183,
-       "b": 258,
-       "h": 94,
-       "w": "lua:signal",
-       "darstellung": "zahl",
-       "zusatz": "min"
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "s": "f3k",
-   "name": {
-    "de": "F3K-Wettbewerb",
-    "en": "F3K contest"
-   },
-   "ansichten": [
-    {
-     "breite": 800,
-     "hoehe": 480,
-     "plaetze": [
-      {
-       "x": 6,
-       "y": 82,
-       "b": 258,
-       "h": 346,
-       "w": "lua:f3k_working_time",
-       "darstellung": "ring",
-       "min": 0,
-       "max": 600
-      },
-      {
-       "x": 270,
-       "y": 82,
-       "b": 258,
-       "h": 110,
-       "w": "lua:flight_time",
-       "darstellung": "zahl"
-      },
-      {
-       "x": 534,
-       "y": 82,
-       "b": 258,
-       "h": 110,
-       "w": "lua:launch_height",
-       "darstellung": "zahl"
-      },
-      {
-       "x": 270,
-       "y": 198,
-       "b": 522,
-       "h": 140,
-       "w": "lua:altitude",
-       "darstellung": "kurve",
-       "kurveS": 300
-      },
-      {
-       "x": 270,
-       "y": 344,
-       "b": 258,
-       "h": 84,
-       "w": "lua:launches",
-       "darstellung": "zahl"
-      },
-      {
-       "x": 534,
-       "y": 344,
-       "b": 258,
-       "h": 84,
-       "w": "lua:flight_phase",
-       "darstellung": "status"
-      }
-     ]
-    },
-    {
-     "breite": 784,
-     "hoehe": 316,
-     "plaetze": [
-      {
-       "x": 3,
-       "y": 51,
-       "b": 257,
-       "h": 227,
-       "w": "lua:f3k_working_time",
-       "darstellung": "ring",
-       "min": 0,
-       "max": 600
-      },
-      {
-       "x": 263,
-       "y": 51,
-       "b": 257,
-       "h": 70,
-       "w": "lua:flight_time",
-       "darstellung": "zahl"
-      },
-      {
-       "x": 523,
-       "y": 51,
-       "b": 258,
-       "h": 70,
-       "w": "lua:launch_height",
-       "darstellung": "zahl"
-      },
-      {
-       "x": 263,
-       "y": 124,
-       "b": 518,
-       "h": 90,
-       "w": "lua:altitude",
-       "darstellung": "kurve",
-       "kurveS": 300
-      },
-      {
-       "x": 263,
-       "y": 217,
-       "b": 257,
-       "h": 61,
-       "w": "lua:launches",
-       "darstellung": "zahl"
-      },
-      {
-       "x": 523,
-       "y": 217,
-       "b": 258,
-       "h": 61,
-       "w": "lua:flight_phase",
-       "darstellung": "status"
-      }
-     ]
-    }
-   ],
-   "hinweis": {
-    "de": "Grosse Arbeitszeit, Höhenkurve, Flugzeit und Wurfhöhe.",
-    "en": "Large working time, altitude curve, flight time and launch height."
-   }
-  }
- ]
+ "vorlagen": []
 }

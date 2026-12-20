@@ -176,6 +176,67 @@
         ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, { ...d, kompaktErste: 'zahl' }))] }]
   }
 
+  // DLG 0.7.0 (seite1.lua, zeichnen.lua): keine Ringreihe. Oben das Phasenband (Vollbild 48, Kompakt 33), unten die
+  // Seitentasten FLUG | ELEKTRIK | STARTS | F3K (Vollbild 40, Kompakt 32, nie unter 32 px). Dazwischen Vollbild 3 × 2
+  // Kacheln, Kompakt 2 Reihen mit je 4 Feldern, die zwei letzten frei für das Studio.
+  function dlgRaster(W, H) {
+    const L = layout(W, H), s = L.s, g = L.gp
+    // Phasenband 48 bzw. kompakt 33 hoch (seite1.lua); als Studio-Platz (Status) nie unter der Mindestgrösse, die
+    // studio.lua von DLG prüft (40 × Breite / 800, sonst verwirft das Lua den Platz): kompakt 784 × 316 also 39
+    const ph = max(floor((L.kompakt ? 33 : 48) * s), mindestH('status', W))
+    const unten = H - g - floor(max((L.kompakt ? 32 : 40) * s, L.tipp))   // Oberkante der Seitentasten
+    return { L, s, g, ph, unten }
+  }
+  function dlgOriginal(W, H, d) {
+    const { L, g, ph, unten } = dlgRaster(W, H)
+    const pl = [platz(flaeche(g, L.y0, W - 2 * g, ph), 'lua:flight_phase', 'status', d.wertArt)]
+    const y = L.y0 + ph + g, h = floor((unten - g - y - g) / 2)
+    const art = (w) => (w === 'lua:vario' ? 'balken_w' : 'zahl')
+    if (L.kompakt) {
+      d.kompakt.forEach((w, i) => {
+        const sp = (i % 4) + 1, x = floor(spalte(L, sp))
+        pl.push(platz({ x, y: y + floor(i / 4) * (h + g), b: sp === 4 ? W - g - x : floor(L.spB), h }, w, art(w), d.wertArt))
+      })
+    } else {
+      const b = floor((W - 4 * g) / 3)
+      d.kacheln.forEach((w, i) => pl.push(platz({ x: g + (i % 3) * (b + g), y: y + floor(i / 3) * (h + g), b, h }, w, art(w), d.wertArt)))
+    }
+    return { breite: W, hoehe: H, plaetze: pl }
+  }
+  // «F3K-Wettbewerb» (Vorlage der Beschreibung 0.7.0): links die Arbeitszeit als Ring über die ganze Höhe, rechts oben
+  // Flugzeit und Wurfhöhe, darunter die Höhenkurve, unten Starts und Flugphase
+  function dlgF3k(W, H, d) {
+    const { L, s, g, unten } = dlgRaster(W, H)
+    const y0 = L.y0, hGes = unten - g - y0
+    const b1 = L.kompakt ? floor(252 * s) : floor((W - 4 * g) / 3)
+    const b = L.kompakt ? floor((W - 4 * g - b1) / 2) : b1
+    const x2 = g + b1 + g, x3 = x2 + b + g
+    const h1 = floor((L.kompakt ? 75 : 110) * s), h3 = floor((L.kompakt ? 58 : 84) * s), h2 = hGes - h1 - h3 - 2 * g
+    const w3 = b
+    // die Höhenkurve ohne Zusatzzeile (wie die Vorlage der Beschreibung)
+    const P = (f, w, art) => platz(f, w, art, art === 'kurve' ? null : d.wertArt)
+    return { breite: W, hoehe: H, plaetze: [
+      P({ x: g, y: y0, b: b1, h: hGes }, 'lua:f3k_working_time', 'ring'),
+      P({ x: x2, y: y0, b, h: h1 }, 'lua:flight_time', 'zahl'),
+      P({ x: x3, y: y0, b: w3, h: h1 }, 'lua:launch_height', 'zahl'),
+      P({ x: x2, y: y0 + h1 + g, b: 2 * b + g, h: h2 }, 'lua:altitude', 'kurve'),
+      P({ x: x2, y: y0 + h1 + h2 + 2 * g, b, h: h3 }, 'lua:launches', 'zahl'),
+      P({ x: x3, y: y0 + h1 + h2 + 2 * g, b: w3, h: h3 }, 'lua:flight_phase', 'status'),
+    ] }
+  }
+  function dlgPresets(d) {
+    const groessen = (f) => [f(...KOMPAKT[0], d), ...VOLLBILD.map(([W, H]) => f(W, H, d)), ...KOMPAKT.slice(1).map(([W, H]) => f(W, H, d))]
+    return [
+      { s: 'original', name: { de: 'Original', en: 'Original' },
+        hinweis: { de: 'Die Seite FLUG des Luas: Phasenband, darunter sechs Kacheln (Flugzeit, Wurfhöhe, Vario, Höhe, Empfänger-Akku, Empfang); kompakt bleiben zwei Felder frei.',
+          en: 'The FLIGHT page of the Lua: flight mode band, below it six tiles (flight time, launch height, vario, altitude, receiver battery, signal); compact leaves two fields free.' },
+        ansichten: groessen(dlgOriginal) },
+      { s: 'f3k', name: { de: 'F3K-Wettbewerb', en: 'F3K contest' },
+        hinweis: { de: 'Grosse Arbeitszeit, Höhenkurve, Flugzeit und Wurfhöhe.', en: 'Large working time, altitude curve, flight time and launch height.' },
+        ansichten: groessen(dlgF3k) },
+    ]
+  }
+
   // ---------- Je Lua ----------
   // ab: Version, ab der das Lua nach der Linie zeichnet (Vorschau, Presets, reservierte Flächen gelten ab dort)
   // seiten: Seitenfolge wie der Seitenzähler der Funke (1 Hauptseite, 2 Elektrik, 3 Flüge, dann eigene Seiten)
@@ -285,6 +346,27 @@
     for (const g of e.gruppen) g.werte = g.werte.filter((w) => !(ohne || []).includes(w))
     return e
   }
+  // DLG 0.7.0: Seiten wie die Tasten des Luas, Gruppen wie felder.lua M.gruppen (Sensoren sind keine Studio-Einstellungen)
+  LUAS.dlg = {
+    ab: '0.7.0',
+    seiten: [
+      { n: 1, name: { de: 'Flug', en: 'Flight' } },
+      { n: 2, name: { de: 'Elektrik', en: 'Electrics' } },
+      { n: 3, name: { de: 'Starts', en: 'Launches' } },
+      { n: 4, name: { de: 'F3K', en: 'F3K' } },
+    ],
+    menue: ['Start und Landung', 'Wurfhöhe', 'F3K', 'Flugphasen', 'grenzen', 'Warnungen', 'Ansagen', 'Anzeige'],
+    gruppen: [
+      { name: { de: 'Flug', en: 'Flight' }, werte: ['flight_phase', 'flight_time', 'launch_height', 'best', 'altitude', 'vario'] },
+      { name: { de: 'F3K', en: 'F3K' }, werte: ['f3k_working_time', 'launches'] },
+      { name: { de: 'Empfang', en: 'Signal' }, werte: ['rx_battery', 'signal'] },
+    ],
+    // Zusatzzeile wie die Seite FLUG (seite1.lua): Höhe mit Höchstwert, Empfänger-Akku und Empfang mit Tiefstwert
+    wertArt: { 'lua:altitude': { zusatz: 'max' }, 'lua:rx_battery': { zusatz: 'min' }, 'lua:signal': { zusatz: 'min' } },
+    presets: { art: 'dlg',
+      kacheln: ['lua:flight_time', 'lua:launch_height', 'lua:vario', 'lua:altitude', 'lua:rx_battery', 'lua:signal'],
+      kompakt: ['lua:flight_time', 'lua:launch_height', 'lua:vario', 'lua:altitude', 'lua:rx_battery', 'lua:signal'] },
+  }
   LUAS.gas_ecu = gasEintrag('1.18.0', ['lua:druck', 'lua:ecu_v', 'lua:cht_diff', 'lua:fluss', 'lua:verbrauch', 'lua:gas', 'lua:hoehe', 'lua:vario'])
   LUAS.gas_carb = gasEintrag('0.18.0', ['lua:cht_diff', 'lua:fluss', 'lua:verbrauch', 'lua:gas', 'lua:hoehe', 'lua:vario', 'lua:speed', 'lua:rx_batt'], ['druck', 'ecu_v'])
 
@@ -303,6 +385,7 @@
     const l = LUAS[lua]
     if (!l || !l.presets) return null
     if (l.presets.art === 'gas') return gasPresets({ ...l.presets, wertArt: l.wertArt })
+    if (l.presets.art === 'dlg') return dlgPresets({ ...l.presets, wertArt: l.wertArt })
     return ringPresets({ ...l.presets, wertArt: l.wertArt }, l.hinweise)
   }
 
