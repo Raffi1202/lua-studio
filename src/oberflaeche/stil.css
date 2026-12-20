@@ -160,6 +160,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .waechter .hinweis.rot { color: var(--fehler); }
 #vorbereitenForm label { display: block; margin: 8px 0 3px; }
 #vorbereitenForm input { width: 100%; box-sizing: border-box; }
+#vorbereitenForm .vhinweis { margin: 4px 0 0; }
 .modell-liste .weg { float: right; opacity: .6; padding: 0 4px; }
 .modell-liste .weg:hover { opacity: 1; }
 .schritte li.warn { color: var(--warn); }
