@@ -290,7 +290,7 @@ async function modellOeffnen(m) {
   st.gewaehlt = -1
   st.gewaehltDeko = -1
   st.ansichtenStand = JSON.stringify(r.projekt.ansichten)
-  st.presets = await api.studio('presets', m.lua)
+  st.presets = await api.studio('presets', { lua: m.lua, version: m.vorbereitet ? null : (m.info && m.info.luaVersion) || null })
   $('editor').hidden = false
   $('modellName').textContent = (m.info && m.info.modell) || m.kennung
   $('modellUnter').textContent = `${luaName(m.lua)} ${(m.info && m.info.luaVersion) || ''} · ${funkeAnzeige(m.info && m.info.funke)}`
@@ -1121,7 +1121,7 @@ async function presetAnwenden(ohneFrage) {
   const v = $('presetWahl').value
   if (!v || (ohneFrage !== true && !(await window.frage(t('presetFrage'), t('rfPreset'))))) return
   const fenster = (st.m.info && st.m.info.fenster) || []
-  const r = await api.studio('presetAnwenden', { lua: st.m.lua, s: v.slice(2), projekt: st.projekt, fenster })
+  const r = await api.studio('presetAnwenden', { lua: st.m.lua, version: st.m.vorbereitet ? null : (st.m.info && st.m.info.luaVersion) || null, s: v.slice(2), projekt: st.projekt, fenster })
   if (!r.ok) return
   st.projekt = r.projekt
   st.gewaehlt = -1; st.gewaehltDeko = -1; ansichtVorwaehlen()

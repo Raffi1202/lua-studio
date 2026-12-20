@@ -16,7 +16,7 @@ Programm für Mac und Windows zu unseren Ethos-Luas (Electric, Heli, Jet, Glider
 über USB im Serialmodus. **Modelle** (ab 0.2.0): je Modell Kästchen, Grenzwerte und Einstellungen der Luas am PC
 einstellen und auf die Funke übertragen. Später: Flüge auswerten.
 
-![Lua-Studio mit dem Display der Funke](docs/bilder/Funke%20live.png)
+![Lua-Studio Schritt 3 «Anpassen» mit der Vorschau des Electric-Widgets (Vollbild)](docs/bilder/Studio%20live.png)
 
 *Bild aus dem Ethos-Simulator.*
 
@@ -25,7 +25,7 @@ einstellen und auf die Funke übertragen. Später: Flüge auswerten.
 
 ## Für welche Sender
 
-FrSky-Sender mit Ethos 26.2 oder neuer und Farbdisplay (Displaygruppen X18RS/X20S/X20PRO, X14 und X18/Twin X Lite), am Mac und unter Windows.
+FrSky-Sender mit Ethos 26.2 oder neuer und Farbdisplay (Funken X18RS/X20S/X20PRO, X14 und X18/Twin X Lite), am Mac und unter Windows.
 
 ## Schnellstart
 

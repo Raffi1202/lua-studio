@@ -366,6 +366,15 @@ function presets(beschreibung) {
   return r
 }
 
+// Presets für das Lua auf der Funke: läuft dort eine Version vor der Linie (z. B. DLG 0.6.0, Heli 1.20.0), gelten die
+// Vorlagen der Beschreibung, die Lua-Studio 0.17.x dafür hatte (vorher = src/luas/vorher), damit nichts fehlt (z. B.
+// «F3K-Wettbewerb»). Ab der Linie oder ohne bekannte Version (vorbereitet) die Presets der Linie, nichts doppelt.
+function presetsFuer(b, vorher, version) {
+  const LINIE = require('../oberflaeche/linie')
+  if (b && vorher && version && LINIE.istLinie(b.lua, b.luaVersion) && !LINIE.istLinie(b.lua, String(version))) return presets(vorher)
+  return presets(b)
+}
+
 // Preset auf ein Projekt legen: nur die Ansichten. Die Grössen bestimmt das Modell (Fenster aus der Info-Datei, sonst die
 // bisherigen Ansichten): Preset-Ansichten anderer Grösse fallen weg, für Grössen ohne Preset-Ansicht gibt es eine leere.
 function presetAnwenden(projekt, preset, fenster) {
@@ -621,5 +630,5 @@ async function schnelltest({ ziel, kennung, lua, format, vorher, logZeilen, groe
   return { ok: !punkte.some((x) => x.stufe === 'fehler'), unsicher: alt, punkte }
 }
 
-module.exports = { ohneSymbole, symboleIn, einstellungenSchreiben, NEUE_WAHL, extraDarstellungen, versionKleiner, ALIAS, aliasAktiv, ablageUmziehen, grenzenSchreiben, symboleUnbenutzt, beschreibungenLaden, Ablage, modelleLesen, neuesProjekt, dateiDaten, dateiDatenMitInfo, bauenMitWaechter, presets, presetAnwenden,
+module.exports = { ohneSymbole, symboleIn, einstellungenSchreiben, NEUE_WAHL, extraDarstellungen, versionKleiner, ALIAS, aliasAktiv, ablageUmziehen, grenzenSchreiben, symboleUnbenutzt, beschreibungenLaden, Ablage, modelleLesen, neuesProjekt, dateiDaten, dateiDatenMitInfo, bauenMitWaechter, presets, presetsFuer, presetAnwenden,
   GRUPPEN, VORBEREITET, gruppeVonFenster, vorbereitetInfo, symboleSchreiben, symboleAufraeumen, schnelltest, funkeAenderungenUebernehmen, uebertragen }

@@ -851,24 +851,36 @@
 
   // Seite 2 «Elektrik» (seite2.lua) mit Beispielwerten: Antrieb 6S mit Zellensensor, BEC, Empfang mit drei Zeilen
   function linieSeite2(Z, k) {
-    const L = Z.L, s = L.s, g = L.gp, W = L.W, H = L.H, komp = L.kompakt, T = k.T
-    const hA = floor((komp ? 150 : 240) * s), yE = L.y0 + hA + g, hE = H - g - yE
+    const T = k.T
     const zellen = [3.86, 3.85, 3.86, 3.84, 3.85, 3.86]
-    const sp = [
+    linieElektrik(Z, k, [
       { titel: `${T.eAntrieb} 6S`, u: k.zahl(23.1, 1) + ' V', zellen, links: `Δ ${k.zahl(0.02, 2)} V`, rechts: `MIN ${k.zahl(3.84, 2)} V` },
       { titel: 'BEC', u: k.zahl(8.2, 1) + ' V', anteil: 8.2 / 8.4, rechts: `MIN ${k.zahl(8.1, 1)} V` },
-    ]
+    ], [['LQ', '100 %', 1, `MIN 100`], [T.e24, '98 %', 0.98, 'RSSI 78 dB'], ['900 MHz', '91 %', 0.91, 'RSSI 64 dB']])
+  }
+  // Heli 1.21.0 Seite 2 «Elektrik» wie das Simulatorbild «Heli - Sim 800x480 21 Elektrik»: AKKU 12S (zwei Reihen zu
+  // sechs Zellen, eine unter der Warnung orange), BEC-SPANNUNG, Empfang mit einer Zeile VFR
+  function heliSeite2(Z, k) {
+    const zellen = [3.93, 3.92, 3.94, 3.93, 3.57, 3.92, 3.93, 3.94, 3.92, 3.93, 3.92, 3.93]
+    linieElektrik(Z, k, [
+      { titel: `${k.T.eAkku} 12S`, u: k.zahl(47.0, 1) + ' V', zellen, reihen: 2, warn: 3.6, links: `Δ ${k.zahl(0.37, 2)} V`, rechts: `MIN ${k.zahl(3.57, 2)} V` },
+      { titel: k.T.eBec, u: k.zahl(8.1, 1) + ' V', anteil: 0.96, rechts: `MIN ${k.zahl(7.6, 1)} V` },
+    ], [['VFR', '100 %', 1, '']])
+  }
+  // Oben je Akku eine Spalte (sp), darunter der Empfang über die ganze Breite mit den Zeilen z [Name, Wert, Anteil, rechts]
+  function linieElektrik(Z, k, sp, z) {
+    const L = Z.L, s = L.s, g = L.gp, W = L.W, H = L.H, komp = L.kompakt, T = k.T
+    const hA = floor((komp ? 150 : 240) * s), yE = L.y0 + hA + g, hE = H - g - yE
     const n = sp.length, b = (W - (n + 1) * g) / n
     sp.forEach((x, i) => linieAkku(Z, g + i * (b + g), L.y0, b, hA, x, k))
     const bE = W - 2 * g
     Z.kachel(g, yE, bE, hE)
     Z.text(g + 12 * s, yE + (komp ? 13 : 17) * s, T.empfangT, komp ? 12 : 14, C.titel, 'start', bE * 0.5)
-    const z = [['LQ', '100 %', 1, `MIN 100`], [T.e24, '98 %', 0.98, 'RSSI 78 dB'], ['900 MHz', '91 %', 0.91, 'RSSI 64 dB']]
     const r0 = yE + (komp ? 36 : 48) * s
     const rs = min((komp ? 26 : 32) * s, (yE + hE - 10 * s - r0) / max(1, z.length - 1))
     const lg = komp ? 10 : 13, vg = komp ? 13 : 16, kg = komp ? 10 : 12
     const lx = g + 12 * s
-    const nb = max(...z.map((r) => Z.breite(r[0], lg))), vb = max(...z.map((r) => Z.breite(r[1], vg))) + 4, kb2 = max(...z.map((r) => Z.breite(r[3], kg)))
+    const nb = max(...z.map((r) => Z.breite(r[0], lg))), vb = max(...z.map((r) => Z.breite(r[1], vg))) + 4, kb2 = max(...z.map((r) => (r[3] ? Z.breite(r[3], kg) : 0)))
     const bx = lx + max(nb + 10 * s, (komp ? 78 : 98) * s)
     const rechts = g + bE - 12 * s
     const wx0 = rechts - kb2 - 16 * s
@@ -880,7 +892,7 @@
       Z.text(lx, ym, r[0], lg, C.titel, 'start', bx - lx - 6 * s)
       if (bl > 8) Z.balken(bx, ym - bh / 2, bl, bh, r[2], C.gruen)
       Z.wert(wx, ym, r[1], vg, C.weiss, 'end', vb + 4, true)
-      Z.text(rechts, ym, r[3], kg, C.titel, 'end', rechts - wx - 8 * s)
+      if (r[3]) Z.text(rechts, ym, r[3], kg, C.titel, 'end', rechts - wx - 8 * s)
     })
   }
   function linieAkku(Z, x, y, b, h, k, kx) {
@@ -894,18 +906,20 @@
     if (k.rechts) Z.text(x + b - 12 * s, fy, k.rechts, komp ? 10 : 13, C.titel, 'end', b * 0.48)
     const oben = y + (komp ? 30 : 44) * s, unten = fy - (komp ? 10 : 16) * s
     if (k.zellen) {
-      const n = k.zellen.length, fb = (b - 24 * s) / n
+      // reihen: 2 = Zellen in zwei Reihen (z. B. Heli 12S), warn: Zellen darunter orange
+      const R = k.reihen || 1, n = Math.ceil(k.zellen.length / R), fb = (b - 24 * s) / n
       let vg = komp ? 12 : 15
       if (fb < 40 * s) vg = komp ? 10 : 12
-      const vh = Z.hoehe(vg), rh = unten - oben
+      const vh = Z.hoehe(vg), rh = (unten - oben) / R
       const bh = floor(min(rh - vh - 6 * s, (komp ? 70 : 120) * s)), bb = floor(min(44 * s, fb * 0.62))
       const x0 = x + 12 * s + fb / 2 - bb / 2, dy = (rh - bh - vh - 4 * s) / 2, tyz = floor(bh + 3 * s)
-      k.zellen.forEach((u, i) => {
-        const bx = floor(x0 + fb * i), by = floor(oben + dy)
+      k.zellen.forEach((u, j) => {
+        const i = j % n, r = floor(j / n), tief = k.warn && u < k.warn
+        const bx = floor(x0 + fb * i), by = floor(oben + r * rh + dy)
         Z.rechteck(bx, by, bb, bh, C.spur)
         const fh = floor((bh - 4) * max(0, min(1, (u - 3.3) / 0.9)))
-        if (fh > 0) Z.rechteck(bx + 2, by + bh - 2 - fh, bb - 4, fh, C.gruen)
-        Z.text(bx + floor(bb / 2), by + tyz + vh / 2, kx.zahl(u, 2), vg, C.weiss, 'middle')
+        if (fh > 0) Z.rechteck(bx + 2, by + bh - 2 - fh, bb - 4, fh, tief ? C.orange : C.gruen)
+        Z.text(bx + floor(bb / 2), by + tyz + vh / 2, kx.zahl(u, 2), vg, tief ? C.orange : C.weiss, 'middle')
       })
     } else {
       const bh = (komp ? 22 : 34) * s, my = (oben + unten) / 2
@@ -922,7 +936,7 @@
     const tg = komp ? 14 : 17, ty = y0 + (komp ? 17 : 18) * s
     const J = (k.regeln || {}).seite3Daten ? k.regeln.seite3Daten(k) : null
     const nr = J ? J.nr : '6'
-    Z.text(g + 12 * s, ty, T.flug.replace('%s', nr), tg, C.weiss, 'start', bl - 24 * s, true)
+    Z.text(g + 12 * s, ty, J && J.titel ? J.titel : T.flug.replace('%s', nr), tg, C.weiss, 'start', bl - 24 * s, true)
     const D = J ? J.D : [[T.dauer, '6:48'], [T.dVerbrauch, '2950 mAh'], [T.dEnergie, k.zahl(66.7, 1) + ' Wh'], [T.dStrom, '92 A'], [T.dLeistung, '2010 W'],
       [T.dTemp, '61 °C'], [T.dHoehe, '98 m'], [T.dSpeed, '142 km/h'], [T.dZelle, k.zahl(3.58, 2) + ' V'], [T.dAkku, '34 %']]
     const oben = (komp ? 32 : 36) * s, zh = (h - oben - 6 * s) / 5
@@ -943,11 +957,17 @@
     const sp = [xl + 14 * s, xl + br * 0.40, xl + br * 0.72, xl + br - 14 * s]
     const yk = y0 + (komp ? 40 : 42) * s, hg = komp ? 10 : 12
     const kopf = J ? J.kopf.slice() : [T.nr, T.dauer, T.dVerbrauch, T.dHoehe]
-    if (!J && Z.breite(kopf[2], hg) > sp[2] - sp[1] - 6 * s || Z.breite(kopf[3], hg) > sp[3] - sp[2] - 6 * s) { kopf[2] = 'mAh'; kopf[3] = 'Max m' }
+    if (!J && (Z.breite(kopf[2], hg) > sp[2] - sp[1] - 6 * s || Z.breite(kopf[3], hg) > sp[3] - sp[2] - 6 * s)) { kopf[2] = 'mAh'; kopf[3] = 'Max m' }
     kopf.forEach((t, i) => Z.text(sp[i], yk, t, hg, C.titel, i === 0 ? 'start' : 'end'))
     const yl = y0 + (komp ? 49 : 51) * s
     Z.rechteck(xl + 10 * s, yl, br - 20 * s, 1, C.linie)
-    const ys = yl + 4 * s, platz = y0 + h - 4 * s - ys
+    // J.fuss: Zeile unten in der Liste (Gas Engine «Ø … ml pro Flug») mit Trennlinie darüber
+    const fussH = J && J.fuss ? (komp ? 22 : 30) * s : 0
+    if (fussH) {
+      Z.rechteck(xl + 10 * s, y0 + h - fussH, br - 20 * s, 1, C.linie)
+      Z.text(xl + 12 * s, y0 + h - fussH / 2, J.fuss, komp ? 12 : 14, C.titel, 'start', br - 24 * s)
+    }
+    const ys = yl + 4 * s, platz = y0 + h - 4 * s - fussH - ys
     const sicht = max(1, min(6, floor(platz / 32))), rh = platz / sicht
     const e = J ? J.e : [[`8 ${T.laeuft}`, '4:13', '1830', '102 m', 'laeuft'], ['7', '7:02', '3110', '96 m'], ['6', '6:48', '2950', '98 m', 'wahl'],
       ['5', '5:55', '2620', '88 m'], ['4', '7:20', '3240', '105 m'], ['3', '6:10', '2780', '92 m']]
@@ -959,9 +979,9 @@
       for (let i = 0; i < 4; i++) Z.wert(sp[i], yy + rh / 2, r[i], zg, C.weiss, i === 0 ? 'start' : 'end', i === 0 ? br * 0.3 : null, r[4] === 'wahl')
     })
     const kb = (W - 4 * g) / 3, ky = H - g - kh, kg = komp ? 14 : 15
-    Z.knopf(g, ky, kb, kh, T.zurueck, C.titel, false, kg, C.weiss)
-    Z.knopf(2 * g + kb, ky, kb, kh, T.flugLoeschen.replace('%s', nr), C.orange, false, kg, C.weiss)
-    Z.knopf(3 * g + 2 * kb, ky, kb, kh, T.listeLoeschen, C.orange, false, kg, C.weiss)
+    // J.knoepfe: eigene Knopfreihe [Text, Randfarbe, Textfarbe]
+    const kn = J && J.knoepfe ? J.knoepfe : [[T.zurueck, C.titel, C.weiss], [T.flugLoeschen.replace('%s', nr), C.orange, C.weiss], [T.listeLoeschen, C.orange, C.weiss]]
+    kn.forEach(([t, f, tf], i) => Z.knopf(g + i * (kb + g), ky, kb, kh, t, f, false, kg, tf))
   }
 
   const LINIE_TEXTE = {
@@ -1159,16 +1179,67 @@
   // in Studio-Ansichten (der Zähler ist ein Platz, ansicht.lua kürzt keinen Platz). Seiten 2 und 3 haben denselben Aufbau wie bei Electric (Elektrik,
   // Flüge) und werden mit dessen Beispielseiten gezeigt.
   STILE.heli_alt = STILE.heli
-  STILE.heli = { ...STILE.electric, name: 'Heli 1.21.0', kurz: null, regeln: { kopf: 'heli', seiten: 3, zaehler: false },
-    texte: { de: { ...LINIE_TEXTE.de, gov: 'AKTIV' }, en: { ...LINIE_TEXTE.en, gov: 'ACTIVE' } } }
+  STILE.heli = { ...STILE.electric, name: 'Heli 1.21.0', kurz: null, regeln: { kopf: 'heli', seiten: 3, zaehler: false, seite2: heliSeite2 },
+    texte: { de: { ...LINIE_TEXTE.de, gov: 'AKTIV', eAkku: 'AKKU', eBec: 'BEC-SPANNUNG' }, en: { ...LINIE_TEXTE.en, gov: 'ACTIVE', eAkku: 'BATTERY', eBec: 'BEC VOLTAGE' } } }
+  // Gas Engine Seite 2 «Elektrik» (seite2.lua) wie das Simulatorbild «Gas Engine Carb - Sim 800x480 05 Seite 2 Elektrik»:
+  // oben AKKU 1 (4S mit Zellen) und AKKU 2, unten links der Empfang je Empfänger (RX1: VFR und 2,4 GHz), rechts RXBATT
+  function gasSeite2(Z, k) {
+    const L = Z.L, s = L.s, g = L.gp, W = L.W, H = L.H, komp = L.kompakt, T = k.T
+    const hA = floor((komp ? 150 : 240) * s), yE = L.y0 + hA + g, hE = H - g - yE
+    const sp = [
+      { titel: `${T.eAkku} 1 4S`, u: k.zahl(16.1, 1) + ' V', zellen: [4.02, 4.01, 4.03, 4.02], links: `Δ ${k.zahl(0.02, 2)} V`, rechts: `MIN ${k.zahl(4.01, 2)} V` },
+      { titel: `${T.eAkku} 2 2S`, u: k.zahl(8.1, 1) + ' V', anteil: 0.9, rechts: `MIN ${k.zahl(8.0, 1)} V` },
+    ]
+    const b = (W - 3 * g) / 2
+    sp.forEach((x, i) => linieAkku(Z, g + i * (b + g), L.y0, b, hA, x, k))
+    // Empfang: RX1 mit VFR und 2,4 GHz nebeneinander
+    Z.kachel(g, yE, b, hE)
+    Z.text(g + 12 * s, yE + (komp ? 13 : 17) * s, T.empfangT, komp ? 12 : 14, C.titel, 'start', b * 0.5)
+    const ym = yE + hE / 2 + (komp ? 6 : 10) * s, lx = g + 12 * s
+    const rb = Z.text(lx, ym, 'RX1', komp ? 13 : 16, C.weiss, 'start', b * 0.2, true)[0] || 0
+    const x1 = lx + rb + 12 * s, sb = (g + b - 12 * s - x1 - 10 * s) / 2, bh = max(6, floor((komp ? 8 : 10) * s))
+    for (const [i, [n, w, a]] of [['VFR', '100 %', 1], [T.e24, '92 dB', 0.92]].entries()) {
+      const xs = x1 + i * (sb + 10 * s)
+      Z.text(xs, ym - (komp ? 10 : 13) * s, n, komp ? 9 : 11, C.titel, 'start', sb * 0.5)
+      Z.wert(xs + sb, ym - (komp ? 10 : 13) * s, w, komp ? 11 : 14, C.weiss, 'end', sb * 0.5, true)
+      Z.balken(xs, ym + 2 * s, sb, bh, a, C.gruen)
+    }
+    // RXBATT wie ein Zahlenfeld: Streifen links in der Zustandsfarbe, Wert rechts
+    const xr = 2 * g + b
+    Z.kachel(xr, yE, b, hE)
+    Z.rechteck(xr + 6 * s, yE + 10 * s, max(2, floor(3 * s)), hE - 20 * s, C.akzent)
+    Z.text(xr + 14 * s, yE + (komp ? 13 : 17) * s, 'RXBATT', komp ? 12 : 14, C.titel, 'start', b * 0.5)
+    Z.wert(xr + b - 12 * s, yE + hE * 0.58, k.zahl(7.9, 2) + ' V', komp ? 22 : 30, C.weiss, 'end', b * 0.6, true)
+  }
+  // Gas Engine Seite 3 «Flüge» (seite3.lua) wie das Simulatorbild «… 08 Seite 3 Flugliste»: nichts gewählt = GESAMT,
+  // Liste mit Verbrauch in ml und Max. Zylinder, unten «Ø … ml pro Flug», Knöpfe GESAMT, FLUG LÖSCHEN (gesperrt),
+  // ÜBERSICHT ZURÜCKSETZEN. Carb ohne ECU-Akku.
+  const gasSeite3 = (ecu) => (k) => {
+    const T = k.T
+    const D = [[T.dVerbrauch, '572 ml'], [T.gDurchfluss, '17 ml/min'], [T.gZylinder, '171 °C'], [T.gDrehzahl, '8240 U/min'],
+      [T.gMaxFluss, '101 ml/min'], [T.dHoehe, '410 m'], [T.gSteigen, `+${k.zahl(3.6, 1)} m/s`], [T.gSinken, `-${k.zahl(3.1, 1)} m/s`]]
+    if (ecu) D.push([T.gEcu, k.zahl(7.5, 1) + ' V'])
+    return {
+      titel: T.gGesamt, nr: '', fertig: '3', D, fuss: T.gSchnitt.replace('%s', '187'),
+      kopf: [T.nr, T.dauer, T.dVerbrauch, T.gZylinder],
+      e: [['3', '10:10', '174 ml', '165 °C'], ['2', '11:40', '205 ml', '171 °C'], ['1', '10:40', '182 ml', '168 °C']],
+      knoepfe: [[T.gGesamt, C.titel, C.weiss], [T.gFlugLoeschen, C.spur, C.titel], [T.gZuruecksetzen, C.orange, C.weiss]],
+    }
+  }
+  const GAS_S_DE = { eAkku: 'AKKU', gGesamt: 'GESAMT', gDurchfluss: 'Ø Durchfluss', gZylinder: 'Max. Zylinder', gDrehzahl: 'Max. Drehzahl',
+    gMaxFluss: 'Max. Durchfluss', gSteigen: 'Max. Steigen', gSinken: 'Max. Sinken', gEcu: 'Min. ECU-Akku', gSchnitt: 'Ø %s ml pro Flug',
+    gFlugLoeschen: 'FLUG LÖSCHEN', gZuruecksetzen: 'ÜBERSICHT ZURÜCKSETZEN', fertig: '%s fertig' }
+  const GAS_S_EN = { eAkku: 'BATTERY', gGesamt: 'TOTAL', gDurchfluss: 'Ø flow', gZylinder: 'Max. cylinder', gDrehzahl: 'Max. RPM',
+    gMaxFluss: 'Max. flow', gSteigen: 'Max. climb', gSinken: 'Max. sink', gEcu: 'Min. ECU battery', gSchnitt: 'Ø %s ml per flight',
+    gFlugLoeschen: 'DELETE FLIGHT', gZuruecksetzen: 'RESET SUMMARY', fertig: '%s done' }
   // Gas Engine ECU 1.18.0 / Carb 0.18.0 nach der Linie (kopf.lua, kompakt.lua): Zustand OK · «MOTOR LÄUFT» (unter 560 breit «LÄUFT», kopf.lua L.klein), kompakt
   // OK · «LÄUFT», keine Zählertaste; Zylinder- und Tank-Plätze zeichnen die Routinen von Seite 1 (hier wie bisher gasPlatz).
   // Muss nach GAS_KOPF_* stehen.
   for (const [lua, name] of [['gas_ecu', 'Gas Engine ECU 1.18.0'], ['gas_carb', 'Gas Engine Carb 0.18.0']]) {
     STILE[lua + '_alt'] = STILE[lua]
-    STILE[lua] = { ...STILE.electric, name, kurz: null, regeln: { kopf: 'gas', seiten: 3, zaehler: false },
+    STILE[lua] = { ...STILE.electric, name, kurz: null, regeln: { kopf: 'gas', seiten: 3, zaehler: false, seite2: gasSeite2, seite3Daten: gasSeite3(lua === 'gas_ecu') },
       platz: (svg, b, h, q, k) => (q.darstellung === 'zylinder' || q.darstellung === 'tank' ? gasPlatz : liniePlatz)(svg, b, h, q, k),
-      texte: { de: { ...LINIE_TEXTE.de, ...GAS_DE, motor: GAS_KOPF_DE.motor, motorK: GAS_KOPF_DE.ok, scharf: GAS_KOPF_DE.ok }, en: { ...LINIE_TEXTE.en, ...GAS_EN, motor: GAS_KOPF_EN.motor, motorK: GAS_KOPF_EN.ok, scharf: GAS_KOPF_EN.ok } } }
+      texte: { de: { ...LINIE_TEXTE.de, ...GAS_DE, ...GAS_S_DE, motor: GAS_KOPF_DE.motor, motorK: GAS_KOPF_DE.ok, scharf: GAS_KOPF_DE.ok }, en: { ...LINIE_TEXTE.en, ...GAS_EN, ...GAS_S_EN, motor: GAS_KOPF_EN.motor, motorK: GAS_KOPF_EN.ok, scharf: GAS_KOPF_EN.ok } } }
   }
   // Jet 0.13.0 nach der Linie (seite1.lua wie Electric 0.15.0 mit Zählertaste «Läufe» 6/434/192/40). Seite 2
   // «Elektrik» (seite2.lua: je Akku eine Spalte, Empfang je Empfänger eine Spalte) und Seite 3 «Läufe» (seite3.lua)
@@ -1229,7 +1300,6 @@
   STILE.jet = { ...STILE.electric, name: 'Jet 0.13.0',
     regeln: { kopf: 'jetLinie', seiten: 3, zaehler: true, seite2: jetSeite2, seite3Daten: jetSeite3 },
     texte: { de: { ...LINIE_TEXTE.de, ...JET_DE }, en: { ...LINIE_TEXTE.en, ...JET_EN } } }
-  // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
   // DLG 0.7.0 nach der Linie (seite1.lua, zeichnen.lua Z.tasten): Kopfleiste OK · Flugphase | VFR · Flugnummer, unten die
   // Seitentasten FLUG | ELEKTRIK | STARTS | F3K (Vollbild 40, Kompakt 32 hoch, nie unter 32 px; die offene grün gefüllt).
   // Das Phasenband und die Kacheln sind Plätze der Studio-Datei.
@@ -1420,6 +1490,7 @@
     ? { ...q, statusText: k.T.phase, statusFarbe: hex(k.hell ? hellFarbe(DLG_PHASE_RGB, [90, 85, 90]) : DLG_PHASE_RGB) } : q, k)
   STILE.dlg = { ...STILE.electric, name: 'DLG 0.7.0', kurz: null, flaeche: dlgLinieFlaeche, platz: dlgLiniePlatz, seiten: 4,
     regeln: { kopf: 'dlg', seiten: 4, zaehler: false }, texte: DLG_TEXTE }
+  // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
   // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
   const LINIE_AB = { electric: '0.15.0', heli: '1.21.0', glider: '0.11.0', gas_ecu: '1.18.0', gas_carb: '0.18.0', jet: '0.13.0', dlg: '0.7.0' }
   const kleiner = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false }

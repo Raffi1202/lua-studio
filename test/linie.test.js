@@ -345,3 +345,28 @@ test('Vorschau DLG: Versionsweiche 0.6.0 alt, ab 0.7.0 Linie mit vier Seiten', (
     assert.deepStrictEqual(LINIE.LUAS.dlg.seiten.map((s) => s.name.de), ['Flug', 'Elektrik', 'Starts', 'F3K'])
   } finally { global.window = alt.window; global.document = alt.document }
 })
+
+// ---------- Ältere Lua-Version auf der Funke: Galerie wie mit Lua-Studio 0.17.x ----------
+test('Ältere Lua-Version auf der Funke: dieselben Vorlagen wie Lua-Studio 0.17.x, auf der Linie nichts doppelt', () => {
+  const lade = (p) => JSON.parse(fs.readFileSync(path.join(__dirname, p), 'utf8'))
+  const s = (p) => p.map((x) => x.s)
+  for (const [lua, alt, neu] of [['dlg', '0.6.0', '0.7.0'], ['heli', '1.20.0', '1.21.0'], ['jet', '0.12.1', '0.13.0'], ['electric', '0.14.1', '0.15.0'],
+    ['glider', '0.10.1', '0.11.0'], ['gas_ecu', '1.17.0', '1.18.0'], ['gas_carb', '0.17.0', '0.18.0']]) {
+    const N = lade(`../src/luas/${lua}.json`), V = lade(`../src/luas/vorher/${lua}.json`)
+    assert.ok(LINIE.istLinie(lua, N.luaVersion) && !LINIE.istLinie(lua, V.luaVersion), lua)
+    // alte Version: genau die Presets der Beschreibung von 0.17.x
+    assert.deepStrictEqual(s(S.presetsFuer(N, V, alt)), s(S.presets(V)), `${lua} ${alt}`)
+    // Linie bzw. vorbereitet (ohne Version): nur die Presets der Linie, jedes einmal
+    for (const v of [neu, null]) {
+      const p = s(S.presetsFuer(N, V, v))
+      assert.deepStrictEqual(p, s(S.presets(N)), `${lua} ${v}`)
+      assert.strictEqual(new Set(p).size, p.length, `${lua} ${v} doppelt`)
+    }
+  }
+  const N = lade('../src/luas/dlg.json'), V = lade('../src/luas/vorher/dlg.json')
+  assert.ok(s(S.presetsFuer(N, V, '0.6.0')).includes('f3k'), 'DLG 0.6.0: «F3K-Wettbewerb» bleibt')
+  // vorher = Stand von Lua-Studio 0.17.x, gleich wie die eingefrorenen Beschreibungen der Tests
+  for (const [lua, v] of [['electric', '0.14.1'], ['heli', '1.20.0'], ['jet', '0.11.0'], ['glider', '0.10.1'], ['dlg', '0.6.0'], ['gas_ecu', '1.17.0'], ['gas_carb', '0.17.0']]) {
+    assert.strictEqual(fs.readFileSync(path.join(__dirname, `../src/luas/vorher/${lua}.json`), 'utf8'), fs.readFileSync(path.join(__dirname, `eingefroren/${lua}-${v}.json`), 'utf8'), lua)
+  }
+})

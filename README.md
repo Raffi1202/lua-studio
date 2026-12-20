@@ -14,7 +14,7 @@ A program for Mac and Windows that belongs to our FrSky Ethos Lua widgets (Elect
 
 **Radio live:** your FrSky radio's display appears on the computer and you operate the radio with mouse and keyboard, over USB in the radio's serial mode. **Models:** set up boxes, limits and settings of the Luas per model on the PC and transfer them to the radio – or prepare a model without the radio and export it to the SD card.
 
-![Lua-Studio step 3 «Adjust» with the preview of the Electric widget (800 × 480 full screen)](docs/bilder/Studio%20live%20EN.png)
+![Lua-Studio step 3 «Adjust» with the preview of the Electric widget (full screen)](docs/bilder/Studio%20live%20EN.png)
 
 *Models view with a prepared model, no radio connected.*
 
@@ -23,7 +23,7 @@ A program for Mac and Windows that belongs to our FrSky Ethos Lua widgets (Elect
 
 ## Radios
 
-FrSky radios with Ethos 26.2 or newer and a colour display (display groups X18RS/X20S/X20PRO, X14 and X18/Twin X Lite), on Mac and Windows.
+FrSky radios with Ethos 26.2 or newer and a colour display (radios X18RS/X20S/X20PRO, X14 and X18/Twin X Lite), on Mac and Windows.
 
 ## Quick start
 

@@ -415,9 +415,12 @@ function symbolePuffer(roh) {
 }
 
 // Symbolsatz: Katalog und SVG-Quellen (die Oberfläche rechnet daraus die Masken)
-ipcMain.handle('studio:presets', (_e, lua) => S.presets(beschreibungen()[lua]))
-ipcMain.handle('studio:presetAnwenden', (_e, { lua, s, projekt, fenster }) => {
-  const p = S.presets(beschreibungen()[lua]).find((x) => x.s === s)
+// Presets je Lua; mit der Version des Luas auf der Funke (älter als die Linie: Vorlagen wie Lua-Studio 0.17.x)
+const vorherBeschreibungen = () => S.beschreibungenLaden(path.join(__dirname, '..', 'luas', 'vorher'))
+const presetsFuer = (lua, version) => S.presetsFuer(beschreibungen()[lua], vorherBeschreibungen()[lua], version)
+ipcMain.handle('studio:presets', (_e, d) => (typeof d === 'string' ? presetsFuer(d, null) : presetsFuer(d.lua, d.version)))
+ipcMain.handle('studio:presetAnwenden', (_e, { lua, version, s, projekt, fenster }) => {
+  const p = presetsFuer(lua, version).find((x) => x.s === s)
   return p ? { ok: true, projekt: S.presetAnwenden(projekt, p, fenster) } : { ok: false, fehler: 'presetUnbekannt' }
 })
 // Automatisch anordnen (0.4.0): art gleich|verhaeltnis|verteilen|raster
