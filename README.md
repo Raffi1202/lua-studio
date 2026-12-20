@@ -63,7 +63,7 @@ Transfer or «Save as file» with «All models (default)»: the file `Standard.<
 | [Heli](https://github.com/Raffi1202/heli-lua) 1.21.0 | format 2, «also when motor off» |
 | [Jet](https://github.com/Raffi1202/jet-lua) 0.11.0 | format 2, «also when motor off» |
 | [Glider](https://github.com/Raffi1202/glider-lua) 0.10.1 | format 1, «also when motor off» |
-| [Gas Engine ECU / Carb](https://github.com/Raffi1202/gas-engine-lua) 1.17.0 / 0.17.0 | format 1, «also when motor off» |
+| [Gas Engine ECU / Carb](https://github.com/Raffi1202/gas-engine-lua) 1.18.0 / 0.18.0 | format 1, «also when motor off» |
 | [DLG](https://github.com/Raffi1202/dlg-lua) 0.6.0 (discus launch glider) | format 2, FLIGHT page only; no motor switch |
 
 Luas with format 2 also get decoration and templates; for format 1 the studio writes the file without them. Symbols and bold units are **removed from 0.11.0**: old projects load without them (one-time note), old symbol images on the radio are offered for deletion.

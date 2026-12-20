@@ -173,3 +173,28 @@ test('Heli: bestehende Studio-Datei mit alter und neuer Beschreibung Byte für B
   assert.ok(alt.length > 500)
   assert.strictEqual(neu, alt)
 })
+
+// ---------- Gas Engine ECU 1.18.0 / Carb 0.18.0: Beschreibung mit den Menügruppen ----------
+for (const [lua, alt, version] of [['gas_ecu', 'gas_ecu-1.17.0', '1.18.0'], ['gas_carb', 'gas_carb-0.17.0', '0.18.0']]) {
+  test(`${lua}.json ${version}: Gruppen wie das Funkenmenü, sonst unverändert; Studio-Datei Byte für Byte gleich`, () => {
+    const A = JSON.parse(fs.readFileSync(path.join(__dirname, `eingefroren/${alt}.json`), 'utf8'))
+    const N = JSON.parse(fs.readFileSync(path.join(__dirname, `../src/luas/${lua}.json`), 'utf8'))
+    assert.strictEqual(N.luaVersion, version)
+    const ohne = (e) => { const x = { ...e }; delete x.gruppe; return JSON.stringify(x) }
+    assert.deepStrictEqual(new Set(N.einstellungen.map((e) => e.s)), new Set(A.einstellungen.map((e) => e.s)))
+    for (const e of A.einstellungen) assert.strictEqual(ohne(N.einstellungen.find((x) => x.s === e.s)), ohne(e), e.s)
+    for (const k of ['werte', 'standard', 'reserviert', 'darstellungenExtra', 'formate']) assert.deepStrictEqual(N[k], A[k], k)
+    // felder.lua M.gruppen (Linie): Gruppen mit Studio-Einstellungen in dieser Reihenfolge, jede Einstellung genau in einer
+    assert.deepStrictEqual([...new Set(N.einstellungen.map((e) => e.gruppe.de))], ['Motor', 'Kraftstoff', 'Akkus (Zellen- oder Spannungssensor)',
+      'Motor: Grenzwerte (0 = aus)', 'Warnungen', 'Schalter', 'Felder und Skalen', 'Anzeige'])
+    for (const e of N.einstellungen) assert.ok(e.gruppe.de && e.gruppe.en, e.s)
+    const projekt = S.neuesProjekt(A, { fenster: [{ breite: 784, hoehe: 316 }, { breite: 800, hoehe: 480 }] })
+    projekt.einstellungen.tank = 1200; projekt.einstellungen.zyl_anz = 2
+    const meta = (b) => ({ funke: 'X', modell: 'Test', luaVersion: A.luaVersion, formate: [1], immerAlarm: [], extra: [],
+      werk: Object.fromEntries(b.einstellungen.map((e) => [e.s, e.werk])) })
+    const F = require('../src/format/format')
+    const a = F.bauen(S.dateiDaten(projekt, meta(A))).text
+    assert.ok(a.length > 300)
+    assert.strictEqual(F.bauen(S.dateiDaten(projekt, meta(N))).text, a)
+  })
+}
