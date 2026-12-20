@@ -71,7 +71,7 @@
     return p
   }
 
-  // Luas mit Ringreihe (Electric; Heli und Jet, sobald sie gemeldet sind). Vollbild nach seite1.lua: Ringreihe,
+  // Luas mit Ringreihe (Electric, Heli; Jet, sobald es gemeldet ist). Vollbild nach seite1.lua: Ringreihe,
   // darunter Spalte 1 Grossfeld und Zählertaste, Spalten 2–4 zwei Kachelreihen. Kompakt: vier Ringe, zwei Reihen
   // mit je vier Feldern, das letzte Feld ist der Zähler.
   // art: 'original' | 'gross' | 'viele'; d: { ringe[4], gross, kacheln[6], grosse[3] (für «gross»), oben[8] (für
@@ -82,8 +82,14 @@
     const y2 = L.y0 + L.ringH + g
     const h2 = H - y2 - g
     const fh = max(floor(40 * s), L.tipp)
-    const mitTaste = W === 800 && H === 480       // die Zählertaste zeichnet das Lua nur im Vollbild 800 × 480 selbst
+    // die Zählertaste zeichnet das Lua nur im Vollbild 800 × 480 selbst (Electric); Heli zeichnet in Studio-Ansichten
+    // keine, dort ist der Zähler immer ein Platz
+    const mitTaste = W === 800 && H === 480 && d.zaehlerTaste !== false
     const zH = mitTaste ? fh : max(fh, mindestH('zahl', W))
+    // Grossfeld und Zähler über 1 Spalte (Electric) oder 2 Spalten (Heli: Governor), rechts davon die Kacheln
+    const nG = d.grossSpalten || 1, bG = nG * L.spB + (nG - 1) * g
+    const rechts = []
+    for (let i = nG + 1; i <= 4; i++) rechts.push(i)
     if (art === 'viele') {
       // statt der Ringe zwei Kachelreihen so hoch wie die Kacheln darunter (800 × 480: 92, Abstand 6, y 88 und 186 wie
       // die Skizze im Konzept), an die Reihe darunter angelehnt; höchstens so hoch, dass sie in die Ringreihe passen
@@ -96,15 +102,15 @@
       for (let i = 1; i <= 4; i++) pl.push(platz(flaeche(spalte(L, i), L.y0, L.spB, L.ringH), d.ringe[i - 1], 'ring', d.wertArt))
     }
     // Spalte 1: Grossfeld, darunter die Zählertaste (800 × 480 reserviert, sonst ein Platz mit dem Zähler)
-    pl.push(platz(flaeche(g, y2, L.spB, h2 - zH - g), d.gross, 'balken_w', d.wertArt))
-    if (!mitTaste) pl.push(platz(flaeche(g, H - g - zH, L.spB, zH), d.zaehler, 'zahl', d.wertArt))
+    pl.push(platz(flaeche(g, y2, bG, h2 - zH - g), d.gross, d.grossArt || 'balken_w', d.wertArt))
+    if (!mitTaste) pl.push(platz(flaeche(g, H - g - zH, bG, zH), d.zaehler, 'zahl', d.wertArt))
     if (art === 'gross') {
-      for (let i = 2; i <= 4; i++) pl.push(platz(flaeche(spalte(L, i), y2, L.spB, h2 - zH - g), d.grosse[i - 2], 'zahl', d.wertArt))
+      rechts.forEach((c, j) => pl.push(platz(flaeche(spalte(L, c), y2, L.spB, h2 - zH - g), d.grosse[j], 'zahl', d.wertArt)))
     } else {
-      const hf = (h2 - g) / 2
-      for (let i = 1; i <= 6; i++) {
-        const col = (i - 1) % 3, row = floor((i - 1) / 3)
-        pl.push(platz(flaeche(spalte(L, col + 2), y2 + row * (hf + g), L.spB, hf), d.kacheln[i - 1], 'zahl', d.wertArt))
+      const hf = (h2 - g) / 2, n = rechts.length
+      for (let i = 1; i <= 2 * n; i++) {
+        const col = (i - 1) % n, row = floor((i - 1) / n)
+        pl.push(platz(flaeche(spalte(L, rechts[col]), y2 + row * (hf + g), L.spB, hf), d.kacheln[i - 1], 'zahl', d.wertArt))
       }
     }
     return { breite: W, hoehe: H, plaetze: pl }
@@ -117,11 +123,11 @@
     const hf = (H - y2 - 2 * g) / 2
     for (let i = 1; i <= 8; i++) {
       const x = spalte(L, ((i - 1) % 4) + 1), y = y2 + floor((i - 1) / 4) * (hf + g)
-      pl.push(platz(flaeche(x, y, L.spB, hf), d.kompakt[i - 1], i === 1 ? (d.kompaktErstes || 'balken_w') : 'zahl', d.wertArt))
+      pl.push(platz(flaeche(x, y, L.spB, hf), d.kompakt[i - 1], i === 1 ? (d.kompaktErste || 'balken_w') : 'zahl', d.wertArt))
     }
     return { breite: W, hoehe: H, plaetze: pl }
   }
-  function ringPresets(d) {
+  function ringPresets(d, eigene) {
     const NAMEN = {
       original: { de: 'Original', en: 'Original' },
       gross: { de: 'Gross', en: 'Large' },
@@ -133,7 +139,7 @@
       viele: { de: 'Statt der Ringe zwei Kachelreihen, darunter wie «Original».', en: 'Two rows of tiles instead of the rings, below them like «Original».' },
     }
     return ['original', 'gross', 'viele'].map((art) => ({
-      s: art, name: NAMEN[art], hinweis: HINWEIS[art],
+      s: art, name: NAMEN[art], hinweis: (eigene && eigene[art]) || HINWEIS[art],
       // Reihenfolge wie die bisherige Vorlage «Original»: 784 × 316, 800 × 480, dann die umgerechneten Grössen
       ansichten: [kompakt(...KOMPAKT[0], d), ...VOLLBILD.map(([W, H]) => vollbild(W, H, art, d)), ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, d))],
     }))
@@ -165,7 +171,7 @@
   }
   function gliderPresets(d) {
     const ansichten = (x) => [kompakt(...KOMPAKT[0], x), ...VOLLBILD.map(([W, H]) => gliderVollbild(W, H, x)), ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, x))]
-    const n = { ...d, kompaktErstes: 'zahl' }
+    const n = { ...d, kompaktErste: 'zahl' }
     // «Reiner Segler» (Studio-Konzept Abschnitt 6): an Stelle von «Antriebsakku %» steht «Empfang» (dritter Ring); die
     // Leiste unten zeigt wie das Lua ohne Antriebsakku nur RX-Akku und Empfang
     const seg = { ...n, ringe: n.ringe.map((w) => (w === 'lua:antrieb_proz' ? 'lua:empfang' : w)), leiste: n.leiste.filter((w) => w !== 'lua:antrieb_proz') }
@@ -256,6 +262,50 @@
         kompakt: ['lua:phase_zeit', 'lua:ausklinkhoehe', 'lua:hoehe_max', 'lua:vario_mittel', 'lua:speed', 'lua:strom', 'lua:verbrauch', 'lua:thermik_gewinn'],
       },
     },
+    // Heli 1.21.0 (seite1.lua): Ringe Akku, Drehzahl, Strom, Reglertemp.; darunter Spalte 1–2 Governor und Zähler,
+    // Spalten 3–4 vier Kacheln. Flugmodus und Empfang sind auf der eingebauten Seite, der Flugmodus ist aber kein
+    // Studio-Wert: dort steht im Preset Empfang (Vollbild) bzw. Spannung (Kompakt, wie die bisherige Vorgabe).
+    heli: {
+      ab: '1.21.0',
+      seiten: [
+        { n: 1, name: { de: 'Hauptseite', en: 'Main page' } },
+        { n: 2, name: { de: 'Elektrik', en: 'Electrics' } },
+        { n: 3, name: { de: 'Flüge', en: 'Flights' } },
+      ],
+      // kern.lua 1.21.0: Akku, Flug und Motorschalter, Drehzahlansage, je Alarm eine Gruppe (Grenze und «Wiederholen
+      // alle»), Felder und Skalen, Anzeige und Flugzähler
+      menue: ['Akku', 'Flug und Motorschalter', 'Drehzahlansage', 'grenzen', 'Alarme', 'Felder und Skalen', 'Anzeige und Flugzähler'],
+      gruppen: [
+        { name: { de: 'Akku', en: 'Battery' }, werte: ['akku_proz', 'zelle', 'spannung', 'verbraucht'] },
+        { name: { de: 'Antrieb', en: 'Drive' }, werte: ['drehzahl', 'strom', 'reglertemp', 'leistung', 'gas_proz', 'governor'] },
+        { name: { de: 'Flug', en: 'Flight' }, werte: ['flugzeit', 'fluege', 'scharf', 'pid_profil', 'rate_profil'] },
+        { name: { de: 'Empfang', en: 'Signal' }, werte: ['rssi', 'bec'] },
+      ],
+      // seite1.lua: Akku und Reglertemp. in der Zustandsfarbe (grün), Drehzahl und Strom im Akzent; Bereiche wie die
+      // Werkseinstellungen «Felder und Skalen» (2400 U/min, 250 A, 100 °C)
+      wertArt: {
+        'lua:akku_proz': { zusatz: 'keine', min: 0, max: 100, farbe: GRUEN }, 'lua:drehzahl': { zusatz: 'max', min: 0, max: 2400 },
+        'lua:strom': { zusatz: 'max', min: 0, max: 250 }, 'lua:reglertemp': { zusatz: 'max', min: 0, max: 100, farbe: GRUEN },
+        'lua:zelle': { zusatz: 'min', farbe: GRUEN }, 'lua:bec': { zusatz: 'min', farbe: GRUEN }, 'lua:verbraucht': { zusatz: 'keine' },
+        'lua:spannung': { zusatz: 'min' }, 'lua:leistung': { zusatz: 'max' }, 'lua:rssi': { zusatz: 'keine' },
+        'lua:gas_proz': { zusatz: 'keine' }, 'lua:flugzeit': { zusatz: 'keine' }, 'lua:fluege': { zusatz: 'keine' },
+      },
+      hinweise: {
+        original: { de: 'Die Hauptseite des Luas: vier Ringe, darunter Governor und Flüge, rechts vier Kacheln.', en: 'The main page of the Lua: four rings, below them governor and flights, four tiles on the right.' },
+        gross: { de: 'Vier Ringe, darunter Governor und zwei Grossfelder; grosse Werte.', en: 'Four rings, below them governor and two large fields; large values.' },
+        viele: { de: 'Statt der Ringe zwei Kachelreihen, darunter wie «Original».', en: 'Two rows of tiles instead of the rings, below them like «Original».' },
+      },
+      presets: {
+        ringe: ['lua:akku_proz', 'lua:drehzahl', 'lua:strom', 'lua:reglertemp'],
+        gross: 'lua:governor', grossArt: 'status', grossSpalten: 2, zaehlerTaste: false,
+        kacheln: ['lua:rssi', 'lua:bec', 'lua:zelle', 'lua:verbraucht'],
+        grosse: ['lua:zelle', 'lua:verbraucht'],
+        oben: ['lua:akku_proz', 'lua:drehzahl', 'lua:strom', 'lua:reglertemp', 'lua:spannung', 'lua:leistung', 'lua:gas_proz', 'lua:flugzeit'],
+        kompakt: ['lua:governor', 'lua:zelle', 'lua:verbraucht', 'lua:bec', 'lua:spannung', 'lua:rssi', 'lua:leistung', 'lua:fluege'],
+        kompaktErste: 'status',
+        zaehler: 'lua:fluege',
+      },
+    },
   }
 
   function versionKleiner(a, b) {
@@ -273,7 +323,7 @@
     const l = LUAS[lua]
     if (!l || !l.presets) return null
     if (l.presets.art === 'glider') return gliderPresets({ ...l.presets, wertArt: l.wertArt })
-    return ringPresets({ ...l.presets, wertArt: l.wertArt })
+    return ringPresets({ ...l.presets, wertArt: l.wertArt }, l.hinweise)
   }
 
   const LINIE = { layout, spalte, flaeche, reserviert, presets, istLinie, versionKleiner, LUAS, VOLLBILD, KOMPAKT, MINDEST }
