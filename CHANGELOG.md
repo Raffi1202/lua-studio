@@ -13,6 +13,7 @@ New entries in English. Older entries in German.
 - **«Advanced» switch** (Help menu): free placing, new and deleted fields, decoration, templates, auto arrange, size guard and studio file details. Off by default.
 - **Uniform line (Electric 0.15.0):** preview, presets «Original», «Large» and «Many values» and the description follow the new layout of the Luas (grid 800 × 480 and 784 × 316, rings 66/12 and 48/9, tiles with radius 8, stripe and bar in the state colour only for watched values, counter button «Flights» at the bottom left, header bar and message line reserved). Older Electric versions and the other Luas keep their previous preview.
 - **Electric 0.15.0:** description with the menu groups of the Lua (Battery, Flight, Warnings, Switches, Announcements, Display). What Lua-Studio may set stays the same; studio files (format v1 and 2) stay valid and load unchanged.
+- **Glider 0.11.0 on the uniform line:** preview of pages 1 to 3, presets «Original» and «Pure glider» like the main page of the Lua and description with its menu groups, while what Lua-Studio may set and studio files (format v1) stay unchanged.
 - **Tutorial** with 4 steps, like the new procedure.
 - **Colours** of the program like the Luas in the dark theme.
 

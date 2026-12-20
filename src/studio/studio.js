@@ -356,7 +356,9 @@ function presets(beschreibung) {
     const ansichten = sauber(orig.ansichten)
     if (ansichten.length) r.unshift({ s: orig.s, name: orig.name, hinweis: orig.hinweis, ansichten, verworfen: [...new Set(verworfen)] })
   })
-  if (!r.some((x) => !x.s.startsWith('original')) && beschreibung && beschreibung.standard && Array.isArray(beschreibung.standard.ansichten)) {
+  // Luas auf der Linie (z. B. Glider ab 0.11.0): «Standard des Luas» entfällt, er ist gleich angeordnet wie «Original»
+  const aufLinie = !!(beschreibung && require('../oberflaeche/linie').istLinie(beschreibung.lua, beschreibung.luaVersion))
+  if (!aufLinie && !r.some((x) => !x.s.startsWith('original')) && beschreibung && beschreibung.standard && Array.isArray(beschreibung.standard.ansichten)) {
     verworfen = []
     const ansichten = sauber(beschreibung.standard.ansichten)
     if (ansichten.length) r.push({ s: 'standard', name: { de: 'Standard des Luas', en: 'Lua default' }, ansichten, verworfen: [...new Set(verworfen)] })

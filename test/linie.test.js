@@ -76,7 +76,7 @@ test('Versionsweiche: Linie erst ab Electric 0.15.0, andere Luas noch nicht', ()
   assert.strictEqual(LINIE.istLinie('electric', '0.14.1'), false)
   assert.strictEqual(LINIE.istLinie('electric', '0.15.0'), true)
   assert.strictEqual(LINIE.istLinie('electric', null), true)
-  for (const l of ['heli', 'jet', 'glider', 'dlg', 'gas_ecu', 'gas_carb']) { assert.strictEqual(LINIE.istLinie(l, '9.9.9'), false); assert.strictEqual(LINIE.presets(l), null) }
+  for (const l of ['heli', 'jet', 'dlg', 'gas_ecu', 'gas_carb']) { assert.strictEqual(LINIE.istLinie(l, '9.9.9'), false); assert.strictEqual(LINIE.presets(l), null) }
   // Studio-Kern: Presets aus der Linie, «Standard des Luas» entfällt
   assert.deepStrictEqual(S.presets(NEU).map((x) => x.s), ['original', 'gross', 'viele'])
   assert.ok(S.presets(ALT).some((x) => x.s === 'original'), 'alte Beschreibung: bisherige Vorlage')
