@@ -1343,7 +1343,9 @@ async function exportDatei(pfad) {
     return
   }
   const modell = st.m.info && st.m.info.modell
-  if (modell) $('schritte').appendChild(el('li', { class: 'warn', text: t('exportDateiName').replace('{modell}', modell).replace('{kennung}', kennungVon(modell)) }))
+  // Vorbereitet: der Name ist der frei gewählte Layoutname, nicht der Modellname auf der Funke
+  if (st.m.vorbereitet) $('schritte').appendChild(el('li', { class: 'warn', text: t('exportDateiNameAlt') }))
+  else if (modell) $('schritte').appendChild(el('li', { class: 'warn', text: t('exportDateiName').replace('{modell}', modell).replace('{kennung}', kennungVon(modell)) }))
   if (groessen) $('schritte').appendChild(el('li', { class: 'warn', text: t('exportDateiGroessen').replace('{groessen}', groessen) }))
   if (r.symbole) $('schritte').appendChild(el('li', { class: 'warn', text: t('exportDateiSymbole') }))
 }

@@ -85,6 +85,7 @@
   "extraWarnung": "Dieses Layout nutzt {was}. Das braucht {lua} {version} oder neuer auf der Funke; ältere Versionen zeigen dort nur eine Zahl. Trotzdem fortfahren?",
   "exportDateiNeu": "Kopiere die Datei in den Ordner scripts/studio auf der Funke (SD-Karte oder interner Speicher). Dann im Widget-Menü unter «Studio-Layout» die Datei wählen (einmal pro Modell). Passt die Fenstergrösse nicht genau, rechnet das Lua die Ansicht um.",
   "exportDateiName": "Dateiname: Der Teil vor «.lua» muss zum Modellnamen auf der Funke passen. Modell «{modell}» → «{kennung}» (jedes Byte ausser A–Z, a–z, 0–9 wird «_», Umlaute also «__», höchstens 32 Byte). Heisst das Modell anders, die Datei entsprechend umbenennen.",
+  "exportDateiNameAlt": "Das Lua auf der Funke ist älter und kennt die Wahl «Studio-Layout» noch nicht: Es findet die Datei nur, wenn der Teil vor «.lua» zum Modellnamen auf der Funke passt (jedes Byte ausser A–Z, a–z, 0–9 wird «_»). Datei entsprechend umbenennen oder das Lua aktualisieren.",
   "exportDateiGroessen": "Die Datei wirkt nur, wenn das Widget-Fenster genau so gross ist: {groessen}. Bei einer anderen Zone zeigt das Lua seine Standardanzeige. Nach dem Kopieren das Modell einmal wechseln.",
   "vorbereitenZone": "Das Layout wirkt nur in den Fenstergrössen der Gruppe (Vollbild bzw. kompakte Zone). Nutzt das Widget auf der Funke eine andere Zone, braucht es eine eigene Ansicht: dann besser mit verbundener Funke einstellen.",
   "neueVersion": "der neuen Version",
