@@ -8,7 +8,7 @@ module.exports = ({ js, oeffne, schlaf, info, verbinden, neu, ziel, stoer, fenst
   const schritte = () => js(`[...document.querySelectorAll('#schritte li')].map((x) => x.textContent)`)
 
   test('Funke: Modell laden nur nach Rückfrage, nicht bei laufender HF', async () => {
-    const f = await verbinden(infos('Alpha', 'Beta'))
+    const f = await verbinden(infos('Alpha', 'Gamma'))
     await oeffne('Alpha'); await druecken()
     assert.deepStrictEqual(f.geladen, ['/models/a.bin'])
     assert.ok((await js('__fragen')).some((x) => x === de.modellLadenFrageHf.replace('{modell}', 'Alpha')))

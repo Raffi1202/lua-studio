@@ -2,6 +2,15 @@
 
 New entries in English. Older entries in German.
 
+## 0.18.1 (22 Dec 2026)
+
+- **Limits:** the table shows the factory limits that really apply in the Lua with the chosen battery type and cell count. Only limits you set yourself are saved and transferred; your own values stay, also in existing projects. Levels a Lua does not have are locked, values above the menu range are reported.
+- **Settings:** an empty field gives the factory value again, decimals as in the Lua.
+- **Nothing gets lost:** the last change is saved when you switch models or close the window, changes during a transfer stay, a damaged project file is put aside and reported. If there is no project yet but a studio file on the target, it is taken over with a note.
+- **Transfer:** the old file stays complete if writing fails; a read error stops the transfer instead of overwriting; no second transfer at the same time. Before the radio loads the model Lua-Studio asks; while RF is on it does not load it.
+- **Preview:** colours, frame and texts for warning and alarm like in the Luas; Gas Engine, Heli, DLG and Jet drawn like the current versions. The example value lies within the limits.
+- **Operation:** the question before a preset change also covers own titles, colours and decoration; templates keep their name and are only replaced after a question; display size 480 × 272; the program starts only once; links open only in the browser.
+
 ## 0.18.0 (20 Dec 2026)
 
 - **Simple operation in four steps:** 1 Model, 2 Preset, 3 Adjust, 4 To the radio. A step bar at the top, one main button at the bottom right («Next: …»), a message line above it for notes, warnings and errors (one sentence with the reason, instead of pop-up windows).

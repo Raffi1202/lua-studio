@@ -5,19 +5,19 @@ module.exports = ({ js, befehl, neu, oeffne, lies, schlaf, stoer, ziel, D, UD, f
   const kapaz = (n) => lies(`${n}.electric.json`).einstellungen.kapaz
 
   test('letzte Änderung bleibt beim Modellwechsel und beim Schliessen', async () => {
-    await neu('electric', 'Alpha'); await neu('electric', 'Beta')
-    await oeffne('Alpha'); await setze(1111); await schlaf(100); await oeffne('Beta'); await schlaf(300)
+    await neu('electric', 'Alpha'); await neu('electric', 'Gamma')
+    await oeffne('Alpha'); await setze(1111); await schlaf(100); await oeffne('Gamma'); await schlaf(300)
     assert.strictEqual(kapaz('Alpha'), 1111)
-    // Zeitgeber löst genau beim Öffnen aus: Beta darf nie die Werte von Alpha bekommen
+    // Zeitgeber löst genau beim Öffnen aus: Gamma darf nie die Werte von Alpha bekommen
     for (let i = 0; i < 12; i++) {
       await oeffne('Alpha'); await setze(2000 + i)
-      await js(`new Promise((r) => setTimeout(() => modellOeffnen(st.modelle.concat(st.vorbereitete).find((m) => m.kennung === 'Beta')).then(() => r(0)), ${394 + i}))`)
+      await js(`new Promise((r) => setTimeout(() => modellOeffnen(st.modelle.concat(st.vorbereitete).find((m) => m.kennung === 'Gamma')).then(() => r(0)), ${394 + i}))`)
       await schlaf(450)
-      assert.strictEqual(kapaz('Alpha'), 2000 + i); assert.strictEqual(kapaz('Beta'), 4500)
+      assert.strictEqual(kapaz('Alpha'), 2000 + i); assert.strictEqual(kapaz('Gamma'), 4500)
     }
     // zwei Modelle schnell nacheinander angeklickt: das letzte gilt, Name und Projekt passen zusammen
-    await js(`(() => { const m = (k) => st.modelle.concat(st.vorbereitete).find((x) => x.kennung === k); modellOeffnen(m('Alpha')); return modellOeffnen(m('Beta')) })().then(() => 0)`); await schlaf(200)
-    assert.deepStrictEqual(await js('[st.m.kennung, st.projekt.einstellungen.kapaz]'), ['Beta', 4500])
+    await js(`(() => { const m = (k) => st.modelle.concat(st.vorbereitete).find((x) => x.kennung === k); modellOeffnen(m('Alpha')); return modellOeffnen(m('Gamma')) })().then(() => 0)`); await schlaf(200)
+    assert.deepStrictEqual(await js('[st.m.kennung, st.projekt.einstellungen.kapaz]'), ['Gamma', 4500])
   })
 
   test('Übertragen: Modellwechsel und Änderungen währenddessen', async () => {

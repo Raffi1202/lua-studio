@@ -23,7 +23,7 @@ The **pill** at the top right shows the radio connection (see «Connect the radi
 
 ## Radio quick test
 
-After a transfer to a connected radio the studio checks by itself after a few seconds, once the radio has reloaded the model. With a connected radio you can press **Radio quick test** in step 4 at any time (not available for SD drive and folder). It reads the Lua's info file and the radio's Lua log and reports:
+Before a transfer to a connected radio the studio asks whether the radio should load the model afterwards; while RF is on it does not load it (from 0.18.1). Afterwards it checks by itself after a few seconds, once the radio has reloaded the model. With a connected radio you can press **Radio quick test** in step 4 at any time (not available for SD drive and folder). It reads the Lua's info file and the radio's Lua log and reports:
 
 - whether the Lua loaded the studio file and whether it found invalid fields;
 - whether the Lua supports the format and found sensors;

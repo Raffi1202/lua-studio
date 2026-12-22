@@ -23,7 +23,7 @@ Die Verbindung zur Funke zeigt die **Pille** oben rechts (siehe «Funke verbinde
 
 ## Funken-Schnelltest
 
-Nach dem Übertragen auf eine verbundene Funke prüft das Studio nach einigen Sekunden selbst, sobald die Funke das Modell neu geladen hat. Den Knopf **Funken-Schnelltest** in Schritt 4 kannst du bei verbundener Funke jederzeit drücken (bei SD-Laufwerk und Ordner gibt es ihn nicht). Das Studio liest die Info-Datei des Luas und das Lua-Log der Funke und meldet:
+Vor dem Übertragen auf eine verbundene Funke fragt das Studio, ob die Funke das Modell danach laden soll; bei laufender HF lädt sie es nicht (ab 0.18.1). Danach prüft es nach einigen Sekunden selbst, sobald die Funke das Modell neu geladen hat. Den Knopf **Funken-Schnelltest** in Schritt 4 kannst du bei verbundener Funke jederzeit drücken (bei SD-Laufwerk und Ordner gibt es ihn nicht). Das Studio liest die Info-Datei des Luas und das Lua-Log der Funke und meldet:
 
 - ob das Lua die Studio-Datei geladen hat und ob es ungültige Felder gefunden hat;
 - ob das Lua das Format kann und ob es Sensoren gefunden hat;

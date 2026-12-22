@@ -22,7 +22,7 @@
 </head>
 <body>
 <h1>Lua-Studio – Manual</h1>
-<p class="unter">Version 0.18.0 · 20 Dec 2026 · Deutsche Anleitung: «Lua-Studio - Anleitung»</p>
+<p class="unter">Version 0.18.1 · 22 Dec 2026 · Deutsche Anleitung: «Lua-Studio - Anleitung»</p>
 
 <h2>1. What is Lua-Studio?</h2>
 <p>Lua-Studio is a program for Mac and Windows that belongs to our Ethos Luas (Electric, Heli, Jet, Glider, Gas Engine, DLG).
@@ -42,9 +42,9 @@ operate the radio with mouse and keyboard, over a USB cable in the radio's <b>se
   <li>Mac (Apple silicon or Intel) or Windows PC (64-bit), USB data cable.</li>
   <li>The matching file from the GitHub release (“Releases” on the right of the repository page):
     <ul>
-      <li>Mac with Apple silicon: <code>Lua-Studio-0.18.0-mac-arm64.dmg</code></li>
-      <li>Mac with Intel: <code>Lua-Studio-0.18.0-mac-x64.dmg</code></li>
-      <li>Windows: <code>Lua-Studio-0.18.0-win-x64.exe</code></li>
+      <li>Mac with Apple silicon: <code>Lua-Studio-0.18.1-mac-arm64.dmg</code></li>
+      <li>Mac with Intel: <code>Lua-Studio-0.18.1-mac-x64.dmg</code></li>
+      <li>Windows: <code>Lua-Studio-0.18.1-win-x64.exe</code></li>
     </ul>
   </li>
 </ul>
@@ -158,7 +158,7 @@ The radio does not recalculate anything; it only reads the finished, checked fil
   <li><b>Preset</b> (step 2, with «Advanced» also as a template) sets the layout to the Lua's look («Lua default» or the Lua's templates). New models start with the template «Original» where Lua-Studio has one; to change it, delete or move boxes. Limits and settings stay.</li>
 </ul>
 <h3>Radio quick test (from 0.3.1)</h3>
-<p>After a transfer to a connected radio the studio checks by itself after a few seconds, once the radio has reloaded the model. With a connected radio you can press <b>Radio quick test</b> in step 4 at any time (not available for SD drive and folder). It reads the Lua's info file and the radio's Lua log and reports:</p>
+<p>Before a transfer to a connected radio the studio asks whether the radio should load the model afterwards; while RF is on it does not load it (from 0.18.1). Afterwards it checks by itself after a few seconds, once the radio has reloaded the model. With a connected radio you can press <b>Radio quick test</b> in step 4 at any time (not available for SD drive and folder). It reads the Lua's info file and the radio's Lua log and reports:</p>
 <ul>
   <li>whether the Lua loaded the studio file and whether it found invalid fields;</li>
   <li>whether the Lua supports the format and found sensors;</li>
@@ -171,7 +171,7 @@ The radio does not recalculate anything; it only reads the finished, checked fil
 <h3>Limits and settings (step 3)</h3>
 <p>Since 0.18.0 limits and settings are in step 3 in the tab <b>Limits and settings</b>, in groups in the order of the radio menu, with the limit table open.</p>
 <ul>
-  <li><b>Limits</b> apply per value for the whole model, no matter in which box the value is. New models start with the Lua's factory limits. An empty field switches that level off; if <b>both</b> are empty, the radio uses the factory limit (completely off only with <b>Off</b>); «factory: …» only shows for values without an entry yet. <b>Off</b> switches an alarm off completely. For own sensors «Alarm when» must be chosen, and with «below» the alarm must be lower than the warning (with «above» higher) – otherwise the studio does not transfer.</li>
+  <li><b>Limits</b> apply per value for the whole model, no matter in which box the value is. The table shows the factory limits that apply in the Lua with your settings (battery type, cell count); they change with them. Only what you change yourself is saved and transferred (from 0.18.1). An empty field switches that level off; if <b>both</b> are empty, the radio uses the factory limit (completely off only with <b>Off</b>). <b>Off</b> switches an alarm off completely. For own sensors «Alarm when» must be chosen, and with «below» the alarm must be lower than the warning (with «above» higher) – otherwise the studio does not transfer.</li>
   <li><b>Also with motor off</b> (from 0.4.1, only for Luas that support it): ticked (default), the alarm also sounds while the motor switch (e.g. SF) is off. Untick it and this alarm stays silent while the motor is off; the Studio then shows a yellow band listing all such alarms. «all» ticks or unticks every alarm. Error codes and shutdown reasons always sound and have no tick box. If the Lua on the radio does not know this setting yet, the alarm still sounds there; the band says so.</li>
   <li><b>Adjust values</b> (only under «Advanced»): factor, offset, unit and decimals of a value, e.g. RPM ÷ 2. Applies everywhere, also to the limits.</li>
   <li><b>Settings</b> of the Lua, e.g. battery and capacity.</li>

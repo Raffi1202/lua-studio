@@ -22,7 +22,7 @@
 </head>
 <body>
 <h1>Lua-Studio – Anleitung</h1>
-<p class="unter">Version 0.18.0 · Stand 20.12.2026 · English manual: «Lua-Studio - Manual»</p>
+<p class="unter">Version 0.18.1 · Stand 22.12.2026 · English manual: «Lua-Studio - Manual»</p>
 
 <h2>1. Was ist Lua-Studio?</h2>
 <p>Lua-Studio ist ein Programm für Mac und Windows. Es gehört zu unseren Ethos-Luas (Electric, Heli, Jet, Glider, Gas Engine, DLG).
@@ -42,9 +42,9 @@ bedienst die Funke mit Maus und Tastatur. Das geht über ein USB-Kabel im <b>Ser
   <li>Mac (Apple-Chip oder Intel) oder Windows-PC (64 Bit), USB-Datenkabel.</li>
   <li>Die passende Datei aus dem GitHub-Release (Seite «Releases» rechts im Repo):
     <ul>
-      <li>Mac mit Apple-Chip: <code>Lua-Studio-0.18.0-mac-arm64.dmg</code></li>
-      <li>Mac mit Intel: <code>Lua-Studio-0.18.0-mac-x64.dmg</code></li>
-      <li>Windows: <code>Lua-Studio-0.18.0-win-x64.exe</code></li>
+      <li>Mac mit Apple-Chip: <code>Lua-Studio-0.18.1-mac-arm64.dmg</code></li>
+      <li>Mac mit Intel: <code>Lua-Studio-0.18.1-mac-x64.dmg</code></li>
+      <li>Windows: <code>Lua-Studio-0.18.1-win-x64.exe</code></li>
     </ul>
   </li>
 </ul>
@@ -160,7 +160,7 @@ Die Funke rechnet dabei nichts nach. Sie liest nur die fertige, geprüfte Datei.
   <li><b>Preset</b> (Schritt 2, mit «Erweitert» auch als Vorlage) setzt die Anordnung auf das Aussehen des Luas («Standard des Luas» oder Vorlagen des Luas). Neue Modelle beginnen mit der Vorlage «Original», wo Lua-Studio eine hat; zum Anpassen Kästchen löschen oder verschieben. Grenzwerte und Einstellungen bleiben.</li>
 </ul>
 <h3>Funken-Schnelltest (ab 0.3.1)</h3>
-<p>Nach dem Übertragen auf eine verbundene Funke prüft das Studio nach einigen Sekunden selbst, sobald die Funke das Modell neu geladen hat. Den Knopf <b>Funken-Schnelltest</b> in Schritt 4 kannst du bei verbundener Funke jederzeit drücken (bei SD-Laufwerk und Ordner gibt es ihn nicht). Das Studio liest die Info-Datei des Luas und das Lua-Log der Funke und meldet:</p>
+<p>Vor dem Übertragen auf eine verbundene Funke fragt das Studio, ob die Funke das Modell danach laden soll; bei laufender HF lädt sie es nicht (ab 0.18.1). Danach prüft es nach einigen Sekunden selbst, sobald die Funke das Modell neu geladen hat. Den Knopf <b>Funken-Schnelltest</b> in Schritt 4 kannst du bei verbundener Funke jederzeit drücken (bei SD-Laufwerk und Ordner gibt es ihn nicht). Das Studio liest die Info-Datei des Luas und das Lua-Log der Funke und meldet:</p>
 <ul>
   <li>ob das Lua die Studio-Datei geladen hat und ob es ungültige Felder gefunden hat;</li>
   <li>ob das Lua das Format kann und ob es Sensoren gefunden hat;</li>
@@ -173,7 +173,7 @@ Die Funke rechnet dabei nichts nach. Sie liest nur die fertige, geprüfte Datei.
 <h3>Grenzen und Einstellungen (Schritt 3)</h3>
 <p>Seit 0.18.0 stehen Grenzwerte und Einstellungen in Schritt 3 im Reiter <b>Grenzen und Einstellungen</b>, in Gruppen in der Reihenfolge des Funkenmenüs, mit offener Grenzwerte-Tabelle.</p>
 <ul>
-  <li><b>Grenzwerte</b> gelten je Wert für das ganze Modell, egal in welchem Kästchen der Wert steht. Neue Modelle beginnen mit den Werkgrenzen des Luas. Ein leeres Feld schaltet diese Stufe aus; sind <b>beide</b> leer, nimmt die Funke die Werkgrenze (ganz aus nur mit <b>Aus</b>); «Werk: …» erscheint nur bei Werten, für die noch kein Eintrag besteht. Mit <b>Aus</b> schaltest du einen Alarm ganz aus. Bei eigenen Sensoren muss «Alarm wenn» gewählt sein, und bei «unter» muss der Alarm tiefer liegen als die Warnung (bei «über» höher) – sonst überträgt das Studio nicht.</li>
+  <li><b>Grenzwerte</b> gelten je Wert für das ganze Modell, egal in welchem Kästchen der Wert steht. Die Tabelle zeigt die Werkgrenzen, die mit deinen Einstellungen (Akkuart, Zellenzahl) im Lua gelten; sie ändern sich mit. Gespeichert und übertragen wird nur, was du selbst änderst (ab 0.18.1). Ein leeres Feld schaltet diese Stufe aus; sind <b>beide</b> leer, nimmt die Funke die Werkgrenze (ganz aus nur mit <b>Aus</b>). Mit <b>Aus</b> schaltest du einen Alarm ganz aus. Bei eigenen Sensoren muss «Alarm wenn» gewählt sein, und bei «unter» muss der Alarm tiefer liegen als die Warnung (bei «über» höher) – sonst überträgt das Studio nicht.</li>
   <li><b>Auch bei Motor aus</b> (ab 0.4.1, nur bei Luas, die es kennen): Angehakt (Standard) kommt der Alarm auch, wenn der Motorschalter (z. B. SF) auf aus steht. Nimmst du den Haken weg, schweigt dieser Alarm, solange der Motor aus ist; das Studio zeigt dann oben ein gelbes Band mit allen solchen Alarmen. «alle» setzt oder löscht den Haken bei allen Alarmen. Fehlercodes und Abschaltgründe kommen immer und haben keinen Haken. Kennt das Lua auf der Funke die Einstellung noch nicht, kommt der Alarm dort weiter; das Band sagt das.</li>
   <li><b>Werte anpassen</b> (nur unter «Erweitert»): Faktor, Versatz, Einheit und Nachkommastellen eines Werts, z. B. Drehzahl ÷ 2. Gilt überall, auch für die Grenzwerte.</li>
   <li><b>Einstellungen</b> des Luas, z. B. Akku und Kapazität.</li>
