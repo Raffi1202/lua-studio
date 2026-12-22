@@ -1,0 +1,284 @@
+{
+ "stand": "2026-12-22T23:17:16.631Z",
+ "antworten": {
+  "liefern": {
+   "auswahl": [
+    "beides"
+   ],
+   "herkunft": "selbst"
+  },
+  "allein": {
+   "auswahl": [
+    "ja"
+   ],
+   "herkunft": "selbst"
+  },
+  "ort": {
+   "auswahl": [
+    "eigen"
+   ],
+   "herkunft": "selbst"
+  },
+  "name": {
+   "auswahl": [
+    "bau"
+   ],
+   "herkunft": "selbst"
+  },
+  "weg": {
+   "auswahl": [
+    "beides"
+   ],
+   "herkunft": "selbst"
+  },
+  "misch": {
+   "auswahl": [
+    "ja"
+   ],
+   "herkunft": "selbst"
+  },
+  "ausruest": {
+   "auswahl": [
+    "turbine",
+    "motor",
+    "empfang",
+    "wurf",
+    "segler",
+    "heli",
+    "antrieb"
+   ],
+   "herkunft": "selbst"
+  },
+  "sensoren": {
+   "auswahl": [
+    "auto"
+   ],
+   "herkunft": "selbst"
+  },
+  "bloecke": {
+   "auswahl": [
+    "zahl",
+    "ring",
+    "balken",
+    "kurve",
+    "status",
+    "akku",
+    "empfang",
+    "zellen",
+    "timer",
+    "lampen",
+    "text",
+    "fluege",
+    "turbinen",
+    "zyl",
+    "f3k"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "bibliothek": {
+   "auswahl": [
+    "klick",
+    "ziehen",
+    "fertig",
+    "suche",
+    "eigene",
+    "pakete"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "akkuform": {
+   "auswahl": [
+    "normal",
+    "liegend",
+    "stehend",
+    "segmente",
+    "zellen"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "anzahl": {
+   "auswahl": [
+    "frei"
+   ],
+   "herkunft": "selbst"
+  },
+  "blaettern": {
+   "auswahl": [
+    "page",
+    "rad",
+    "wischen",
+    "schalter",
+    "alarm"
+   ],
+   "herkunft": "selbst"
+  },
+  "werte": {
+   "auswahl": [
+    "sensor",
+    "minmax",
+    "rechnen",
+    "schalter",
+    "frei",
+    "timer"
+   ],
+   "herkunft": "selbst"
+  },
+  "alarmart": {
+   "auswahl": [
+    "farbe",
+    "ton",
+    "ansage",
+    "vibration",
+    "pause"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "alarmwenn": {
+   "auswahl": [
+    "und"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "vl_electric": {
+   "auswahl": [
+    "p6",
+    "p8",
+    "p10",
+    "p12",
+    "p14"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "vl_heli": {
+   "auswahl": [
+    "p16",
+    "p18"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "vl_jet": {
+   "auswahl": [
+    "p20",
+    "p22",
+    "p24"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "vl_glider": {
+   "auswahl": [
+    "p26",
+    "p28",
+    "p30"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "vl_dlg": {
+   "auswahl": [
+    "p32"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "vl_gasengine": {
+   "auswahl": [
+    "p34",
+    "p36"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "presetextra": {
+   "auswahl": [
+    "leer",
+    "eigene",
+    "zeiten",
+    "gps"
+   ],
+   "herkunft": "selbst"
+  },
+  "f3k": {
+   "auswahl": [
+    "lassen"
+   ],
+   "herkunft": "Empfehlung übernommen"
+  },
+  "farben": {
+   "auswahl": [
+    "saetze",
+    "standard"
+   ],
+   "herkunft": "selbst"
+  },
+  "grenze": {
+   "auswahl": [
+    "70"
+   ],
+   "herkunft": "selbst"
+  },
+  "zuvoll": {
+   "auswahl": [
+    "warnen"
+   ],
+   "herkunft": "selbst"
+  },
+  "heutige": {
+   "auswahl": [
+    "ruhe"
+   ],
+   "herkunft": "selbst"
+  },
+  "release": {
+   "auswahl": [
+    "spaeter"
+   ],
+   "herkunft": "selbst"
+  },
+  "spotter": {
+   "auswahl": [
+    "nicht"
+   ],
+   "herkunft": "selbst"
+  },
+  "spotterwie": {
+   "auswahl": [],
+   "herkunft": "entfällt"
+  },
+  "erste": {
+   "auswahl": [
+    "electric"
+   ],
+   "herkunft": "selbst"
+  }
+ },
+ "text": [
+  "Was bekommt FrSky von uns? -> Kern und fertige Seite [selbst]",
+  "Läuft es bis dahin auch allein? -> Ja, als eigenes Programm [selbst]",
+  "Wo soll es in der Suite sitzen? -> Eigener Punkt unter ETHOS [selbst]",
+  "Wie heisst es für die Nutzer? -> Lua Builder [selbst]",
+  "Wie frei soll er sein? -> Assistent, danach alles frei änderbar [selbst]",
+  "Darf man Modellarten mischen? -> Ja, alles mit allem [selbst]",
+  "Was soll man auswählen können? -> Jet: Turbine, Gas Engine: Motor, Electric: Akku, Heli: Governor und Akku, Glider: Segler oder E-Segler, DLG: Aufgabe und Flugphasen, Alle: Empfang [selbst]",
+  "Woher kommen die Sensoren? -> Automatisch von der Funke [selbst]",
+  "Welche Blöcke willst du? -> Zahl, Ring, Balken, Kurve, Status, Akku, Empfang, Einzelzellen, Timer, Lampen für Schalter, Eigener Text, Flugliste, Mehrere Turbinen, Zylinder und Tank, F3K-Aufgabe mit Arbeitszeit [Empfehlung übernommen]",
+  "Was soll die Bibliothek können? -> Anklicken setzt die Kachel auf den nächsten freien Platz, Kachel an ihren Platz ziehen, Grenzwerte und Ansage sind schon eingestellt, Suchfeld, Eigene Kacheln als Gruppe «Meine» speichern, Ganze Pakete auf einmal [Empfehlung übernommen]",
+  "Welche Formen willst du zur Auswahl haben? -> Normaler Balken, Akku liegend, Akku stehend, Akku mit Segmenten, Akku-Pack mit Einzelzellen [Empfehlung übernommen]",
+  "Wie viele Seiten? -> So viele, wie Platz haben [selbst]",
+  "Womit willst du blättern? -> Page-Taste, Drehrad, Wischen, Schalter oder Taster, Automatisch bei Alarm [selbst]",
+  "Welche Werte willst du? -> Jeder Telemetrie-Sensor, Kleinster und grösster Wert, Berechnete Werte, Schalter, Kanäle und Geber, Timer der Funke, Eigene Formel [selbst]",
+  "Was soll ein Alarm können? -> Farbe am Block, Ton, Ansage mit Wert, Vibration, Wiederholen einstellbar [Empfehlung übernommen]",
+  "Wie genau willst du einstellen? -> Einfach plus eine Bedingung [Empfehlung übernommen]",
+  "Electric -> Sport und Scale, Kunstflug und 3D, Speed und Hotliner, FPV und Weitstrecke, Zwei Antriebsakkus [Empfehlung übernommen]",
+  "Heli -> 3D und Scale, Wettbewerb [Empfehlung übernommen]",
+  "Jet -> Sport, Grossjet, zwei Empfänger, Turboprop, Turbinen-Heli [Empfehlung übernommen]",
+  "Glider -> Thermik, Hang, Schlepp, Wettbewerb, E-Segler, FES [Empfehlung übernommen]",
+  "DLG -> Wurftraining [Empfehlung übernommen]",
+  "Gas Engine -> Ein- und Zweizylinder, Mehrzylinder [Empfehlung übernommen]",
+  "Was soll noch dazu? -> Leer starten, Eigene Vorlagen speichern und weitergeben, Neue Werte Rahmenzeit und Arbeitszeit, Neuer Wert GPS-Distanz [selbst]",
+  "Die heutige Vorlage «F3K-Wettbewerb» -> Lassen, wie sie ist [Empfehlung übernommen]",
+  "Was soll bei den Farben dazukommen? -> Farben für das ganze Layout, Fertige Farbsätze [selbst]",
+  "Wie voll darf ein Layout sein? -> Bis 70 % [selbst]",
+  "Was passiert, wenn es zu voll ist? -> Nur eine Warnung [selbst]",
+  "Was passiert mit ihnen? -> Bleiben, wie sie sind [selbst]",
+  "Die fertigen Korrekturen (Luas und Studio 0.18.1) -> Später [selbst]",
+  "Wie soll der F3A-Spotter kommen? -> Vorerst nicht [selbst]",
+  "Welche Modellart zuerst? -> Electric [selbst]"
+ ]
+}

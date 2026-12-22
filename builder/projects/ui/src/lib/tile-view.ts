@@ -1,0 +1,30 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
+import { alarmRule, drawTile, valueDef, type ViewKind } from '@lua-builder/core'
+import { BuilderState } from './builder-state'
+
+@Component({
+  selector: 'lb-tile', changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[style.display]': '"block"' },
+  template: `<svg [attr.viewBox]="'0 0 ' + w() + ' ' + h()" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    @for (i of items(); track $index) {
+      @switch (i.t) {
+        @case ('rect') { <svg:rect [attr.x]="i.x" [attr.y]="i.y" [attr.width]="i.w" [attr.height]="i.h" [attr.rx]="i.r" [attr.fill]="i.fill" /> }
+        @case ('path') { <svg:path [attr.d]="i.d" fill="none" [attr.stroke]="i.stroke" [attr.stroke-width]="i.width" /> }
+        @case ('text') { <svg:text [attr.x]="i.x" [attr.y]="i.y" [attr.fill]="i.fill" [attr.font-size]="i.size" [attr.text-anchor]="i.anchor">{{ i.text }}</svg:text> }
+      }
+    }
+  </svg>`,
+  styles: `svg { display: block; width: 100%; height: 100%; font-family: 'Roboto Condensed', Roboto, 'Arial Narrow', sans-serif; }`,
+})
+export class TileView {
+  private readonly state = inject(BuilderState)
+  readonly value = input.required<string>()
+  readonly view = input.required<ViewKind>()
+  readonly w = input(196)
+  readonly h = input(98)
+  protected readonly items = computed(() => {
+    const v = valueDef(this.value()), p = this.state.project()
+    if (!v) return []
+    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: v.sample, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), cylinders: Number(p?.equipment['cylinders'] ?? 2) })
+  })
+}

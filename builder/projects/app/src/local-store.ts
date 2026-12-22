@@ -1,0 +1,8 @@
+import type { ProjectStore } from '@lua-builder/core'
+const PREFIX = 'lua-builder.project.'
+/** Projekte im Datenordner des Programms */
+export class LocalStore implements ProjectStore {
+  async list() { return Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)).sort().reverse().map((k) => ({ id: k.slice(PREFIX.length), text: localStorage.getItem(k) ?? '' })) }
+  async save(id: string, text: string) { localStorage.setItem(PREFIX + id, text) }
+  async remove(id: string) { localStorage.removeItem(PREFIX + id) }
+}

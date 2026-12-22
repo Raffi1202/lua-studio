@@ -1,0 +1,76 @@
+import { rangeOf } from './catalog'
+import type { AlarmRule, Language, ModelType, ValueDef, ViewKind } from './types'
+
+/** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
+export type DrawItem =
+  | { readonly t: 'rect'; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly r: number; readonly fill: string }
+  | { readonly t: 'path'; readonly d: string; readonly stroke: string; readonly width: number }
+  | { readonly t: 'text'; readonly x: number; readonly y: number; readonly text: string; readonly size: number; readonly fill: string; readonly anchor: 'start' | 'middle' | 'end'; readonly max: number }
+
+export const COLORS = { tile: '#182029', track: '#2b343c', text: '#ffffff', label: '#b4bcc6', ok: '#8bc218', accent: '#ffb238', warn: '#ff9d1c', alarm: '#ee4b4f' } as const
+
+/** Einheit in der Sprache der Oberfläche */
+export function unitText(v: ValueDef, language: Language): string { return language === 'en' && v.unit === 'U/min' ? 'rpm' : v.unit }
+export function formatValue(v: ValueDef, x: number, language: Language): string {
+  if (v.time) { const s = Math.max(0, Math.round(x)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+  const s = x.toFixed(v.decimals)
+  return language === 'de' ? s.replace('.', ',') : s
+}
+function level(x: number, rule?: AlarmRule): 'ok' | 'warn' | 'alarm' {
+  if (!rule || !rule.color) return 'ok'
+  const over = (g: number | null) => g !== null && (rule.below ? x < g : x > g)
+  return over(rule.alarm) ? 'alarm' : over(rule.warn) ? 'warn' : 'ok'
+}
+const arc = (cx: number, cy: number, r: number, from: number, to: number) => {
+  const p = (a: number) => `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`
+  return `M ${p(from)} A ${r.toFixed(1)} ${r.toFixed(1)} 0 ${to - from > Math.PI ? 1 : 0} 1 ${p(to)}`
+}
+/** Schriftgrösse, mit der ein Text in die Breite passt (mittlere Zeichenbreite 0,56) */
+const fit = (text: string, size: number, width: number) => Math.min(size, width / Math.max(1, text.length * 0.56))
+
+export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number }
+
+export function drawTile(i: DrawInput): DrawItem[] {
+  const { value: v, w, h, x } = i
+  const st = level(x, i.rule), color = st === 'ok' ? COLORS.accent : COLORS[st], mark = st === 'ok' ? COLORS.ok : COLORS[st]
+  const state = v.states?.find((s) => s.value === x) ?? v.states?.[0]
+  const [lo, hi] = rangeOf(v, i.models), part = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
+  const name = v.name[i.language], label = Math.min(17, Math.max(11, h * 0.17))
+  const out: DrawItem[] = [{ t: 'rect', x: 0, y: 0, w, h, r: 6, fill: COLORS.tile }]
+  const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + 6, text: name, size: fit(name, label, w - 24), fill: COLORS.label, anchor, max: w - 24 })
+  const number = formatValue(v, x, i.language), unit = v.time ? '' : unitText(v, i.language), full = unit ? `${number} ${unit}` : number
+
+  if (i.view === 'ring') {
+    // Aussenkante = r × 1,1; oben frei unter dem Titel, unten endet der Bogen bei r × 0,8
+    const r = Math.min((w / 2 - 10) / 1.1, (h - label - 20) / 1.92), cy = label + 14 + r * 1.1, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25
+    out.push({ t: 'rect', x: 10, y: 3, w: w - 20, h: 4, r: 2, fill: mark }, title('middle'))
+    out.push({ t: 'path', d: arc(w / 2, cy, r, a0, a1), stroke: COLORS.track, width: r * 0.2 })
+    if (part > 0.01) out.push({ t: 'path', d: arc(w / 2, cy, r, a0, a0 + (a1 - a0) * part), stroke: color, width: r * 0.2 })
+    const s = fit(number, r * 0.62, r * 1.45)
+    out.push({ t: 'text', x: w / 2, y: cy + s * 0.35, text: number, size: s, fill: COLORS.text, anchor: 'middle', max: r * 1.5 })
+    if (unit) out.push({ t: 'text', x: w / 2, y: cy + r * 0.72, text: unit, size: Math.max(10, r * 0.2), fill: COLORS.label, anchor: 'middle', max: r })
+    return out
+  }
+  out.push({ t: 'rect', x: 4, y: 5, w: 4, h: h - 10, r: 2, fill: mark }, title('start'))
+  if (i.view === 'status') {
+    const s0 = state?.name[i.language] ?? '–', s = fit(s0, h * 0.34, w - 30)
+    out.push({ t: 'text', x: w / 2, y: (h + label) / 2 + s * 0.42, text: s0, size: s, fill: state?.color ?? COLORS.text, anchor: 'middle', max: w - 24 })
+  } else if (i.view === 'curve') {
+    const top = label + 16, bottom = h - 12, n = 40
+    const d = [...Array(n + 1).keys()].map((k) => `${k ? 'L' : 'M'} ${(16 + ((w - 30) * k) / n).toFixed(1)} ${(bottom - (bottom - top) * (0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))).toFixed(1)}`).join(' ')
+    out.push({ t: 'path', d, stroke: color, width: 2.5 }, { t: 'text', x: w - 12, y: label + 8, text: full, size: label * 1.15, fill: color, anchor: 'end', max: w / 2 })
+  } else if (i.view === 'cylinders') {
+    const n = Math.min(5, Math.max(1, i.cylinders ?? 2)), b = Math.min(56, (w - 40) / n - 12), top = label + 20, hh = h - top - 34, step = (w - 24) / n
+    for (let k = 0; k < n; k++) {
+      const cx = 14 + step * (k + 0.5), p = Math.min(1, Math.max(0, part - k * 0.03))
+      out.push({ t: 'rect', x: cx - b / 2, y: top, w: b, h: hh, r: 5, fill: COLORS.track }, { t: 'rect', x: cx - b / 2, y: top + hh * (1 - p), w: b, h: hh * p, r: 5, fill: mark })
+      out.push({ t: 'text', x: cx, y: h - 12, text: `${Math.round(x - k * 4)}°`, size: Math.min(18, b * 0.45), fill: COLORS.text, anchor: 'middle', max: step })
+    }
+  } else {
+    const bar = i.view === 'bar', bh = bar ? Math.max(10, h * 0.2) : 0, room = h - label - 10 - (bar ? bh + 12 : 4)
+    const s = fit(full, Math.min(room * 0.86, 64), w - 34)
+    out.push({ t: 'text', x: w - 12, y: label + 10 + room / 2 + s * 0.36, text: full, size: s, fill: color, anchor: 'end', max: w - 28 })
+    if (bar) out.push({ t: 'rect', x: 14, y: h - bh - 9, w: w - 26, h: bh, r: 3, fill: COLORS.track }, { t: 'rect', x: 14, y: h - bh - 9, w: (w - 26) * part, h: bh, r: 3, fill: color })
+  }
+  return out
+}

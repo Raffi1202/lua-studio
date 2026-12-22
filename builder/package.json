@@ -1,0 +1,41 @@
+{
+  "name": "lua-builder",
+  "productName": "Lua Builder",
+  "version": "0.1.0",
+  "private": true,
+  "author": "Raffi1202",
+  "license": "GPL-3.0-or-later",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "daten": "node tools/katalog-erzeugen.mjs",
+    "kern": "ng build core",
+    "oberflaeche": "ng build ui",
+    "programm": "ng build app",
+    "bauen": "npm run kern && npm run oberflaeche && npm run programm",
+    "test": "node --test tests/*.test.mjs",
+    "start": "electron ."
+  },
+  "dependencies": {
+    "@angular/animations": "20.3.4",
+    "@angular/cdk": "20.2.8",
+    "@angular/common": "20.3.4",
+    "@angular/compiler": "20.3.4",
+    "@angular/core": "20.3.4",
+    "@angular/forms": "20.3.4",
+    "@angular/material": "20.2.8",
+    "@angular/platform-browser": "20.3.4",
+    "@angular/router": "20.3.4",
+    "@fontsource/roboto": "^5.3.1",
+    "@ngx-translate/core": "17.0.0",
+    "rxjs": "7.8.2",
+    "tslib": "^2.8.0"
+  },
+  "devDependencies": {
+    "@angular/build": "20.3.4",
+    "@angular/cli": "20.3.4",
+    "@angular/compiler-cli": "20.3.4",
+    "electron": "45.2.3",
+    "ng-packagr": "20.3.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,71 @@
+/** Text in beiden Sprachen */
+export interface LocalText { readonly de: string; readonly en: string }
+export type Language = 'de' | 'en'
+
+export type ModelType = 'electric' | 'heli' | 'jet' | 'glider' | 'dlg' | 'gas' | 'free'
+export type ViewKind = 'number' | 'ring' | 'bar' | 'curve' | 'status' | 'cylinders'
+
+export interface ValueState { readonly value: number; readonly name: LocalText; readonly color: string }
+export interface ValueLimits { readonly below: boolean; readonly warn: number | null; readonly alarm: number | null }
+
+/** Ein Messwert, einheitlich über alle Modellarten. `legacy` nennt den Namen im jeweiligen heutigen Lua. */
+export interface ValueDef {
+  readonly id: string
+  readonly name: LocalText
+  readonly unit: string
+  readonly decimals: number
+  readonly sample: number
+  readonly models: readonly string[]
+  readonly receiver: boolean
+  readonly ranges: Readonly<Record<string, readonly number[]>>
+  readonly limits: Readonly<Record<string, ValueLimits>>
+  readonly legacy: Readonly<Record<string, string>>
+  readonly states?: readonly ValueState[]
+  readonly time?: boolean
+}
+
+export interface EquipmentOption { readonly value: string; readonly name: LocalText }
+export interface EquipmentQuestion {
+  readonly id: string
+  readonly name: LocalText
+  readonly kind: string
+  readonly initial: string | number
+  readonly options?: readonly EquipmentOption[]
+  readonly min?: number
+  readonly max?: number
+  readonly step?: number
+  readonly unit?: string
+  /** Nur fragen, wenn eine andere Frage diesen Wert hat: [Frage, Wert] */
+  readonly when?: readonly string[]
+  readonly legacy: Readonly<Record<string, string>>
+}
+
+/** Fläche im Seitenraster (GRID.columns × GRID.rows), unabhängig von der Displaygrösse */
+export interface Area { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+export interface Tile extends Area { readonly id: string; readonly value: string; readonly view: ViewKind }
+export interface TemplateTile extends Area { readonly value: string; readonly view: string }
+export interface PageTemplate { readonly id: string; readonly model: string; readonly name: LocalText; readonly tiles: readonly TemplateTile[] }
+
+export interface Page { readonly id: string; readonly name: string; readonly tiles: readonly Tile[] }
+export interface AlarmRule {
+  readonly value: string
+  readonly below: boolean
+  readonly warn: number | null
+  readonly alarm: number | null
+  readonly color: boolean
+  readonly sound: boolean
+  readonly speech: boolean
+  readonly vibration: boolean
+}
+
+/** Projektdatei des Lua Builders. Unabhängig von der Datei auf der Funke. */
+export interface Project {
+  readonly schema: 1
+  readonly id: string
+  readonly name: string
+  readonly models: readonly ModelType[]
+  readonly equipment: Readonly<Record<string, string | number>>
+  readonly template: string | null
+  readonly pages: readonly Page[]
+  readonly alarms: readonly AlarmRule[]
+}

@@ -15,3 +15,9 @@ test/ausgabe/
 
 # Übergabedatei: nur lokal, nie auf GitHub (User 20.11.2026)
 STAND.md
+
+# Lua Builder (Angular)
+.angular/
+builder/dist/
+builder/node_modules
+builder/node_modules.nosync/

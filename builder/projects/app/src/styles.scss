@@ -1,0 +1,6 @@
+@use '@angular/material' as mat;
+@import '@fontsource/roboto/latin-400.css'; @import '@fontsource/roboto/latin-500.css'; @import '@fontsource/roboto/latin-700.css';
+/* Farben der FrSky Suite 2.0.2. In der Suite selbst liefert sie diese Variablen, hier das eigene Programm. */
+:root { --fs-sidebar-bg: #1B2844; --fs-bg-app: #f4f7fa; --fs-bg-card: #ffffff; --fs-brand: #2563EB; --fs-brand-hover: #5FA0F8; --fs-primary-soft: #EDF1F7; --fs-text-primary: #1B2844; --fs-text-secondary: #5A7292; --fs-border: #d9d9d9; }
+html { color-scheme: light; @include mat.theme((color: mat.$azure-palette, typography: Roboto, density: -2)); --mat-sys-primary: var(--fs-brand); --mat-sys-corner-full: 6px; }
+html, body { height: 100%; margin: 0; background: var(--fs-bg-app); }

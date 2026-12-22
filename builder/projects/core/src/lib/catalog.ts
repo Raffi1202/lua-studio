@@ -1,0 +1,55 @@
+import { EQUIPMENT, RECEIVER_EQUIPMENT, TEMPLATES, VALUES } from './catalog.data'
+import type { EquipmentQuestion, LocalText, ModelType, PageTemplate, Project, ValueDef, ValueLimits, ViewKind } from './types'
+
+export const MODEL_TYPES: readonly { readonly id: ModelType; readonly name: LocalText }[] = [
+  { id: 'electric', name: { de: 'Electric', en: 'Electric' } },
+  { id: 'heli', name: { de: 'Heli', en: 'Heli' } },
+  { id: 'jet', name: { de: 'Jet', en: 'Jet' } },
+  { id: 'glider', name: { de: 'Glider', en: 'Glider' } },
+  { id: 'dlg', name: { de: 'DLG', en: 'DLG' } },
+  { id: 'gas', name: { de: 'Gas Engine', en: 'Gas Engine' } },
+  { id: 'free', name: { de: 'Alles frei', en: 'All free' } },
+]
+
+const BY_ID = new Map(VALUES.map((v) => [v.id, v]))
+export function valueDef(id: string): ValueDef | undefined { return BY_ID.get(id) }
+
+/** Ausrüstungsfragen für die gewählten Modellarten, ohne die gerade nicht zutreffenden */
+export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'>): EquipmentQuestion[] {
+  const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT]
+  return all.filter((q) => !q.when || String(project.equipment[q.when[0]] ?? all.find((x) => x.id === q.when![0])?.initial) === q.when[1])
+}
+
+/** Vorlagen der gewählten Modellarten; bei «Alles frei» alle */
+export function templatesFor(models: readonly ModelType[]): PageTemplate[] {
+  return models.length === 0 || models.includes('free') ? [...TEMPLATES] : TEMPLATES.filter((t) => models.includes(t.model as ModelType))
+}
+export function templateById(id: string): PageTemplate | undefined { return TEMPLATES.find((t) => t.id === id) }
+
+export interface LibraryGroup { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
+/** Kachel-Bibliothek: je Modellart eine Gruppe, die eigenen zuerst; Empfangswerte stehen in der Gruppe Receiver */
+export function libraryGroups(models: readonly ModelType[]): LibraryGroup[] {
+  const own = MODEL_TYPES.filter((m) => m.id !== 'free').map((m) => ({ id: m.id as string, name: m.name, values: VALUES.filter((v) => !v.receiver && v.models.includes(m.id)) }))
+  const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver) }
+  const first = own.filter((g) => models.includes(g.id as ModelType))
+  return [...first, receiver, ...own.filter((g) => !first.includes(g))]
+}
+
+/** Darstellungen, die zu einem Wert passen; die erste ist der Vorschlag */
+export function viewsFor(value: ValueDef): ViewKind[] {
+  if (value.states) return ['status']
+  if (value.id === 'cylinderMax') return ['ring', 'number', 'bar', 'curve', 'cylinders']
+  if (value.time || Object.keys(value.ranges).length === 0) return ['number', 'ring', 'bar']
+  if (value.unit === '%') return ['ring', 'bar', 'number', 'curve']
+  return ['number', 'ring', 'bar', 'curve']
+}
+
+export function rangeOf(value: ValueDef, models: readonly ModelType[]): readonly [number, number] {
+  const key = models.find((m) => value.ranges[m]) ?? Object.keys(value.ranges)[0]
+  const r = key ? value.ranges[key] : undefined
+  return r && r.length === 2 && r[1] > r[0] ? [r[0], r[1]] : [0, 100]
+}
+export function limitsOf(value: ValueDef, models: readonly ModelType[]): ValueLimits | undefined {
+  const key = models.find((m) => value.limits[m]) ?? Object.keys(value.limits)[0]
+  return key ? value.limits[key] : undefined
+}
