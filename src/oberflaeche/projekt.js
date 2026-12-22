@@ -139,6 +139,8 @@
     if ((g.ansage !== false) !== (w.ansage !== false)) r.ansage = g.ansage !== false
     if ((g.vibration !== false) !== (w.vibration !== false)) r.vibration = g.vibration !== false
     if (g.beiMotorAus === false) r.beiMotorAus = false
+    // Steht nur die Vibration im Eintrag, hat der User sie gesetzt (auch wenn die allgemeine Einstellung gerade gleich ist)
+    if (jeStufe && !Object.keys(r).length && !hat && g.aus === undefined && typeof g.vibration === 'boolean') r.vibration = g.vibration
     return Object.keys(r).length ? r : null
   }
 
