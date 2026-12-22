@@ -146,3 +146,22 @@ test('Änderungen vom Sender: nur, was von der Werkgrenze der jetzigen Akkuart a
   const r = P.funkeUebernehmen(p, { einstellungen: { akkuart: 3 }, grenzen: { 'lua:zelle': { aus: false, warnung: 3, alarm: 2.8 }, 'lua:strom': { aus: false, warnung: 60, alarm: 90 }, 'lua:lq': { aus: false, warnung: false, alarm: 40 }, 'lua:rssi': { aus: true } } }, B.electric)
   assert.deepStrictEqual(r.grenzen, { 'lua:strom': { warnung: 60, alarm: 90 }, 'lua:lq': { warnung: false, alarm: 40 }, 'lua:rssi': { aus: true } })
 })
+
+test('nur Min oder nur Max gesetzt: der andere Wert steht mit in der Datei', () => {
+  const p = S.neuesProjekt(B.electric, FENSTER)
+  p.ansichten = [{ breite: 800, hoehe: 480, plaetze: [{ x: 8, y: 60, b: 200, h: 200, w: 'lua:strom', max: 60 }, { x: 220, y: 60, b: 200, h: 200, w: 'kanal:1', min: -100 }, { x: 440, y: 60, b: 200, h: 200, w: 'lua:strom' }] }]
+  const q = bauen(p, B.electric).daten.ansichten[0].plaetze
+  assert.deepStrictEqual(q.map((x) => [x.min, x.max]), [[0, 60], [-100, 100], [undefined, undefined]])
+})
+
+test('kleiner Faktor bleibt genau, ohne Exponent, und das Lua liest ihn', { skip: false }, (t) => {
+  for (const f of [0.00015, 0.00012, 0.0001, 0.00123456, -0.00015]) {
+    const l = F.literal(f)
+    assert.doesNotMatch(l, /e/i); assert.ok(Math.abs(Number(l) - f) <= Math.abs(f) * 1e-4, l)
+  }
+  assert.strictEqual(F.literal(3.5), '3.5000')
+  if (ohne) return t.diagnostic('ohne Vergleich mit dem Lua')
+  const p = S.neuesProjekt(B.electric, FENSTER)
+  p.werte = { 'lua:hoehe': { faktor: 0.00015 } }; p.grenzen = { 'lua:hoehe': { warnung: 0.03, alarm: 0.06 } }
+  assert.match(gilt('electric', [bauen(p, B.electric).text])[0], /hoeheA=400 .*hoeheW=200 /)
+})

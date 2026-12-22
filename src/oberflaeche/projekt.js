@@ -189,7 +189,14 @@
     return rund(L.max[k] * (L.art && L.art.zellen && L.art.wert === k ? zellen(b, einst, L) : 1) * f + v)
   }
 
-  const PROJEKT = { zusammenfuehren, STUFEN, nurStufe, werkGrenzen, wirksam, grenzenDatei, eintragUebernehmen, umstellen, funkeUebernehmen, hoechst }
+  // Balkenbereich eines Platzes: Die meisten Luas nehmen min und max nur zusammen. Fehlt eines, gilt das der
+  // Beschreibung (sonst 0 bzw. 100), wie die Vorschau es zeigt.
+  function bereich(p, b) {
+    const def = ((b && b.werte) || []).find((w) => `lua:${w.s}` === p.w) || {}
+    return { min: zahl(p.min) ? p.min : zahl(def.min) ? def.min : 0, max: zahl(p.max) ? p.max : zahl(def.max) ? def.max : 100 }
+  }
+
+  const PROJEKT = { bereich, zusammenfuehren, STUFEN, nurStufe, werkGrenzen, wirksam, grenzenDatei, eintragUebernehmen, umstellen, funkeUebernehmen, hoechst }
   if (typeof module !== 'undefined' && module.exports) module.exports = PROJEKT
   else window.PROJEKT = PROJEKT
 })()

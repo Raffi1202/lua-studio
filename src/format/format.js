@@ -29,8 +29,9 @@ function text(t) {
 function zahl(v) {
   if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`Keine endliche Zahl: ${v}`)
   if (Number.isInteger(v)) return String(v)
-  // höchstens 4 Nachkommastellen, nie Exponent
-  const s = v.toFixed(4)
+  // 4 Nachkommastellen, nie Exponent; kleine Werte (z. B. Faktor 0,00015) genauer, sonst wären sie bis 33 % falsch
+  let s = v.toFixed(4)
+  if (Math.abs(Number(s) - v) > Math.abs(v) * 1e-4) s = v.toFixed(8).replace(/0+$/, '')
   if (/e/i.test(s)) throw new Error(`Zahl zu gross: ${v}`)
   return s
 }

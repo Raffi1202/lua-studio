@@ -1517,7 +1517,8 @@ function wertePruefen() {
   for (const [k, a] of Object.entries(st.projekt.werte)) if (typeof a.versatz === 'number' && Math.abs(a.versatz) > 100000) f.push(`${k}: ${t('fVersatz')}`)
   st.projekt.ansichten.forEach((a) => a.plaetze.forEach((p, i) => {
     const titel = `${a.breite}×${a.hoehe} #${i + 1}`
-    if (typeof p.min === 'number' && typeof p.max === 'number' && !(p.max > p.min)) f.push(`${titel}: ${t('fBereich')}`)
+    const r = PROJEKT.bereich(p, b)
+    if ((typeof p.min === 'number' || typeof p.max === 'number') && !(r.max > r.min)) f.push(`${titel}: ${t('fBereich')}`)
     const s = p.stufen || []
     if (s.some((x) => typeof x.ab !== 'number' || !Number.isFinite(x.ab)) || s.some((x, n) => n > 0 && !(x.ab > s[n - 1].ab))) f.push(`${titel}: ${t('fStufen')}`)
   }))

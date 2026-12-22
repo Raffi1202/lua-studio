@@ -211,6 +211,7 @@ function dateiDatenMitInfo(projekt, meta) {
   let ansichten = (projekt.ansichten || []).filter((a) => a.plaetze && a.plaetze.length > 0).slice(0, 2)
   // ab 0.11.0 keine Symbole mehr (Entscheid User 22.11.): nie Symbole schreiben, keine Symbolbilder
   ansichten = ansichten.map(ohneSymbole)
+  if (meta.beschreibung) ansichten = ansichten.map((a) => ({ ...a, plaetze: a.plaetze.map((p) => ((p.min === undefined) === (p.max === undefined) ? p : { ...p, ...P.bereich(p, meta.beschreibung) })) }))
   const kann2 = Array.isArray(meta.formate) && meta.formate.includes(2)
   const braucht2 = Y.benutztFormat2(ansichten)
   const wegfall = []
