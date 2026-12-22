@@ -23,7 +23,7 @@ A program for Mac and Windows that belongs to our FrSky Ethos Lua widgets (Elect
 
 ## Radios
 
-FrSky radios with Ethos 26.2 or newer and a colour display (radios X18RS/X20S/X20PRO, X14 and X18/Twin X Lite), on Mac and Windows.
+FrSky radios with Ethos 26.2 or newer and a colour display (radios X18RS/X20S/X20PRO, X14, X18/Twin X Lite and X10/X12S), on Mac and Windows.
 
 ## Quick start
 

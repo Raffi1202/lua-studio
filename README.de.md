@@ -25,7 +25,7 @@ einstellen und auf die Funke übertragen. Später: Flüge auswerten.
 
 ## Für welche Sender
 
-FrSky-Sender mit Ethos 26.2 oder neuer und Farbdisplay (Funken X18RS/X20S/X20PRO, X14 und X18/Twin X Lite), am Mac und unter Windows.
+FrSky-Sender mit Ethos 26.2 oder neuer und Farbdisplay (Funken X18RS/X20S/X20PRO, X14, X18/Twin X Lite und X10/X12S), am Mac und unter Windows.
 
 ## Schnellstart
 
