@@ -11,8 +11,8 @@ body:
   - type: input
     id: studio
     attributes:
-      label: Lua-Studio-Version
-      description: Name der heruntergeladenen Datei, z. B. Lua-Studio-0.1.1-win-x64.exe
+      label: Lua V2-Version
+      description: Name der heruntergeladenen Datei, z. B. Lua V2-0.1.1-win-x64.exe
     validations:
       required: true
   - type: input
