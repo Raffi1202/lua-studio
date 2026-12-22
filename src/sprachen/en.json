@@ -469,5 +469,6 @@
   "grenzenGruppe": "Limits",
   "werteGruppe": "Adjust values (factor, offset, decimals)",
   "weitereEinstellungen": "Further settings",
+  "projektKaputt": "The saved settings of this model could not be read; a copy is kept in the data folder. Default values apply.",
   "zielFehlt": "First choose a target above: SD card or folder."
 }

@@ -23,9 +23,19 @@ function beschreibungenLaden(ordner) {
 }
 
 // ---------- Ablage am PC ----------
+// Erst in eine Nebendatei schreiben, dann umbenennen: Nach einem Absturz mittendrin bleibt die alte Datei ganz
+function sicherSchreiben(p, daten) {
+  const neu = `${p}.neu`
+  const fd = fs.openSync(neu, 'w')
+  try { fs.writeFileSync(fd, daten); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+  fs.renameSync(neu, p)
+}
+const istObjekt = (o) => !!o && typeof o === 'object' && !Array.isArray(o)
+
 class Ablage {
   constructor(wurzel) {
     this.wurzel = wurzel
+    this.kaputt = []   // beiseitegelegte kaputte Projektdateien dieses Starts
     fs.mkdirSync(wurzel, { recursive: true })
   }
 
@@ -33,13 +43,32 @@ class Ablage {
 
   projektLesen(funke, lua, kennung) {
     const p = this.pfadProjekt(funke, lua, kennung)
-    try { return JSON.parse(fs.readFileSync(p, 'utf8')) } catch { return null }
+    let roh
+    // Nur «Datei fehlt» heisst neu; andere Lesefehler melden, sonst würde das Projekt mit Werkwerten überschrieben
+    try { roh = fs.readFileSync(p, 'utf8') } catch (e) { if (e.code === 'ENOENT') return null; throw e }
+    let d = null
+    try { d = JSON.parse(roh) } catch { /* kaputt */ }
+    if (!istObjekt(d) || !Array.isArray(d.ansichten) || !d.ansichten.every((a) => istObjekt(a) && Array.isArray(a.plaetze))) {
+      // Kaputte Datei beiseitelegen (nichts löschen) und merken, damit die Oberfläche es melden kann
+      const weg = `${p}.kaputt-${Date.now()}`
+      fs.renameSync(p, weg)
+      this.kaputt.push({ funke, lua, kennung, pfad: weg })
+      return null
+    }
+    for (const f of ['einstellungen', 'werte', 'grenzen']) if (!istObjekt(d[f])) d[f] = {}
+    return d
+  }
+
+  // Wurde die Projektdatei dieses Modells beim Lesen beiseitegelegt? Einmal melden.
+  warKaputt(funke, lua, kennung) {
+    const i = this.kaputt.findIndex((k) => k.funke === funke && k.lua === lua && k.kennung === kennung)
+    return i < 0 ? null : this.kaputt.splice(i, 1)[0].pfad
   }
 
   projektSpeichern(funke, lua, kennung, daten) {
     const p = this.pfadProjekt(funke, lua, kennung)
     fs.mkdirSync(path.dirname(p), { recursive: true })
-    fs.writeFileSync(p, JSON.stringify(daten, null, 2))
+    sicherSchreiben(p, JSON.stringify(daten, null, 2))
     return p
   }
 
@@ -65,7 +94,7 @@ class Ablage {
     const o = path.join(this.wurzel, 'vorlagen', lua)
     fs.mkdirSync(o, { recursive: true })
     const { einstellungen, werte, grenzen, ansichten } = daten
-    fs.writeFileSync(path.join(o, `${sicher(name)}.json`), JSON.stringify({ einstellungen, werte, grenzen, ansichten }, null, 2))
+    sicherSchreiben(path.join(o, `${sicher(name)}.json`), JSON.stringify({ einstellungen, werte, grenzen, ansichten }, null, 2))
   }
 
   // Sicherung einer Datei von der Funke, bevor sie ersetzt oder gelöscht wird
@@ -108,7 +137,7 @@ function ablageUmziehen(wurzel, bekannt) {
         let d = null
         try { d = JSON.parse(fs.readFileSync(path.join(o, n), 'utf8')) } catch { continue }
         if (d && d.info && d.info.lua === m[2]) d.info.lua = alias[m[2]]
-        fs.writeFileSync(ziel, JSON.stringify(d, null, 2))
+        sicherSchreiben(ziel, JSON.stringify(d, null, 2))
         umgezogen.push(`${funke}/${n}`)
       }
       weg(path.join(o, n), path.join('modelle', funke, n))
@@ -497,8 +526,9 @@ async function symboleAufraeumen(ziel, erlaubt = []) {
 }
 
 // ---------- Übertragen (Abschnitt 9 und Bauplan Etappe B) ----------
+// uebernommen(projekt) speichert die Änderungen der Funke, bevor sie dort gelöscht werden.
 // schritt(text, ok) meldet jeden Schritt an die Oberfläche. Rückgabe { ok, schritte, sicherung }
-async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, meta, funkeUebernehmen, schritt, werkGrenzen, symbolDateien, symboleLoeschen = [] }) {
+async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, meta, funkeUebernehmen, schritt, werkGrenzen, symbolDateien, symboleLoeschen = [], uebernommen }) {
   const name = `${kennung}.${lua}.lua`
   const nameFunke = `${kennung}.${lua}.funke.lua`
   const melde = (t, ok = true) => { schritt && schritt(t, ok); if (!ok) throw new Error(t) }
@@ -556,7 +586,7 @@ async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, met
   melde('geschrieben')
 
   // 4. Übernommene .funke.lua löschen (sonst gälte sie weiter über der neuen Studio-Datei); eine kaputte ist gesichert
-  if (funkeAlt && funkeUebernehmen) { await ziel.loeschen(nameFunke); melde(funkeKaputt ? 'funkeKaputtGeloescht' : 'funkeGeloescht') }
+  if (funkeAlt && funkeUebernehmen) { if (uebernommen && !funkeKaputt) uebernommen(daten); await ziel.loeschen(nameFunke); melde(funkeKaputt ? 'funkeKaputtGeloescht' : 'funkeGeloescht') }
 
   // 5. Nicht mehr benutzte Symbole aufräumen (nur auf der Funke bzw. ihrer SD-Karte, nie in einem frei gewählten Ordner)
   if (ziel.art !== 'ordner') try {

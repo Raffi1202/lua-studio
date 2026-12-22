@@ -114,6 +114,7 @@
     if (uebung) {
       const u = uebung; uebung = null
       if (frage === 'loeschen' || (frage === true && (await window.frage(text('tourLoeschen'), text('rfLoeschen'))))) {
+        await speichernJetzt()   // nichts mehr offen, sonst käme die Datei nach dem Löschen wieder
         await api.studio('vorbereitetLoeschen', { gruppe: 'L', lua: u.lua, kennung: u.kennung })
         if (st.m && st.m.kennung === u.kennung && st.m.lua === u.lua) { st.m = null; st.projekt = null; $('editor').hidden = true; if (window.schrittSetzen) window.schrittSetzen(1) }
         await modelleLaden()

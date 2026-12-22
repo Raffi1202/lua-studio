@@ -18,6 +18,7 @@
     "test:format": "node --test test/format.test.js",
     "test:simulator": "node test/simulator-ablauf.js",
     "test:steuerung": "node test/steuerung-ablauf.js",
+    "test:oberflaeche": "node test/oberflaeche-ablauf.js",
     "bauen:mac": "electron-builder --mac -c.directories.output=$HOME/Library/Caches/lua-studio-bau",
     "bauen:win": "electron-builder --win",
     "anleitung": "electron bau/anleitung-pdf.js",

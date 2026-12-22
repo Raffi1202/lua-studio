@@ -469,5 +469,6 @@
   "grenzenGruppe": "Grenzwerte",
   "werteGruppe": "Werte anpassen (Faktor, Versatz, Stellen)",
   "weitereEinstellungen": "Weitere Einstellungen",
+  "projektKaputt": "Die gespeicherte Einstellung dieses Modells war nicht lesbar und liegt als Kopie im Datenordner. Es gelten die Werkwerte.",
   "zielFehlt": "Zuerst oben ein Ziel wählen: SD-Karte oder Ordner."
 }

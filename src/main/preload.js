@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('studio', {
   eingabe: (e) => ipcRenderer.invoke('eingabe', e),
   fotoSpeichern: (daten) => ipcRenderer.invoke('fotoSpeichern', daten),
   studio: (kanal, daten) => ipcRenderer.invoke('studio:' + kanal, daten),
+  // beim Schliessen: wartet, bis die Datei geschrieben ist
+  speichernSofort: (daten) => ipcRenderer.sendSync('studio:speichernSofort', daten),
   beiSchritt: (fn) => ipcRenderer.on('studio:schritt', (_e, d) => fn(d)),
   beiBild: (fn) => ipcRenderer.on('bild', (_e, d) => fn(d)),
   beiStatus: (fn) => ipcRenderer.on('status', (_e, d) => fn(d)),

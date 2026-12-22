@@ -1,0 +1,58 @@
+'use strict'
+// Speichern, Modellwechsel, Übertragen: nie Daten verlieren oder mischen
+module.exports = ({ js, befehl, neu, oeffne, lies, schlaf, stoer, ziel, D, UD, fenster, fs, path, assert, test }) => {
+  const setze = (kapaz) => js(`st.projekt.einstellungen.kapaz = ${kapaz}; geaendert(); 0`)
+  const kapaz = (n) => lies(`${n}.electric.json`).einstellungen.kapaz
+
+  test('letzte Änderung bleibt beim Modellwechsel und beim Schliessen', async () => {
+    await neu('electric', 'Alpha'); await neu('electric', 'Beta')
+    await oeffne('Alpha'); await setze(1111); await schlaf(100); await oeffne('Beta'); await schlaf(300)
+    assert.strictEqual(kapaz('Alpha'), 1111)
+    // Zeitgeber löst genau beim Öffnen aus: Beta darf nie die Werte von Alpha bekommen
+    for (let i = 0; i < 12; i++) {
+      await oeffne('Alpha'); await setze(2000 + i)
+      await js(`new Promise((r) => setTimeout(() => modellOeffnen(st.modelle.concat(st.vorbereitete).find((m) => m.kennung === 'Beta')).then(() => r(0)), ${394 + i}))`)
+      await schlaf(450)
+      assert.strictEqual(kapaz('Alpha'), 2000 + i); assert.strictEqual(kapaz('Beta'), 4500)
+    }
+    // zwei Modelle schnell nacheinander angeklickt: das letzte gilt, Name und Projekt passen zusammen
+    await js(`(() => { const m = (k) => st.modelle.concat(st.vorbereitete).find((x) => x.kennung === k); modellOeffnen(m('Alpha')); return modellOeffnen(m('Beta')) })().then(() => 0)`); await schlaf(200)
+    assert.deepStrictEqual(await js('[st.m.kennung, st.projekt.einstellungen.kapaz]'), ['Beta', 4500])
+  })
+
+  test('Übertragen: Modellwechsel und Änderungen währenddessen', async () => {
+    await neu('electric', 'Eins'); await neu('electric', 'Zwei')
+    const o = ziel('ziel-daten')
+    await oeffne('Eins'); await setze(7777); await befehl('ordner', { pfad: o }); await js('schrittSetzen(4); 0'); await schlaf(300)
+    stoer.ms = 900
+    await js(`$('uebertragenKnopf').click(); 0`); await schlaf(400)
+    await oeffne('Zwei'); await schlaf(1200)
+    assert.deepStrictEqual(await js('[st.m.kennung, st.projekt.einstellungen.kapaz]'), ['Zwei', 4500])
+    // Änderung während des Übertragens bleibt
+    await oeffne('Eins'); await js('schrittSetzen(4); 0'); await schlaf(300)
+    await js(`$('uebertragenKnopf').click(); 0`); await schlaf(300); await setze(8888); await schlaf(1500)
+    assert.strictEqual(await js('st.projekt.einstellungen.kapaz'), 8888); assert.strictEqual(kapaz('Eins'), 8888)
+  })
+
+  test('kaputte Projektdatei: beiseitelegen, melden, Modell bleibt in der Liste', async () => {
+    await neu('electric', 'Kaputt'); await setze(1234); await neu('electric', 'Daneben')
+    const p = path.join(D, 'Kaputt.electric.json'), roh = fs.readFileSync(p, 'utf8')
+    assert.ok(!fs.existsSync(p + '.neu'), 'keine Nebendatei übrig')
+    fs.writeFileSync(p, roh.slice(0, 300))
+    await js(`(async () => { st.vorbereitete = await api.studio('vorbereitete') })()`)
+    const beiseite = fs.readdirSync(D).filter((n) => n.startsWith('Kaputt.electric.json.kaputt-'))
+    assert.strictEqual(beiseite.length, 1); assert.strictEqual(fs.readFileSync(path.join(D, beiseite[0]), 'utf8'), roh.slice(0, 300))
+    assert.ok(await js(`st.vorbereitete.some((m) => m.kennung === 'Kaputt')`))
+    await js(`modellOeffnen(st.vorbereitete.find((m) => m.kennung === 'Kaputt')).then(() => 0)`); await schlaf(500)
+    assert.strictEqual(await js(`$('meldezeile').textContent`), await js(`t('projektKaputt')`))
+  })
+
+  test('Verlauf eines gelöschten Modells gilt nicht für ein neues mit gleichem Namen', async () => {
+    await neu('electric', 'Wieder'); await setze(1234); await schlaf(500)
+    await js(`vorbereitetLoeschen(st.vorbereitete.find((m) => m.kennung === 'Wieder')).then(() => 0)`); await schlaf(500)
+    assert.ok(!fs.existsSync(path.join(D, 'Wieder.electric.json')))
+    await neu('electric', 'Wieder')
+    await js('rueckgaengig(); wiederholen(); 0')
+    assert.strictEqual(await js('st.projekt.einstellungen.kapaz'), 4500)
+  })
+}

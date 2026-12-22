@@ -13,6 +13,7 @@ const S = require('../studio/studio')
 const F = require('../format/format')
 const { funkenZiel, ordnerZiel, laufwerkeSuchen } = require('../studio/ziel')
 const Y = require('../studio/symbole')
+const { zusammenfuehren } = require('../oberflaeche/projekt')
 const AN = require('../studio/anordnen')
 const VERSION = require('../../package.json').version
 const { Fehlerprotokoll, zipBauen, zeit, ohnePersoenliches, anschlussKurz } = require('./fehlerprotokoll')
@@ -331,11 +332,14 @@ ipcMain.handle('studio:projekt', async (_e, { funkeName, lua, kennung, info }) =
   try { namePruefen(lua, kennung) } catch (e) { return fehlerAntwort(e) }
   const b = beschreibungen()[lua]
   if (!b) return { ok: false, fehler: 'luaUnbekannt' }
-  const vorhanden = studioAblage().projektLesen(funkeName, lua, kennung)
+  let vorhanden
+  try { vorhanden = studioAblage().projektLesen(funkeName, lua, kennung) } catch (e) { return fehlerAntwort(e) }
   P.info('modell', `geöffnet: ${kennung}.${lua} auf «${funkeName}», ${vorhanden ? 'gespeichertes Projekt' : 'neu'}${info && info.fenster ? `, Fenster ${JSON.stringify(info.fenster)}` : ''}`)
-  return { ok: true, projekt: vorhanden || S.neuesProjekt(b, info), neu: !vorhanden }
+  const kaputt = !vorhanden && studioAblage().warKaputt(funkeName, lua, kennung)
+  if (kaputt) P.warnung('ablage', `Projektdatei kaputt, beiseitegelegt: ${kaputt}`)
+  return { ok: true, projekt: vorhanden || S.neuesProjekt(b, info), neu: !vorhanden, kaputt: !!kaputt }
 })
-ipcMain.handle('studio:speichern', (_e, { funkeName, lua, kennung, projekt }) => {
+function projektSpeichern({ funkeName, lua, kennung, projekt }) {
   try {
     namePruefen(lua, kennung)
     // Vorbereitete Modelle: die Angaben zum Modell (Name, Kennung, Gruppe) gehören zur Datei und werden nie ersetzt
@@ -346,7 +350,9 @@ ipcMain.handle('studio:speichern', (_e, { funkeName, lua, kennung, projekt }) =>
     studioAblage().projektSpeichern(funkeName, lua, kennung, projekt)
     return { ok: true }
   } catch (e) { return fehlerAntwort(e) }
-})
+}
+ipcMain.handle('studio:speichern', (_e, d) => projektSpeichern(d))
+ipcMain.on('studio:speichernSofort', (e, d) => { e.returnValue = projektSpeichern(d) })
 let letzteSperre = ''
 ipcMain.handle('studio:pruefen', (_e, { projekt, meta }) => {
   try {
@@ -375,8 +381,9 @@ ipcMain.handle('studio:uebertragen', async (_e, a) => {
     const r = await S.uebertragen({ ziel, ablage: studioAblage(), funkeName: a.funkeName, kennung: a.kennung, lua: a.lua, projekt: a.projekt,
       meta: { ...a.meta, studioVersion: VERSION, immerAlarm: immerAlarm(a.lua), werk: werkEinstellungen(a.lua), extra: S.extraDarstellungen(beschreibungen()[a.lua], (a.meta || {}).luaVersion) }, funkeUebernehmen: a.funkeUebernehmen,
       werkGrenzen: ((beschreibungen()[a.lua] || {}).standard || {}).grenzen || {}, schritt: (t, ok) => { (ok ? P.info : P.warnung).call(P, 'uebertragen', `${ok ? 'Schritt' : 'Abbruch'}: ${t}`); melden('studio:schritt', { t, ok }) },
+      // Änderungen der Funke am PC speichern, bevor sie auf der Funke gelöscht werden; neuere Eingaben bleiben
+      uebernommen: (daten) => { const jetzt = studioAblage().projektLesen(a.funkeName, a.lua, a.kennung) || a.projekt; studioAblage().projektSpeichern(a.funkeName, a.lua, a.kennung, zusammenfuehren(a.projekt, jetzt, daten)) },
       symbolDateien: symbolePuffer(a.symbole), symboleLoeschen: symbolNamen(a.symboleLoeschen) })
-    if (a.funkeUebernehmen) studioAblage().projektSpeichern(a.funkeName, a.lua, a.kennung, { einstellungen: r.daten.einstellungen, werte: r.daten.werte, grenzen: r.daten.grenzen, ansichten: r.daten.ansichten })
     P.info('uebertragen', `fertig: ${a.kennung}.${a.lua}${r.sicherung ? ', Sicherung ' + r.sicherung : ''}`)
     return { ok: true, sicherung: r.sicherung, projekt: r.daten }
   } catch (e) { return fehlerAntwort(e) }
@@ -450,7 +457,18 @@ ipcMain.handle('studio:vorbereitete', () => {
   const r = []
   for (const g of Object.keys(S.GRUPPEN)) {
     for (const p of studioAblage().projekte(S.VORBEREITET + g)) {
-      const d = studioAblage().projektLesen(S.VORBEREITET + g, p.lua, p.kennung)
+      let d = null
+      try { d = studioAblage().projektLesen(S.VORBEREITET + g, p.lua, p.kennung) } catch (e) { P.fehler('ablage', e); continue }
+      // Kaputte Datei: das Modell bleibt in der Liste und beginnt neu (der Name ist nur noch als Kennung bekannt)
+      const kaputt = d ? null : studioAblage().warKaputt(S.VORBEREITET + g, p.lua, p.kennung)
+      if (kaputt && luas[p.lua]) {
+        P.warnung('ablage', `Projektdatei kaputt, beiseitegelegt: ${kaputt}`)
+        const info = S.vorbereitetInfo(g, luas[p.lua], p.kennung)
+        d = { ...S.neuesProjekt(luas[p.lua], info), vorbereitetInfo: info }
+        studioAblage().projektSpeichern(S.VORBEREITET + g, p.lua, p.kennung, d)
+        r.push({ kennung: p.kennung, lua: p.lua, info, vorbereitet: true, bekannt: true, kaputt: true })
+        continue
+      }
       if (!d || !d.vorbereitetInfo) continue
       r.push({ kennung: p.kennung, lua: p.lua, info: d.vorbereitetInfo, vorbereitet: true, bekannt: !!luas[p.lua] })
     }

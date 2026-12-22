@@ -164,11 +164,25 @@ function erlaubteDarstellungen(k) {
 function geaendert(ausVerlauf) {
   if (!ausVerlauf && st.projekt) verlaufMerken()
   clearTimeout(speicherUhr)
-  speicherUhr = setTimeout(() => api.studio('speichern', { funkeName: funkeName(), lua: st.m.lua, kennung: st.m.kennung, projekt: st.projekt }), 400)
+  if (st.m && st.projekt) {
+    speicherPlan = { ...modellZiel(st.m), projekt: st.projekt }
+    speicherUhr = setTimeout(speichernJetzt, 400)
+  }
   clearTimeout(pruefUhr)
   pruefUhr = setTimeout(pruefen, 250)
 }
-function funkeName() { return (st.m && st.m.info && st.m.info.funke) || 'ohne Funke' }
+function funkeName(m = st.m) { return (m && m.info && m.info.funke) || 'ohne Funke' }
+// Modell und Projekt gehören beim Planen zusammen: Der Zeitgeber darf nie das inzwischen geöffnete Modell nehmen
+let speicherPlan = null
+const modellZiel = (m) => ({ funkeName: funkeName(m), lua: m.lua, kennung: m.kennung })
+const modellSchluessel = (m) => (m ? `${funkeName(m)}|${m.lua}|${m.kennung}` : '')
+async function speichernJetzt() {
+  clearTimeout(speicherUhr)
+  const d = speicherPlan
+  speicherPlan = null
+  if (d) await api.studio('speichern', d)
+}
+window.addEventListener('beforeunload', () => { clearTimeout(speicherUhr); if (speicherPlan) { const d = speicherPlan; speicherPlan = null; api.speichernSofort(d) } })
 function meta() {
   const i = (st.m && st.m.info) || {}
   const immerAlarm = (beschreibung().werte || []).filter((w) => w && w.immerAlarm).map((w) => `lua:${w.s}`)
@@ -272,17 +286,28 @@ function passendeVorbereitete(m) {
 }
 async function vorbereitetLoeschen(m) {
   if (!(await window.frage(t('vorbereitetLoeschenFrage'), t('rfLoeschen')))) return
+  if (modellSchluessel(st.m) === modellSchluessel(m)) { clearTimeout(speicherUhr); speicherPlan = null }
   await api.studio('vorbereitetLoeschen', { gruppe: gruppeVon(m.info.fenster), lua: m.lua, kennung: m.kennung })
-  if (st.m === m) { st.m = null; st.projekt = null; $('editor').hidden = true }
+  verlaeufe.delete(modellSchluessel(m))
+  if (modellSchluessel(st.m) === modellSchluessel(m)) { st.m = null; st.projekt = null; $('editor').hidden = true }
   modelleLaden()
 }
 
 async function modellOeffnen(m) {
   if (!m.bekannt) { $('quelleMeldung').textContent = t('luaUnbekanntLang'); return }
+  // Erst alles laden, dann Modell und Projekt miteinander wechseln; bis dahin gilt das bisherige Modell
+  const nummer = st.oeffnen = (st.oeffnen || 0) + 1
+  let r, presets
+  do {
+    await speichernJetzt()
+    r = await api.studio('projekt', { ...modellZiel(m), info: m.info })
+    if (nummer !== st.oeffnen) return
+    if (!r.ok) { $('quelleMeldung').textContent = fehlerText(r.fehler); return }
+    presets = await api.studio('presets', { lua: m.lua, version: m.vorbereitet ? null : (m.info && m.info.luaVersion) || null })
+    if (nummer !== st.oeffnen) return
+  } while (speicherPlan)
   st.m = m
-  const r = await api.studio('projekt', { funkeName: funkeName(), lua: m.lua, kennung: m.kennung, info: m.info })
-  if (!r.ok) { $('quelleMeldung').textContent = fehlerText(r.fehler); return }
-  st.projekt = r.projekt
+  if (st.neuAngelegt) verlaeufe.delete(modellSchluessel(m))
   // Ansicht vorwählen, die das Lua auf der Funke zeigt (M6, 21.11.: der User gestaltete die kompakte, die Funke zeigte Vollbild)
   st.projekt = r.projekt
   symboleVerwerfen(st.projekt)   // ab 0.11.0: alte Symbole verwerfen, einmal melden
@@ -290,7 +315,7 @@ async function modellOeffnen(m) {
   st.gewaehlt = -1
   st.gewaehltDeko = -1
   st.ansichtenStand = JSON.stringify(r.projekt.ansichten)
-  st.presets = await api.studio('presets', { lua: m.lua, version: m.vorbereitet ? null : (m.info && m.info.luaVersion) || null })
+  st.presets = presets
   $('editor').hidden = false
   $('modellName').textContent = (m.info && m.info.modell) || m.kennung
   $('modellUnter').textContent = `${luaName(m.lua)} ${(m.info && m.info.luaVersion) || ''} · ${funkeAnzeige(m.info && m.info.funke)}`
@@ -303,6 +328,7 @@ async function modellOeffnen(m) {
   if (r.neu) geaendert(true)
   st.seite = 1
   if (window.nachModellOeffnen) window.nachModellOeffnen(!!r.neu)
+  if (r.kaputt || m.kaputt) { m.kaputt = false; window.melde(t('projektKaputt'), 'warnung') }
   // Konzept Abschnitt 5: Modell der Funke ohne eigene Gestaltung, Vorbereitung mit derselben Kennung vorhanden -> gleich anbieten
   if (r.neu && !m.vorbereitet) {
     const v = passendeVorbereitete(m).find((x) => x.kennung.toLowerCase() === m.kennung.toLowerCase())
@@ -685,7 +711,7 @@ function hilfslinien(linien) {
 // zählt als ein Schritt. Der Verlauf bleibt beim Übertragen erhalten.
 const VERLAUF_MAX = 100
 const verlaeufe = new Map()
-const verlaufSchluessel = () => (st.m ? `${funkeName()}|${st.m.lua}|${st.m.kennung}` : '')
+const verlaufSchluessel = () => modellSchluessel(st.m)
 const projektStand = () => JSON.stringify({ ansichten: st.projekt.ansichten, grenzen: st.projekt.grenzen, werte: st.projekt.werte, einstellungen: st.projekt.einstellungen })
 function verlauf() {
   const k = verlaufSchluessel()
@@ -1499,7 +1525,9 @@ async function uebertragenStart() {
   } catch (e) { $('uebertragenKnopf').disabled = false; $('schritte').appendChild(el('li', { class: 'fehler', text: `${t('fehler')}: ${t('symbolRechnen')}` })); return }
   // Symbole löschen nur mit Haken und nur die angekündigten
   const symboleLoeschen = !$('symboleLoeschenZeile').hidden && $('symboleLoeschen').checked ? st.symboleAngekuendigt || [] : []
-  const r = await api.studio('uebertragen', { spec: ziel, funkeName: funkeName(), lua: st.m.lua, kennung: zielKennung(), projekt: st.projekt, meta: meta(), funkeUebernehmen: !fuerAlle() && !$('funkeUebernehmenZeile').hidden && $('funkeUebernehmen').checked, symbole, symboleLoeschen })
+  // Stand beim Start festhalten: Danach darf der User weiterarbeiten oder ein anderes Modell öffnen
+  const m0 = st.m, gesendet = JSON.parse(JSON.stringify(st.projekt))
+  const r = await api.studio('uebertragen', { spec: ziel, funkeName: funkeName(), lua: st.m.lua, kennung: zielKennung(), projekt: gesendet, meta: meta(), funkeUebernehmen: !fuerAlle() && !$('funkeUebernehmenZeile').hidden && $('funkeUebernehmen').checked, symbole, symboleLoeschen })
   $('uebertragenKnopf').disabled = false
   if (!r.ok) {
     const f = `${t('fehler')}: ${fehlerText(r.fehler.startsWith('pruefen|') ? r.fehler : r.fehler.includes('|') ? r.fehler : 'u_' + r.fehler)}`
@@ -1507,13 +1535,18 @@ async function uebertragenStart() {
     window.melde(f, 'fehler')
   } else {
     window.melde(t(ziel.art === 'funke' ? 'gespeichertFunke' : 'gespeichertKarte'), 'hinweis')
-    if (r.projekt) st.projekt = { ...st.projekt, einstellungen: r.projekt.einstellungen, werte: r.projekt.werte, grenzen: r.projekt.grenzen, ansichten: r.projekt.ansichten }
     $('schritte').appendChild(el('li', { class: 'gut', text: t('uebertragenFertig') }))
-    st.ansichtenStand = JSON.stringify(st.projekt.ansichten)
+    if (modellSchluessel(st.m) !== modellSchluessel(m0)) { if (!m0.vorbereitet) modelleLaden(); return }
+    if (r.projekt) {
+      const vorher = projektStand()
+      st.projekt = PROJEKT.zusammenfuehren(gesendet, st.projekt, r.projekt)
+      if (projektStand() !== vorher) { geaendert(); grenzenZeigen() }
+    }
+    st.ansichtenStand = JSON.stringify(gesendet.ansichten)
     if (!st.m.vorbereitet) modelleLaden().then(() => uebertragenZeigen())
     // Bei verbundener Funke nach dem Neuladen des Modells automatisch prüfen (das Lua schreibt seine Info-Datei neu)
     // nur wenn die Funke das Modell neu geladen hat; sonst liest das Lua die neue Datei erst nach einem Modellwechsel
-    if (ziel.art === 'funke' && st.modellNeuGeladen) setTimeout(() => schnelltest(pr.format, 4), 6000)
+    if (ziel.art === 'funke' && st.modellNeuGeladen) setTimeout(() => { if (modellSchluessel(st.m) === modellSchluessel(m0)) schnelltest(pr.format, 4) }, 6000)
     else if (ziel.art === 'funke') $('schnelltestListe').appendChild(el('li', { class: 'warn', text: t('schnelltestNachWechsel') }))
   }
 }
