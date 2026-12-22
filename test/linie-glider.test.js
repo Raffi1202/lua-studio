@@ -75,7 +75,7 @@ test('Glider Vollbild 800 × 480 wie seite1.lua: Kacheln 38/31/31 %, Verlauf, Le
 })
 
 test('glider.json 0.11.0: reserviert nach der Linie, standard wie Preset «Original»', () => {
-  assert.strictEqual(NEU.luaVersion, '0.11.0')
+  assert.strictEqual(NEU.luaVersion, '0.11.1')
   const je = (b, h) => NEU.reserviert.filter((x) => x.breite === b && x.hoehe === h).map(lage)
   assert.deepStrictEqual(je(800, 480), [[0, 0, 800, 76]])
   assert.deepStrictEqual(je(480, 320), [[0, 0, 480, 45]])

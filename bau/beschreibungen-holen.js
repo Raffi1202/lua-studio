@@ -17,9 +17,9 @@ for (const repo of fs.readdirSync(repos)) {
   for (const k of kandidaten) {
     if (!fs.existsSync(k)) continue
     try {
-      const b = JSON.parse(fs.readFileSync(k, 'utf8'))
+      const roh = fs.readFileSync(k), b = JSON.parse(roh.toString('utf8'))
       if (typeof b.lua !== 'string' || !/^[a-z0-9_]+$/.test(b.lua) || !Array.isArray(b.werte)) throw new Error('Aufbau')
-      fs.writeFileSync(path.join(ziel, `${b.lua}.json`), JSON.stringify(b, null, 2) + '\n')
+      fs.writeFileSync(path.join(ziel, `${b.lua}.json`), roh)   // unverändert wie im Lua-Repo
       console.log(`${b.lua} ${b.luaVersion || ''}: ${b.werte.length} Werte, ${(b.einstellungen || []).length} Einstellungen (aus ${repo})`)
       n++
     } catch (e) {

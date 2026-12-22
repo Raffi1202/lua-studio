@@ -1,6 +1,6 @@
 {
  "lua": "dlg",
- "luaVersion": "0.7.0",
+ "luaVersion": "0.7.1",
  "formate": [
   1,
   2

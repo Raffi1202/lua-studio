@@ -1,6 +1,6 @@
 {
  "lua": "jet",
- "luaVersion": "0.13.0",
+ "luaVersion": "0.13.1",
  "formate": [
   1,
   2

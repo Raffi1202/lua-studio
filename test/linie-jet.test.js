@@ -68,7 +68,7 @@ test('Jet Vollbild 800 × 480 wie seite1.lua: Ringe, STATUS 192 breit, Zählerta
 })
 
 test('jet.json 0.13.0: reserviert nach der Linie, Zählertaste 6/434/192/40, standard wie Preset «Original»', () => {
-  assert.strictEqual(NEU.luaVersion, '0.13.0')
+  assert.strictEqual(NEU.luaVersion, '0.13.1')
   const je = (b, h) => NEU.reserviert.filter((x) => x.breite === b && x.hoehe === h).map(lage)
   assert.deepStrictEqual(je(800, 480), [[0, 0, 800, 76], [6, 434, 192, 40]])
   assert.deepStrictEqual(je(784, 316), [[0, 0, 784, 36]])
