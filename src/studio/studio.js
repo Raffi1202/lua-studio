@@ -7,6 +7,7 @@ const path = require('path')
 const F = require('../format/format')
 const Y = require('./symbole')
 const W = require('./waechter')
+const P = require('../oberflaeche/projekt')
 
 // ---------- Beschreibungen der Luas (studio/beschreibung.json aus den Lua-Repos) ----------
 function beschreibungenLaden(ordner) {
@@ -93,8 +94,8 @@ class Ablage {
   vorlageSpeichern(lua, name, daten) {
     const o = path.join(this.wurzel, 'vorlagen', lua)
     fs.mkdirSync(o, { recursive: true })
-    const { einstellungen, werte, grenzen, ansichten } = daten
-    sicherSchreiben(path.join(o, `${sicher(name)}.json`), JSON.stringify({ einstellungen, werte, grenzen, ansichten }, null, 2))
+    const { einstellungen, werte, grenzen, grenzenStand, ansichten } = daten
+    sicherSchreiben(path.join(o, `${sicher(name)}.json`), JSON.stringify({ einstellungen, werte, grenzen, grenzenStand, ansichten }, null, 2))
   }
 
   // Sicherung einer Datei von der Funke, bevor sie ersetzt oder gelöscht wird
@@ -198,14 +199,15 @@ function neuesProjekt(beschreibung, info) {
   // Grössen, in denen das Lua auf der Funke läuft, zuerst behalten (sonst fiele z. B. 640 × 360 hinter zwei Standardansichten weg)
   const passt = (a) => fenster.some((f) => f && f.breite === a.breite && f.hoehe === a.hoehe)
   ansichten = ansichten.filter(passt).concat(ansichten.filter((a) => !passt(a))).slice(0, 2)
-  const grenzen = JSON.parse(JSON.stringify((beschreibung.standard && beschreibung.standard.grenzen) || {}))
-  return { einstellungen, werte: {}, grenzen, ansichten }
+  // Keine Grenzen: Das Lua nimmt seine Werkgrenzen, passend zu Akkuart und Zellenzahl
+  return { einstellungen, werte: {}, grenzen: {}, grenzenStand: 2, ansichten }
 }
 
 // Daten für die Studio-Datei (ohne Felder des Studios), mit Infos zu Studio, Funke und Modell.
 // Format 2 nur, wenn das Lua es kann (meta.formate) und die Gestaltung es braucht (Format 2 §6); sonst Format 1 ohne die neuen Felder.
 // Rückgabe { daten, wegfall: [Gründe], verworfen: [Gründe] }
 function dateiDatenMitInfo(projekt, meta) {
+  if (meta.beschreibung) projekt = P.umstellen(projekt, meta.beschreibung)
   let ansichten = (projekt.ansichten || []).filter((a) => a.plaetze && a.plaetze.length > 0).slice(0, 2)
   // ab 0.11.0 keine Symbole mehr (Entscheid User 22.11.): nie Symbole schreiben, keine Symbolbilder
   ansichten = ansichten.map(ohneSymbole)
@@ -257,7 +259,7 @@ function dateiDatenMitInfo(projekt, meta) {
     luaVersion: meta.luaVersion,
     einstellungen: einstellungenSchreiben(projekt.einstellungen, meta.werk),
     werte: projekt.werte,
-    grenzen: grenzenSchreiben(projekt.grenzen, meta.immerAlarm),
+    grenzen: meta.beschreibung ? P.grenzenDatei(projekt, meta.beschreibung, meta.immerAlarm || []) : grenzenSchreiben(projekt.grenzen, meta.immerAlarm),
   }
   if (format === 2) {
     const sy = Y.symbolListe(ansichten)
@@ -439,25 +441,6 @@ function vorbereitetInfo(gruppe, beschreibung, modellname) {
   }
 }
 
-// Änderungen aus .funke.lua je Feld über das Projekt legen (Abschnitt 9)
-// werkGrenzen: standard.grenzen aus der Beschreibung (fehlt ein Eintrag, beginnt er mit den Werkgrenzen, Format 6.5)
-function funkeAenderungenUebernehmen(projekt, funkeDaten, werkGrenzen = {}) {
-  const p = JSON.parse(JSON.stringify(projekt))
-  if (funkeDaten && typeof funkeDaten === 'object') {
-    Object.assign(p.einstellungen, funkeDaten.einstellungen || {})
-    for (const [k, g] of Object.entries(funkeDaten.grenzen || {})) {
-      if (!g || typeof g !== 'object') continue
-      const neu = { ...(p.grenzen[k] || werkGrenzen[k] || {}) }
-      // nur gültige Felder übernehmen (Format 6.5); false = Stufe aus bleibt stehen
-      for (const f of ['warnung', 'alarm']) if (g[f] === false || (typeof g[f] === 'number' && Number.isFinite(g[f]))) neu[f] = g[f]
-      for (const f of ['ansage', 'vibration', 'aus', 'beiMotorAus']) if (typeof g[f] === 'boolean') neu[f] = g[f]
-      if (g.richtung === 'unter' || g.richtung === 'ueber') neu.richtung = g.richtung
-      p.grenzen[k] = neu
-    }
-  }
-  return p
-}
-
 // ---------- Symbol-Dateien (Format 2 §4) ----------
 // symbolDateien: { 'akku_48.png': Buffer } von der Oberfläche. Schreibt nur, was die Datei nennt und anders ist als auf dem Ziel.
 async function symboleSchreiben(ziel, daten, symbolDateien, melde) {
@@ -528,10 +511,12 @@ async function symboleAufraeumen(ziel, erlaubt = []) {
 // ---------- Übertragen (Abschnitt 9 und Bauplan Etappe B) ----------
 // uebernommen(projekt) speichert die Änderungen der Funke, bevor sie dort gelöscht werden.
 // schritt(text, ok) meldet jeden Schritt an die Oberfläche. Rückgabe { ok, schritte, sicherung }
-async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, meta, funkeUebernehmen, schritt, werkGrenzen, symbolDateien, symboleLoeschen = [], uebernommen }) {
+async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, meta, funkeUebernehmen, schritt, beschreibung, symbolDateien, symboleLoeschen = [], uebernommen }) {
   const name = `${kennung}.${lua}.lua`
   const nameFunke = `${kennung}.${lua}.funke.lua`
   const melde = (t, ok = true) => { schritt && schritt(t, ok); if (!ok) throw new Error(t) }
+
+  if (beschreibung) { meta = { ...meta, beschreibung }; projekt = P.umstellen(projekt, beschreibung) }
 
   // 0. Gleiche Kennung in anderer Schreibweise (SD-Karte kennt kein Gross/Klein, Format v1 §2.1): nie fremde Datei überschreiben
   const vorhanden = await ziel.liste()
@@ -551,7 +536,7 @@ async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, met
   let funkeKaputt = false
   const funkeAlt = await ziel.lesen(nameFunke)
   if (funkeAlt && funkeUebernehmen) {
-    try { daten = funkeAenderungenUebernehmen(projekt, F.lesen(funkeAlt.toString('utf8')), werkGrenzen) } catch { funkeKaputt = true }
+    try { daten = P.funkeUebernehmen(projekt, F.lesen(funkeAlt.toString('utf8')), beschreibung || { lua }) } catch { funkeKaputt = true }
   }
   const gebaut = bauenMitWaechter(daten, meta)
   if (gebaut.fehler.length) melde(`pruefen|${gebaut.fehler.join('; ')}`, false)
@@ -661,4 +646,4 @@ async function schnelltest({ ziel, kennung, lua, format, vorher, logZeilen, groe
 }
 
 module.exports = { ohneSymbole, symboleIn, einstellungenSchreiben, NEUE_WAHL, extraDarstellungen, versionKleiner, ALIAS, aliasAktiv, ablageUmziehen, grenzenSchreiben, symboleUnbenutzt, beschreibungenLaden, Ablage, modelleLesen, neuesProjekt, dateiDaten, dateiDatenMitInfo, bauenMitWaechter, presets, presetsFuer, presetAnwenden,
-  GRUPPEN, VORBEREITET, gruppeVonFenster, vorbereitetInfo, symboleSchreiben, symboleAufraeumen, schnelltest, funkeAenderungenUebernehmen, uebertragen }
+  GRUPPEN, VORBEREITET, gruppeVonFenster, vorbereitetInfo, symboleSchreiben, symboleAufraeumen, schnelltest, uebertragen }

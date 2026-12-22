@@ -188,7 +188,7 @@ function meta() {
   const immerAlarm = (beschreibung().werte || []).filter((w) => w && w.immerAlarm).map((w) => `lua:${w.s}`)
   const extra = extraErlaubt()
   const werk = Object.fromEntries((beschreibung().einstellungen || []).filter((e) => e && e.s).map((e) => [e.s, e.werk]))
-  return { funke: i.funke, modell: i.modell, luaVersion: i.luaVersion, modellPfad: i.modellPfad, formate: i.formate, immerAlarm, extra, werk }
+  return { lua: st.m.lua, funke: i.funke, modell: i.modell, luaVersion: i.luaVersion, modellPfad: i.modellPfad, formate: i.formate, immerAlarm, extra, werk }
 }
 async function pruefen() {
   if (!st.projekt) return
@@ -518,12 +518,13 @@ function symbolUndEinheit(svg, p, farbe, einheit, zeitOderStatus, titel, th, pad
   let x = r, da = false
   return { ein: da ? x : 0, amWert: !(p.einheitZeigen === false || zeitOderStatus || einheitImTitel(einheit, titel)) }
 }
+// Werkgrenzen, die mit den Einstellungen dieses Projekts im Lua gelten (Akkuart, Zellenzahl, Wert-Anpassung)
+function werkGrenzen() { return PROJEKT.werkGrenzen(beschreibung(), st.projekt.einstellungen, st.projekt.werte) }
 // Wert mit Warn- oder Alarmgrenze (wie das Lua: Zustand st vorhanden) -> Balken links bzw. Streifen grün statt Akzent
 function ueberwacht(k) {
   if (!k || k === 'leer' || !st.projekt) return false
-  const werk = ((beschreibung() || {}).standard || {}).grenzen || {}
-  const g = st.projekt.grenzen[k] || werk[k]
-  return !!(g && !g.aus && (typeof g.warnung === 'number' || typeof g.alarm === 'number'))
+  const g = PROJEKT.wirksam(st.projekt.grenzen[k], werkGrenzen()[k])
+  return !g.aus && (g.warnung !== false || g.alarm !== false)
 }
 // Werte mit Gas % in Prozent (Electric/Jet: gas_proz, Gas ECU/Carb: gas)
 const GAS_WERT = ['lua:gas_proz', 'lua:gas']
@@ -978,7 +979,7 @@ function motorAusBand(mitMotor, zeilen, alleHaken) {
   band.hidden = false
 }
 
-function grenzenZeigen() {
+function grenzTabelleZeigen() {
   const b = beschreibung()
   const tab = $('tabGrenzen')
   tab.textContent = ''
@@ -988,6 +989,7 @@ function grenzenZeigen() {
   const kopf = el('tr', {}, ['wert', 'richtung', 'warnung', 'alarm', 'ansage', 'vibration', 'aus'].map((k) => el('th', { text: t('g_' + k) })))
   const motorZeilen = []
   let alleHaken = null
+  const alleWerk = werkGrenzen()
   if (mitMotor) {
     alleHaken = el('input', { type: 'checkbox', title: t('motorAusAlle'), onchange: (e) => {
       for (const z of motorZeilen) if (!z.gesperrt && z.an !== e.target.checked) z.setze('beiMotorAus', e.target.checked ? undefined : false)
@@ -1001,17 +1003,15 @@ function grenzenZeigen() {
     if (w && w.def && !w.def.grenzeRichtung && !st.projekt.grenzen[k]) continue
     if (w && w.def && Array.isArray(w.def.darstellungen) && w.def.darstellungen.length === 1 && w.def.darstellungen[0] === 'status') continue
     const g = st.projekt.grenzen[k] || {}
-    const werk = ((b.standard && b.standard.grenzen) || {})[k] || {}
-    const fehlt = !st.projekt.grenzen[k]
+    const werk = alleWerk[k] || {}
+    const gilt = PROJEKT.wirksam(g, werk)
+    // Nur speichern, was der User selbst setzt; alles andere nimmt das Lua ab Werk (projekt.js)
     const setze = (f, v) => {
-      // Neuer Eintrag beginnt mit den Werkgrenzen, sonst würde z. B. nur «Ansage aus» alle Alarme dieses Werts abschalten
-      const neu = { ...(st.projekt.grenzen[k] || werk) }
-      if (v === undefined || v === '') { if (f === 'warnung' || f === 'alarm') neu[f] = false; else delete neu[f] } else neu[f] = v
-      // Eintrag genau gleich den Werkgrenzen: weglassen (fehlt = Werkgrenzen, hält die Datei klein)
-      const gleich = (x, y) => Object.keys(x).length === Object.keys(y).length && Object.keys(x).every((f) => x[f] === y[f])
-      if (Object.keys(neu).filter((x) => x !== 'richtung').length === 0 && !(w && w.def && w.def.grenzeRichtung) && !neu.richtung) delete st.projekt.grenzen[k]
-      else if (Object.keys(werk).length && gleich(neu, werk)) delete st.projekt.grenzen[k]
-      else st.projekt.grenzen[k] = neu
+      const neu = { ...(st.projekt.grenzen[k] || {}) }
+      if (v === undefined) delete neu[f]; else neu[f] = v
+      // Alle Stufen leer: Das Lua nimmt die Werkgrenze, ganz aus nur mit «Aus» (Format v1 §6.5)
+      if (!PROJEKT.STUFEN.some((x) => typeof neu[x] === 'number' || (neu[x] !== false && typeof werk[x] === 'number'))) for (const x of PROJEKT.STUFEN) delete neu[x]
+      if (Object.keys(neu).length) st.projekt.grenzen[k] = neu; else delete st.projekt.grenzen[k]
       geaendert()
     }
     const standardRichtung = (w && w.def && w.def.grenzeRichtung) || ''
@@ -1019,18 +1019,31 @@ function grenzenZeigen() {
     rSel.appendChild(el('option', { value: '', text: standardRichtung ? `${t('r_' + standardRichtung)} (${t('standard')})` : '—' }))
     // Lua-Werte mit Standardrichtung: nur diese Richtung (Format 6.5, sonst setzt die Funke die Werkgrenze ein)
     for (const r of standardRichtung ? [] : ['unter', 'ueber']) rSel.appendChild(el('option', { value: r, text: t('r_' + r), selected: g.richtung === r }))
-    // Regel 21.11.2026 (Format v1 §6.5): Eintrag ohne Zahl-Stufe und ohne «aus» schaltet nie ab, die Funke nimmt die Werkgrenze
-    const werkStufe = ['warnung', 'alarm'].some((f) => typeof werk[f] === 'number')
-    const beideLeer = !fehlt && !g.aus && !['warnung', 'alarm'].some((f) => typeof g[f] === 'number')
-    const nimmtWerk = fehlt || (beideLeer && werkStufe)
-    const zahl = (f) => el('input', { type: 'number', step: 'any', value: g.aus || g[f] === false ? '' : (g[f] ?? ''), disabled: !!g.aus, placeholder: nimmtWerk && werk[f] !== undefined && werk[f] !== false ? `${t('werk')} ${werk[f]}` : t('aus'), title: beideLeer && werkStufe ? t('beideLeerWerk') : undefined, oninput: (e) => setze(f, e.target.value === '' ? undefined : Number(e.target.value)) })
-    // Ohne eingestellte Stufe gibt es keinen Alarm: Haken sperren, sonst entstünde ein Eintrag ohne Stufen (= beide Stufen aus, v1 §6.5)
-    const quelle = nimmtWerk ? werk : g
-    const keinAlarm = !!g.aus || !['warnung', 'alarm'].some((f) => typeof quelle[f] === 'number')
+    const nur = PROJEKT.nurStufe(b.lua, k), hoechst = PROJEKT.hoechst(b, st.projekt.einstellungen, st.projekt.werte, k)
+    const felder = {}
+    const auffrischen = () => {
+      const w2 = PROJEKT.wirksam(st.projekt.grenzen[k], werk)
+      for (const [f, i] of Object.entries(felder)) {
+        const eigen = typeof (st.projekt.grenzen[k] || {})[f] === 'number', da = !w2.aus && w2[f] !== false
+        if (i !== document.activeElement) i.value = da ? w2[f] : ''
+        i.placeholder = da ? `${t('werk')} ${w2[f]}` : t('aus')
+        const zuHoch = eigen && hoechst !== null && Math.abs(w2[f]) > Math.abs(hoechst)
+        i.style.color = zuHoch ? 'var(--fehler)' : ''
+        i.title = zuHoch ? t('fHoechst').replace('{max}', hoechst) : da && !eigen ? `${t('werk')} ${w2[f]}` : ''
+      }
+    }
+    const zahl = (f) => {
+      // Stufe, die das Lua nicht kennt (z. B. Gas Engine «Restzeit»: nur Alarm)
+      if (nur && nur !== f) return el('input', { type: 'number', disabled: true, placeholder: '—', title: t('stufeNichtImLua') })
+      felder[f] = el('input', { type: 'number', step: 'any', disabled: gilt.aus, oninput: (e) => { setze(f, e.target.value === '' ? false : Number(e.target.value)); auffrischen() } })
+      return felder[f]
+    }
+    // Ohne eingestellte Stufe gibt es keinen Alarm: Haken sperren, sonst entstünde ein Eintrag ohne Stufen
+    const keinAlarm = gilt.aus || PROJEKT.STUFEN.every((f) => gilt[f] === false)
     // ohne Alarm gesperrt; ein schon gesetztes false bleibt zum Zurücksetzen bedienbar
     const hakenGesperrt = (f) => keinAlarm && g[f] !== false
-    const haken = (f) => el('input', { type: 'checkbox', checked: g[f] !== false, disabled: hakenGesperrt(f), title: hakenGesperrt(f) ? t('keinAlarmEingestellt') : undefined, onchange: (e) => setze(f, e.target.checked ? undefined : false) })
-    const ausHaken = el('input', { type: 'checkbox', checked: !!g.aus, title: t('alarmAus'), onchange: (e) => { setze('aus', e.target.checked ? true : undefined); grenzenZeigen() } })
+    const haken = (f) => el('input', { type: 'checkbox', checked: gilt[f], disabled: hakenGesperrt(f), title: hakenGesperrt(f) ? t('keinAlarmEingestellt') : undefined, onchange: (e) => setze(f, e.target.checked === (werk[f] !== false) ? undefined : e.target.checked) })
+    const ausHaken = el('input', { type: 'checkbox', checked: gilt.aus, title: t('alarmAus'), onchange: (e) => { const eigen = PROJEKT.STUFEN.some((x) => typeof g[x] === 'number'); setze('aus', e.target.checked ? (werk.aus && !eigen ? undefined : true) : werk.aus ? false : undefined); grenzTabelleZeigen() } })
     const wertHinweis = w && w.def && w.def.hinweis ? name(w.def.hinweis) : null
     const zellen = [el('td', { text: (w ? w.text : k) + (wertHinweis ? ' ⓘ' : ''), title: wertHinweis || undefined }), el('td', {}, [rSel]), el('td', {}, [zahl('warnung')]), el('td', {}, [zahl('alarm')]), el('td', {}, [haken('ansage')]), el('td', {}, [haken('vibration')]), el('td', {}, [ausHaken])]
     let stumm = false
@@ -1045,9 +1058,15 @@ function grenzenZeigen() {
         zellen.push(el('td', { class: stumm ? 'motor-aus-stumm' : undefined }, [el('input', { type: 'checkbox', checked: g.beiMotorAus !== false, disabled: gesperrt, title: gesperrt ? t('keinAlarmEingestellt') : stumm ? t('motorAusZeile') : t('motorAusErklaerung'), onchange: (e) => { setze('beiMotorAus', e.target.checked ? undefined : false); grenzenZeigen() } })]))
       }
     }
-    tab.appendChild(el('tr', { class: stumm ? 'motor-aus-stumm' : undefined }, zellen))
+    tab.appendChild(el('tr', { class: stumm ? 'motor-aus-stumm' : undefined, 'data-k': k }, zellen))
+    auffrischen()
   }
   motorAusBand(mitMotor, motorZeilen, alleHaken)
+}
+
+function grenzenZeigen() {
+  const b = beschreibung()
+  grenzTabelleZeigen()
 
   // Wert-Anpassung (6.4) für benutzte Sensoren und Lua-Werte
   const tw = $('tabWerte')
@@ -1060,7 +1079,7 @@ function grenzenZeigen() {
       const neu = { ...(st.projekt.werte[k] || {}) }
       if (v === undefined || v === '' || (typeof v === 'number' && !Number.isFinite(v))) delete neu[f]; else neu[f] = v
       if (Object.keys(neu).length) st.projekt.werte[k] = neu; else delete st.projekt.werte[k]
-      flaecheZeigen(); geaendert()
+      grenzTabelleZeigen(); flaecheZeigen(); geaendert()
     }
     const zahl = (f, ph, opt = {}) => el('input', { type: 'number', step: 'any', value: a[f] ?? '', placeholder: ph, ...opt, oninput: (e) => {
       let v = e.target.value === '' ? undefined : Number(e.target.value)
@@ -1081,13 +1100,23 @@ function grenzenZeigen() {
   for (const e of b.einstellungen || []) {
     const v = st.projekt.einstellungen[e.s] ?? e.werk
     let eingabe
-    const setze = (x) => { st.projekt.einstellungen[e.s] = x; geaendert() }
+    // Akkuart, Zellenzahl und Vibration ändern auch die Werkgrenzen
+    const setze = (x) => { st.projekt.einstellungen[e.s] = x; grenzTabelleZeigen(); geaendert() }
     if (e.art === 'b') eingabe = el('input', { type: 'checkbox', checked: !!v, onchange: (x) => setze(x.target.checked) })
     else if (e.art === 'w') {
       eingabe = el('select', { onchange: (x) => setze(Number(x.target.value)) })
       for (const o of e.auswahl || []) eingabe.appendChild(el('option', { value: o.wert, text: o.name ? name(o.name) : name({ de: o.de, en: o.en }), selected: o.wert === v }))
     } else if (e.art === 't') eingabe = el('input', { type: 'text', value: v ?? '', maxlength: e.max || 12, oninput: (x) => setze(x.target.value) })
-    else eingabe = el('input', { type: 'number', value: v, min: e.min, max: e.max, oninput: (x) => { const n = Number(x.target.value); if (Number.isFinite(n) && n >= e.min && n <= e.max) { x.target.style.color = ''; setze(Number.isInteger(n) ? n : n) } else x.target.style.color = 'var(--fehler)' } })
+    else {
+      // Leer = Werkwert; mehr Stellen, als das Lua kennt, runden (sonst verwirft es den Wert)
+      const rund = (x) => Number(x.toFixed(e.stellen || 0))
+      eingabe = el('input', { type: 'number', value: v, min: e.min, max: e.max, step: e.stellen ? 10 ** -e.stellen : 1, placeholder: `${t('werk')} ${e.werk}`, onchange: (x) => { if (x.target.value !== '' && !x.target.style.color) x.target.value = st.projekt.einstellungen[e.s] }, oninput: (x) => {
+        const n = x.target.value === '' ? (x.target.validity.badInput ? NaN : e.werk) : rund(Number(x.target.value))
+        const gut = Number.isFinite(n) && n >= e.min && n <= e.max
+        x.target.style.color = gut ? '' : 'var(--fehler)'
+        if (gut) setze(n)
+      } })
+    }
     te.appendChild(el('tr', { 'data-s': e.s }, [el('td', { text: name(e.name) }), el('td', {}, [eingabe]), el('td', { class: 'leise', text: e.einheit || '' })]))
   }
   if (window.grenzenGruppen) window.grenzenGruppen()
@@ -1468,16 +1497,22 @@ api.beiSchritt(({ t: s, ok }) => {
 // Fehler, die die Funke still durch den Standard ersetzen würde (Format 6.3 und 6.5)
 function wertePruefen() {
   const f = []
-  for (const [k, g] of Object.entries(st.projekt.grenzen)) {
-    const w = wertInfo(k)
+  const b = beschreibung(), alleWerk = werkGrenzen()
+  for (const [k, eintrag] of Object.entries(st.projekt.grenzen)) {
+    const w = wertInfo(k), titel = (w || {}).text || k
     const std = w && w.def && w.def.grenzeRichtung
-    if (std && g.richtung && g.richtung !== std) f.push(`${(w || {}).text || k}: ${t('fRichtungLua')}`)
-    const richtung = g.richtung || std
-    const hatStufe = typeof g.warnung === 'number' || typeof g.alarm === 'number'
-    if (hatStufe && !g.aus && !richtung) f.push(`${(w || {}).text || k}: ${t('fRichtung')}`)
-    if (typeof g.warnung === 'number' && typeof g.alarm === 'number' && richtung && !g.aus) {
-      if ((richtung === 'unter' && !(g.alarm < g.warnung)) || (richtung === 'ueber' && !(g.alarm > g.warnung))) f.push(`${(w || {}).text || k}: ${t('fReihenfolge')}`)
+    // Geprüft wird, was im Lua gilt: eigene Stufe zusammen mit der Werkgrenze der anderen
+    const g = PROJEKT.wirksam(eintrag, alleWerk[k])
+    if (std && eintrag.richtung && eintrag.richtung !== std) f.push(`${titel}: ${t('fRichtungLua')}`)
+    if (g.aus) continue
+    let richtung = eintrag.richtung || std
+    if (!richtung && (g.warnung !== false || g.alarm !== false)) f.push(`${titel}: ${t('fRichtung')}`)
+    if (std && ((st.projekt.werte[k] || {}).faktor < 0) && b.lua === 'glider') richtung = richtung === 'unter' ? 'ueber' : 'unter'
+    if (g.warnung !== false && g.alarm !== false && richtung) {
+      if ((richtung === 'unter' && !(g.alarm < g.warnung)) || (richtung === 'ueber' && !(g.alarm > g.warnung))) f.push(`${titel} (${t('g_warnung')} ${g.warnung}, ${t('g_alarm')} ${g.alarm}): ${t('fReihenfolge')}`)
     }
+    const hoechst = PROJEKT.hoechst(b, st.projekt.einstellungen, st.projekt.werte, k)
+    if (hoechst !== null && PROJEKT.STUFEN.some((x) => typeof eintrag[x] === 'number' && Math.abs(eintrag[x]) > Math.abs(hoechst))) f.push(`${titel}: ${t('fHoechst').replace('{max}', hoechst)}`)
   }
   for (const [k, a] of Object.entries(st.projekt.werte)) if (typeof a.versatz === 'number' && Math.abs(a.versatz) > 100000) f.push(`${k}: ${t('fVersatz')}`)
   st.projekt.ansichten.forEach((a) => a.plaetze.forEach((p, i) => {

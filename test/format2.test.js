@@ -218,7 +218,7 @@ test('M6: formate aus der Info-Datei, wenn meta.formate fehlt; Schnelltest melde
   const { formate, ...ohne } = meta2
   const p = { einstellungen: {}, werte: {}, grenzen: {}, ansichten: [{ breite: 784, hoehe: 316, plaetze: [platz({ einheitZeigen: false })] }] }
   await S.uebertragen({ ziel, ablage: new S.Ablage(path.join(tmp, 'pc')), funkeName: 'X', kennung: 'E', lua: 'testlua', projekt: p, meta: ohne,
-    funkeUebernehmen: false, schritt: () => {}, werkGrenzen: {}, symbolDateien: mitMasken({ 'akku_24.png': Y.pngGrau(24, grau(24)) }) })
+    funkeUebernehmen: false, schritt: () => {}, symbolDateien: mitMasken({ 'akku_24.png': Y.pngGrau(24, grau(24)) }) })
   assert.strictEqual(F.lesen(fs.readFileSync(path.join(tmp, 'E.testlua.lua'), 'utf8')).format, 2)
   const r = await S.schnelltest({ ziel, kennung: 'E', lua: 'testlua', format: 2, logZeilen: [], groessen: [{ breite: 784, hoehe: 316 }] })
   assert.ok(r.punkte.some((x) => x.k === 'ansichtNichtSichtbar' && x.wert === '800 × 480'))
@@ -279,7 +279,7 @@ test('Symbole entfallen ab 0.11.0: keine Symbole in Datei und Vorlagen, keine Bi
   const u = await S.symboleUnbenutzt(ziel, 'Test.testlua.lua', [])
   assert.deepStrictEqual(u.namen.sort(), ['akku_12.png', 'akku_48.png', 'stern_24.png'])
   await S.uebertragen({ ziel, ablage: new S.Ablage(path.join(tmp, 'pc')), funkeName: 'X18RS', kennung: 'Test', lua: 'testlua', projekt: p,
-    meta: meta2, funkeUebernehmen: false, schritt: () => {}, werkGrenzen: {}, symbolDateien: {}, symboleLoeschen: u.namen })
+    meta: meta2, funkeUebernehmen: false, schritt: () => {}, symbolDateien: {}, symboleLoeschen: u.namen })
   assert.deepStrictEqual(fs.readdirSync(alt).filter((n) => n.endsWith('.png')), [])
   // Vorlagen ohne Symbole
   const b = { ...B.testlua, vorlagen: [{ s: 'v', name: { de: 'v', en: 'v' }, ansichten: [{ breite: 784, hoehe: 316, plaetze: [platz({ symbol: 'akku', symbolPx: 48 })],

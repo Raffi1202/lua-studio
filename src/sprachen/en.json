@@ -470,5 +470,7 @@
   "werteGruppe": "Adjust values (factor, offset, decimals)",
   "weitereEinstellungen": "Further settings",
   "projektKaputt": "The saved settings of this model could not be read; a copy is kept in the data folder. Default values apply.",
+  "fHoechst": "the Lua allows {max} at most",
+  "stufeNichtImLua": "The Lua has no such level for this value",
   "zielFehlt": "First choose a target above: SD card or folder."
 }

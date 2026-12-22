@@ -1,0 +1,148 @@
+'use strict'
+// Grenzwerte ab 0.18.1: Im Projekt und in der Studio-Datei steht nur, was der User gesetzt hat; der Rest ist die
+// Werkgrenze, die im Lua wirklich gilt (Akkuart, Zellenzahl). Der Vergleich mit den Luas braucht
+// LUA_STUDIO_LUAS = Ordner mit den Lua-Repos und lua5.4 (LUA_STUDIO_LUA oder Homebrew), sonst wird er übersprungen.
+const test = require('node:test')
+const assert = require('node:assert')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const { spawnSync } = require('child_process')
+const S = require('../src/studio/studio')
+const F = require('../src/format/format')
+const P = require('../src/oberflaeche/projekt')
+
+const B = S.beschreibungenLaden(path.join(__dirname, '..', 'src', 'luas'))
+const FENSTER = { fenster: [{ breite: 800, hoehe: 480 }, { breite: 784, hoehe: 316 }] }
+const ORDNER = { electric: 'elektro-lua/src/electric', heli: 'heli-lua/src/heli', jet: 'jet-lua/src/jet', glider: 'segler-lua/src/glider', dlg: 'dlg/src/dlg', gas_ecu: 'motoren-lua/src/gas_ecu', gas_carb: 'motoren-lua/src/gas_carb' }
+const LUAS = process.env.LUA_STUDIO_LUAS
+const LUA = [process.env.LUA_STUDIO_LUA, '/opt/homebrew/opt/lua@5.4/bin/lua'].find((p) => p && fs.existsSync(p))
+const ohne = LUAS && LUA ? false : 'LUA_STUDIO_LUAS nicht gesetzt'
+const immer = (b) => b.werte.filter((w) => w.immerAlarm).map((w) => `lua:${w.s}`)
+const meta = (b) => ({ studioVersion: '0', luaVersion: b.luaVersion, formate: b.formate, beschreibung: b, immerAlarm: immer(b), werk: Object.fromEntries(b.einstellungen.map((e) => [e.s, e.werk])), extra: S.extraDarstellungen(b, b.luaVersion) })
+const bauen = (p, b) => { const g = S.bauenMitWaechter(p, meta(b)); assert.deepStrictEqual(g.fehler, []); return g }
+
+// Was nach dem Lesen im Lua gilt, eine Zeile je Datei
+function gilt(lua, texte) {
+  const o = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-grenzen-'))
+  try {
+    const zeilen = []
+    for (let i = 0; i < texte.length; i += 200) {
+      const namen = texte.slice(i, i + 200).map((x, j) => { const p = path.join(o, `${i + j}.lua`); fs.writeFileSync(p, x); return p })
+      const r = spawnSync(LUA, [path.join(__dirname, 'luas', 'gilt.lua'), path.join(path.resolve(LUAS), ORDNER[lua]), lua, ...namen], { encoding: 'utf8', maxBuffer: 1e8 })
+      assert.strictEqual(r.status, 0, r.stderr)
+      zeilen.push(...r.stdout.trim().split('\n'))
+    }
+    return zeilen
+  } finally { fs.rmSync(o, { recursive: true, force: true }) }
+}
+// Dieselben Grenzen, aber alles ausdrücklich hingeschrieben, so wie die Tabelle sie zeigt
+function ausdruecklich(p, b) {
+  const werk = P.werkGrenzen(b, p.einstellungen, p.werte), r = {}
+  for (const k of new Set([...Object.keys(werk), ...Object.keys(p.grenzen)])) {
+    const g = P.wirksam(p.grenzen[k], werk[k]), q = { ansage: g.ansage, vibration: g.vibration }
+    if (p.grenzen[k] && p.grenzen[k].richtung) q.richtung = p.grenzen[k].richtung
+    if (g.aus) q.aus = true; else for (const x of P.STUFEN) if (g[x] !== false) q[x] = g[x]
+    if (!g.beiMotorAus) q.beiMotorAus = false
+    r[k] = q
+  }
+  return F.bauen({ ...S.dateiDaten(p, meta(b)), grenzen: r }).text
+}
+const ART = { electric: ['akkuart', 5], heli: ['akkutyp', 3], jet: ['ecu_art', 4, 'ecu_zellen'], glider: ['a1_typ', 3], gas_ecu: ['a1_typ', 3], gas_carb: ['a1_typ', 3] }
+
+for (const lua of Object.keys(ORDNER)) test(`${lua}: Tabelle und Studio-Datei gelten im Lua gleich, jede Akkuart und Zellenzahl`, { skip: ohne }, (t) => {
+  const b = B[lua], projekte = []
+  let z = 7
+  const zufall = (n) => { z = (z * 1103515245 + 12345) % 2147483648; return Math.floor(z / 65536) % n }
+  const [art, n, zellen] = ART[lua] || [null, 1]
+  for (let a = 1; a <= n; a++) for (let c = 0; c <= (zellen ? 14 : 0); c++) for (const vib of [true, false]) {
+    const p = S.neuesProjekt(b, FENSTER)
+    if (art) p.einstellungen[art] = a
+    if (zellen) { const e = b.einstellungen.find((x) => x.s === zellen); if (c < e.min || c > e.max) continue; p.einstellungen[zellen] = c }
+    if ('vibration' in p.einstellungen) p.einstellungen.vibration = vib
+    projekte.push(p)
+    // dazu eigene Angaben: Zahlen, Stufe aus, ganz aus, eingeschaltet, Haken, Wert-Anpassung
+    for (let i = 0; i < 12; i++) {
+      const q = JSON.parse(JSON.stringify(p)), werk0 = P.werkGrenzen(b, q.einstellungen, {})
+      for (const w of b.werte) {
+        const k = `lua:${w.s}`
+        if (!w.grenzeRichtung || zufall(3) === 0) continue
+        if (zufall(4) === 0) q.werte[k] = { faktor: [2, 0.5, 1.8][zufall(3)], versatz: [0, 3][zufall(2)] }
+        const g = {}, nur = P.nurStufe(lua, k)
+        const max = P.hoechst(b, q.einstellungen, q.werte, k) || (w.max || 100)
+        const tief = Math.min(max, w.max || 100) * (0.5 + zufall(20) / 100), hoch = tief * 1.05
+        const wert = { warnung: w.grenzeRichtung === 'unter' ? hoch : tief, alarm: w.grenzeRichtung === 'unter' ? tief : hoch }
+        const f = zufall(6)
+        for (const x of P.STUFEN) if (nur && nur !== x) continue; else if (f === 0 || f === 1) g[x] = Number(wert[x].toFixed(2))
+        if (f === 2 && !(werk0[k] || {}).aus && !nur) g[P.STUFEN[zufall(2)]] = false
+        if (f === 3) g.aus = zufall(2) === 1
+        if (zufall(3) === 0) g.vibration = zufall(2) === 1
+        if (zufall(3) === 0) g.ansage = false
+        if (b.beiMotorAus && zufall(3) === 0 && !w.immerAlarm) g.beiMotorAus = false
+        if (Object.keys(g).length) q.grenzen[k] = g
+      }
+      projekte.push(q)
+    }
+  }
+  const ist = gilt(lua, projekte.map((p) => bauen(p, b).text)), soll = gilt(lua, projekte.map((p) => ausdruecklich(p, b)))
+  assert.strictEqual(ist.length, projekte.length)
+  ist.forEach((x, i) => { assert.match(x, /zustand=(geladen|ok)/); if (x !== soll[i]) assert.fail(`${i}: ${JSON.stringify(projekte[i].grenzen)} ${JSON.stringify(projekte[i].werte)}\n${bauen(projekte[i], b).text}\nist  ${x}\nsoll ${soll[i]}`) })
+  t.diagnostic(`${lua}: ${projekte.length} Projekte`)
+})
+
+test('neues Projekt: keine Grenzen in Projekt und Datei, Werkgrenze folgt Akkuart und Zellenzahl', () => {
+  for (const b of Object.values(B)) {
+    const p = S.neuesProjekt(b, FENSTER)
+    assert.deepStrictEqual(p.grenzen, {})
+    assert.deepStrictEqual(bauen(p, b).daten.grenzen, {}, b.lua)
+  }
+  const jet = (e) => { const g = P.werkGrenzen(B.jet, e, {})['lua:ecu_akku']; return [g.warnung, g.alarm] }
+  assert.deepStrictEqual(jet({}), [7.4, 7])
+  assert.deepStrictEqual(jet({ ecu_zellen: 3 }), [11.1, 10.5])
+  assert.deepStrictEqual(jet({ ecu_art: 2, ecu_zellen: 2 }), [6.2, 6])
+  // Wert-Anpassung: Werkgrenze in der angezeigten Einheit
+  assert.strictEqual(P.werkGrenzen(B.electric, {}, { 'lua:reglertemp': { faktor: 1.8, versatz: 32 } })['lua:reglertemp'].alarm, 185)
+})
+
+test('eine eigene Stufe: die andere steht mit der Werkgrenze in der Datei, eingetippte Werte bleiben immer', () => {
+  const p = S.neuesProjekt(B.electric, FENSTER)
+  p.einstellungen.akkuart = 3
+  p.grenzen = { 'lua:zelle': { warnung: 3.1 }, 'lua:strom': { alarm: false }, 'lua:akku_proz': { warnung: 30 } }
+  const d = bauen(p, B.electric).daten.grenzen
+  assert.deepStrictEqual(d['lua:zelle'], { warnung: 3.1, alarm: 2.8, vibration: false })
+  assert.deepStrictEqual(d['lua:strom'], { warnung: 80, vibration: false })
+  assert.deepStrictEqual(d['lua:akku_proz'], { warnung: 30, alarm: 20, vibration: false })
+})
+
+test('bestehende Projekte: Werkwerte raus, eigene Werte und abgeschaltete Stufen bleiben', () => {
+  const alt = { einstellungen: { akkuart: 3 }, werte: {}, ansichten: [], grenzen: { ...JSON.parse(JSON.stringify(B.electric.standard.grenzen)),
+    'lua:strom': { richtung: 'ueber', warnung: 45, alarm: 100, ansage: true, vibration: false },
+    'lua:reglertemp': { richtung: 'ueber', alarm: 85, ansage: true, vibration: false },
+    'lua:hoehe': { richtung: 'ueber', aus: true, ansage: true, vibration: false },
+    'lua:lq': { richtung: 'unter', warnung: 70, alarm: 50, ansage: false, vibration: true, beiMotorAus: false },
+    'sensor:0B50:1': { richtung: 'unter', alarm: 5 } } }
+  const neu = P.umstellen(alt, B.electric)
+  assert.deepStrictEqual(neu.grenzen, { 'lua:strom': { warnung: 45, alarm: 100 }, 'lua:reglertemp': { warnung: false, alarm: 85 }, 'lua:hoehe': { aus: true },
+    'lua:lq': { ansage: false, vibration: true, beiMotorAus: false }, 'sensor:0B50:1': { richtung: 'unter', alarm: 5 } })
+  assert.strictEqual(P.umstellen(neu, B.electric), neu, 'nur einmal')
+  // Heli: BEC ab Werk aus. Im alten Projekt eingeschaltet, bleibt eingeschaltet
+  const heli = P.umstellen({ einstellungen: {}, werte: {}, ansichten: [], grenzen: { 'lua:bec': { richtung: 'unter', warnung: 7.2, alarm: 7 }, 'lua:verbraucht': { ...B.heli.standard.grenzen['lua:verbraucht'] } } }, B.heli)
+  assert.deepStrictEqual(heli.grenzen, { 'lua:bec': { aus: false } })
+  assert.deepStrictEqual(P.grenzenDatei(heli, B.heli)['lua:bec'], { warnung: 7.2, alarm: 7 })
+  // ganz aus mit eigenen Zahlen: bleibt aus, die Zahlen bleiben
+  const aus = P.umstellen({ einstellungen: {}, werte: {}, ansichten: [], grenzen: { 'lua:bec': { aus: true, warnung: 6, alarm: 5 } } }, B.heli)
+  assert.strictEqual(P.wirksam(aus.grenzen['lua:bec'], P.werkGrenzen(B.heli, {}, {})['lua:bec']).aus, true); assert.strictEqual(aus.grenzen['lua:bec'].warnung, 6)
+})
+
+test('Gas Engine: Wert auf einer Stufe, die das Lua nicht hat, kommt auf die vorhandene', () => {
+  for (const b of [B.gas_ecu, B.gas_carb]) {
+    const p = P.umstellen({ einstellungen: {}, werte: {}, ansichten: [], grenzen: { 'lua:restzeit': { richtung: 'unter', warnung: 5 }, 'lua:cht_diff': { richtung: 'ueber', alarm: 60 }, 'lua:akku_diff': { richtung: 'ueber', warnung: 0.2, alarm: 0.4 } } }, b)
+    assert.deepStrictEqual(P.grenzenDatei(p, b), { 'lua:restzeit': { alarm: 5 }, 'lua:cht_diff': { warnung: 60 }, 'lua:akku_diff': { warnung: 0.2 } })
+  }
+})
+
+test('Änderungen vom Sender: nur, was von der Werkgrenze der jetzigen Akkuart abweicht', () => {
+  const p = { ...S.neuesProjekt(B.electric, FENSTER), grenzen: { 'lua:strom': { alarm: 90 } } }
+  const r = P.funkeUebernehmen(p, { einstellungen: { akkuart: 3 }, grenzen: { 'lua:zelle': { aus: false, warnung: 3, alarm: 2.8 }, 'lua:strom': { aus: false, warnung: 60, alarm: 90 }, 'lua:lq': { aus: false, warnung: false, alarm: 40 }, 'lua:rssi': { aus: true } } }, B.electric)
+  assert.deepStrictEqual(r.grenzen, { 'lua:strom': { warnung: 60, alarm: 90 }, 'lua:lq': { warnung: false, alarm: 40 }, 'lua:rssi': { aus: true } })
+})

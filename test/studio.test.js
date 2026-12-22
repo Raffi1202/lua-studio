@@ -9,6 +9,7 @@ const path = require('path')
 const S = require('../src/studio/studio')
 const { ordnerZiel } = require('../src/studio/ziel')
 const F = require('../src/format/format')
+const P = require('../src/oberflaeche/projekt')
 
 const B = S.beschreibungenLaden(path.join(__dirname, 'vorlagen'))
 
@@ -72,12 +73,12 @@ test('Übertragen bricht ab, wenn die Datei zu gross würde, und schreibt nichts
 
 test('.funke.lua: «warnung = false» schaltet nur die Warnung aus, der Alarm bleibt (auch ohne Eintrag in der Studio-Datei)', () => {
   const projekt = { einstellungen: {}, werte: {}, grenzen: { 'lua:strom': { richtung: 'ueber', warnung: 80, alarm: 100 } }, ansichten: [] }
-  const werk = { 'lua:akku_proz': { richtung: 'unter', warnung: 30, alarm: 20 } }
-  const p = S.funkeAenderungenUebernehmen(projekt, { grenzen: { 'lua:strom': { warnung: false }, 'lua:akku_proz': { warnung: false } } }, werk)
+  const werk = { lua: 'x', standard: { grenzen: { 'lua:akku_proz': { richtung: 'unter', warnung: 30, alarm: 20 } } } }
+  const p = P.funkeUebernehmen(projekt, { grenzen: { 'lua:strom': { warnung: false }, 'lua:akku_proz': { warnung: false } } }, werk)
   assert.deepStrictEqual(p.grenzen['lua:strom'], { richtung: 'ueber', warnung: false, alarm: 100 })
-  assert.deepStrictEqual(p.grenzen['lua:akku_proz'], { richtung: 'unter', warnung: false, alarm: 20 })
+  assert.deepStrictEqual(P.grenzenDatei(p, werk)['lua:akku_proz'], { alarm: 20 })
   // ungültige Typen werden nicht übernommen
-  const q = S.funkeAenderungenUebernehmen(projekt, { grenzen: { 'lua:strom': { warnung: 'x', aus: 1 } } }, werk)
+  const q = P.funkeUebernehmen(projekt, { grenzen: { 'lua:strom': { warnung: 'x', aus: 1 } } }, werk)
   assert.deepStrictEqual(q.grenzen['lua:strom'], { richtung: 'ueber', warnung: 80, alarm: 100 })
   const s = F.dateiText({ grenzen: { 'lua:x': { warnung: false } } })
   assert.strictEqual(F.pruefenWieFunke(s), null)
@@ -116,12 +117,12 @@ test('«auch bei Motor aus» (Format 2 §3.5): nur false wird geschrieben, .funk
   assert.match(s, /beiMotorAus = false/)
   assert.strictEqual((s.match(/beiMotorAus/g) || []).length, 1)
   assert.strictEqual(F.lesen(s).grenzen['lua:strom'].beiMotorAus, false)
-  // .funke.lua: true hebt ein false auf, falscher Typ wird nicht übernommen, neuer Eintrag beginnt mit den Werkgrenzen
-  const werk = { 'lua:akku_proz': { richtung: 'unter', warnung: 30, alarm: 20 } }
-  const p = S.funkeAenderungenUebernehmen(projekt, { grenzen: { 'lua:strom': { beiMotorAus: true }, 'lua:zelle': { beiMotorAus: 0 }, 'lua:akku_proz': { beiMotorAus: false } } }, werk)
-  assert.strictEqual(p.grenzen['lua:strom'].beiMotorAus, true)
+  // .funke.lua: true hebt ein false auf, falscher Typ wird nicht übernommen, die Stufen bleiben ab Werk
+  const werk = { lua: 'x', standard: { grenzen: { 'lua:akku_proz': { richtung: 'unter', warnung: 30, alarm: 20 } } } }
+  const p = P.funkeUebernehmen(projekt, { grenzen: { 'lua:strom': { beiMotorAus: true }, 'lua:zelle': { beiMotorAus: 0 }, 'lua:akku_proz': { beiMotorAus: false } } }, werk)
+  assert.ok(!('beiMotorAus' in p.grenzen['lua:strom']))
   assert.ok(!('beiMotorAus' in p.grenzen['lua:zelle']))
-  assert.deepStrictEqual(p.grenzen['lua:akku_proz'], { richtung: 'unter', warnung: 30, alarm: 20, beiMotorAus: false })
+  assert.deepStrictEqual(p.grenzen['lua:akku_proz'], { beiMotorAus: false })
 })
 
 test('Umbenennung 21.11.2026: Projekte und Vorlagen am PC ziehen auf den neuen Lua-Namen um, alte Datei als Sicherung', () => {
@@ -148,7 +149,7 @@ test('Umbenennung: alte Studio-Datei auf der Funke wird erkannt und bleibt beim 
   const m = await S.modelleLesen(ziel)
   assert.strictEqual(m[0].alteStudioDatei, 'Extra.elektro.lua')
   const schritte = []
-  await S.uebertragen({ ziel, ablage: new S.Ablage(path.join(tmp, 'pc')), funkeName: 'X18RS', kennung: 'Extra', lua: 'electric', meta: { formate: [1] }, funkeUebernehmen: false, werkGrenzen: {},
+  await S.uebertragen({ ziel, ablage: new S.Ablage(path.join(tmp, 'pc')), funkeName: 'X18RS', kennung: 'Extra', lua: 'electric', meta: { formate: [1] }, funkeUebernehmen: false,
     projekt: { einstellungen: {}, werte: {}, grenzen: {}, ansichten: [{ breite: 800, hoehe: 480, plaetze: [{ x: 0, y: 60, b: 100, h: 60, w: 'lua:strom' }] }] }, schritt: (t) => schritte.push(t) })
   assert.ok(fs.existsSync(path.join(tmp, 'Extra.electric.lua')) && fs.existsSync(path.join(tmp, 'Extra.elektro.lua')))
   assert.ok(schritte.includes('alteDateiBleibt|Extra.elektro.lua'))

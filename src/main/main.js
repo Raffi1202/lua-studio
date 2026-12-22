@@ -13,7 +13,7 @@ const S = require('../studio/studio')
 const F = require('../format/format')
 const { funkenZiel, ordnerZiel, laufwerkeSuchen } = require('../studio/ziel')
 const Y = require('../studio/symbole')
-const { zusammenfuehren } = require('../oberflaeche/projekt')
+const { zusammenfuehren, umstellen } = require('../oberflaeche/projekt')
 const AN = require('../studio/anordnen')
 const VERSION = require('../../package.json').version
 const { Fehlerprotokoll, zipBauen, zeit, ohnePersoenliches, anschlussKurz } = require('./fehlerprotokoll')
@@ -292,8 +292,7 @@ ipcMain.handle('studio:ordnerWaehlen', async (_e, pfad) => {
 ipcMain.handle('studio:exportDatei', async (_e, a) => {
   try {
     namePruefen(a.lua, a.kennung)
-    const b = beschreibungen()[a.lua] || {}
-    const gebaut = S.bauenMitWaechter(a.projekt, { ...(a.meta || {}), studioVersion: VERSION, immerAlarm: immerAlarm(a.lua), werk: werkEinstellungen(a.lua), extra: S.extraDarstellungen(b, (a.meta || {}).luaVersion) })
+    const gebaut = S.bauenMitWaechter(a.projekt, metaVoll(a.lua, a.meta))
     if (gebaut.fehler.length) return { ok: false, fehler: `pruefen|${gebaut.fehler.join('; ')}` }
     const r = steuerung && a.pfad ? { canceled: false, filePath: String(a.pfad) } : await dialog.showSaveDialog(fenster && !fenster.isDestroyed() ? fenster : undefined, { defaultPath: `${a.kennung}.${a.lua}.lua`, filters: [{ name: 'Lua-Studio', extensions: ['lua'] }] })
     if (r.canceled || !r.filePath) { P.info('export', 'Als Datei speichern abgebrochen'); return { ok: false, abgebrochen: true } }
@@ -333,7 +332,7 @@ ipcMain.handle('studio:projekt', async (_e, { funkeName, lua, kennung, info }) =
   const b = beschreibungen()[lua]
   if (!b) return { ok: false, fehler: 'luaUnbekannt' }
   let vorhanden
-  try { vorhanden = studioAblage().projektLesen(funkeName, lua, kennung) } catch (e) { return fehlerAntwort(e) }
+  try { vorhanden = projektVomPc(funkeName, lua, kennung) } catch (e) { return fehlerAntwort(e) }
   P.info('modell', `geöffnet: ${kennung}.${lua} auf «${funkeName}», ${vorhanden ? 'gespeichertes Projekt' : 'neu'}${info && info.fenster ? `, Fenster ${JSON.stringify(info.fenster)}` : ''}`)
   const kaputt = !vorhanden && studioAblage().warKaputt(funkeName, lua, kennung)
   if (kaputt) P.warnung('ablage', `Projektdatei kaputt, beiseitegelegt: ${kaputt}`)
@@ -356,7 +355,7 @@ ipcMain.on('studio:speichernSofort', (e, d) => { e.returnValue = projektSpeicher
 let letzteSperre = ''
 ipcMain.handle('studio:pruefen', (_e, { projekt, meta }) => {
   try {
-    const r = S.bauenMitWaechter(projekt, { ...meta, studioVersion: VERSION })
+    const r = S.bauenMitWaechter(projekt, metaVoll(meta.lua, meta))
     // Wächter-Sperren nur bei Änderung ins Protokoll (die Prüfung läuft bei jeder Eingabe)
     const sperre = ((r.waechter && r.waechter.gesperrt) || []).join(', ')
     if (sperre !== letzteSperre) { if (sperre) P.warnung('waechter', `gesperrt: ${sperre}`); else if (letzteSperre) P.info('waechter', 'Sperre aufgehoben'); letzteSperre = sperre }
@@ -379,15 +378,22 @@ ipcMain.handle('studio:uebertragen', async (_e, a) => {
     const nSym = Object.keys(a.symbole || {}).length
     P.info('uebertragen', `Start: ${a.kennung}.${a.lua} nach ${a.spec.art}${a.spec.art === 'funke' ? '' : ' ' + (a.spec.wurzel || a.spec.pfad)}, Format ${JSON.stringify((a.meta || {}).formate || null)}, ${nSym} Symboldateien${a.funkeUebernehmen ? ', Änderungen der Funke übernehmen' : ''}`)
     const r = await S.uebertragen({ ziel, ablage: studioAblage(), funkeName: a.funkeName, kennung: a.kennung, lua: a.lua, projekt: a.projekt,
-      meta: { ...a.meta, studioVersion: VERSION, immerAlarm: immerAlarm(a.lua), werk: werkEinstellungen(a.lua), extra: S.extraDarstellungen(beschreibungen()[a.lua], (a.meta || {}).luaVersion) }, funkeUebernehmen: a.funkeUebernehmen,
-      werkGrenzen: ((beschreibungen()[a.lua] || {}).standard || {}).grenzen || {}, schritt: (t, ok) => { (ok ? P.info : P.warnung).call(P, 'uebertragen', `${ok ? 'Schritt' : 'Abbruch'}: ${t}`); melden('studio:schritt', { t, ok }) },
+      meta: metaVoll(a.lua, a.meta), funkeUebernehmen: a.funkeUebernehmen,
+      beschreibung: beschreibungen()[a.lua], schritt: (t, ok) => { (ok ? P.info : P.warnung).call(P, 'uebertragen', `${ok ? 'Schritt' : 'Abbruch'}: ${t}`); melden('studio:schritt', { t, ok }) },
       // Änderungen der Funke am PC speichern, bevor sie auf der Funke gelöscht werden; neuere Eingaben bleiben
-      uebernommen: (daten) => { const jetzt = studioAblage().projektLesen(a.funkeName, a.lua, a.kennung) || a.projekt; studioAblage().projektSpeichern(a.funkeName, a.lua, a.kennung, zusammenfuehren(a.projekt, jetzt, daten)) },
+      uebernommen: (daten) => { const jetzt = projektVomPc(a.funkeName, a.lua, a.kennung) || a.projekt; studioAblage().projektSpeichern(a.funkeName, a.lua, a.kennung, zusammenfuehren(a.projekt, jetzt, daten)) },
       symbolDateien: symbolePuffer(a.symbole), symboleLoeschen: symbolNamen(a.symboleLoeschen) })
     P.info('uebertragen', `fertig: ${a.kennung}.${a.lua}${r.sicherung ? ', Sicherung ' + r.sicherung : ''}`)
     return { ok: true, sicherung: r.sicherung, projekt: r.daten }
   } catch (e) { return fehlerAntwort(e) }
 })
+// Angaben zum Schreiben: vom Modell (Oberfläche) und aus der Beschreibung des Luas
+function metaVoll(lua, meta = {}) {
+  const b = beschreibungen()[lua]
+  return { ...meta, studioVersion: VERSION, beschreibung: b, immerAlarm: immerAlarm(lua), werk: werkEinstellungen(lua), extra: S.extraDarstellungen(b, meta.luaVersion) }
+}
+// Projekt vom PC lesen; ältere Projekte auf die Grenzen ab 0.18.1 umstellen (geschrieben erst beim nächsten Speichern)
+const projektVomPc = (funkeName, lua, kennung) => umstellen(studioAblage().projektLesen(funkeName, lua, kennung), beschreibungen()[lua])
 // Werte mit immerAlarm (Abschaltgründe, Format 2 §3.5) eines Luas
 // Werkwerte der Einstellungen eines Luas (für einstellungenSchreiben)
 function werkEinstellungen(lua) { return Object.fromEntries(((beschreibungen()[lua] || {}).einstellungen || []).filter((e) => e && e.s).map((e) => [e.s, e.werk])) }
@@ -401,7 +407,7 @@ ipcMain.handle('studio:symboleUnbenutzt', async (_e, a) => {
     if (!a.spec || a.spec.art === 'ordner') return { ok: true, namen: [] }
     const ziel = zielAus(a.spec, a.lua)
     if (ziel.art === 'ordner') return { ok: true, namen: [] }
-    const d = S.dateiDaten(a.projekt, { ...(a.meta || {}), immerAlarm: immerAlarm(a.lua), werk: werkEinstellungen(a.lua), extra: S.extraDarstellungen(beschreibungen()[a.lua], (a.meta || {}).luaVersion) })
+    const d = S.dateiDaten(a.projekt, metaVoll(a.lua, a.meta))
     const r = await S.symboleUnbenutzt(ziel, `${a.kennung}.${a.lua}.lua`, d.format === 2 ? d.symbole || [] : [])
     return { ok: true, ...r }
   } catch (e) { return fehlerAntwort(e) }
@@ -504,10 +510,10 @@ ipcMain.handle('studio:infoText', async (_e, { spec, lua, kennung }) => {
 })
 
 ipcMain.handle('studio:vorlagen', (_e, lua) => (NAME.test(String(lua)) ? studioAblage().vorlagen(lua) : []))
-ipcMain.handle('studio:vorlageLaden', (_e, { lua, name }) => { try { namePruefen(lua); return { ok: true, daten: studioAblage().vorlageLesen(lua, name) } } catch (e) { return fehlerAntwort(e) } })
+ipcMain.handle('studio:vorlageLaden', (_e, { lua, name }) => { try { namePruefen(lua); return { ok: true, daten: umstellen(studioAblage().vorlageLesen(lua, name), beschreibungen()[lua]) } } catch (e) { return fehlerAntwort(e) } })
 ipcMain.handle('studio:vorlageSpeichern', (_e, { lua, name, projekt }) => { try { namePruefen(lua); studioAblage().vorlageSpeichern(lua, name, projekt); return { ok: true } } catch (e) { return fehlerAntwort(e) } })
 ipcMain.handle('studio:projekte', (_e, funkeName) => studioAblage().projekte(funkeName))
-ipcMain.handle('studio:projektLesen', (_e, { funkeName, lua, kennung }) => (NAME.test(String(lua)) && NAME.test(String(kennung)) ? studioAblage().projektLesen(funkeName, lua, kennung) : null))
+ipcMain.handle('studio:projektLesen', (_e, { funkeName, lua, kennung }) => (NAME.test(String(lua)) && NAME.test(String(kennung)) ? projektVomPc(funkeName, lua, kennung) : null))
 
 // ---------- Fehlerprotokoll: Anzeige, Stufe, Ordner, Support-ZIP, Löschen (Hilfe -> Fehlerprotokoll) ----------
 ipcMain.handle('protokoll:lesen', () => ({ text: P.lesen(), stufe: P.stufe, ordner: P.ordner.split(os.homedir()).join('~') }))

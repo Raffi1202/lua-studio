@@ -1,0 +1,72 @@
+'use strict'
+// Reiter «Grenzen und Einstellungen»: Tabelle zeigt, was im Lua gilt; gespeichert wird nur, was der User setzt
+module.exports = ({ js, befehl, neu, oeffne, lies, schlaf, ziel, D, SRC, fs, path, assert, test }) => {
+  // Feld einer Grenze: Spalte 0 Warnung, 1 Alarm
+  const feld = (k, i) => js(`(() => { const e = document.querySelector('#tabGrenzen tr[data-k="${k}"]').querySelectorAll('input[type=number]')[${i}]; return { v: e.value, ph: e.placeholder, zu: e.disabled, titel: e.title } })()`)
+  const tippe = (sel, i, wert) => js(`(() => { const e = document.querySelectorAll('${sel} input')[${i}]; e.value = '${wert}'; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); return { v: e.value, rot: !!e.style.color } })()`)
+  const grenze = (k, i, wert) => tippe(`#tabGrenzen tr[data-k="${k}"]`, i, wert)
+  const einst = (s, wert) => tippe(`tr[data-s=${s}]`, 0, wert)
+  const waehle = (s, wert) => js(`(() => { const e = document.querySelector('tr[data-s=${s}] select'); e.value = '${wert}'; e.dispatchEvent(new Event('change')) })()`)
+  const grenzen = () => js('st.projekt.grenzen')
+  const auf = async (lua, name) => { await neu(lua, name); await js(`schrittSetzen(3); unterWechseln('grenzen'); 0`) }
+
+  test('Grenzen folgen Akkuart und Zellenzahl, eigene Werte bleiben', async () => {
+    await auf('jet', 'GrenzJet')
+    assert.deepStrictEqual([(await feld('lua:ecu_akku', 0)).v, (await feld('lua:ecu_akku', 1)).v], ['7.4', '7'])
+    await einst('ecu_zellen', 3); assert.strictEqual((await feld('lua:ecu_akku', 0)).v, '11.1')
+    await waehle('ecu_art', 2); assert.strictEqual((await feld('lua:ecu_akku', 1)).v, '9')
+    assert.deepStrictEqual(await grenzen(), {})
+    await grenze('lua:ecu_akku', 0, '9.6'); await waehle('ecu_art', 1)
+    assert.deepStrictEqual([(await feld('lua:ecu_akku', 0)).v, (await feld('lua:ecu_akku', 1)).v], ['9.6', '10.5'])
+    // eigene Warnung und Werkgrenze des Alarms passen nicht zusammen: melden
+    assert.strictEqual((await js('wertePruefen()')).length, 1)
+    // Stufe leeren = diese Stufe aus, beide leer = Werkgrenze
+    await grenze('lua:ecu_akku', 1, ''); assert.deepStrictEqual(await grenzen(), { 'lua:ecu_akku': { warnung: 9.6, alarm: false } })
+    await grenze('lua:ecu_akku', 0, ''); assert.deepStrictEqual(await grenzen(), {})
+    assert.strictEqual((await feld('lua:ecu_akku', 1)).v, '10.5')
+    // über dem Menü des Luas: 4,5 V je Zelle
+    await grenze('lua:ecu_akku', 0, '14'); assert.strictEqual((await js('wertePruefen()')).length, 1); assert.match((await js('wertePruefen()'))[0], /13[.,]5/)
+  })
+
+  test('ab Werk ausgeschaltete Grenze ein- und ausschalten', async () => {
+    await auf('heli', 'GrenzHeli')
+    const aus = (an) => js(`(() => { const z = document.querySelectorAll('#tabGrenzen tr[data-k="lua:bec"] input[type=checkbox]')[2]; const vor = z.checked; z.checked = ${an}; z.dispatchEvent(new Event('change')); return vor })()`)
+    assert.strictEqual(await aus(false), true)
+    assert.deepStrictEqual(await grenzen(), { 'lua:bec': { aus: false } }); assert.strictEqual((await feld('lua:bec', 0)).v, '7.2')
+    await aus(true); assert.deepStrictEqual(await grenzen(), {})
+  })
+
+  test('Gas Engine: Stufe, die das Lua nicht hat, ist gesperrt', async () => {
+    await auf('gas_ecu', 'GrenzGas')
+    assert.ok((await feld('lua:restzeit', 0)).zu); assert.ok((await feld('lua:cht_diff', 1)).zu); assert.ok(!(await feld('lua:cht_diff', 0)).zu)
+    await js(`document.querySelectorAll('#tabGrenzen tr[data-k="lua:restzeit"] input[type=checkbox]')[2].click(); 0`)
+    await grenze('lua:restzeit', 1, 5)
+    assert.deepStrictEqual(await grenzen(), { 'lua:restzeit': { aus: false, alarm: 5 } })
+    await assert.rejects(befehl('grenze', { wert: 'lua:restzeit', warnung: 5 }))
+  })
+
+  test('Einstellungen: leer = Werkwert, Kommastellen wie im Lua', async () => {
+    await auf('electric', 'EinstEl')
+    await einst('kapaz', 6000); await einst('kapaz', ''); assert.strictEqual(await js('st.projekt.einstellungen.kapaz'), 4500)
+    assert.deepStrictEqual(await einst('kapaz', '6000.5'), { v: '6001', rot: false }); assert.strictEqual(await js('st.projekt.einstellungen.kapaz'), 6001)
+    await auf('glider', 'EinstGl')
+    const werk = await js(`['vfr_w', 'vfr_a'].map((s) => beschreibung().einstellungen.find((e) => e.s === s).werk)`)
+    await einst('vfr_w', ''); await einst('vfr_a', '')
+    assert.deepStrictEqual(await js('[st.projekt.einstellungen.vfr_w, st.projekt.einstellungen.vfr_a]'), werk)
+  })
+
+  test('bestehendes Projekt: beim Öffnen umgestellt, eigene Grenze bleibt', async () => {
+    await neu('electric', 'Bestand'); await neu('electric', 'Anderes')
+    const p = path.join(D, 'Bestand.electric.json'), d = lies('Bestand.electric.json')
+    d.grenzen = JSON.parse(fs.readFileSync(path.join(SRC, 'luas', 'electric.json'), 'utf8')).standard.grenzen
+    d.grenzen['lua:strom'].alarm = 111; delete d.grenzenStand
+    fs.writeFileSync(p, JSON.stringify(d))
+    await oeffne('Bestand')
+    assert.deepStrictEqual(await grenzen(), { 'lua:strom': { warnung: 80, alarm: 111 } })
+    // Vorlage aus einer älteren Version
+    fs.mkdirSync(path.join(D, '..', '..', 'vorlagen', 'electric'), { recursive: true })
+    fs.writeFileSync(path.join(D, '..', '..', 'vorlagen', 'electric', 'Alt.json'), JSON.stringify({ einstellungen: d.einstellungen, werte: {}, grenzen: d.grenzen, ansichten: d.ansichten }))
+    await oeffne('Anderes'); await js(`vorlagenZeigen().then(() => { $('vorlage').value = 'Alt'; return vorlageLaden() }).then(() => 0)`)
+    assert.deepStrictEqual(await grenzen(), { 'lua:strom': { warnung: 80, alarm: 111 } })
+  })
+}

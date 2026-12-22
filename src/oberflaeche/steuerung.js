@@ -139,11 +139,11 @@
     },
     async grenze({ wert, ...felder }) {
       const b = beschreibung() || {}
-      const werk = ((b.standard && b.standard.grenzen) || {})[wert] || {}
-      const neu = { ...(st.projekt.grenzen[wert] || werk) }
+      const neu = { ...(st.projekt.grenzen[wert] || {}) }   // nur eigene Angaben, der Rest gilt ab Werk
       if (!wertInfo(wert) && !st.projekt.grenzen[wert]) throw new Error('wert')
       for (const [k, v] of Object.entries(felder)) {
         if (!GRENZ_FELDER.includes(k)) throw new Error(`feld ${k}`)
+        if (PROJEKT.STUFEN.includes(k) && PROJEKT.nurStufe(b.lua, wert) && PROJEKT.nurStufe(b.lua, wert) !== k && v !== null) throw new Error(`stufe ${k}`)
         if (v === null) delete neu[k]; else neu[k] = v
       }
       st.projekt.grenzen[wert] = neu; geaendert(); grenzenZeigen(); return { [wert]: neu }
