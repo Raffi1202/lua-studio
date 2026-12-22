@@ -55,6 +55,15 @@ local function farbenRechnen(an, f)      -- wie studioFarben in kern.lua
     for _, s in ipairs(q.stufen or {}) do f(s, "farbe", roh) end
   end
 end
+-- Lokale Funktion oder Tabelle des Kerns über die Upvalues suchen
+local function finde(f, t, name, gesehen)
+  for i = 1, 255 do
+    local n, v = debug.getupvalue(f, i)
+    if not n then return nil end
+    if n == name then return v end
+    if type(v) == "function" and t > 0 and not gesehen[v] then gesehen[v] = true local r = finde(v, t - 1, name, gesehen) if r then return r end end
+  end
+end
 local function symbole(roh)                -- Format 2: «Einheit am Wert» prüft studio_symbole.lua
   if not roh then return end
   w.sym = lade("studio_symbole.lua")
@@ -78,10 +87,17 @@ elseif L:find("^gas") then
   local st = S.pruefe(assert(S.laden(datei, 1)), nil, F, WE)
   w.cfg, w.tk, w.akku = F.standard(), {}, { {}, {}, {} }
   w.studio = { st = st, WERTE = WE, q = {}, namen = {}, grenze = {} }
-  for k in pairs(ST0) do w.studio.grenze[k] = {} end
   local alt = A.wert
   A.wert = function(w2, k) local _, e, d, n, z = alt(w2, k) return WERT[k], e, d, n, z end
-  A.stufe = function(_, k) return ST0[k] or 0 end
+  -- Grenzen und Stufe rechnet das Lua selbst (studioGrenzen im Kern, A.stufe)
+  S.anwenden(w, st, F)
+  for _, f in pairs(lade("kern.lua")) do
+    if type(f) == "function" and not next(w.studio.grenze) then
+      local g = finde(f, 5, "studioGrenzen", {})
+      if g then g(w, S) end
+    end
+  end
+  assert(next(w.studio.grenze), "studioGrenzen nicht gefunden")
   Z.farben(hell)
   Z.punkt = false
   local pos = { a = 0, p = 1 }

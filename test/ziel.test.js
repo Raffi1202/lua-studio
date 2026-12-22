@@ -63,6 +63,8 @@ test('Modell laden: nur nach Rückfrage, nie bei laufender HF (Stand unmittelbar
   assert.deepStrictEqual(f.geladen, []); assert.ok(r.codes.includes('modellSelbstLaden'))
   f = funke(); r = await lauf(f, { hfAktiv: () => !!da(f) })   // HF geht während des Übertragens an
   assert.deepStrictEqual(f.geladen, []); assert.ok(r.codes.includes('modellHfAktiv')); assert.ok(da(f))
+  f = funke(); r = await lauf(f, { modellLaden: 'hf', hfAktiv: () => false })   // HF war beim Start an: nicht gefragt, also nie laden
+  assert.deepStrictEqual(f.geladen, []); assert.ok(r.codes.includes('modellHfAktiv'))
   f = funke(); r = await lauf(f, { hfAktiv: () => false })
   assert.deepStrictEqual(f.geladen, ['/models/a.bin']); assert.ok(r.codes.includes('modellGeladen'))
 })

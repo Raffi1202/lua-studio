@@ -422,7 +422,7 @@ ipcMain.handle('studio:uebertragen', async (_e, a) => {
       // Änderungen der Funke am PC speichern, bevor sie auf der Funke gelöscht werden; neuere Eingaben bleiben
       uebernommen: (daten) => { const jetzt = projektVomPc(a.funkeName, a.lua, a.kennung) || a.projekt; studioAblage().projektSpeichern(a.funkeName, a.lua, a.kennung, zusammenfuehren(a.projekt, jetzt, daten)) },
       symbolDateien: symbolePuffer(a.symbole), symboleLoeschen: symbolNamen(a.symboleLoeschen),
-      modellLaden: a.modellLaden === true, hfAktiv: () => hfAktiv })
+      modellLaden: a.modellLaden === 'hf' ? 'hf' : a.modellLaden === true, hfAktiv: () => hfAktiv })
     P.info('uebertragen', `fertig: ${a.kennung}.${a.lua}${r.sicherung ? ', Sicherung ' + r.sicherung : ''}`)
     return { ok: true, sicherung: r.sicherung, projekt: r.daten }
   } catch (e) { return fehlerAntwort(e) } finally { uebertraegt = false }

@@ -551,7 +551,7 @@ async function symboleAufraeumen(ziel, erlaubt = []) {
 
 // ---------- Übertragen (Abschnitt 9 und Bauplan Etappe B) ----------
 // uebernommen(projekt) speichert die Änderungen der Funke, bevor sie dort gelöscht werden.
-// modellLaden = false: Modell danach nicht laden. hfAktiv() = true/false/null (unbekannt).
+// modellLaden = false: Modell danach nicht laden; 'hf': HF war beim Start an, nicht gefragt, nur melden. hfAktiv() = true/false/null (unbekannt).
 // schritt(text, ok) meldet jeden Schritt an die Oberfläche. Rückgabe { ok, schritte, sicherung }
 async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, meta, funkeUebernehmen, schritt, beschreibung, symbolDateien, symboleLoeschen = [], uebernommen, modellLaden = true, hfAktiv = () => null }) {
   const name = `${kennung}.${lua}.lua`
@@ -640,7 +640,7 @@ async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, met
   for (const [alt, neu] of Object.entries(ALIAS)) if (neu === lua && vorhanden.some((e) => e.name.toLowerCase() === `${kennung}.${alt}.lua`.toLowerCase())) melde(`alteDateiBleibt|${kennung}.${alt}.lua`)
 
   // 6. Modell neu laden (nur bei verbundener Funke, bekanntem Pfad und nach Rückfrage, nie bei laufender HF)
-  if (ziel.art === 'funke' && meta.modellPfad && modellLaden && hfAktiv() === true) melde('modellHfAktiv')
+  if (ziel.art === 'funke' && meta.modellPfad && (modellLaden === 'hf' || (modellLaden && hfAktiv() === true))) melde('modellHfAktiv')
   else if (ziel.art === 'funke' && meta.modellPfad && modellLaden) {
     const s = await ziel.modellLaden(meta.modellPfad)
     melde(s === 0 ? 'modellGeladen' : `modellNichtGeladen|s${s}`, true)

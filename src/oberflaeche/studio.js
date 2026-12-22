@@ -581,6 +581,7 @@ function platzInfo(p, stil) {
   let statusText = zs ? name({ de: zs.de, en: zs.en }) : linie ? null : t('status')
   let statusFarbe = zs && zs.farbe ? rgbHex(linie ? sf(zs.farbe) : zs.farbe) : null
   if ((p.w === 'lua:motor' || p.w === 'lua:scharf') && T.scharf && !beschreibung().lua.match(/^g/) && zs && zs.wert === 1) { statusText = T.scharf; statusFarbe = null }
+  if (zst === null && stil && stil.regeln && (stil.regeln.grenzFeld || []).includes(p.w)) zst = 0
   // Heli: «Drehzahl verloren» ist im Lua ein Alarm
   if (linie && p.w === 'lua:governor' && zs && zs.wert === 6) zst = 2
   return { p, w: p.w, leer: !p.w || p.w === 'leer', ueberwacht: !!grenze, st: zst, zustand: zs ? zs.wert : null,
@@ -1590,7 +1591,7 @@ async function uebertragenLauf() {
   $('schnelltestListe').textContent = ''
   // Modell laden schaltet die Funke auf dieses Modell um: vorher fragen, bei laufender HF gar nicht
   const hf = ziel.art === 'funke' && st.m.info && st.m.info.modellPfad ? await api.studio('hf') : undefined
-  const laden = hf === true || (hf !== undefined && await window.frage(t(hf === null ? 'modellLadenFrageHf' : 'modellLadenFrage').replace('{modell}', st.m.info.modell || st.m.kennung)))
+  const laden = hf === true ? 'hf' : (hf !== undefined && await window.frage(t(hf === null ? 'modellLadenFrageHf' : 'modellLadenFrage').replace('{modell}', st.m.info.modell || st.m.kennung)))
   // Info-Datei vor dem Übertragen merken (Schnelltest erkennt so eine noch nicht neu geschriebene)
   st.infoVorher = await api.studio('infoText', { spec: ziel, lua: st.m.lua, kennung: st.m.kennung })
   if (st.m !== m0) return   // inzwischen ein anderes Modell geöffnet
