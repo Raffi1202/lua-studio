@@ -5,10 +5,12 @@
 
 const fs = require('fs')
 const path = require('path')
+const { sicherSchreiben } = require('./studio')
 
 // Mögliche Studio-Ordner auf der Funke (SD-Karte, interner Speicher)
 const KANDIDATEN = ['SD:/scripts/studio', '/scripts/studio', 'RADIO:/scripts/studio']
 // Ort für Protokoll und Anzeige: /scripts/studio ohne Präfix ist der Skript-Speicherort der Funke (intern bzw. eingestellt)
+const FEHLT = [-2, -4]
 const ortName = (o) => (o.startsWith('/') ? `intern ${o}` : o)
 
 function funkenZiel(funke, lua) {
@@ -38,6 +40,14 @@ function funkenZiel(funke, lua) {
     basis = voll || '/scripts/studio'
     return basis
   }
+  // Die Funke meldet «fehlt» und «Übertragungsfehler» gleich (-2, -4). Fehlt etwas wirklich, nennt es der übergeordnete Ordner nicht.
+  async function fehlt(pfad) {
+    const i = pfad.lastIndexOf('/'), name = pfad.slice(i + 1).toLowerCase()
+    const eltern = pfad.slice(0, i), wurzel = eltern === '' || eltern.endsWith(':')
+    const r = await funke.dateien(wurzel ? `${eltern}/` : eltern)
+    if (r.status === 0) return !r.liste.some((e) => e.name.toLowerCase() === name)
+    return !wurzel && FEHLT.includes(r.status) && fehlt(eltern)
+  }
   // Ordner nur zum Schreiben anlegen, nie beim Lesen
   async function ordnerSicher() {
     const o = await ordner()
@@ -55,15 +65,17 @@ function funkenZiel(funke, lua) {
     async liste() {
       const o = await ordner()
       const r = await funke.dateien(o)
-      if (r.status) return [] // Ordner fehlt: noch keine Studio-Dateien
+      if (r.status) {
+        if (FEHLT.includes(r.status) && await fehlt(o)) return [] // Ordner fehlt: noch keine Studio-Dateien
+        throw new Error(`lesen|s${r.status}`)
+      }
       return r.liste.filter((e) => !e.ordner).map((e) => ({ name: e.name, groesse: e.groesse }))
     },
     // null nur, wenn die Datei nachweislich fehlt; sonst Fehler (dann wird nichts ersetzt)
     async lesen(name) {
       const r = await funke.lesen(`${await ordner()}/${name}`)
       if (r.status === 0) return r.daten
-      const da = (await this.liste()).some((e) => e.name === name)
-      if (da) throw new Error(`lesen|s${r.status}`)
+      if (!FEHLT.includes(r.status) || (await this.liste()).some((e) => e.name === name)) throw new Error(`lesen|s${r.status}`)
       return null
     },
     async schreiben(name, daten) {
@@ -74,7 +86,11 @@ function funkenZiel(funke, lua) {
       const s = await funke.schreiben(`${o}/${name}`, daten)
       if (s) throw new Error(`schreiben|s${s}`)
     },
-    async loeschen(name) { await funke.loeschen(`${await ordner()}/${name}`) },
+    // Fehler, wenn die Datei danach noch da ist
+    async loeschen(name) {
+      const s = await funke.loeschen(`${await ordner()}/${name}`)
+      if (s && (await this.liste()).some((e) => e.name === name)) throw new Error(`loeschen|s${s}`)
+    },
     async modellLaden(pfad) { return pfad ? funke.modellLaden(pfad) : -1 },
     // Symbol-Dateien im Unterordner «symbole» (Format 2 §4)
     async symbolListe() {
@@ -111,7 +127,11 @@ function ordnerZiel(art, wurzel) {
       return fs.readdirSync(o, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => ({ name: e.name, groesse: fs.statSync(path.join(o, e.name)).size }))
     },
     async lesen(name) { const p = path.join(o, name); return fs.existsSync(p) ? fs.readFileSync(p) : null },
-    async schreiben(name, daten) { fs.mkdirSync(o, { recursive: true }); fs.writeFileSync(path.join(o, name), daten) },
+    // Erst daneben schreiben, dann umbenennen: Bei voller Karte bleibt die alte Datei ganz
+    async schreiben(name, daten) {
+      fs.mkdirSync(o, { recursive: true })
+      try { sicherSchreiben(path.join(o, name), daten) } catch (e) { fs.rmSync(path.join(o, `${name}.neu`), { force: true }); throw e }
+    },
     async loeschen(name) { const p = path.join(o, name); if (fs.existsSync(p)) fs.rmSync(p) },
     async modellLaden() { return -1 },
     async symbolListe() {

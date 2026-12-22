@@ -191,7 +191,7 @@
     else {
       knopf(neben, 'zurueckAnpassen', () => schrittSetzen(3)); knopf(haupt, '')
       // grauer Knopf, wenn die Datei zu gross oder falsch ist (der Satz steht in der Meldezeile)
-      ueb.disabled = !zielSpec() || !!sperre()
+      ueb.disabled = st.laeuft || !zielSpec() || !!sperre()
     }
   }
   document.querySelectorAll('[data-schritt]').forEach((b) => b.addEventListener('click', () => schrittSetzen(Number(b.dataset.schritt))))

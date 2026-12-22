@@ -202,7 +202,7 @@
   "fVersatz": "offset outside ±100000",
   "fBereich": "range: max must be greater than min",
   "fStufen": "colour steps must be numbers in ascending order",
-  "f_u_schreibenAbgebrochen": "Writing aborted (connection?) – the radio shows its default until the next transfer. Backup of the old file",
+  "f_u_schreibenAbgebrochen": "Writing interrupted (connection?) – the file is missing or incomplete, the Lua shows its default. Please transfer again. Backup of the old file",
   "f_u_vergleichFehlerGeloescht": "Read back differs from written – file removed from the radio again (there was no old one)",
   "f_u_funkeKaputtGeloescht": "Change file on the radio was broken – backed up and deleted",
   "f_lesen": "Cannot read the file on the radio – nothing changed",
@@ -474,5 +474,14 @@
   "stufeNichtImLua": "The Lua has no such level for this value",
   "dateiUebernommen": "Existing studio file loaded.",
   "dateiKaputt": "The existing studio file cannot be read. Default values apply.",
+  "f_u_schreibenFehlerAlt": "Writing failed – the old file stays in use",
+  "f_u_schreibenFehlerLeer": "Writing failed – nothing written",
+  "f_u_funkeNichtGeloescht": "The changes file on the radio could not be deleted and still overrides the new file – please transfer again",
+  "f_u_modellHfAktiv": "Model not loaded because RF is active – please switch the model once on the radio",
+  "f_u_laeuft": "Transfer already running",
+  "f_loeschen": "Deleting on the radio failed",
+  "laeuftNoch": "Transfer running – please wait",
+  "modellLadenFrage": "After the transfer the radio loads the model “{modell}”, even if another one is active. Load it?",
+  "modellLadenFrageHf": "After the transfer the radio loads the model “{modell}”, even if another one is active. The radio has not reported whether RF is active. Load it?",
   "zielFehlt": "First choose a target above: SD card or folder."
 }

@@ -64,6 +64,8 @@ const SPRACHEN = {
 let fenster = null
 let funke = null
 let schleifeAn = false
+let hfAktiv = null            // letzte Meldung der Funke: HF ein/aus, null = noch keine
+let uebertraegt = false
 let verbindungsNummer = 0
 
 function melden(kanal, daten) {
@@ -89,6 +91,8 @@ function fensterOeffnen() {
   fenster.removeMenu()
   fenster.loadFile(path.join(__dirname, '..', 'oberflaeche', 'index.html'))
   fenster.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
+  // Nicht mitten im Schreiben beenden: Die Datei auf der Funke wäre unvollständig
+  fenster.on('close', (e) => { if (uebertraegt) { e.preventDefault(); melden('studio:laeuft') } })
   fenster.on('closed', () => { fenster = null })
   const wc = fenster.webContents
   wc.on('render-process-gone', (_e, d) => P.fehler('oberflaeche', new Error(`Oberfläche beendet: ${d.reason} (Code ${d.exitCode})`)))
@@ -159,6 +163,8 @@ async function verbinden(ziel) {
   if (nummer !== verbindungsNummer) { try { kanal.schliessen() } catch { /* zu */ } return { ok: false } }
   const f = new Funke(kanal)
   funke = f
+  hfAktiv = null
+  f.on('zustand', (z) => { if (funke === f) hfAktiv = z.hfAktiv })
   f.on('log', (zeile) => {
     melden('log', zeile); logPuffer.push({ t: Date.now(), z: zeile }); if (logPuffer.length > 400) logPuffer.shift()
     // Log der Funke: Fehlerzeilen immer, alles andere nur ausführlich
@@ -308,11 +314,14 @@ ipcMain.handle('studio:modelle', async (_e, spec) => {
     // Für jedes bekannte Lua den Ordner lesen (bei der Funke liegt er neben dem Lua-Ordner)
     const gesehen = new Set()
     const gelesen = new Set()
+    let lesefehler = null
     for (const lua of Object.keys(luas).length ? Object.keys(luas) : ['studio']) {
       const ziel = zielAus(spec, lua)
       // Jeden Studio-Ordner nur einmal lesen (mehrere Luas teilen sich einen Ordner)
       if (spec.art === 'funke') { const b = await ziel.basis(); P.info('modelle', `${lua}: Studio-Ordner ${require('../studio/ziel').ortName(b)} (${ziel.diagnose().join(' | ')})`); if (gelesen.has(b)) continue; gelesen.add(b) }
-      for (const m0 of await S.modelleLesen(ziel)) {
+      let gelistet = []
+      try { gelistet = await S.modelleLesen(ziel) } catch (e) { lesefehler = e; P.warnung('modelle', `${lua}: ${e.message}`) }
+      for (const m0 of gelistet) {
         // Info-Datei unter altem Lua-Namen (Lua auf der Funke noch nicht umbenannt): dem neuen Lua zuordnen, Hinweis «aktualisieren»
         const neu = !luas[m0.lua] && S.ALIAS[m0.lua] && luas[S.ALIAS[m0.lua]] ? S.ALIAS[m0.lua] : null
         const m = neu ? { ...m0, lua: neu, altLua: m0.lua } : m0
@@ -323,6 +332,7 @@ ipcMain.handle('studio:modelle', async (_e, spec) => {
       }
       if (spec.art !== 'funke') break // Laufwerk/Ordner: ein Ordner für alle
     }
+    if (!modelle.length && lesefehler) throw lesefehler
     P.info('modelle', `geladen von ${spec.art}: ${modelle.length} Modelle (${modelle.map((m) => `${m.kennung}.${m.lua}${m.bekannt ? '' : ' unbekannt'}`).join(', ').slice(0, 1500)})`)
     return { ok: true, modelle }
   } catch (e) { return fehlerAntwort(e) }
@@ -392,7 +402,10 @@ ipcMain.handle('studio:funkeDatei', async (_e, { spec, lua, kennung }) => {
     try { return { ok: true, daten: F.lesen(roh.toString('utf8')) } } catch { return { ok: true, daten: null, kaputt: true } }
   } catch (e) { return fehlerAntwort(e) }
 })
+ipcMain.handle('studio:hf', () => hfAktiv)
 ipcMain.handle('studio:uebertragen', async (_e, a) => {
+  if (uebertraegt) return { ok: false, fehler: 'laeuft' }
+  uebertraegt = true
   try {
     namePruefen(a.lua, a.kennung)
     const ziel = zielAus(a.spec, a.lua)
@@ -403,10 +416,11 @@ ipcMain.handle('studio:uebertragen', async (_e, a) => {
       beschreibung: beschreibungen()[a.lua], schritt: (t, ok) => { (ok ? P.info : P.warnung).call(P, 'uebertragen', `${ok ? 'Schritt' : 'Abbruch'}: ${t}`); melden('studio:schritt', { t, ok }) },
       // Änderungen der Funke am PC speichern, bevor sie auf der Funke gelöscht werden; neuere Eingaben bleiben
       uebernommen: (daten) => { const jetzt = projektVomPc(a.funkeName, a.lua, a.kennung) || a.projekt; studioAblage().projektSpeichern(a.funkeName, a.lua, a.kennung, zusammenfuehren(a.projekt, jetzt, daten)) },
-      symbolDateien: symbolePuffer(a.symbole), symboleLoeschen: symbolNamen(a.symboleLoeschen) })
+      symbolDateien: symbolePuffer(a.symbole), symboleLoeschen: symbolNamen(a.symboleLoeschen),
+      modellLaden: a.modellLaden === true, hfAktiv: () => hfAktiv })
     P.info('uebertragen', `fertig: ${a.kennung}.${a.lua}${r.sicherung ? ', Sicherung ' + r.sicherung : ''}`)
     return { ok: true, sicherung: r.sicherung, projekt: r.daten }
-  } catch (e) { return fehlerAntwort(e) }
+  } catch (e) { return fehlerAntwort(e) } finally { uebertraegt = false }
 })
 // Angaben zum Schreiben: vom Modell (Oberfläche) und aus der Beschreibung des Luas
 function metaVoll(lua, meta = {}) {

@@ -537,8 +537,9 @@ async function symboleAufraeumen(ziel, erlaubt = []) {
 
 // ---------- Übertragen (Abschnitt 9 und Bauplan Etappe B) ----------
 // uebernommen(projekt) speichert die Änderungen der Funke, bevor sie dort gelöscht werden.
+// modellLaden = false: Modell danach nicht laden. hfAktiv() = true/false/null (unbekannt).
 // schritt(text, ok) meldet jeden Schritt an die Oberfläche. Rückgabe { ok, schritte, sicherung }
-async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, meta, funkeUebernehmen, schritt, beschreibung, symbolDateien, symboleLoeschen = [], uebernommen }) {
+async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, meta, funkeUebernehmen, schritt, beschreibung, symbolDateien, symboleLoeschen = [], uebernommen, modellLaden = true, hfAktiv = () => null }) {
   const name = `${kennung}.${lua}.lua`
   const nameFunke = `${kennung}.${lua}.funke.lua`
   const melde = (t, ok = true) => { schritt && schritt(t, ok); if (!ok) throw new Error(t) }
@@ -583,22 +584,34 @@ async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, met
     melde(`symbole|${n}/${Y.dateiListe(gebaut.daten).length}`)
   }
   const neu = Buffer.from(gebaut.text, 'utf8')
+  // Alten Stand wiederherstellen und nachlesen; false = nicht gelungen
+  const alterStand = async () => {
+    const wieAlt = async () => { const d = await ziel.lesen(name); return alt ? !!d && d.equals(alt) : !d }
+    try { if (await wieAlt()) return true } catch { /* unten versuchen */ }
+    try { if (alt) await ziel.schreiben(name, alt); else await ziel.loeschen(name); return await wieAlt() } catch { return false }
+  }
   try {
     await ziel.schreiben(name, neu)
   } catch (e) {
-    // Verbindung weg mitten im Schreiben: Die Funke zeigt dann «Studio-Datei kaputt – Standard» (Werkgrenzen gelten)
+    const grund = (e && (e.code || e.message)) || ''
+    if (await alterStand()) melde(`${alt ? 'schreibenFehlerAlt' : 'schreibenFehlerLeer'}|${grund}`, false)
+    // Verbindung weg mitten im Schreiben: Datei auf der Funke fehlt oder ist unvollständig (Werkgrenzen gelten)
     melde(`schreibenAbgebrochen|${sicherung || '-'}`, false)
   }
   let zurueck = null
   try { zurueck = await ziel.lesen(name) } catch { zurueck = null }
   if (!zurueck || !zurueck.equals(neu)) {
-    try { if (alt) await ziel.schreiben(name, alt); else await ziel.loeschen(name) } catch { /* Verbindung weg */ }
+    if (!await alterStand()) melde(`schreibenAbgebrochen|${sicherung || '-'}`, false)
     melde(alt ? 'vergleichFehler' : 'vergleichFehlerGeloescht', false)
   }
   melde('geschrieben')
 
   // 4. Übernommene .funke.lua löschen (sonst gälte sie weiter über der neuen Studio-Datei); eine kaputte ist gesichert
-  if (funkeAlt && funkeUebernehmen) { if (uebernommen && !funkeKaputt) uebernommen(daten); await ziel.loeschen(nameFunke); melde(funkeKaputt ? 'funkeKaputtGeloescht' : 'funkeGeloescht') }
+  if (funkeAlt && funkeUebernehmen) { 
+    if (uebernommen && !funkeKaputt) uebernommen(daten)
+    try { await ziel.loeschen(nameFunke) } catch { melde('funkeNichtGeloescht', false) }
+    melde(funkeKaputt ? 'funkeKaputtGeloescht' : 'funkeGeloescht')
+  }
 
   // 5. Nicht mehr benutzte Symbole aufräumen (nur auf der Funke bzw. ihrer SD-Karte, nie in einem frei gewählten Ordner)
   if (ziel.art !== 'ordner') try {
@@ -612,8 +625,9 @@ async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, met
   // Studio-Datei mit altem Lua-Namen bleibt liegen (nichts löschen ohne Wissen des Users); die neue gilt vor ihr
   for (const [alt, neu] of Object.entries(ALIAS)) if (neu === lua && vorhanden.some((e) => e.name.toLowerCase() === `${kennung}.${alt}.lua`.toLowerCase())) melde(`alteDateiBleibt|${kennung}.${alt}.lua`)
 
-  // 6. Modell neu laden (nur bei verbundener Funke und bekanntem Pfad)
-  if (ziel.art === 'funke' && meta.modellPfad) {
+  // 6. Modell neu laden (nur bei verbundener Funke, bekanntem Pfad und nach Rückfrage, nie bei laufender HF)
+  if (ziel.art === 'funke' && meta.modellPfad && modellLaden && hfAktiv() === true) melde('modellHfAktiv')
+  else if (ziel.art === 'funke' && meta.modellPfad && modellLaden) {
     const s = await ziel.modellLaden(meta.modellPfad)
     melde(s === 0 ? 'modellGeladen' : `modellNichtGeladen|s${s}`, true)
   } else {
@@ -672,5 +686,5 @@ async function schnelltest({ ziel, kennung, lua, format, vorher, logZeilen, groe
   return { ok: !punkte.some((x) => x.stufe === 'fehler'), unsicher: alt, punkte }
 }
 
-module.exports = { ohneSymbole, symboleIn, einstellungenSchreiben, NEUE_WAHL, extraDarstellungen, versionKleiner, ALIAS, aliasAktiv, ablageUmziehen, grenzenSchreiben, symboleUnbenutzt, beschreibungenLaden, Ablage, modelleLesen, neuesProjekt, projektAusDatei, dateiDaten, dateiDatenMitInfo, bauenMitWaechter, presets, presetsFuer, presetAnwenden,
+module.exports = { sicherSchreiben, ohneSymbole, symboleIn, einstellungenSchreiben, NEUE_WAHL, extraDarstellungen, versionKleiner, ALIAS, aliasAktiv, ablageUmziehen, grenzenSchreiben, symboleUnbenutzt, beschreibungenLaden, Ablage, modelleLesen, neuesProjekt, projektAusDatei, dateiDaten, dateiDatenMitInfo, bauenMitWaechter, presets, presetsFuer, presetAnwenden,
   GRUPPEN, VORBEREITET, gruppeVonFenster, vorbereitetInfo, symboleSchreiben, symboleAufraeumen, schnelltest, uebertragen }

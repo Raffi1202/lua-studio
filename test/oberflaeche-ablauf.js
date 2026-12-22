@@ -37,6 +37,16 @@ if (!process.versions.electron) {
     return z
   }
   require(path.join(SRC, 'geraet', 'kanal-seriell')).anschluesseSuchen = async () => []
+  // Nachgebildete Funke: verbinden({ dateien, stoer }) statt einer echten Verbindung
+  require(path.join(SRC, 'geraet', 'kanal-simulator')).simulatorOeffnen = async () => ({ schliessen() {} })
+  let nachbau = null
+  require(path.join(SRC, 'geraet', 'funke')).Funke = function () { return nachbau }
+  const verbinden = async (dateien, st) => {
+    nachbau = Object.assign(new (require('events'))(), require('./hilfe-funke')(dateien, st), { getrennt: false, lichtAn: async () => 0, bildschirm: async () => ({ status: 0 }),
+      verbinden: async () => ({ board: 'X18RS', firmware: '26.2.0' }), trennen() { this.getrennt = true; this.emit('getrennt', 'getrennt') } })
+    await js(`(async () => { await api.verbinden({ art: 'simulator', port: 1 }); await quellenSuchen(); $('quelle').value = '0'; await modelleLaden(); return 0 })()`)
+    return nachbau
+  }
   const schlaf = (ms) => new Promise((r) => setTimeout(r, ms))
   app.on('window-all-closed', () => {})
   const D = path.join(UD, 'Studio', 'modelle', 'Vorbereitet L')
@@ -57,7 +67,7 @@ if (!process.versions.electron) {
 
   const TESTS = []
   const test = (name, fn) => TESTS.push([name, fn])
-  const u = { js, befehl, neu, oeffne, lies, schlaf, stoer, ziel, info, quelle, D, UD, SRC, fenster, fs, path, assert, test }
+  const u = { js, befehl, neu, oeffne, lies, schlaf, stoer, ziel, info, quelle, verbinden, D, UD, SRC, fenster, fs, path, assert, test }
   for (const n of fs.readdirSync(path.join(__dirname, 'oberflaeche')).sort()) if (n.endsWith('.js')) require(path.join(__dirname, 'oberflaeche', n))(u)
 
   require(path.join(SRC, 'main', 'main.js'))

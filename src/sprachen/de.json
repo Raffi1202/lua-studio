@@ -202,7 +202,7 @@
   "fVersatz": "Versatz ausserhalb ±100000",
   "fBereich": "Bereich: max muss grösser als min sein",
   "fStufen": "Farbstufen müssen Zahlen sein und aufsteigen",
-  "f_u_schreibenAbgebrochen": "Schreiben abgebrochen (Verbindung?) – die Funke zeigt bis zum nächsten Übertragen ihren Standard. Sicherung der alten Datei",
+  "f_u_schreibenAbgebrochen": "Schreiben abgebrochen (Verbindung?) – die Datei fehlt oder ist unvollständig, das Lua zeigt seinen Standard. Bitte nochmals übertragen. Sicherung der alten Datei",
   "f_u_vergleichFehlerGeloescht": "Zurückgelesen ungleich geschrieben – Datei auf der Funke wieder entfernt (es gab keine alte)",
   "f_u_funkeKaputtGeloescht": "Änderungsdatei auf der Funke war kaputt – gesichert und gelöscht",
   "f_lesen": "Datei auf der Funke lässt sich nicht lesen – nichts geändert",
@@ -474,5 +474,14 @@
   "stufeNichtImLua": "Diese Stufe gibt es im Lua für diesen Wert nicht",
   "dateiUebernommen": "Vorhandene Studio-Datei übernommen.",
   "dateiKaputt": "Die vorhandene Studio-Datei ist nicht lesbar. Es gelten die Werkwerte.",
+  "f_u_schreibenFehlerAlt": "Schreiben fehlgeschlagen – die alte Datei gilt weiter",
+  "f_u_schreibenFehlerLeer": "Schreiben fehlgeschlagen – nichts geschrieben",
+  "f_u_funkeNichtGeloescht": "Änderungsdatei auf der Funke liess sich nicht löschen, sie gilt weiter über der neuen Datei – bitte nochmals übertragen",
+  "f_u_modellHfAktiv": "Modell nicht geladen, weil HF aktiv ist – bitte auf der Funke das Modell einmal wechseln",
+  "f_u_laeuft": "Übertragen läuft schon",
+  "f_loeschen": "Löschen auf der Funke fehlgeschlagen",
+  "laeuftNoch": "Übertragen läuft – bitte warten",
+  "modellLadenFrage": "Nach dem Übertragen lädt die Funke das Modell «{modell}», auch wenn dort ein anderes aktiv ist. Laden?",
+  "modellLadenFrageHf": "Nach dem Übertragen lädt die Funke das Modell «{modell}», auch wenn dort ein anderes aktiv ist. Ob HF aktiv ist, hat die Funke nicht gemeldet. Laden?",
   "zielFehlt": "Zuerst oben ein Ziel wählen: SD-Karte oder Ordner."
 }

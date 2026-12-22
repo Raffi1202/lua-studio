@@ -1437,7 +1437,7 @@ async function uebertragenZeigen() {
   if (vorbereitet && !st.exportZiele) await exportZieleZeigen()
   const q = zielSpec()
   $('zielText').textContent = vorbereitet ? t('exportHinweis') : q ? `${t('ziel')}: ${q.text}` : ''
-  $('uebertragenKnopf').disabled = !q || !!(window.sperreSatz && window.sperreSatz())
+  $('uebertragenKnopf').disabled = st.laeuft || !q || !!(window.sperreSatz && window.sperreSatz())
   $('uebertragenKnopf').textContent = t(vorbereitet ? 'exportKnopf' : 'uebertragenKnopf')
   if (window.schritteAnzeigen && st.schritt === 4) window.schritteAnzeigen()
   $('schnelltestKnopf').hidden = vorbereitet || !q || q.art !== 'funke'
@@ -1527,8 +1527,16 @@ function wertePruefen() {
   return f
 }
 
+api.beiLaeuft(() => window.melde(t('laeuftNoch'), 'fehler'))
+// st.laeuft: während des Übertragens kein zweites starten, auch wenn die Anzeige inzwischen neu aufgebaut wird
 async function uebertragenStart() {
-  const ziel = zielSpec()
+  if (st.laeuft) return
+  st.laeuft = true
+  $('uebertragenKnopf').disabled = true
+  try { await uebertragenLauf() } finally { st.laeuft = false; $('uebertragenKnopf').disabled = !zielSpec() || !!(window.sperreSatz && window.sperreSatz()) }
+}
+async function uebertragenLauf() {
+  const ziel = zielSpec(), m0 = st.m
   if (!ziel || !st.projekt) return
   if (st.m.doppelt) { window.melde(t('doppeltLang'), 'fehler'); return }
   if (!(await extraWarnungOk())) return
@@ -1551,24 +1559,24 @@ async function uebertragenStart() {
   if (probleme && !(await window.frage(t('anordnungFehlerFrage')))) return
   $('schritte').textContent = ''
   $('schnelltestListe').textContent = ''
-  $('uebertragenKnopf').disabled = true
+  // Modell laden schaltet die Funke auf dieses Modell um: vorher fragen, bei laufender HF gar nicht
+  const hf = ziel.art === 'funke' && st.m.info && st.m.info.modellPfad ? await api.studio('hf') : undefined
+  const laden = hf === true || (hf !== undefined && await window.frage(t(hf === null ? 'modellLadenFrageHf' : 'modellLadenFrage').replace('{modell}', st.m.info.modell || st.m.kennung)))
   // Info-Datei vor dem Übertragen merken (Schnelltest erkennt so eine noch nicht neu geschriebene)
   st.infoVorher = await api.studio('infoText', { spec: ziel, lua: st.m.lua, kennung: st.m.kennung })
+  if (st.m !== m0) return   // inzwischen ein anderes Modell geöffnet
   st.uebertragenSeit = Date.now()
   st.uebertragenFuer = st.m
   st.modellNeuGeladen = false
   // ab 0.11.0 keine Symbolbilder mehr
   const symbole = {}
-  try {
-  } catch (e) { $('uebertragenKnopf').disabled = false; $('schritte').appendChild(el('li', { class: 'fehler', text: `${t('fehler')}: ${t('symbolRechnen')}` })); return }
   // Symbole löschen nur mit Haken und nur die angekündigten
   const symboleLoeschen = !$('symboleLoeschenZeile').hidden && $('symboleLoeschen').checked ? st.symboleAngekuendigt || [] : []
   // Stand beim Start festhalten: Danach darf der User weiterarbeiten oder ein anderes Modell öffnen
-  const m0 = st.m, gesendet = JSON.parse(JSON.stringify(st.projekt))
-  const r = await api.studio('uebertragen', { spec: ziel, funkeName: funkeName(), lua: st.m.lua, kennung: zielKennung(), projekt: gesendet, meta: meta(), funkeUebernehmen: !fuerAlle() && !$('funkeUebernehmenZeile').hidden && $('funkeUebernehmen').checked, symbole, symboleLoeschen })
-  $('uebertragenKnopf').disabled = false
+  const gesendet = JSON.parse(JSON.stringify(st.projekt))
+  const r = await api.studio('uebertragen', { spec: ziel, funkeName: funkeName(), lua: st.m.lua, kennung: zielKennung(), projekt: gesendet, meta: meta(), funkeUebernehmen: !fuerAlle() && !$('funkeUebernehmenZeile').hidden && $('funkeUebernehmen').checked, symbole, symboleLoeschen, modellLaden: laden })
   if (!r.ok) {
-    const f = `${t('fehler')}: ${fehlerText(r.fehler.startsWith('pruefen|') ? r.fehler : r.fehler.includes('|') ? r.fehler : 'u_' + r.fehler)}`
+    const f = `${t('fehler')}: ${fehlerText(T['f_u_' + r.fehler.split('|')[0]] ? 'u_' + r.fehler : r.fehler)}`
     $('schritte').appendChild(el('li', { class: 'fehler', text: f }))
     window.melde(f, 'fehler')
   } else {
