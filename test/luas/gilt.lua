@@ -1,5 +1,6 @@
 -- Liest Studio-Dateien mit der echten studio.lua eines Luas und gibt je Datei eine Zeile aus: was danach gilt
--- (Einstellungen, Grenzen, Ansage und Vibration je Grenze). Liegt daneben <Datei>.funke, gilt sie als .funke.lua. Aufruf: lua gilt.lua <Ordner des Luas> <lua> <Datei> …
+-- (Einstellungen, Grenzen, Ansage und Vibration je Grenze). Liegt daneben <Datei>.funke, gilt sie als .funke.lua;
+-- <Datei>.funkeneu ist eine .funke.neu, deren Umbenennen misslingt (Gas Engine übernimmt sie nur mit Umbenennen: gelingt). Aufruf: lua gilt.lua <Ordner des Luas> <lua> <Datei> …
 local ordner, L = arg[1] .. "/", arg[2]
 local lf, ioo = loadfile, io.open
 loadfile = function(p, ...) return lf(ordner .. p, ...) end
@@ -12,12 +13,16 @@ system = { getSources = function() return {} end, getSource = function() end, ge
   listFiles = function() return {} end, getLocale = function() return "de" end }
 io.open = function(p, m)
   if p:find("TEST%." .. L .. "%.funke%.lua$") then return ioo(cur .. ".funke", m) end
+  if p:find("TEST%." .. L .. "%.funke%.neu$") then return ioo(cur .. ".funkeneu", m) end
   if p:find("TEST%." .. L .. "%.lua$") then return ioo(cur, m) end
   if p:sub(1, 1) == "/" then return ioo(p, m) end
   if p:find(":/") then return nil end
   return ioo(ordner .. p, m)
 end
 os.mkdir = function() return true end
+local rn, rm = os.rename, os.remove
+os.rename = function() if L:find("^gas") then return rn(cur .. ".funkeneu", cur .. ".funke") end return nil end
+os.remove = function(p) return rm(cur .. (p:find("neu$") and ".funkeneu" or ".funke")) end
 local S = assert(loadfile("studio.lua"))()
 local F, H = lf(ordner .. "felder.lua"), nil
 F = F and F()
@@ -63,6 +68,7 @@ for i = 3, #arg do
   cur = arg[i]
   local r
   if L:find("^gas") then
+    S.funkeAufraeumen()
     local d, g = S.laden(cur, 1)
     assert(d, g)
     local st = S.pruefe(d, S.laden(cur .. ".funke", 1), F, assert(lf(ordner .. "werte.lua"))())

@@ -172,6 +172,24 @@ function ablageUmziehen(wurzel, bekannt) {
 
 function sicher(t) { return String(t || 'unbekannt').replace(/[^A-Za-z0-9 _.-]/g, '_').slice(0, 60) }
 
+// ---------- Änderungen am Sender (.funke.lua, Format v1 §9) ----------
+// Das Lua schreibt zuerst .funke.neu und benennt um. Misslang das Umbenennen, steht der gültige Stand nur dort und das
+// Lua nimmt ihn beim Laden; sind beide da, gilt .funke.lua. Rückgabe: name/roh/daten der geltenden Datei (roh null = keine),
+// kaputt, nurNeu (sie heisst .funke.neu), rest = überflüssige .funke.neu neben .funke.lua.
+async function funkeStand(ziel, kennung, lua) {
+  const nameLua = `${kennung}.${lua}.funke.lua`, nameNeu = `${kennung}.${lua}.funke.neu`
+  const neu = await ziel.lesen(nameNeu)   // zuerst: Benennt das Lua dazwischen um, fehlt nichts
+  const alt = await ziel.lesen(nameLua)
+  const r = { nameLua, nameNeu, name: alt ? nameLua : nameNeu, roh: alt || neu || null, daten: null, kaputt: false, nurNeu: !alt && !!neu, rest: alt && neu ? neu : null }
+  if (r.roh) try {
+    const d = F.lesen(r.roh.toString('utf8'))
+    // Ohne gültiges Format nimmt das Lua eine .funke.neu nicht
+    if (r.nurNeu && !(Number.isInteger(d.format) && d.format >= 1)) throw new Error('Format')
+    r.daten = d
+  } catch { r.kaputt = true }
+  return r
+}
+
 // ---------- Modelle auf dem Ziel (Info-Dateien, Abschnitt 14) ----------
 async function modelleLesen(ziel) {
   const liste = await ziel.liste()
@@ -182,12 +200,14 @@ async function modelleLesen(ziel) {
     const roh = await ziel.lesen(e.name)
     let info = null
     try { info = JSON.parse(roh.toString('utf8')) } catch { /* kaputt */ }
+    let funkeDatei = liste.some((x) => x.name === `${m[1]}.${m[2]}.funke.lua`)
+    if (!funkeDatei && liste.some((x) => x.name === `${m[1]}.${m[2]}.funke.neu`)) try { funkeDatei = !!(await funkeStand(ziel, m[1], m[2])).daten } catch { /* nicht lesbar: beim Übertragen gemeldet */ }
     modelle.push({
       kennung: m[1], lua: m[2], info,
       studioDatei: liste.some((x) => x.name === `${m[1]}.${m[2]}.lua`),
       // Studio-Datei unter dem alten Namen (vor der Umbenennung); das neue Lua liest sie, bis eine neue geschrieben ist
       alteStudioDatei: (Object.entries(ALIAS).find(([alt, neu]) => neu === m[2] && liste.some((x) => x.name === `${m[1]}.${alt}.lua`)) || [])[0] ? `${m[1]}.${Object.entries(ALIAS).find(([alt, neu]) => neu === m[2] && liste.some((x) => x.name === `${m[1]}.${alt}.lua`))[0]}.lua` : null,
-      funkeDatei: liste.some((x) => x.name === `${m[1]}.${m[2]}.funke.lua`),
+      funkeDatei,
     })
   }
   // Format 2.1: Die SD-Karte unterscheidet nicht zwischen Gross- und Kleinschreibung
@@ -560,7 +580,6 @@ async function symboleAufraeumen(ziel, erlaubt = []) {
 // schritt(text, ok) meldet jeden Schritt an die Oberfläche. Rückgabe { ok, schritte, sicherung }
 async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, meta, funkeUebernehmen, schritt, beschreibung, symbolDateien, symboleLoeschen = [], uebernommen, modellLaden = true, hfAktiv = () => null }) {
   const name = `${kennung}.${lua}.lua`
-  const nameFunke = `${kennung}.${lua}.funke.lua`
   const melde = (t, ok = true) => { schritt && schritt(t, ok); if (!ok) throw new Error(t) }
 
   if (beschreibung) { meta = { ...meta, beschreibung }; projekt = P.umstellen(projekt, beschreibung) }
@@ -580,10 +599,10 @@ async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, met
 
   // 1. Datei bauen und prüfen wie die Funke, dazu der Grössenwächter
   let daten = projekt
-  let funkeKaputt = false
-  const funkeAlt = await ziel.lesen(nameFunke)
-  if (funkeAlt && funkeUebernehmen) {
-    try { daten = P.funkeUebernehmen(projekt, F.lesen(funkeAlt.toString('utf8')), beschreibung || { lua }) } catch { funkeKaputt = true }
+  const fu = await funkeStand(ziel, kennung, lua)
+  let funkeKaputt = fu.kaputt
+  if (fu.daten && funkeUebernehmen) {
+    try { daten = P.funkeUebernehmen(projekt, fu.daten, beschreibung || { lua }) } catch { funkeKaputt = true }
   }
   const gebaut = bauenMitWaechter(daten, meta)
   if (gebaut.fehler.length) melde(`pruefen|${gebaut.fehler.join('; ')}`, false)
@@ -594,8 +613,9 @@ async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, met
   const alt = await ziel.lesen(name)
   let sicherung = null
   if (alt) sicherung = ablage.sichern(funkeName, name, alt)
-  if (funkeAlt) ablage.sichern(funkeName, nameFunke, funkeAlt)
-  melde(alt || funkeAlt ? `gesichert|${sicherung || ''}` : 'nichtsZuSichern')
+  if (fu.roh) ablage.sichern(funkeName, fu.name, fu.roh)
+  if (fu.rest) ablage.sichern(funkeName, fu.nameNeu, fu.rest)
+  melde(alt || fu.roh ? `gesichert|${sicherung || ''}` : 'nichtsZuSichern')
 
   // 3. Symbole zuerst (die Studio-Datei nennt sie), dann die Studio-Datei: schreiben, zurücklesen, vergleichen
   if (gebaut.daten.format === 2 && (gebaut.daten.symbole || []).length) {
@@ -625,11 +645,17 @@ async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, met
   }
   melde('geschrieben')
 
-  // 4. Übernommene .funke.lua löschen (sonst gälte sie weiter über der neuen Studio-Datei); eine kaputte ist gesichert
-  if (funkeAlt && funkeUebernehmen) { 
+  // 4. Übernommene Änderungen auf der Funke löschen (sonst gälten sie weiter über der neuen Studio-Datei); kaputte sind gesichert
+  if (fu.nurNeu && funkeKaputt) {
+    // gilt im Lua ohnehin nicht: misslungenes Löschen schadet nicht
+    try { await ziel.loeschen(fu.nameNeu); melde('funkeKaputtGeloescht') } catch { /* bleibt liegen */ }
+  } else if (fu.roh && funkeUebernehmen) {
     if (uebernommen && !funkeKaputt) uebernommen(daten)
-    try { await ziel.loeschen(nameFunke) } catch { melde('funkeNichtGeloescht', false) }
+    // .funke.neu zuerst: Bliebe nur sie zurück, gälte sie
+    try { if (fu.nurNeu || fu.rest) await ziel.loeschen(fu.nameNeu); await ziel.loeschen(fu.nameLua) } catch { melde('funkeNichtGeloescht', false) }
     melde(funkeKaputt ? 'funkeKaputtGeloescht' : 'funkeGeloescht')
+  } else if (fu.rest) {
+    try { await ziel.loeschen(fu.nameNeu) } catch { /* .funke.lua gilt vor ihr */ }
   }
 
   // 5. Nicht mehr benutzte Symbole aufräumen (nur auf der Funke bzw. ihrer SD-Karte, nie in einem frei gewählten Ordner)
@@ -705,5 +731,5 @@ async function schnelltest({ ziel, kennung, lua, format, vorher, logZeilen, groe
   return { ok: !punkte.some((x) => x.stufe === 'fehler'), unsicher: alt, punkte }
 }
 
-module.exports = { sicherSchreiben, ohneSymbole, symboleIn, einstellungenSchreiben, NEUE_WAHL, extraDarstellungen, versionKleiner, ALIAS, aliasAktiv, ablageUmziehen, grenzenSchreiben, symboleUnbenutzt, beschreibungenLaden, Ablage, modelleLesen, neuesProjekt, projektAusDatei, dateiDaten, dateiDatenMitInfo, bauenMitWaechter, presets, presetsFuer, presetAnwenden,
+module.exports = { sicherSchreiben, ohneSymbole, symboleIn, einstellungenSchreiben, NEUE_WAHL, extraDarstellungen, versionKleiner, ALIAS, aliasAktiv, ablageUmziehen, grenzenSchreiben, symboleUnbenutzt, beschreibungenLaden, Ablage, modelleLesen, funkeStand, neuesProjekt, projektAusDatei, dateiDaten, dateiDatenMitInfo, bauenMitWaechter, presets, presetsFuer, presetAnwenden,
   GRUPPEN, VORBEREITET, gruppeVonFenster, vorbereitetInfo, symboleSchreiben, symboleAufraeumen, schnelltest, uebertragen }

@@ -19,6 +19,21 @@ module.exports = ({ js, oeffne, schlaf, info, verbinden, neu, ziel, stoer, fenst
     assert.strictEqual(f.geladen.length, 1); assert.ok((await schritte()).includes(de.f_u_modellHfAktiv)); assert.ok(!(await js('__fragen')).length)
   })
 
+  test('Änderungen nur in .funke.neu: angezeigt, übernommen und gelöscht; kaputte gemeldet und gelöscht', async () => {
+    const text = 'return { format = 1, einstellungen = { kapaz = 3300 } }', stelle = '/scripts/studio/Neu.electric.funke.neu'
+    const f = await verbinden({ ...infos('Neu', 'Kaputt'), 'Neu.electric.funke.neu': text, 'Kaputt.electric.funke.neu': text.slice(0, 40) })
+    assert.deepStrictEqual(await js(`['Neu', 'Kaputt'].map((k) => st.modelle.find((m) => m.kennung === k).funkeDatei)`), [true, false])
+    await oeffne('Neu'); await js(start); await schlaf(300)
+    assert.ok((await js(`$('funkeHinweis').textContent`)).includes('kapaz = 3300')); assert.strictEqual(await js(`$('funkeUebernehmenZeile').hidden`), false)
+    await druecken()
+    assert.ok(!f.d.has(stelle)); assert.match(f.d.get('/scripts/studio/Neu.electric.lua').toString(), /kapaz = 3300/)
+    assert.strictEqual(await js('st.projekt.einstellungen.kapaz'), 3300); assert.ok((await schritte()).includes(de.f_u_funkeGeloescht))
+    await oeffne('Kaputt'); await js(start); await schlaf(300)
+    assert.strictEqual(await js(`$('funkeHinweis').textContent`), de.funkeKaputt)
+    await druecken()
+    assert.ok(!f.d.has(stelle.replace('Neu.', 'Kaputt.'))); assert.ok((await schritte()).includes(de.f_u_funkeKaputtGeloescht))
+  })
+
   test('Funke: Schreibfehler als Text, Knopf danach wieder frei', async () => {
     await verbinden({ ...infos('Alpha'), 'Alpha.electric.lua': 'return { format = 1 }' }, { schreiben: (p, n) => (n === 1 ? -4 : 0) })
     await oeffne('Alpha'); await druecken()

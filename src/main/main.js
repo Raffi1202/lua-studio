@@ -409,9 +409,8 @@ ipcMain.handle('studio:pruefen', (_e, { projekt, meta }) => {
 ipcMain.handle('studio:funkeDatei', async (_e, { spec, lua, kennung }) => {
   try {
     namePruefen(kennung)
-    const roh = await zielAus(spec, lua).lesen(`${kennung}.${lua}.funke.lua`)
-    if (!roh) return { ok: true, daten: null }
-    try { return { ok: true, daten: F.lesen(roh.toString('utf8')) } } catch { return { ok: true, daten: null, kaputt: true } }
+    const { daten, kaputt } = await S.funkeStand(zielAus(spec, lua), kennung, lua)
+    return { ok: true, daten, ...(kaputt ? { kaputt } : {}) }
   } catch (e) { return fehlerAntwort(e) }
 })
 ipcMain.handle('studio:hf', () => hfAktiv)

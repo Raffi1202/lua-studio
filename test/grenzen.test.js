@@ -12,6 +12,7 @@ const { spawnSync } = require('child_process')
 const S = require('../src/studio/studio')
 const F = require('../src/format/format')
 const P = require('../src/oberflaeche/projekt')
+const { ordnerZiel } = require('../src/studio/ziel')
 
 const B = S.beschreibungenLaden(path.join(__dirname, '..', 'src', 'luas'))
 const FENSTER = { fenster: [{ breite: 800, hoehe: 480 }, { breite: 784, hoehe: 316 }] }
@@ -26,13 +27,13 @@ const immer = (b) => b.werte.filter((w) => w.immerAlarm).map((w) => `lua:${w.s}`
 const meta = (b, version = b.luaVersion) => ({ studioVersion: '0.18.1', luaVersion: version, formate: b.formate, beschreibung: b, immerAlarm: immer(b), werk: Object.fromEntries(b.einstellungen.map((e) => [e.s, e.werk])), extra: S.extraDarstellungen(b, b.luaVersion) })
 const bauen = (p, b, version) => { const g = S.bauenMitWaechter(p, meta(b, version)); assert.deepStrictEqual(g.fehler, []); return g }
 
-// Was nach dem Lesen im Lua gilt, eine Zeile je Datei; funke: dazu je eine .funke.lua
-function gilt(lua, texte, funke, luas = LUAS) {
+// Was nach dem Lesen im Lua gilt, eine Zeile je Datei; funke/funkeNeu: dazu je eine .funke.lua bzw. .funke.neu (null = keine)
+function gilt(lua, texte, funke, luas = LUAS, funkeNeu = null) {
   const o = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-grenzen-'))
   try {
     const zeilen = []
     for (let i = 0; i < texte.length; i += 200) {
-      const namen = texte.slice(i, i + 200).map((x, j) => { const p = path.join(o, `${i + j}.lua`); fs.writeFileSync(p, x); if (funke) fs.writeFileSync(p + '.funke', funke[i + j]); return p })
+      const namen = texte.slice(i, i + 200).map((x, j) => { const p = path.join(o, `${i + j}.lua`); fs.writeFileSync(p, x); if (funke && funke[i + j]) fs.writeFileSync(p + '.funke', funke[i + j]); if (funkeNeu && funkeNeu[i + j]) fs.writeFileSync(p + '.funkeneu', funkeNeu[i + j]); return p })
       const r = spawnSync(LUA, [path.join(__dirname, 'luas', 'gilt.lua'), path.join(path.resolve(luas), ORDNER[lua]), lua, ...namen], { encoding: 'utf8', maxBuffer: 1e8 })
       assert.strictEqual(r.status, 0, r.stderr)
       zeilen.push(...r.stdout.trim().split('\n'))
@@ -97,11 +98,12 @@ for (const lua of Object.keys(ORDNER)) for (const version of [undefined, VOR[lua
   t.diagnostic(`${lua}: ${projekte.length} Projekte`)
 })
 
-for (const lua of Object.keys(ORDNER)) test(`${lua}: Änderungen vom Sender übernommen gelten im Lua wie vorher mit .funke.lua`, { skip: ohne }, () => {
-  const b = B[lua], [art, n] = ART[lua] || [null, 1], alt = [], neu = [], funke = []
+// Projekte p mit Änderungen d, wie sie das Lua in .funke.lua schreibt
+function senderFaelle(lua, anzahl) {
+  const b = B[lua], [art, n] = ART[lua] || [null, 1], faelle = []
   let z = 11
   const zufall = (m) => { z = (z * 1103515245 + 12345) % 2147483648; return Math.floor(z / 65536) % m }
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < anzahl; i++) {
     const p = S.neuesProjekt(b, FENSTER), d = { format: 1, einstellungen: {}, grenzen: {} }, hatVib = 'vibration' in p.einstellungen
     if (hatVib) { p.einstellungen.vibration = zufall(2) === 1; if (zufall(2)) d.einstellungen.vibration = zufall(2) === 1 }
     if (art && zufall(2)) d.einstellungen[art] = 1 + zufall(n)
@@ -113,10 +115,43 @@ for (const lua of Object.keys(ORDNER)) test(`${lua}: Änderungen vom Sender übe
       // Das Lua nennt die Vibration in .funke.lua nicht
       if (zufall(3) === 0) d.grenzen[k] = { aus: false, ...stufen(0.7) }
     }
-    alt.push(bauen(p, b).text); funke.push(F.dateiText(d)); neu.push(bauen(P.funkeUebernehmen(p, d, b), b).text)
+    faelle.push({ p, d })
   }
+  return faelle
+}
+for (const lua of Object.keys(ORDNER)) test(`${lua}: Änderungen vom Sender übernommen gelten im Lua wie vorher mit .funke.lua`, { skip: ohne }, () => {
+  const b = B[lua], alt = [], neu = [], funke = []
+  for (const { p, d } of senderFaelle(lua, 200)) { alt.push(bauen(p, b).text); funke.push(F.dateiText(d)); neu.push(bauen(P.funkeUebernehmen(p, d, b), b).text) }
   const ist = gilt(lua, alt, funke), soll = gilt(lua, neu)
   ist.forEach((x, i) => { if (x !== soll[i]) assert.fail(`${i}: ${alt[i]}\n${funke[i]}\n${neu[i]}\nmit .funke.lua ${x}\nübernommen      ${soll[i]}`) })
+})
+
+// Umbenennen am Sender misslungen: Was vor dem Übertragen im Lua gilt, gilt auch danach
+for (const lua of Object.keys(ORDNER)) test(`${lua}: .funke.neu wie .funke.lua übertragen, beide da, kaputte und abgeschnittene`, { skip: ohne }, async () => {
+  const b = B[lua], o = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-neu-')), faelle = senderFaelle(lua, 60)
+  const vor = [[], [], []], nach = [[], [], []], arten = []
+  try {
+    const ziel = ordnerZiel('ordner', o), dn = `K.${lua}.lua`, fl = `K.${lua}.funke.lua`, fn = `K.${lua}.funke.neu`
+    const lies = (n) => { const p = path.join(o, n); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null }
+    const schreib = (n, x) => { const p = path.join(o, n); if (x) fs.writeFileSync(p, x); else fs.rmSync(p, { force: true }) }
+    for (let i = 0; i < faelle.length; i++) {
+      const { p, d } = faelle[i], art = ['nurNeu', 'beide', 'ohneHaken', 'abgeschnitten', 'format'][i % 5], ganz = F.dateiText(d)
+      const text = art === 'abgeschnitten' ? ganz.slice(0, Math.floor(ganz.length * (i / faelle.length)) + 1) : art === 'format' ? ganz.replace('format', 'fremd') : ganz
+      const andere = art === 'beide' ? F.dateiText(faelle[(i + 7) % faelle.length].d) : null
+      const stand = [bauen(p, b).text, andere, text]
+      schreib(dn, stand[0]); schreib(fl, stand[1]); schreib(fn, stand[2])
+      const fu = await S.funkeStand(ziel, 'K', lua), kaputt = art === 'abgeschnitten' || art === 'format', gesichert = {}
+      assert.strictEqual(fu.kaputt, kaputt, text)
+      await S.uebertragen({ ziel, ablage: { sichern: (f, n, x) => { gesichert[n] = x.toString() } }, funkeName: 'X', kennung: 'K', lua, projekt: p, meta: meta(b), beschreibung: b, funkeUebernehmen: !!fu.daten && art !== 'ohneHaken', modellLaden: false })
+      assert.strictEqual(lies(fn), art === 'ohneHaken' ? text : null, art); assert.strictEqual(lies(fl), null)
+      assert.deepStrictEqual(gesichert, { [dn]: stand[0], ...(andere ? { [fl]: andere } : {}), [fn]: text })
+      stand.forEach((x, k) => { vor[k].push(x) }); [dn, fl, fn].forEach((x, k) => { nach[k].push(lies(x)) }); arten.push(art)
+    }
+  } finally { fs.rmSync(o, { recursive: true, force: true }) }
+  const ist = gilt(lua, nach[0], nach[1], LUAS, nach[2]), soll = gilt(lua, vor[0], vor[1], LUAS, vor[2])
+  ist.forEach((x, i) => assert.strictEqual(x, soll[i], `${i} ${arten[i]}`))
+  // Die .funke.neu gilt im Lua wirklich (sonst prüfte der Vergleich nichts)
+  assert.ok(soll.some((x, i) => arten[i] === 'nurNeu' && x !== gilt(lua, [vor[0][i]])[0]))
 })
 
 test('Vibration übernehmen: nur aus .funke.lua = wie allgemein, Eintrag der Studio-Datei ohne Angabe bleibt «ein»', () => {

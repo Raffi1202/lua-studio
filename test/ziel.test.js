@@ -11,7 +11,7 @@ const funke = require('./hilfe-funke')
 
 const B = S.beschreibungenLaden(path.join(__dirname, '..', 'src', 'luas'))
 const meta = { studioVersion: '0.18.1', luaVersion: '0.15.0', formate: [1], modellPfad: '/models/a.bin' }
-const O = '/scripts/studio', NAME = 'M.electric.lua', FUNKE = 'M.electric.funke.lua'
+const O = '/scripts/studio', NAME = 'M.electric.lua', FUNKE = 'M.electric.funke.lua', FUNKENEU = 'M.electric.funke.neu'
 
 const lauf = async (f, x = {}) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-ziel-')), schritte = []
@@ -56,6 +56,30 @@ test('Änderungsdatei der Funke: misslungenes Löschen wird gemeldet', async () 
   assert.strictEqual(r.fehler, 'funkeNichtGeloescht'); assert.ok(!r.codes.includes('funkeGeloescht'))
   const g = funke({ [FUNKE]: 'return { format = 1, einstellungen = { kapaz = 3300 } }' })
   assert.ok((await lauf(g)).codes.includes('funkeGeloescht')); assert.strictEqual(da(g, FUNKE), null)
+})
+
+test('.funke.neu der Funke: Liste, Übernehmen, Löschen und Löschfehler', async () => {
+  const gut = 'return { format = 1, einstellungen = { kapaz = 3300 } }', anders = 'return { format = 1, einstellungen = { kapaz = 4400 } }', info = { 'M.electric.info.json': '{}' }
+  const liste = async (d) => (await S.modelleLesen(funkenZiel(funke({ ...info, ...d }), 'electric')))[0].funkeDatei
+  assert.strictEqual(await liste({ [FUNKENEU]: gut }), true); assert.strictEqual(await liste({ [FUNKENEU]: gut.slice(0, 40) }), false); assert.strictEqual(await liste({}), false)
+  // nur .neu: übernommen und gelöscht; beide: .funke.lua gilt, beide weg
+  let f = funke({ [FUNKENEU]: gut }), r = await lauf(f)
+  assert.match(da(f), /kapaz = 3300/); assert.strictEqual(da(f, FUNKENEU), null); assert.ok(r.codes.includes('funkeGeloescht') && r.codes.includes('gesichert'))
+  f = funke({ [FUNKENEU]: gut, [FUNKE]: anders }); r = await lauf(f)
+  assert.match(da(f), /kapaz = 4400/); assert.strictEqual(da(f, FUNKENEU), null); assert.strictEqual(da(f, FUNKE), null)
+  // ohne Haken: .funke.lua bleibt, die überflüssige .neu geht; nur .neu bleibt und gilt weiter
+  f = funke({ [FUNKENEU]: gut, [FUNKE]: anders }); r = await lauf(f, { funkeUebernehmen: false })
+  assert.strictEqual(r.fehler, null); assert.strictEqual(da(f, FUNKE), anders); assert.strictEqual(da(f, FUNKENEU), null); assert.doesNotMatch(da(f), /kapaz = [34][34]00/)
+  f = funke({ [FUNKENEU]: gut }); r = await lauf(f, { funkeUebernehmen: false }); assert.strictEqual(da(f, FUNKENEU), gut)
+  // kaputte .neu: auch ohne Haken gesichert und gelöscht
+  f = funke({ [FUNKENEU]: gut.slice(0, 40) }); r = await lauf(f, { funkeUebernehmen: false })
+  assert.strictEqual(da(f, FUNKENEU), null); assert.ok(r.codes.includes('gesichert') && r.codes.includes('funkeKaputtGeloescht'))
+  // .neu nicht löschbar: gemeldet, .funke.lua bleibt da (sonst gälte die alte .neu)
+  f = funke({ [FUNKENEU]: gut, [FUNKE]: anders }, { loeschen: (p) => (p.endsWith(FUNKENEU) ? -4 : 0) }); r = await lauf(f)
+  assert.strictEqual(r.fehler, 'funkeNichtGeloescht'); assert.strictEqual(da(f, FUNKE), anders)
+  // .neu nicht lesbar: Abbruch, nichts überschrieben
+  f = funke({ [NAME]: 'ALT', [FUNKENEU]: gut }, { lesen: (p) => (p.endsWith(FUNKENEU) ? -4 : 0) }); r = await lauf(f)
+  assert.match(r.fehler, /^lesen/); assert.strictEqual(da(f), 'ALT')
 })
 
 test('Modell laden: nur nach Rückfrage, nie bei laufender HF (Stand unmittelbar vor dem Laden)', async () => {
