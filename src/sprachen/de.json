@@ -472,5 +472,7 @@
   "projektKaputt": "Die gespeicherte Einstellung dieses Modells war nicht lesbar und liegt als Kopie im Datenordner. Es gelten die Werkwerte.",
   "fHoechst": "höchstens {max} im Lua einstellbar",
   "stufeNichtImLua": "Diese Stufe gibt es im Lua für diesen Wert nicht",
+  "dateiUebernommen": "Vorhandene Studio-Datei übernommen.",
+  "dateiKaputt": "Die vorhandene Studio-Datei ist nicht lesbar. Es gelten die Werkwerte.",
   "zielFehlt": "Zuerst oben ein Ziel wählen: SD-Karte oder Ordner."
 }

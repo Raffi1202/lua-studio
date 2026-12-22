@@ -472,5 +472,7 @@
   "projektKaputt": "The saved settings of this model could not be read; a copy is kept in the data folder. Default values apply.",
   "fHoechst": "the Lua allows {max} at most",
   "stufeNichtImLua": "The Lua has no such level for this value",
+  "dateiUebernommen": "Existing studio file loaded.",
+  "dateiKaputt": "The existing studio file cannot be read. Default values apply.",
   "zielFehlt": "First choose a target above: SD card or folder."
 }

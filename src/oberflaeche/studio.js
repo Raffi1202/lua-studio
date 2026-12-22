@@ -300,9 +300,9 @@ async function modellOeffnen(m) {
   let r, presets
   do {
     await speichernJetzt()
-    r = await api.studio('projekt', { ...modellZiel(m), info: m.info })
+    r = await api.studio('projekt', { ...modellZiel(m), info: m.info, spec: m.vorbereitet ? undefined : st.quelle })
     if (nummer !== st.oeffnen) return
-    if (!r.ok) { $('quelleMeldung').textContent = fehlerText(r.fehler); return }
+    if (!r.ok) { const f = fehlerText(r.fehler); $('quelleMeldung').textContent = f; window.melde(f, 'fehler'); return }
     presets = await api.studio('presets', { lua: m.lua, version: m.vorbereitet ? null : (m.info && m.info.luaVersion) || null })
     if (nummer !== st.oeffnen) return
   } while (speicherPlan)
@@ -325,9 +325,11 @@ async function modellOeffnen(m) {
   allesZeigen()
   verlauf(); verlaufKnoepfe()
   pruefen()
-  if (r.neu) geaendert(true)
+  if (r.neu || r.uebernommen) geaendert(true)
   st.seite = 1
   if (window.nachModellOeffnen) window.nachModellOeffnen(!!r.neu)
+  if (r.uebernommen) window.melde(t('dateiUebernommen'), 'hinweis')
+  if (r.dateiKaputt) window.melde(t('dateiKaputt'), 'warnung')
   if (r.kaputt || m.kaputt) { m.kaputt = false; window.melde(t('projektKaputt'), 'warnung') }
   // Konzept Abschnitt 5: Modell der Funke ohne eigene Gestaltung, Vorbereitung mit derselben Kennung vorhanden -> gleich anbieten
   if (r.neu && !m.vorbereitet) {

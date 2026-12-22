@@ -203,6 +203,32 @@ function neuesProjekt(beschreibung, info) {
   return { einstellungen, werte: {}, grenzen: {}, grenzenStand: 2, ansichten }
 }
 
+// Projekt aus einer vorhandenen Studio-Datei (anderer PC, Neuinstallation): d = gelesene Datei (format.js lesen)
+function projektAusDatei(d, beschreibung, info) {
+  if (!d || typeof d !== 'object' || ![1, 2].includes(d.format)) throw new Error('dateiKaputt')
+  const objekt = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? JSON.parse(JSON.stringify(o)) : {})
+  const p = neuesProjekt(beschreibung, info)
+  Object.assign(p.einstellungen, objekt(d.einstellungen))
+  p.werte = objekt(d.werte)
+  // Bis 0.18.0 schrieb das Studio alle Werkgrenzen fest in die Datei, danach nur eigene Werte (eine Stufe mit Ergänzung)
+  const grenzen = objekt(d.grenzen)
+  if (typeof d.studio !== 'string' || versionKleiner(d.studio, '0.18.1')) p.grenzen = P.umstellen({ grenzen }, beschreibung).grenzen
+  else {
+    const werk = P.werkGrenzen(beschreibung, p.einstellungen, p.werte)
+    for (const [k, g] of Object.entries(grenzen)) {
+      const e = g && typeof g === 'object' ? P.eintragUebernehmen(beschreibung.lua, k, g, werk[k], true) : null
+      if (e) p.grenzen[k] = e
+    }
+  }
+  // Ansichten der Datei; Fenstergrössen ohne Ansicht bleiben leer, dort zeigt das Lua seine eingebaute Anzeige
+  const eigene = (Array.isArray(d.ansichten) ? d.ansichten : []).filter((a) => a && Number.isInteger(a.breite) && Number.isInteger(a.hoehe) && Array.isArray(a.plaetze))
+  const fenster = ((info && Array.isArray(info.fenster)) ? info.fenster : []).filter((f) => f && Number.isInteger(f.breite) && Number.isInteger(f.hoehe))
+  const gleich = (a) => (f) => f.breite === a.breite && f.hoehe === a.hoehe
+  p.ansichten = [...eigene, ...fenster.filter((f) => !eigene.some(gleich(f))).map((f) => ({ breite: f.breite, hoehe: f.hoehe, plaetze: [] }))]
+    .sort((a, b) => fenster.some(gleich(b)) - fenster.some(gleich(a))).slice(0, 2)
+  return p
+}
+
 // Daten für die Studio-Datei (ohne Felder des Studios), mit Infos zu Studio, Funke und Modell.
 // Format 2 nur, wenn das Lua es kann (meta.formate) und die Gestaltung es braucht (Format 2 §6); sonst Format 1 ohne die neuen Felder.
 // Rückgabe { daten, wegfall: [Gründe], verworfen: [Gründe] }
@@ -646,5 +672,5 @@ async function schnelltest({ ziel, kennung, lua, format, vorher, logZeilen, groe
   return { ok: !punkte.some((x) => x.stufe === 'fehler'), unsicher: alt, punkte }
 }
 
-module.exports = { ohneSymbole, symboleIn, einstellungenSchreiben, NEUE_WAHL, extraDarstellungen, versionKleiner, ALIAS, aliasAktiv, ablageUmziehen, grenzenSchreiben, symboleUnbenutzt, beschreibungenLaden, Ablage, modelleLesen, neuesProjekt, dateiDaten, dateiDatenMitInfo, bauenMitWaechter, presets, presetsFuer, presetAnwenden,
+module.exports = { ohneSymbole, symboleIn, einstellungenSchreiben, NEUE_WAHL, extraDarstellungen, versionKleiner, ALIAS, aliasAktiv, ablageUmziehen, grenzenSchreiben, symboleUnbenutzt, beschreibungenLaden, Ablage, modelleLesen, neuesProjekt, projektAusDatei, dateiDaten, dateiDatenMitInfo, bauenMitWaechter, presets, presetsFuer, presetAnwenden,
   GRUPPEN, VORBEREITET, gruppeVonFenster, vorbereitetInfo, symboleSchreiben, symboleAufraeumen, schnelltest, uebertragen }

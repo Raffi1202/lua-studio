@@ -327,7 +327,15 @@ ipcMain.handle('studio:modelle', async (_e, spec) => {
     return { ok: true, modelle }
   } catch (e) { return fehlerAntwort(e) }
 })
-ipcMain.handle('studio:projekt', async (_e, { funkeName, lua, kennung, info }) => {
+// Studio-Datei eines Modells im Ziel, auch unter dem früheren Namen des Luas; null = keine da
+async function dateiImZiel(ziel, lua, kennung) {
+  for (const l of [lua, ...Object.keys(S.ALIAS).filter((alt) => S.ALIAS[alt] === lua)]) {
+    const d = await ziel.lesen(`${kennung}.${l}.lua`)
+    if (d) return d
+  }
+  return null
+}
+ipcMain.handle('studio:projekt', async (_e, { funkeName, lua, kennung, info, spec }) => {
   try { namePruefen(lua, kennung) } catch (e) { return fehlerAntwort(e) }
   const b = beschreibungen()[lua]
   if (!b) return { ok: false, fehler: 'luaUnbekannt' }
@@ -336,6 +344,19 @@ ipcMain.handle('studio:projekt', async (_e, { funkeName, lua, kennung, info }) =
   P.info('modell', `geöffnet: ${kennung}.${lua} auf «${funkeName}», ${vorhanden ? 'gespeichertes Projekt' : 'neu'}${info && info.fenster ? `, Fenster ${JSON.stringify(info.fenster)}` : ''}`)
   const kaputt = !vorhanden && studioAblage().warKaputt(funkeName, lua, kennung)
   if (kaputt) P.warnung('ablage', `Projektdatei kaputt, beiseitegelegt: ${kaputt}`)
+  // Kein Projekt am PC, aber eine Studio-Datei im Ziel: übernehmen statt mit Werkwerten überschreiben.
+  // Lässt sich das Ziel nicht lesen, nicht öffnen (sonst sähe es aus, als gäbe es keine Datei)
+  if (!vorhanden && spec) {
+    try {
+      const datei = await dateiImZiel(zielAus(spec, lua), lua, kennung)
+      if (datei) {
+        let projekt = null
+        try { projekt = S.projektAusDatei(F.lesen(datei.toString('utf8')), b, info) } catch (e) { P.warnung('modell', `Studio-Datei im Ziel nicht lesbar: ${e.message}`) }
+        if (projekt) { P.info('modell', 'Studio-Datei aus dem Ziel übernommen'); return { ok: true, projekt, neu: false, uebernommen: true } }
+        return { ok: true, projekt: S.neuesProjekt(b, info), neu: true, dateiKaputt: true }
+      }
+    } catch (e) { return fehlerAntwort(e) }
+  }
   return { ok: true, projekt: vorhanden || S.neuesProjekt(b, info), neu: !vorhanden, kaputt: !!kaputt }
 })
 function projektSpeichern({ funkeName, lua, kennung, projekt }) {
