@@ -71,6 +71,23 @@ export interface AlarmRule {
   readonly vibration: boolean
 }
 
+/** Farben des ganzen Luas, je #rrggbb */
+export interface Palette {
+  readonly background: string
+  readonly tile: string
+  /** Messwert, Ring, Balken und Kurve */
+  readonly value: string
+  /** Zahl im Ring und Text der Zylinder */
+  readonly text: string
+  /** Titel, Einheit und die kleine Zeile unten */
+  readonly label: string
+  /** Hintergrund von Ring und Balken */
+  readonly track: string
+  readonly ok: string
+  readonly warn: string
+  readonly alarm: string
+}
+
 /** Projektdatei des Lua Builders. Unabhängig von der Datei auf der Funke. */
 export interface Project {
   readonly schema: 1
@@ -81,6 +98,8 @@ export interface Project {
   readonly template: string | null
   readonly pages: readonly Page[]
   readonly alarms: readonly AlarmRule[]
+  /** Fehlt die Angabe, gelten die Standardfarben */
+  readonly colors?: Palette
   /** Zwischenstände, der neueste zuerst */
   readonly saves?: readonly ProjectSave[]
 }

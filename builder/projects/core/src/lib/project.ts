@@ -1,4 +1,5 @@
 import { limitsOf, templateById, valueDef, viewsFor } from './catalog'
+import { readColors } from './colors'
 import type { AlarmRule, Area, ModelType, Page, Project, ProjectSave, ProjectState, Stat, Tile, ViewKind } from './types'
 
 /** Seitenraster: 24 × 12 Felder unter der Kopfleiste. Eine Viertelspalte ist 6 Felder breit. */
@@ -182,13 +183,14 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   const known: readonly string[] = ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas', 'free']
   const alarms = (Array.isArray(o.alarms) ? o.alarms : []).filter((a) => a && valueDef(a.value)).map((a) => ({ value: a.value, below: !!a.below, warn: num(a.warn), alarm: num(a.alarm), color: a.color !== false, sound: a.sound !== false, speech: a.speech !== false, vibration: !!a.vibration }))
   const equipment = Object.fromEntries(Object.entries(o.equipment && typeof o.equipment === 'object' ? o.equipment : {}).filter(([, x]) => typeof x === 'string' || num(x) !== null))
+  const colors = readColors(o.colors)
   const saves: ProjectSave[] = []
   for (const s of Array.isArray(o.saves) ? o.saves : []) {
     const r = s && typeof s.id === 'string' && num(s.at) !== null ? readProject({ ...s.state, saves: undefined }) : null
     if (r) saves.push({ id: s.id, at: s.at, state: { ...stateOf(r.project), id: o.id } }); else dropped++
   }
   return {
-    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(saves.length ? { saves } : {}) },
+    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) },
     dropped,
   }
 }

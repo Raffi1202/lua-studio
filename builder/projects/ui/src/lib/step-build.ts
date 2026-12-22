@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { GRID, STATS, addPage, addTile, fits, hasStats, isFree, libraryGroups, placeTile, removePage, removeTile, setTitle, setView, toggleStat, valueDef, viewsFor, type Area, type Project, type Stat, type Tile, type ValueDef, type ViewKind } from '@lua-builder/core'
+import { GRID, STATS, addPage, addTile, colorsOf, fits, hasStats, isFree, libraryGroups, placeTile, removePage, removeTile, setTitle, setView, toggleStat, valueDef, viewsFor, type Area, type Project, type Stat, type Tile, type ValueDef, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
+import { ColorPanel } from './color-panel'
 import { CELL } from './page-preview'
 import { TileView } from './tile-view'
 import { CARD_STYLES } from './styles'
@@ -10,20 +11,20 @@ import { CARD_STYLES } from './styles'
 interface Drag { readonly id: string; readonly resize: boolean; readonly px: number; readonly py: number; readonly from: Area; readonly to: Area; readonly ok: boolean }
 
 @Component({
-  selector: 'lb-step-build', imports: [TileView, TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'lb-step-build', imports: [TileView, ColorPanel, TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [CARD_STYLES, `
     :host { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 18px; align-items: start; }
     .bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-    .screen { position: relative; background: #0f151b; border-radius: 8px; aspect-ratio: 800 / 400; touch-action: none; user-select: none; outline-offset: 2px; }
-    .screen.grid { background-image: linear-gradient(to right, #1d2731 1px, transparent 1px), linear-gradient(to bottom, #1d2731 1px, transparent 1px); background-size: calc(100% / 24) calc(100% / 12); }
+    .screen { position: relative; border-radius: 8px; aspect-ratio: 800 / 400; touch-action: none; user-select: none; outline-offset: 2px; }
+    .screen.grid { background-image: linear-gradient(to right, rgba(128, 140, 152, .28) 1px, transparent 1px), linear-gradient(to bottom, rgba(128, 140, 152, .28) 1px, transparent 1px); background-size: calc(100% / 24) calc(100% / 12); }
     .tile { position: absolute; box-sizing: border-box; padding: 3px; border: 0; background: none; cursor: grab; } .tile lb-tile { width: 100%; height: 100%; } .tile.on lb-tile { outline: 2px solid var(--fs-brand-hover, #5FA0F8); border-radius: 6px; } .tile:focus-visible { outline: 2px solid #fff; }
     .tile.bad lb-tile { outline: 2px solid var(--fs-error-fg, #DC2626); opacity: .7; } .tile.drag { z-index: 2; cursor: grabbing; }
     .corner { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; border-right: 4px solid var(--fs-brand-hover, #5FA0F8); border-bottom: 4px solid var(--fs-brand-hover, #5FA0F8); border-radius: 0 0 8px 0; }
-    .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #b4bcc6; font-size: 15px; pointer-events: none; }
+    .empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; pointer-events: none; }
     .load { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin: 12px 0 4px; font-size: 14px; } .rail { height: 10px; border-radius: 5px; background: #dfe5ec; overflow: hidden; } .rail div { height: 100%; background: var(--fs-success-fg, #0E8040); } .rail .high { background: var(--fs-warning-fg, #C97700); } .rail .over { background: var(--fs-error-fg, #DC2626); }
     .panel { background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); padding: 12px; margin-top: 12px; } .panel h3, .lib h3 { border: 0; padding: 0; margin: 0 0 8px; } .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .push { margin-left: auto; } .more { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--fs-border-subtle, #f0f0f0); }
     .lib { background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); padding: 12px; } .lib input { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
-    .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; max-height: 430px; overflow: auto; margin-top: 10px; padding: 3px; } .shelf button { border: 0; background: none; padding: 0; cursor: pointer; border-radius: 6px; } .shelf button:hover { outline: 2px solid var(--fs-brand, #2563EB); } .shelf lb-tile { height: 78px; }
+    .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; max-height: 430px; overflow: auto; margin-top: 10px; padding: 8px; border-radius: 6px; } .shelf button { border: 0; background: none; padding: 0; cursor: pointer; border-radius: 6px; } .shelf button:hover { outline: 2px solid var(--fs-brand, #2563EB); } .shelf lb-tile { height: 78px; }
     .chip { padding: 7px 11px; font-size: 13px; }
     @media (max-width: 980px) { :host { grid-template-columns: 1fr; } }`],
   template: `
@@ -33,7 +34,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
       @if (state.project()!.pages.length > 1) { <button type="button" class="chip push" (click)="state.page()!.tiles.length ? askDrop.set(true) : dropPage()">{{ 'LuaBuilder.Build.RemovePage' | translate }}</button> }
     </div>
     @if (askDrop()) { <div class="note" role="alert"><span>{{ 'LuaBuilder.Build.RemovePageAsk' | translate: { count: state.page()!.tiles.length } }}</span><button mat-flat-button type="button" (click)="dropPage()">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="askDrop.set(false)">{{ 'LuaBuilder.No' | translate }}</button></div> }
-    <div #screen class="screen" [class.grid]="drag()" (pointerdown)="state.tileId.set(null)" (pointermove)="move($event)" (pointerup)="drop()" (pointercancel)="drag.set(null)">
+    <div #screen class="screen" [class.grid]="drag()" [style.background-color]="colors().background" (pointerdown)="state.tileId.set(null)" (pointermove)="move($event)" (pointerup)="drop()" (pointercancel)="drag.set(null)">
       @for (t of state.page()!.tiles; track t.id) { @let a = areaOf(t);
         <div class="tile" role="button" tabindex="0" [attr.aria-label]="name(t.value)" [class.on]="t.id === state.tileId()" [class.drag]="drag()?.id === t.id" [class.bad]="drag()?.id === t.id && !drag()!.ok"
           [style.left.%]="a.x / grid.columns * 100" [style.top.%]="a.y / grid.rows * 100" [style.width.%]="a.w / grid.columns * 100" [style.height.%]="a.h / grid.rows * 100"
@@ -41,23 +42,25 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
           <lb-tile [value]="t.value" [view]="t.view" [w]="a.w * cell.w - 6" [h]="a.h * cell.h - 6" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" />
           @if (t.id === state.tileId()) { <span class="corner" (pointerdown)="grab($event, t, true)"></span> }
         </div> }
-      @if (!state.page()!.tiles.length) { <div class="empty">{{ 'LuaBuilder.Build.Empty' | translate }}</div> }
+      @if (!state.page()!.tiles.length) { <div class="empty" [style.color]="colors().label">{{ 'LuaBuilder.Build.Empty' | translate }}</div> }
     </div>
     @if (state.load(); as l) { <div class="load"><b>{{ 'LuaBuilder.Build.Load' | translate }}</b><div class="rail"><div [class]="l.level" [style.width.%]="l.percent > 100 ? 100 : l.percent"></div></div><span>{{ l.percent }} % · {{ 'LuaBuilder.Build.' + l.level | translate }} ({{ 'LuaBuilder.Build.LoadHint' | translate }})</span></div>
       @if (l.level === 'over') { <p class="hint">{{ 'LuaBuilder.Build.OverHint' | translate }}</p> } }
     @if (state.tile(); as t) { <div class="panel"><h3>{{ name(t.value) }}</h3><div class="row">@for (v of views(t); track v) { <button type="button" class="chip" [class.on]="v === t.view" [attr.aria-pressed]="v === t.view" (click)="view(t, v)">{{ 'LuaBuilder.Build.' + v | translate }}</button> }<button mat-stroked-button type="button" class="push" (click)="remove(t)">{{ 'LuaBuilder.Build.Remove' | translate }}</button></div><div class="row more"><button type="button" class="chip" [class.on]="!t.hideTitle" [attr.aria-pressed]="!t.hideTitle" (click)="title(t)">{{ 'LuaBuilder.Build.ShowTitle' | translate }}</button>@if (canStat(t)) { @for (s of stats; track s) { <button type="button" class="chip" [class.on]="t.stats?.includes(s)" [attr.aria-pressed]="!!t.stats?.includes(s)" (click)="stat(t, s)">{{ 'LuaBuilder.Build.' + s | translate }}</button> } }</div>@if (noRoom()) { <p class="hint" role="status">{{ 'LuaBuilder.Build.ViewNoRoom' | translate }}</p> }</div> }
     @else if (state.page()!.tiles.length) { <p class="hint">{{ 'LuaBuilder.Build.Select' | translate }}</p> }
+    <lb-color-panel />
   </div>
   <div class="lib"><h3>{{ 'LuaBuilder.Build.Library' | translate }}</h3>
     <input type="search" [placeholder]="'LuaBuilder.Build.Search' | translate" [attr.aria-label]="'LuaBuilder.Build.Search' | translate" (input)="search.set($any($event.target).value)" />
     @if (!search().trim()) { <div class="row">@for (g of groups(); track g.id) { <button type="button" class="chip" [class.on]="g.id === group().id" [attr.aria-pressed]="g.id === group().id" (click)="groupId.set(g.id)">{{ state.text(g.name) }}</button> }</div> }
-    <div class="shelf">@for (v of shelf(); track v.id) { <button type="button" [title]="state.text(v.name)" [attr.aria-label]="state.text(v.name)" (click)="add(v)"><lb-tile [value]="v.id" [view]="first(v)" [w]="first(v) === 'ring' ? 150 : 200" [h]="first(v) === 'ring' ? 150 : 112" /></button> } @empty { <p class="hint">{{ 'LuaBuilder.Build.NoHit' | translate }}</p> }</div>
+    <div class="shelf" [style.background]="colors().background">@for (v of shelf(); track v.id) { <button type="button" [title]="state.text(v.name)" [attr.aria-label]="state.text(v.name)" (click)="add(v)"><lb-tile [value]="v.id" [view]="first(v)" [w]="first(v) === 'ring' ? 150 : 200" [h]="first(v) === 'ring' ? 150 : 112" /></button> } @empty { <p class="hint">{{ 'LuaBuilder.Build.NoHit' | translate }}</p> }</div>
   </div>`,
 })
 export class StepBuild {
   protected readonly state = inject(BuilderState)
   protected readonly grid = GRID
   protected readonly cell = CELL
+  protected readonly colors = computed(() => colorsOf(this.state.project()))
   protected readonly search = signal('')
   protected readonly groupId = signal<string | null>(null)
   protected readonly drag = signal<Drag | null>(null)

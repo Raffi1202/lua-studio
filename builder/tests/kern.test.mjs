@@ -121,3 +121,16 @@ test('Zwischenstände: festhalten, zurückholen ohne Verlust, höchstens 20, spe
   for (let i = 0; i < 30; i++) p = K.saveState({ ...p, name: 'n' + i }, i); assert.equal(p.saves.length, 20); assert.equal(p.saves[0].state.name, 'n29')
   assert.equal(K.removeSave(p, p.saves[0].id).saves.length, 19)
 })
+test('Farben: Sätze vollständig und lesbar, eigene Farben, kaputte Angaben, Zwischenstand', () => {
+  for (const s of K.COLOR_SETS) { for (const k of K.COLOR_KEYS) assert.match(s.colors[k], /^#[0-9a-f]{6}$/); for (const k of ['value', 'text', 'label', 'warn', 'alarm']) assert.ok(K.contrast(s.colors[k], s.colors.tile) >= 4, `${s.id} ${k} ${K.contrast(s.colors[k], s.colors.tile)}`) }
+  let p = K.saveState(K.newProject('x'), 1); assert.equal(K.colorSetOf(K.colorsOf(p)).id, 'standard')
+  assert.equal(K.setColor(p, 'value', 'rot'), p); p = K.setColor(p, 'value', '#FF00AA'); assert.equal(p.colors.value, '#ff00aa'); assert.equal(K.colorSetOf(p.colors), undefined)
+  assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))).project, p)
+  assert.equal(K.colorSetOf(K.colorsOf(K.restoreState(p, p.saves[0].id, 2))).id, 'standard')
+  assert.equal(K.readProject({ ...p, colors: { value: 'url(x)' } }).project.colors.value, K.COLORS.value)
+  for (const v of K.VALUES.filter((x) => !x.states)) for (const view of K.viewsFor(v)) for (const i of K.drawTile({ value: v, view, w: 192, h: 192, x: v.sample, models: [], language: 'de', stats: [], colors: K.COLOR_SETS[5].colors })) assert.ok(Object.values(K.COLOR_SETS[5].colors).includes(i.fill ?? i.stroke), `${v.id} ${view}`)
+})
+test('Zustände wie «läuft» sind auf jeder Kachelfarbe lesbar', () => {
+  for (const tile of [...K.COLOR_SETS.map((s) => s.colors.tile), '#808080', '#40dc6e', '#ff0000', '#0000ff']) for (const v of K.VALUES) for (const l of [v.states, ...Object.values(v.variants ?? {}).map((x) => x.states)]) for (const z of l ?? []) assert.ok(K.contrast(K.readable(z.color, tile), tile) >= 3.5, `${v.id} ${z.name.de} ${tile}`)
+  assert.equal(K.readable('rgb(64,220,110)', K.COLORS.tile), 'rgb(64,220,110)')
+})

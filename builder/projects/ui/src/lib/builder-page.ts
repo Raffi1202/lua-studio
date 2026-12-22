@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { removeSave, restoreState, saveState, type Project, type ProjectSave } from '@lua-builder/core'
+import { colorsOf, removeSave, restoreState, saveState, type Project, type ProjectSave } from '@lua-builder/core'
 import { BuilderState, STEPS, type Step } from './builder-state'
 import { PagePreview } from './page-preview'
 import { StepEquipment, StepModel, StepTemplate } from './step-start'
@@ -31,13 +31,13 @@ import { CARD_STYLES } from './styles'
       @if (kept()) { <span class="ok" role="status">{{ 'LuaBuilder.Saves.Done' | translate }}</span> }
       <button mat-button type="button" class="push" (click)="ask.set(p.id)">{{ 'LuaBuilder.DeleteProject' | translate }}</button></div>
     @if (ask() === p.id) { <div class="note" role="alert"><span>{{ 'LuaBuilder.DeleteAsk' | translate: { name: p.name } }}</span><button mat-flat-button type="button" (click)="remove(p)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="ask.set(null)">{{ 'LuaBuilder.No' | translate }}</button></div> }
-    @if (showSaves() && p.saves?.length) { <div class="saves"><div class="cards wide">@for (s of p.saves; track s.id) { <div class="save"><lb-page-preview [tiles]="s.state.pages[0].tiles" /><b>{{ time(s) }}</b><span class="count">{{ s.state.pages.length }} {{ (s.state.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span><span><button mat-stroked-button type="button" (click)="restore(s)">{{ 'LuaBuilder.Saves.Restore' | translate }}</button><button mat-button type="button" (click)="drop(s)">{{ 'LuaBuilder.Saves.Remove' | translate }}</button></span></div> }</div><p class="hint">{{ 'LuaBuilder.Saves.Hint' | translate }}</p></div> }
+    @if (showSaves() && p.saves?.length) { <div class="saves"><div class="cards wide">@for (s of p.saves; track s.id) { <div class="save"><lb-page-preview [tiles]="s.state.pages[0].tiles" [colors]="colors(s.state)" /><b>{{ time(s) }}</b><span class="count">{{ s.state.pages.length }} {{ (s.state.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span><span><button mat-stroked-button type="button" (click)="restore(s)">{{ 'LuaBuilder.Saves.Restore' | translate }}</button><button mat-button type="button" (click)="drop(s)">{{ 'LuaBuilder.Saves.Remove' | translate }}</button></span></div> }</div><p class="hint">{{ 'LuaBuilder.Saves.Hint' | translate }}</p></div> }
     <ol class="steps">@for (s of steps; track s; let i = $index) { <li><button type="button" [class.now]="s === state.step()" [class.past]="i < index()" [attr.aria-current]="s === state.step() ? 'step' : null" (click)="go(s)">{{ i + 1 }}. {{ 'LuaBuilder.Steps.' + s | translate }}</button></li> }</ol>
     @switch (state.step()) { @case ('model') { <lb-step-model /> } @case ('equipment') { <lb-step-equipment /> } @case ('template') { <lb-step-template /> } @case ('build') { <lb-step-build /> } @case ('alarms') { <lb-step-alarms /> } @case ('radio') { <lb-step-radio /> } }
     <div class="foot"><button mat-stroked-button type="button" [disabled]="index() === 0" (click)="go(steps[index() - 1])">{{ 'LuaBuilder.Back' | translate }}</button>@if (index() < steps.length - 1) { <button mat-flat-button type="button" (click)="go(steps[index() + 1])">{{ 'LuaBuilder.Next' | translate }}</button> }</div>
   } @else {
     <div class="head"><h2>{{ 'LuaBuilder.Projects' | translate }}</h2><button mat-flat-button type="button" class="push" (click)="state.create()">+ {{ 'LuaBuilder.NewProject' | translate }}</button></div>
-    @if (state.projects().length) { <div class="cards wide">@for (p of state.projects(); track p.id) { <button type="button" class="card" (click)="state.open(p.id)"><lb-page-preview [tiles]="p.pages[0].tiles" /><span class="name">{{ p.name }} <span class="count">· {{ p.pages.length }} {{ (p.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span></span></button> }</div> }
+    @if (state.projects().length) { <div class="cards wide">@for (p of state.projects(); track p.id) { <button type="button" class="card" (click)="state.open(p.id)"><lb-page-preview [tiles]="p.pages[0].tiles" [colors]="colors(p)" /><span class="name">{{ p.name }} <span class="count">· {{ p.pages.length }} {{ (p.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span></span></button> }</div> }
     @else { <p class="hint">{{ 'LuaBuilder.NoProjects' | translate }}</p> }
   }`,
 })
@@ -45,6 +45,7 @@ export class BuilderPage {
   protected readonly state = inject(BuilderState)
   protected readonly steps = STEPS
   protected readonly ask = signal<string | null>(null)
+  protected readonly colors = colorsOf
   protected readonly showSaves = signal(false)
   protected readonly kept = signal(false)
   private keptTimer?: ReturnType<typeof setTimeout>

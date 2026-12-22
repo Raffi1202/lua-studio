@@ -1,6 +1,7 @@
 export * from './lib/types'
 export * from './lib/catalog'
 export { VALUES, TEMPLATES } from './lib/catalog.data'
+export * from './lib/colors'
 export * from './lib/project'
 export * from './lib/load'
 export * from './lib/draw'

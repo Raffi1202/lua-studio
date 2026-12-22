@@ -1,13 +1,12 @@
 import { forModels, rangeOf } from './catalog'
-import type { AlarmRule, Language, ModelType, Stat, ValueDef, ViewKind } from './types'
+import { COLORS, readable } from './colors'
+import type { AlarmRule, Language, ModelType, Palette, Stat, ValueDef, ViewKind } from './types'
 
 /** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
 export type DrawItem =
   | { readonly t: 'rect'; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly r: number; readonly fill: string }
   | { readonly t: 'path'; readonly d: string; readonly stroke: string; readonly width: number }
   | { readonly t: 'text'; readonly x: number; readonly y: number; readonly text: string; readonly size: number; readonly fill: string; readonly anchor: 'start' | 'middle' | 'end'; readonly max: number }
-
-export const COLORS = { tile: '#182029', track: '#2b343c', text: '#ffffff', label: '#b4bcc6', ok: '#8bc218', accent: '#ffb238', warn: '#ff9d1c', alarm: '#ee4b4f' } as const
 
 /** Einheit in der Sprache der Oberfläche */
 export function unitText(v: ValueDef, language: Language): string { return language === 'en' && v.unit === 'U/min' ? 'rpm' : v.unit }
@@ -28,7 +27,7 @@ const arc = (cx: number, cy: number, r: number, from: number, to: number) => {
 /** Schriftgrösse, mit der ein Text in die Breite passt (mittlere Zeichenbreite 0,56) */
 const fit = (text: string, size: number, width: number) => Math.min(size, width / Math.max(1, text.length * 0.56))
 
-export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly hideTitle?: boolean; readonly stats?: readonly Stat[] }
+export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette }
 
 const STAT_NAME: Readonly<Record<Stat, string>> = { min: 'Min', max: 'Max', avg: 'Ø' }
 /** Beispielwerte der Vorschau; auf der Funke kommen sie aus dem Flug */
@@ -37,38 +36,38 @@ const statSample = (v: ValueDef, x: number, s: Stat) => { const y = x * { min: 0
 export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
   const stats = i.stats ?? [], foot = stats.length ? Math.min(18, Math.max(13, i.h * 0.15)) : 0
-  const v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
-  const st = level(x, i.rule), color = st === 'ok' ? COLORS.accent : COLORS[st], mark = st === 'ok' ? COLORS.ok : COLORS[st]
+  const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
+  const st = level(x, i.rule), color = st === 'ok' ? C.value : C[st], mark = st === 'ok' ? C.ok : C[st]
   const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), part = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
   const name = v.name[i.language], label = i.hideTitle ? 0 : Math.min(17, Math.max(11, h * 0.17))
-  const out: DrawItem[] = [{ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: COLORS.tile }]
+  const out: DrawItem[] = [{ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile }]
   const number = formatValue(v, x, i.language), unit = v.time ? '' : unitText(v, i.language), full = unit ? `${number} ${unit}` : number
   // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte, der Titel den Rest
   const head = label || 14, valueSize = fit(full, head * 1.15, (w - 34) / 2), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : w - 24
-  const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + 6, text: name, size: fit(name, label, room0), fill: COLORS.label, anchor, max: room0 })
+  const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + 6, text: name, size: fit(name, label, room0), fill: C.label, anchor, max: room0 })
 
   if (foot) {
     const line = stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, statSample(v, x, s), i.language)}`).join(' · ')
-    out.push({ t: 'text', x: w / 2 + 3, y: i.h - 6, text: line, size: fit(line, foot * 0.86, w - 24), fill: COLORS.label, anchor: 'middle', max: w - 24 })
+    out.push({ t: 'text', x: w / 2 + 3, y: i.h - 6, text: line, size: fit(line, foot * 0.86, w - 24), fill: C.label, anchor: 'middle', max: w - 24 })
   }
   if (i.view === 'ring') {
     // Aussenkante = r × 1,1; oben frei unter dem Titel, unten endet der Bogen bei r × 0,8
     const r = Math.min((w / 2 - 10) / 1.1, (h - label - 20) / 1.92), cy = label + 14 + r * 1.1, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25
     out.push({ t: 'rect', x: 10, y: 3, w: w - 20, h: 4, r: 2, fill: mark })
     if (label) out.push(title('middle'))
-    out.push({ t: 'path', d: arc(w / 2, cy, r, a0, a1), stroke: COLORS.track, width: r * 0.2 })
+    out.push({ t: 'path', d: arc(w / 2, cy, r, a0, a1), stroke: C.track, width: r * 0.2 })
     if (part > 0.01) out.push({ t: 'path', d: arc(w / 2, cy, r, a0, a0 + (a1 - a0) * part), stroke: color, width: r * 0.2 })
     const s = fit(number, r * 0.62, r * 1.45)
-    out.push({ t: 'text', x: w / 2, y: cy + s * 0.35, text: number, size: s, fill: COLORS.text, anchor: 'middle', max: r * 1.5 })
-    if (unit) out.push({ t: 'text', x: w / 2, y: cy + r * 0.72, text: unit, size: Math.max(10, r * 0.2), fill: COLORS.label, anchor: 'middle', max: r })
+    out.push({ t: 'text', x: w / 2, y: cy + s * 0.35, text: number, size: s, fill: C.text, anchor: 'middle', max: r * 1.5 })
+    if (unit) out.push({ t: 'text', x: w / 2, y: cy + r * 0.72, text: unit, size: Math.max(10, r * 0.2), fill: C.label, anchor: 'middle', max: r })
     return out
   }
   out.push({ t: 'rect', x: 4, y: 5, w: 4, h: i.h - 10, r: 2, fill: mark })
   if (label) out.push(title('start'))
   if (i.view === 'status') {
     const s0 = state?.name[i.language] ?? '–', s = fit(s0, h * 0.34, w - 30)
-    out.push({ t: 'text', x: w / 2, y: (h + label) / 2 + s * 0.42, text: s0, size: s, fill: state?.color ?? COLORS.text, anchor: 'middle', max: w - 24 })
+    out.push({ t: 'text', x: w / 2, y: (h + label) / 2 + s * 0.42, text: s0, size: s, fill: state ? readable(state.color, C.tile) : C.text, anchor: 'middle', max: w - 24 })
   } else if (i.view === 'curve') {
     const top = head + 16, bottom = h - 12, n = 40
     const d = [...Array(n + 1).keys()].map((k) => `${k ? 'L' : 'M'} ${(16 + ((w - 30) * k) / n).toFixed(1)} ${(bottom - (bottom - top) * (0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))).toFixed(1)}`).join(' ')
@@ -77,14 +76,14 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const n = Math.min(5, Math.max(1, i.cylinders ?? 2)), b = Math.min(56, (w - 40) / n - 12), top = label + (label ? 20 : 10), hh = h - top - 34, step = (w - 24) / n
     for (let k = 0; k < n; k++) {
       const cx = 14 + step * (k + 0.5), p = Math.min(1, Math.max(0, part - k * 0.03))
-      out.push({ t: 'rect', x: cx - b / 2, y: top, w: b, h: hh, r: 5, fill: COLORS.track }, { t: 'rect', x: cx - b / 2, y: top + hh * (1 - p), w: b, h: hh * p, r: 5, fill: mark })
-      out.push({ t: 'text', x: cx, y: h - 12, text: `${Math.round(x - k * 4)}°`, size: Math.min(18, b * 0.45), fill: COLORS.text, anchor: 'middle', max: step })
+      out.push({ t: 'rect', x: cx - b / 2, y: top, w: b, h: hh, r: 5, fill: C.track }, { t: 'rect', x: cx - b / 2, y: top + hh * (1 - p), w: b, h: hh * p, r: 5, fill: mark })
+      out.push({ t: 'text', x: cx, y: h - 12, text: `${Math.round(x - k * 4)}°`, size: Math.min(18, b * 0.45), fill: C.text, anchor: 'middle', max: step })
     }
   } else {
     const bar = i.view === 'bar', bh = bar ? Math.max(10, h * 0.2) : 0, top = label ? label + 10 : 3, room = h - top - (bar ? bh + 12 : foot ? 0 : 4)
     const s = fit(full, Math.min(room * 0.86, 64), w - 34)
     out.push({ t: 'text', x: w - 12, y: top + room / 2 + s * 0.36, text: full, size: s, fill: color, anchor: 'end', max: w - 28 })
-    if (bar) out.push({ t: 'rect', x: 14, y: h - bh - 9, w: w - 26, h: bh, r: 3, fill: COLORS.track }, { t: 'rect', x: 14, y: h - bh - 9, w: (w - 26) * part, h: bh, r: 3, fill: color })
+    if (bar) out.push({ t: 'rect', x: 14, y: h - bh - 9, w: w - 26, h: bh, r: 3, fill: C.track }, { t: 'rect', x: 14, y: h - bh - 9, w: (w - 26) * part, h: bh, r: 3, fill: color })
   }
   return out
 }
