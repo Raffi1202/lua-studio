@@ -7,6 +7,7 @@ import { LUA_BUILDER_STORE } from './providers'
 
 export const STEPS = ['model', 'equipment', 'template', 'build', 'alarms', 'radio'] as const
 export type Step = (typeof STEPS)[number]
+interface Place { readonly step: Step; readonly page: string | null }
 
 /** Zustand der Seite: offenes Projekt, Schritt, Auswahl. Speichert jede Änderung nach kurzer Pause. */
 @Injectable()
@@ -32,11 +33,16 @@ export class BuilderState {
 
   private readonly waiting = new Map<string, ReturnType<typeof setTimeout>>()
 
+  private places: Record<string, Place> = {}
+  private session = ''
   private readonly ready = signal(false)
   constructor() {
     effect(() => {
-      const text = JSON.stringify({ project: this.openId(), step: this.step(), page: this.pageId() })
-      if (this.ready()) this.store.saveSession?.(text).catch(() => undefined)
+      const id = this.openId(), place = { step: this.step(), page: this.pageId() }
+      if (!this.ready()) return
+      if (id) this.places = { ...this.places, [id]: place }
+      const known = new Set(this.projects().map((p) => p.id)), text = JSON.stringify({ project: id, places: Object.fromEntries(Object.entries(this.places).filter(([k]) => known.has(k))) })
+      if (text !== this.session) this.store.saveSession?.((this.session = text)).catch(() => undefined)
     })
   }
 
@@ -57,12 +63,12 @@ export class BuilderState {
   /** Dort weitermachen, wo zuletzt gearbeitet wurde */
   private async resume(): Promise<void> {
     try {
-      const s = JSON.parse((await this.store.loadSession?.()) ?? 'null') as { project?: string; step?: Step; page?: string } | null
+      const s = JSON.parse((await this.store.loadSession?.()) ?? 'null') as { project?: string; places?: Record<string, Place>; step?: Step; page?: string } | null
+      if (s?.places && typeof s.places === 'object') this.places = { ...s.places }
+      else if (s?.project && s.step) this.places = { [s.project]: { step: s.step, page: s.page ?? null } }
       const p = this.projects().find((x) => x.id === s?.project)
       if (!s || !p || this.openId()) return
       this.open(p.id)
-      if (s.step && STEPS.includes(s.step)) this.step.set(s.step)
-      if (p.pages.some((x) => x.id === s.page)) this.pageId.set(s.page!)
     } catch { /* ohne gültige Angabe beginnt es bei der Projektliste */ }
   }
   create(): void {
@@ -71,7 +77,11 @@ export class BuilderState {
     this.open(p.id)
     this.save(p)
   }
-  open(id: string | null): void { this.openId.set(id); this.step.set('model'); this.pageId.set(null); this.tileId.set(null) }
+  /** Projekt öffnen, und zwar dort, wo zuletzt daran gearbeitet wurde */
+  open(id: string | null): void {
+    const place = id ? this.places[id] : undefined
+    this.openId.set(id); this.step.set(place && STEPS.includes(place.step) ? place.step : 'model'); this.pageId.set(place?.page ?? null); this.tileId.set(null)
+  }
   async delete(id: string): Promise<void> {
     clearTimeout(this.waiting.get(id)); this.waiting.delete(id)
     try { await this.store.remove(id) } catch { this.saveError.set(true); return }

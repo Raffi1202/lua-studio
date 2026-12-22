@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { alarmRule, colorsOf, drawTile, valueDef, type Palette, type Stat, type ViewKind } from '@lua-builder/core'
+import { alarmRule, colorsOf, cylinderCount, drawTile, valueDef, type Palette, type Stat, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 
 @Component({
@@ -29,6 +29,6 @@ export class TileView {
   protected readonly items = computed(() => {
     const v = valueDef(this.value()), p = this.state.project()
     if (!v) return []
-    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: v.sample, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), stats: this.stats(), colors: this.colors() ?? colorsOf(p), cylinders: Number(p?.equipment['cylinders'] ?? 2) })
+    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: v.sample, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), stats: this.stats(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p) })
   })
 }

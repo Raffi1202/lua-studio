@@ -134,3 +134,12 @@ test('Zustände wie «läuft» sind auf jeder Kachelfarbe lesbar', () => {
   for (const tile of [...K.COLOR_SETS.map((s) => s.colors.tile), '#808080', '#40dc6e', '#ff0000', '#0000ff']) for (const v of K.VALUES) for (const l of [v.states, ...Object.values(v.variants ?? {}).map((x) => x.states)]) for (const z of l ?? []) assert.ok(K.contrast(K.readable(z.color, tile), tile) >= 3.5, `${v.id} ${z.name.de} ${tile}`)
   assert.equal(K.readable('rgb(64,220,110)', K.COLORS.tile), 'rgb(64,220,110)')
 })
+test('Alarmgrenzen nie aus einer fremden Modellart, Zwischenstände behalten Namen und gewählten Stand', () => {
+  for (const v of K.VALUES) for (const m of v.models) { const l = K.limitsOf(v, [m]); if (l && !v.limits[m]) assert.deepEqual([l.warn, l.alarm, l.vibration], [null, null, !['electric', 'jet'].includes(m)], `${v.id} ${m}`) }
+  assert.equal(K.limitsOf(K.valueDef('current'), ['heli', 'electric']).warn, 80)
+  let p = K.newProject('n'); const s = p.pages[0].id, a = K.addTile(p, s, 'altitude', 'number')
+  p = K.saveState(a.project, 0); assert.equal(K.saveState(K.setTitle(K.setTitle(p, s, a.tileId, false), s, a.tileId, true), 1).saves.length, 1)
+  for (let i = 1; i < 20; i++) p = K.saveState(K.setColor(p, 'value', '#0000' + String(i + 10)), i)
+  const alt = p.saves.at(-1); p = K.restoreState({ ...p, name: 'neu', template: 'jet-sport' }, alt.id, 99)
+  assert.equal(p.name, 'neu'); assert.equal(p.saves.length, 20); assert.ok(p.saves.includes(alt)); assert.equal(K.cylinderCount({ equipment: { cylinders: 'abc' } }), 2)
+})

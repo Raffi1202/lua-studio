@@ -70,6 +70,15 @@ export function rangeOf(value: ValueDef, models: readonly ModelType[]): readonly
   return r && r.length === 2 && r[1] > r[0] ? [r[0], r[1]] : [0, 100]
 }
 export function limitsOf(value: ValueDef, models: readonly ModelType[]): ValueLimits | undefined {
-  const key = models.find((m) => value.limits[m]) ?? Object.keys(value.limits)[0]
-  return key ? value.limits[key] : undefined
+  const own = models.find((m) => value.limits[m])
+  if (own) return value.limits[own]
+  const any = Object.values(value.limits)[0], m = models.find((x) => value.models.includes(x))
+  // Kennt die gewählte Modellart den Wert, hat aber heute keine Grenze dafür: Alarm möglich, ab Werk aus
+  return any && m ? { below: any.below, warn: null, alarm: null, vibration: VIBRATION[m] ?? any.vibration } : any
+}
+const VIBRATION: Readonly<Record<string, boolean>> = Object.fromEntries(VALUES.flatMap((v) => Object.entries(v.limits).map(([m, l]) => [m, l.vibration])))
+/** Anzahl Säulen der Zylinderanzeige */
+export function cylinderCount(project: Pick<Project, 'equipment'> | null | undefined): number {
+  const q = EQUIPMENT.gas.find((x) => x.id === 'cylinders')
+  return q ? Number(equipmentValue(q, project?.equipment['cylinders'])) : 2
 }

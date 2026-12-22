@@ -90,7 +90,9 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
   const page = project.pages.find((s) => s.id === pageId), tile = page?.tiles.find((t) => t.id === tileId)
   if (!page || !tile) return project
   const merged: Tile = { ...tile, ...change }
-  const next: Tile = hasStats(merged.value, merged.view) ? merged : { ...merged, stats: [] }
+  // Nur wirkliche Angaben behalten, damit «aus und wieder ein» denselben Stand ergibt
+  const { hideTitle, stats, ...rest } = merged
+  const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length && hasStats(merged.value, merged.view) ? { stats } : {}) }
   const [w, h] = minSize(next)
   const nw = Math.max(tile.w, w), nh = Math.max(tile.h, h)
   const area = { x: Math.min(tile.x, GRID.columns - nw), y: Math.min(tile.y, GRID.rows - nh), w: nw, h: nh }
@@ -158,7 +160,10 @@ export function restoreState(project: Project, saveId: string, at: number): Proj
   const save = project.saves?.find((s) => s.id === saveId)
   if (!save || same(save.state, stateOf(project))) return project
   const known = project.saves!.some((s) => same(s.state, stateOf(project)))
-  return { ...save.state, saves: known ? project.saves : saveState(project, at).saves }
+  let saves = known ? project.saves! : saveState(project, at).saves!
+  // Der gewählte Stand bleibt in der Liste, auch wenn er der älteste war
+  if (!saves.includes(save)) saves = [...saves.slice(0, MAX_SAVES - 1), save]
+  return { ...save.state, name: project.name, saves }
 }
 export function removeSave(project: Project, saveId: string): Project { return { ...project, saves: (project.saves ?? []).filter((s) => s.id !== saveId) } }
 

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, linkedSignal, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
 import { colorsOf, removeSave, restoreState, saveState, type Project, type ProjectSave } from '@lua-builder/core'
@@ -21,8 +21,8 @@ import { CARD_STYLES } from './styles'
     .foot { display: flex; justify-content: space-between; margin-top: 22px; } .ok { color: var(--fs-success-fg, #0E8040); font-size: 14px; } .saves { margin-bottom: 18px; } .saves .hint { margin: 10px 0 0; } .save { display: grid; gap: 6px; padding: 10px; background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); font-size: 14px; } .err { color: var(--fs-error-fg, #DC2626); font-size: 14px; } .item { position: relative; display: grid; } .count { color: var(--fs-text-secondary, #5A7292); font-size: 13px; font-weight: 400; }`],
   template: `
   @if (state.saveError()) { <p class="err" role="alert">{{ 'LuaBuilder.SaveError' | translate }}</p> }
-  @if (state.unreadable()) { <div class="note" role="status">{{ 'LuaBuilder.Unreadable' | translate: { count: state.unreadable() } }}</div> }
-  @if (state.dropped()) { <div class="note" role="status">{{ 'LuaBuilder.Dropped' | translate: { count: state.dropped() } }}</div> }
+  @if (state.unreadable()) { <div class="note" role="status">{{ (state.unreadable() === 1 ? 'LuaBuilder.UnreadableOne' : 'LuaBuilder.Unreadable') | translate: { count: state.unreadable() } }}</div> }
+  @if (state.dropped()) { <div class="note" role="status">{{ (state.dropped() === 1 ? 'LuaBuilder.DroppedOne' : 'LuaBuilder.Dropped') | translate: { count: state.dropped() } }}</div> }
   @if (state.project(); as p) {
     <div class="head"><button mat-stroked-button type="button" (click)="state.open(null)">{{ 'LuaBuilder.Projects' | translate }}</button>
       <input [value]="p.name" maxlength="40" [attr.aria-label]="'LuaBuilder.ProjectName' | translate" (input)="rename($event, false)" (change)="rename($event, true)" />
@@ -31,7 +31,7 @@ import { CARD_STYLES } from './styles'
       @if (kept()) { <span class="ok" role="status">{{ 'LuaBuilder.Saves.Done' | translate }}</span> }
       <button mat-button type="button" class="push" (click)="ask.set(p.id)">{{ 'LuaBuilder.DeleteProject' | translate }}</button></div>
     @if (ask() === p.id) { <div class="note" role="alert"><span>{{ 'LuaBuilder.DeleteAsk' | translate: { name: p.name } }}</span><button mat-flat-button type="button" (click)="remove(p)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="ask.set(null)">{{ 'LuaBuilder.No' | translate }}</button></div> }
-    @if (showSaves() && p.saves?.length) { <div class="saves"><div class="cards wide">@for (s of p.saves; track s.id) { <div class="save"><lb-page-preview [tiles]="s.state.pages[0].tiles" [colors]="colors(s.state)" /><b>{{ time(s) }}</b><span class="count">{{ s.state.pages.length }} {{ (s.state.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span><span><button mat-stroked-button type="button" (click)="restore(s)">{{ 'LuaBuilder.Saves.Restore' | translate }}</button><button mat-button type="button" (click)="drop(s)">{{ 'LuaBuilder.Saves.Remove' | translate }}</button></span></div> }</div><p class="hint">{{ 'LuaBuilder.Saves.Hint' | translate }}</p></div> }
+    @if (showSaves() && p.saves?.length) { <div class="saves"><div class="cards wide">@for (s of p.saves; track s.id) { <div class="save"><lb-page-preview [tiles]="s.state.pages[0].tiles" [colors]="colors(s.state)" /><b>{{ time(s) }}</b><span class="count">{{ s.state.pages.length }} {{ (s.state.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span><span>@if (askSave() === s.id) { <button mat-flat-button type="button" (click)="drop(s)">{{ 'LuaBuilder.Saves.RemoveYes' | translate }}</button><button mat-button type="button" (click)="askSave.set(null)">{{ 'LuaBuilder.No' | translate }}</button> } @else { <button mat-stroked-button type="button" (click)="restore(s)">{{ 'LuaBuilder.Saves.Restore' | translate }}</button><button mat-button type="button" (click)="askSave.set(s.id)">{{ 'LuaBuilder.Saves.Remove' | translate }}</button> }</span></div> }</div><p class="hint">{{ 'LuaBuilder.Saves.Hint' | translate }}</p></div> }
     <ol class="steps">@for (s of steps; track s; let i = $index) { <li><button type="button" [class.now]="s === state.step()" [class.past]="i < index()" [attr.aria-current]="s === state.step() ? 'step' : null" (click)="go(s)">{{ i + 1 }}. {{ 'LuaBuilder.Steps.' + s | translate }}</button></li> }</ol>
     @switch (state.step()) { @case ('model') { <lb-step-model /> } @case ('equipment') { <lb-step-equipment /> } @case ('template') { <lb-step-template /> } @case ('build') { <lb-step-build /> } @case ('alarms') { <lb-step-alarms /> } @case ('radio') { <lb-step-radio /> } }
     <div class="foot"><button mat-stroked-button type="button" [disabled]="index() === 0" (click)="go(steps[index() - 1])">{{ 'LuaBuilder.Back' | translate }}</button>@if (index() < steps.length - 1) { <button mat-flat-button type="button" (click)="go(steps[index() + 1])">{{ 'LuaBuilder.Next' | translate }}</button> }</div>
@@ -44,9 +44,11 @@ import { CARD_STYLES } from './styles'
 export class BuilderPage {
   protected readonly state = inject(BuilderState)
   protected readonly steps = STEPS
-  protected readonly ask = signal<string | null>(null)
+  // Offene Rückfragen und Listen gehören zum Projekt und schliessen beim Wechsel
+  protected readonly ask = linkedSignal<string | null, string | null>({ source: this.state.openId, computation: () => null })
+  protected readonly askSave = linkedSignal<string | null, string | null>({ source: this.state.openId, computation: () => null })
   protected readonly colors = colorsOf
-  protected readonly showSaves = signal(false)
+  protected readonly showSaves = linkedSignal<string | null, boolean>({ source: this.state.openId, computation: () => false })
   protected readonly kept = signal(false)
   private keptTimer?: ReturnType<typeof setTimeout>
   protected time(s: ProjectSave): string { return new Date(s.at).toLocaleString(this.state.language() === 'de' ? 'de-CH' : 'en-GB', { dateStyle: 'medium', timeStyle: 'medium' }) }
@@ -61,6 +63,6 @@ export class BuilderPage {
   }
   protected index(): number { return STEPS.indexOf(this.state.step()) }
   protected go(s: Step): void { this.state.tileId.set(null); this.state.step.set(s) }
-  protected rename(e: Event, done: boolean): void { const el = e.target as HTMLInputElement, name = el.value.trim(); if (name) this.state.change((p) => ({ ...p, name })); else if (done) el.value = this.state.project()!.name }
+  protected rename(e: Event, done: boolean): void { const el = e.target as HTMLInputElement, name = done ? el.value.trim() : el.value; if (name.trim()) this.state.change((p) => ({ ...p, name })); else if (done) el.value = this.state.project()!.name }
   protected remove(p: Project): void { this.ask.set(null); void this.state.delete(p.id) }
 }

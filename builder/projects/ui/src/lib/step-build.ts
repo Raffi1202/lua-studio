@@ -33,7 +33,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
       <button type="button" class="chip" (click)="newPage()">+ {{ 'LuaBuilder.Build.AddPage' | translate }}</button>
       @if (state.project()!.pages.length > 1) { <button type="button" class="chip push" (click)="state.page()!.tiles.length ? askDrop.set(true) : dropPage()">{{ 'LuaBuilder.Build.RemovePage' | translate }}</button> }
     </div>
-    @if (askDrop()) { <div class="note" role="alert"><span>{{ 'LuaBuilder.Build.RemovePageAsk' | translate: { count: state.page()!.tiles.length } }}</span><button mat-flat-button type="button" (click)="dropPage()">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="askDrop.set(false)">{{ 'LuaBuilder.No' | translate }}</button></div> }
+    @if (askDrop()) { <div class="note" role="alert"><span>{{ (state.page()!.tiles.length === 1 ? 'LuaBuilder.Build.RemovePageAskOne' : 'LuaBuilder.Build.RemovePageAsk') | translate: { count: state.page()!.tiles.length } }}</span><button mat-flat-button type="button" (click)="dropPage()">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="askDrop.set(false)">{{ 'LuaBuilder.No' | translate }}</button></div> }
     <div #screen class="screen" [class.grid]="drag()" [style.background-color]="colors().background" (pointerdown)="state.tileId.set(null)" (pointermove)="move($event)" (pointerup)="drop()" (pointercancel)="drag.set(null)">
       @for (t of state.page()!.tiles; track t.id) { @let a = areaOf(t);
         <div class="tile" role="button" tabindex="0" [attr.aria-label]="name(t.value)" [class.on]="t.id === state.tileId()" [class.drag]="drag()?.id === t.id" [class.bad]="drag()?.id === t.id && !drag()!.ok"
@@ -120,6 +120,7 @@ export class StepBuild {
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.remove(t); return }
     const s = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[e.key]; if (!s) return
     e.preventDefault()
-    this.state.change((p) => placeTile(p, this.state.page()!.id, t.id, e.shiftKey ? { x: t.x, y: t.y, w: t.w + s[0], h: t.h + s[1] } : { x: t.x + s[0], y: t.y + s[1], w: t.w, h: t.h }))
+    const a = this.state.page()!.tiles.find((x) => x.id === t.id) ?? t // der neueste Stand, auch bei schnellen Tasten
+    this.state.change((p) => placeTile(p, this.state.page()!.id, a.id, e.shiftKey ? { x: a.x, y: a.y, w: a.w + s[0], h: a.h + s[1] } : { x: a.x + s[0], y: a.y + s[1], w: a.w, h: a.h }))
   }
 }
