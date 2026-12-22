@@ -10,9 +10,9 @@ const http = require('http')
 
 function datenOrdner() {
   if (process.env.LUA_STUDIO_DATEN) return process.env.LUA_STUDIO_DATEN
-  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support', 'Lua-Studio')
-  if (process.platform === 'win32') return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Lua-Studio')
-  return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'Lua-Studio')
+  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support', 'Lua V2')
+  if (process.platform === 'win32') return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Lua V2')
+  return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'Lua V2')
 }
 function zugang() {
   const f = path.join(datenOrdner(), 'steuerung.json')

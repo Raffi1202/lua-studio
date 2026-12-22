@@ -1,16 +1,16 @@
 {
-  "name": "lua-studio",
-  "productName": "Lua-Studio",
+  "name": "lua-v2",
+  "productName": "Lua V2",
   "version": "0.18.1",
   "description": "PC app (Mac/Windows) for FrSky Ethos Lua widgets: radio live over USB, set up layout, limits and symbols per model",
   "main": "src/main/main.js",
   "private": true,
   "author": "Raffi1202",
   "license": "GPL-3.0-or-later",
-  "homepage": "https://github.com/Raffi1202/lua-studio",
+  "homepage": "https://github.com/Raffi1202/lua-v2",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Raffi1202/lua-studio.git"
+    "url": "https://github.com/Raffi1202/lua-v2.git"
   },
   "scripts": {
     "start": "electron .",
@@ -19,7 +19,7 @@
     "test:simulator": "node test/simulator-ablauf.js",
     "test:steuerung": "node test/steuerung-ablauf.js",
     "test:oberflaeche": "node test/oberflaeche-ablauf.js",
-    "bauen:mac": "electron-builder --mac -c.directories.output=$HOME/Library/Caches/lua-studio-bau",
+    "bauen:mac": "electron-builder --mac -c.directories.output=$HOME/Library/Caches/lua-v2-bau",
     "bauen:win": "electron-builder --win",
     "anleitung": "electron bau/anleitung-pdf.js",
     "beschreibungen": "node bau/beschreibungen-holen.js"
@@ -32,14 +32,14 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "io.github.raffi1202.lua-studio",
-    "productName": "Lua-Studio",
+    "appId": "io.github.raffi1202.lua-v2",
+    "productName": "Lua V2",
     "copyright": "© 2026 Raffi1202",
     "electronFuses": {
       "runAsNode": false,
       "enableNodeCliInspectArguments": false
     },
-    "artifactName": "Lua-Studio-${version}-${os}-${arch}.${ext}",
+    "artifactName": "Lua-V2-${version}-${os}-${arch}.${ext}",
     "files": [
       "src/**/*",
       "package.json"

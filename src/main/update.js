@@ -1,8 +1,8 @@
 'use strict'
-// Hinweis auf eine neue Version (ab 0.13.0): fragt einmal die öffentliche GitHub-API nach den Releases von Lua-Studio
+// Hinweis auf eine neue Version (ab 0.13.0): fragt einmal die öffentliche GitHub-API nach den Releases von Lua V2
 // (alle veröffentlichten Releases). Gesendet wird nur die normale Anfrage, keine persönlichen Daten. Kein Download, keine Installation.
 
-const QUELLE = 'https://api.github.com/repos/Raffi1202/lua-studio/releases?per_page=10'
+const QUELLE = 'https://api.github.com/repos/Raffi1202/lua-v2/releases?per_page=10'
 
 // «0.12.0» -> [0, 12, 0]; Zusätze nach «-» werden ignoriert
 function teile(v) { return String(v || '').replace(/^v/, '').split('-')[0].split('.').map((x) => parseInt(x, 10) || 0) }
@@ -26,7 +26,7 @@ function neueste(liste) {
 async function pruefen(aktuell, holen = fetch) {
   try {
     const ac = new AbortController(); const zeit = setTimeout(() => ac.abort(), 8000)
-    const r = await holen(QUELLE, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Lua-Studio' }, signal: ac.signal })
+    const r = await holen(QUELLE, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Lua-V2' }, signal: ac.signal })
     clearTimeout(zeit)
     if (!r.ok) return { neu: false, fehler: `http ${r.status}` }
     const n = neueste(await r.json())

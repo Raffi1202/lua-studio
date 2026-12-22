@@ -22,7 +22,7 @@ const { BEFEHL } = require('../geraet/rahmen')
 // Nur für Tests: eigener Datenordner, damit Selbsttests nichts in der echten Ablage anlegen (vor dem Protokoll setzen)
 if (process.env.LUA_STUDIO_DATEN) app.setPath('userData', process.env.LUA_STUDIO_DATEN)
 // Nur ein Programm je Datenordner: Zwei Fenster überschrieben sich gegenseitig die Projekte. Ein zweiter Start holt das erste nach vorn.
-if (!app.requestSingleInstanceLock()) { console.log('Lua-Studio läuft schon'); app.exit(0); process.exit(0) }
+if (!app.requestSingleInstanceLock()) { console.log('Lua V2 läuft schon'); app.exit(0); process.exit(0) }
 app.on('second-instance', () => { if (fenster && !fenster.isDestroyed()) { if (fenster.isMinimized()) fenster.restore(); fenster.show(); fenster.focus() } })
 
 // ---------- Fehlerprotokoll (ab 0.3.3): Kopf je Start, Ereignisse, jeder Fehler mit Stack ----------
@@ -30,7 +30,7 @@ const P = new Fehlerprotokoll({ ordner: path.join(app.getPath('userData'), 'Prot
 const BEFEHL_NAME = Object.fromEntries(Object.entries(BEFEHL).map(([k, v]) => [v, k]))
 function kopfZeilen() {
   return [
-    `Lua-Studio ${VERSION}${app.isPackaged ? '' : ' (Entwicklung)'}, Protokollstufe ${P.stufe}`,
+    `Lua V2 ${VERSION}${app.isPackaged ? '' : ' (Entwicklung)'}, Protokollstufe ${P.stufe}`,
     `System ${os.platform()} ${os.release()} ${os.arch()}${os.platform() === 'darwin' ? ` (macOS ${process.getSystemVersion ? process.getSystemVersion() : '?'})` : ''}`,
     `Electron ${process.versions.electron}, Node ${process.versions.node}, Chrome ${process.versions.chrome}`,
     `Sprache System ${app.isReady() ? app.getLocale() : '?'}, Speicher ${Math.round(os.totalmem() / 1048576)} MB`,
@@ -42,7 +42,7 @@ process.on('uncaughtException', (e) => {
   // Hinweis nur einmal je Start: showErrorBox hält den Hauptprozess an, ein wiederholter Fehler würde die App blockieren
   if (absturzGezeigt) return
   absturzGezeigt = true
-  try { if (app.isReady()) dialog.showErrorBox('Lua-Studio', `${e && e.message || e}\n\nHilfe → Fehlerprotokoll / Help → Error log`) } catch { /* weiter */ }
+  try { if (app.isReady()) dialog.showErrorBox('Lua V2', `${e && e.message || e}\n\nHilfe → Fehlerprotokoll / Help → Error log`) } catch { /* weiter */ }
 })
 process.on('unhandledRejection', (e) => P.fehler('absturz', e instanceof Error ? e : new Error(String(e)), 'unhandledRejection'))
 // Jeder IPC-Aufruf: Fehler mit Stack, Fehlerantworten als Warnung, ausführlich auch Dauer
@@ -81,7 +81,7 @@ function fensterOeffnen() {
     height: 860,
     minWidth: 900,
     minHeight: 600,
-    title: 'Lua-Studio',
+    title: 'Lua V2',
     icon: path.join(__dirname, '..', 'bilder', 'logo-256.png'),   // Fenster-/Taskleisten-Symbol (Windows, Linux); Mac nimmt das .icns der App
     backgroundColor: '#14161a',
     webPreferences: {
@@ -585,7 +585,7 @@ ipcMain.handle('protokoll:support', async () => {
   P.info('protokoll', 'Support-ZIP wird erstellt')
   const stempel = zeit().slice(0, 16).replace(':', '-')
   const ziel = await dialog.showSaveDialog(fenster, {
-    defaultPath: path.join(app.getPath('desktop'), `Lua-Studio Fehlerprotokoll ${stempel}.zip`),
+    defaultPath: path.join(app.getPath('desktop'), `Lua V2 Fehlerprotokoll ${stempel}.zip`),
     filters: [{ name: 'ZIP', extensions: ['zip'] }],
   })
   if (ziel.canceled || !ziel.filePath) return { ok: false, abgebrochen: true }

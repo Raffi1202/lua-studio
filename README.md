@@ -1,6 +1,8 @@
 <img src="bau/logo/lua-studio-logo.svg" alt="Lua-Studio logo" width="96" align="right">
 
-# Lua-Studio
+# Lua V2
+
+Private test copy of Lua-Studio 0.18.1 (state 22.12.2026), fully separate from it. Goal: the look and the technology of the FrSky Suite (Electron, Angular, TypeScript, Angular Material), so it can be built into the Suite.
 
 🇬🇧 English · 🇩🇪 [Deutsch](README.de.md) · Documentation: [Wiki (English)](wiki/Home.md#english)
 
