@@ -1,10 +1,21 @@
 import { limitsOf, templateById, valueDef, viewsFor } from './catalog'
-import type { AlarmRule, Area, ModelType, Page, Project, Tile, ViewKind } from './types'
+import type { AlarmRule, Area, ModelType, Page, Project, Stat, Tile, ViewKind } from './types'
 
 /** Seitenraster: 24 × 12 Felder unter der Kopfleiste. Eine Viertelspalte ist 6 Felder breit. */
 export const GRID = { columns: 24, rows: 12 } as const
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
   number: [4, 2], ring: [4, 4], bar: [5, 2], curve: [6, 3], status: [4, 2], cylinders: [6, 6],
+}
+/** Ohne Titel reicht weniger Platz */
+const MIN_SIZE_PLAIN: Readonly<Record<ViewKind, readonly [number, number]>> = {
+  number: [3, 1], ring: [3, 3], bar: [4, 2], curve: [6, 2], status: [3, 1], cylinders: [6, 5],
+}
+export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'>
+/** Die Zeile mit Min/Max/Ø braucht den Platz eines Titels, alle drei zusammen mindestens sechs Felder Breite */
+export function minSize(t: Look): readonly [number, number] {
+  const n = t.stats?.length ?? 0, [w, h] = (t.hideTitle && !n ? MIN_SIZE_PLAIN : MIN_SIZE)[t.view]
+  // Balken mit Titel und Fusszeile: drei Zeilen, sonst bleibt für die Zahl nichts übrig
+  return [n > 2 ? Math.max(6, w) : w, t.view === 'bar' && n && !t.hideTitle ? 3 : h]
 }
 export const START_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
   number: [6, 3], ring: [6, 6], bar: [6, 3], curve: [12, 6], status: [6, 3], cylinders: [12, 6],
@@ -20,8 +31,8 @@ export function newProject(name: string): Project {
 export function emptyPage(): Page { return { id: newId('s'), name: '', tiles: [] } }
 
 export function overlaps(a: Area, b: Area): boolean { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h }
-export function fits(area: Area, view: ViewKind): boolean {
-  const [w, h] = MIN_SIZE[view]
+export function fits(area: Area, look: Look): boolean {
+  const [w, h] = minSize(look)
   return [area.x, area.y, area.w, area.h].every(Number.isInteger) && area.x >= 0 && area.y >= 0 && area.w >= w && area.h >= h && area.x + area.w <= GRID.columns && area.y + area.h <= GRID.rows
 }
 export function isFree(page: Page, area: Area, except?: string): boolean { return page.tiles.every((t) => t.id === except || !overlaps(t, area)) }
@@ -57,19 +68,33 @@ export function addTile(project: Project, pageId: string, value: string, view: V
 /** Verschieben oder Grösse ändern. Unmögliche Lagen (Rand, Überlappung, zu klein) lassen das Projekt unverändert. */
 export function placeTile(project: Project, pageId: string, tileId: string, area: Area): Project {
   const page = project.pages.find((s) => s.id === pageId), tile = page?.tiles.find((t) => t.id === tileId)
-  if (!page || !tile || !fits(area, tile.view) || !isFree(page, area, tileId)) return project
+  if (!page || !tile || !fits(area, tile) || !isFree(page, area, tileId)) return project
   if (tile.x === area.x && tile.y === area.y && tile.w === area.w && tile.h === area.h) return project
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...t, x: area.x, y: area.y, w: area.w, h: area.h } : t)) }))
 }
 /** Darstellung wechseln; reicht der Platz nicht, wächst die Kachel nach rechts unten oder das Projekt bleibt gleich */
-export function setView(project: Project, pageId: string, tileId: string, view: ViewKind): Project {
+export function setView(project: Project, pageId: string, tileId: string, view: ViewKind): Project { return restyle(project, pageId, tileId, { view }) }
+/** Titel ein- oder ausblenden; beim Einblenden wächst die Kachel, wenn sie dafür zu klein ist */
+export function setTitle(project: Project, pageId: string, tileId: string, show: boolean): Project { return restyle(project, pageId, tileId, { hideTitle: !show }) }
+export const STATS: readonly Stat[] = ['min', 'max', 'avg']
+/** Min/Max/Ø gibt es nur für Messwerte, nicht für Zustände, Zeiten und die Zylinderanzeige */
+export function hasStats(value: string, view: ViewKind): boolean { const v = valueDef(value); return !!v && !v.states && !v.time && view !== 'status' && view !== 'cylinders' }
+export function toggleStat(project: Project, pageId: string, tileId: string, stat: Stat): Project {
+  const tile = project.pages.find((s) => s.id === pageId)?.tiles.find((t) => t.id === tileId)
+  if (!tile || !hasStats(tile.value, tile.view)) return project
+  const on = tile.stats ?? []
+  return restyle(project, pageId, tileId, { stats: STATS.filter((s) => on.includes(s) !== (s === stat)) })
+}
+function restyle(project: Project, pageId: string, tileId: string, change: { readonly view?: ViewKind; readonly hideTitle?: boolean; readonly stats?: readonly Stat[] }): Project {
   const page = project.pages.find((s) => s.id === pageId), tile = page?.tiles.find((t) => t.id === tileId)
   if (!page || !tile) return project
-  const [w, h] = MIN_SIZE[view]
+  const merged: Tile = { ...tile, ...change }
+  const next: Tile = hasStats(merged.value, merged.view) ? merged : { ...merged, stats: [] }
+  const [w, h] = minSize(next)
   const nw = Math.max(tile.w, w), nh = Math.max(tile.h, h)
   const area = { x: Math.min(tile.x, GRID.columns - nw), y: Math.min(tile.y, GRID.rows - nh), w: nw, h: nh }
   if (!isFree(page, area, tileId)) return project
-  return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...t, ...area, view } : t)) }))
+  return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...next, ...area } : t)) }))
 }
 export function removeTile(project: Project, pageId: string, tileId: string): Project {
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.filter((t) => t.id !== tileId) }))
@@ -129,8 +154,9 @@ export function readProject(data: unknown): { project: Project; dropped: number 
     let page: Page = { id: s.id, name: typeof s.name === 'string' ? s.name : '', tiles: [] }
     for (const t of s.tiles) {
       const v = t && valueDef(t.value)
-      if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, t.view) || !isFree(page, t)) { dropped++; continue }
-      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h }] }
+      const stats = v && Array.isArray(t.stats) && hasStats(t.value, t.view) ? STATS.filter((x) => t.stats!.includes(x)) : []
+      if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }) || !isFree(page, t)) { dropped++; continue }
+      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(stats.length ? { stats } : {}) }] }
     }
     pages.push(page)
   }

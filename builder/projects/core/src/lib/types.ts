@@ -42,7 +42,12 @@ export interface EquipmentQuestion {
 
 /** Fläche im Seitenraster (GRID.columns × GRID.rows), unabhängig von der Displaygrösse */
 export interface Area { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
-export interface Tile extends Area { readonly id: string; readonly value: string; readonly view: ViewKind }
+/** Kleine Zeile unten in der Kachel: tiefster, höchster und durchschnittlicher Wert seit dem Zurücksetzen */
+export type Stat = 'min' | 'max' | 'avg'
+export interface Tile extends Area {
+  /** true = ohne Titel; die Anzeige nutzt den Platz. Fehlt die Angabe, steht der Titel da. */
+  readonly hideTitle?: boolean
+  readonly stats?: readonly Stat[]; readonly id: string; readonly value: string; readonly view: ViewKind }
 export interface TemplateTile extends Area { readonly value: string; readonly view: string }
 export interface PageTemplate { readonly id: string; readonly model: string; readonly name: LocalText; readonly tiles: readonly TemplateTile[] }
 

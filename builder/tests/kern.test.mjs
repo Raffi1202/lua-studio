@@ -46,6 +46,28 @@ test('Verschieben: Rand, Überlappung und Mindestgrösse', () => {
   assert.equal(setze(a.tileId, 7, 0, 6, 3), p); assert.equal(setze(a.tileId, 19, 0, 6, 3), p); assert.equal(setze(a.tileId, 0, 0, 1, 1), p); assert.equal(setze(a.tileId, 0.5, 5, 6, 3), p)
   assert.equal(setze(a.tileId, 18, 9, 6, 3).pages[0].tiles[0].x, 18)
 })
+test('Titel ausblenden: weg aus der Zeichnung, kleinere Mindestgrösse, bleibt gespeichert, wächst beim Einblenden', () => {
+  let p = K.newProject('x'); const s = p.pages[0].id, a = K.addTile(p, s, 'altitude', 'number'), k = (q) => q.pages[0].tiles[0]
+  p = K.setTitle(a.project, s, a.tileId, false); p = K.placeTile(p, s, a.tileId, { x: 0, y: 11, w: 3, h: 1 }); assert.equal(k(p).h, 1)
+  const r = K.readProject(JSON.parse(JSON.stringify(p))); assert.equal(r.dropped, 0); assert.deepEqual(r.project, p)
+  p = K.setTitle(p, s, a.tileId, true); assert.deepEqual([k(p).x, k(p).y, k(p).w, k(p).h], [0, 10, 4, 2])
+})
+test('Jede Kachel in Mindestgrösse: alle Texte lesbar und in der Kachel, mit und ohne Titel, mit und ohne Min/Max/Ø', () => {
+  for (const v of K.VALUES) for (const view of K.viewsFor(v)) for (const hideTitle of [false, true]) for (const stats of K.hasStats(v.id, view) ? [[], ['min'], ['min', 'max'], ['min', 'max', 'avg']] : [[]]) for (const language of ['de', 'en']) {
+    const [w, h] = K.minSize({ view, hideTitle, stats }), hh = h * 33 - 6, wo = `${v.id} ${view} ${hideTitle} ${stats}`
+    const items = K.drawTile({ value: v, view, w: w * 33 - 6, h: hh, x: v.sample, models: [], language, hideTitle, stats })
+    if (hideTitle) assert.ok(!items.some((i) => i.t === 'text' && i.text === v.name[language] && v.name[language] !== v.states?.[0].name[language]), wo)
+    if (stats.length) assert.ok(items.some((i) => i.t === 'text' && i.y === hh - 6 && /^(Min|Max|Ø) /.test(i.text)), wo)
+    for (const i of items) if (i.t === 'text') assert.ok(i.size >= 7 && i.y <= hh && i.y - i.size * 0.75 >= 0, `${wo} ${JSON.stringify(i)}`)
+  }
+})
+test('Min/Max/Ø: umschalten, Reihenfolge, speichern, nicht bei Zeiten und Zuständen', () => {
+  const p = K.newProject('x'), s = p.pages[0].id, a = K.addTile(p, s, 'altitude', 'number')
+  let q = K.toggleStat(K.toggleStat(a.project, s, a.tileId, 'avg'), s, a.tileId, 'min'); assert.deepEqual(q.pages[0].tiles[0].stats, ['min', 'avg'])
+  assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))).project, q)
+  q = K.toggleStat(q, s, a.tileId, 'min'); assert.deepEqual(q.pages[0].tiles[0].stats, ['avg'])
+  for (const v of K.VALUES.filter((v) => v.time || v.states)) assert.equal(K.hasStats(v.id, K.viewsFor(v)[0]), false)
+})
 test('Mehrere Modellarten; «frei» steht allein', () => {
   let p = K.newProject('x')
   p = K.toggleModel(K.toggleModel(p, 'jet'), 'glider'); assert.deepEqual(p.models, ['jet', 'glider'])
