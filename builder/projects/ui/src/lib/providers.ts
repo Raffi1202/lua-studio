@@ -1,5 +1,5 @@
 import { InjectionToken, inject, makeEnvironmentProviders, provideEnvironmentInitializer, type EnvironmentProviders } from '@angular/core'
-import { TranslateService } from '@ngx-translate/core'
+import { TranslateService, TranslateStore } from '@ngx-translate/core'
 import type { ProjectStore, RadioPort } from '@lua-builder/core'
 import { LUA_BUILDER_TRANSLATIONS } from './translations'
 
@@ -14,8 +14,15 @@ export function provideLuaBuilder(options: LuaBuilderOptions): EnvironmentProvid
     { provide: LUA_BUILDER_STORE, useFactory: options.store },
     { provide: LUA_BUILDER_RADIO, useFactory: options.radio ?? (() => null) },
     provideEnvironmentInitializer(() => {
-      const translate = inject(TranslateService)
-      for (const [language, texts] of Object.entries(LUA_BUILDER_TRANSLATIONS)) translate.setTranslation(language, { LuaBuilder: texts }, true)
+      // ngx-translate lädt eine Sprache nur, solange für sie noch gar nichts gesetzt ist. Darum kommen die eigenen Texte erst
+      // dazu, wenn die Sprachdatei der Anwendung da ist, und nach jedem Neuladen wieder.
+      const translate = inject(TranslateService), store = inject(TranslateStore)
+      const add = (language: string) => {
+        const texts = LUA_BUILDER_TRANSLATIONS[language.split(/[-_]/)[0].toLowerCase() as 'de' | 'en']
+        if (texts && store.hasTranslationFor(language) && !store.getTranslations(language)['LuaBuilder']) translate.setTranslation(language, { LuaBuilder: texts }, true)
+      }
+      translate.onTranslationChange.subscribe((e) => add(e.lang))
+      translate.getLangs().forEach(add)
     }),
   ])
 }

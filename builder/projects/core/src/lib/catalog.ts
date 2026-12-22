@@ -14,6 +14,26 @@ export const MODEL_TYPES: readonly { readonly id: ModelType; readonly name: Loca
 const BY_ID = new Map(VALUES.map((v) => [v.id, v]))
 export function valueDef(id: string): ValueDef | undefined { return BY_ID.get(id) }
 
+/** Wert mit den Zuständen und Kommastellen der ersten gewählten Modellart, die ihn kennt */
+export function forModels(value: ValueDef, models: readonly ModelType[]): ValueDef {
+  const m = models.find((x) => value.models.includes(x)), o = m && value.variants?.[m]
+  return o ? { ...value, ...o } : value
+}
+
+export interface EquipmentGroup { readonly id: string; readonly name: LocalText; readonly questions: readonly EquipmentQuestion[] }
+/** Dieselben Fragen nach Modellart gruppiert, zuletzt der Empfang */
+export function equipmentGroups(project: Pick<Project, 'models' | 'equipment'>): EquipmentGroup[] {
+  const shown = equipmentQuestions(project)
+  return [...MODEL_TYPES.map((m) => ({ id: m.id as string, name: m.name, list: EQUIPMENT[m.id] })), { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, list: RECEIVER_EQUIPMENT }]
+    .map((g) => ({ id: g.id, name: g.name, questions: g.list.filter((q) => shown.includes(q)) })).filter((g) => g.questions.length)
+}
+/** Gültige Antwort auf eine Frage: gespeicherter Wert, sonst die Vorgabe. Zahlen bleiben ganz und in den Grenzen. */
+export function equipmentValue(q: EquipmentQuestion, saved: unknown): string | number {
+  if (q.options) return q.options.some((o) => o.value === String(saved)) ? String(saved) : q.initial
+  const x = saved === undefined || saved === '' ? NaN : Number(saved)
+  return Number.isFinite(x) ? Math.min(q.max ?? Infinity, Math.max(q.min ?? -Infinity, Math.round(x))) : q.initial
+}
+
 /** Ausrüstungsfragen für die gewählten Modellarten, ohne die gerade nicht zutreffenden */
 export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'>): EquipmentQuestion[] {
   const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT]

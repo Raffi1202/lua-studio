@@ -15,6 +15,9 @@ export interface ProjectStore {
   list(): Promise<readonly { readonly id: string; readonly text: string }[]>
   save(id: string, text: string): Promise<void>
   remove(id: string): Promise<void>
+  /** Wo zuletzt gearbeitet wurde (Projekt, Schritt, Seite); darf fehlen */
+  loadSession?(): Promise<string | null>
+  saveSession?(text: string): Promise<void>
 }
 /** Eigener Ordner auf der Funke, getrennt von Lua-Studio (dort «/scripts/studio») */
 export const RADIO_FOLDER = '/scripts/luabuilder'

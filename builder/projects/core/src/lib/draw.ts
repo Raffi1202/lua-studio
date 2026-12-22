@@ -1,4 +1,4 @@
-import { rangeOf } from './catalog'
+import { forModels, rangeOf } from './catalog'
 import type { AlarmRule, Language, ModelType, Stat, ValueDef, ViewKind } from './types'
 
 /** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
@@ -37,14 +37,16 @@ const statSample = (v: ValueDef, x: number, s: Stat) => { const y = x * { min: 0
 export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
   const stats = i.stats ?? [], foot = stats.length ? Math.min(18, Math.max(13, i.h * 0.15)) : 0
-  const { value: v, w, x } = i, h = i.h - foot
+  const v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
   const st = level(x, i.rule), color = st === 'ok' ? COLORS.accent : COLORS[st], mark = st === 'ok' ? COLORS.ok : COLORS[st]
-  const state = v.states?.find((s) => s.value === x) ?? v.states?.[0]
+  const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), part = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
   const name = v.name[i.language], label = i.hideTitle ? 0 : Math.min(17, Math.max(11, h * 0.17))
   const out: DrawItem[] = [{ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: COLORS.tile }]
-  const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + 6, text: name, size: fit(name, label, w - 24), fill: COLORS.label, anchor, max: w - 24 })
   const number = formatValue(v, x, i.language), unit = v.time ? '' : unitText(v, i.language), full = unit ? `${number} ${unit}` : number
+  // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte, der Titel den Rest
+  const head = label || 14, valueSize = fit(full, head * 1.15, (w - 34) / 2), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : w - 24
+  const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + 6, text: name, size: fit(name, label, room0), fill: COLORS.label, anchor, max: room0 })
 
   if (foot) {
     const line = stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, statSample(v, x, s), i.language)}`).join(' · ')
@@ -68,9 +70,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const s0 = state?.name[i.language] ?? '–', s = fit(s0, h * 0.34, w - 30)
     out.push({ t: 'text', x: w / 2, y: (h + label) / 2 + s * 0.42, text: s0, size: s, fill: state?.color ?? COLORS.text, anchor: 'middle', max: w - 24 })
   } else if (i.view === 'curve') {
-    const head = label || 14, top = head + 16, bottom = h - 12, n = 40
+    const top = head + 16, bottom = h - 12, n = 40
     const d = [...Array(n + 1).keys()].map((k) => `${k ? 'L' : 'M'} ${(16 + ((w - 30) * k) / n).toFixed(1)} ${(bottom - (bottom - top) * (0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))).toFixed(1)}`).join(' ')
-    out.push({ t: 'path', d, stroke: color, width: 2.5 }, { t: 'text', x: w - 12, y: head + 8, text: full, size: head * 1.15, fill: color, anchor: 'end', max: w / 2 })
+    out.push({ t: 'path', d, stroke: color, width: 2.5 }, { t: 'text', x: w - 12, y: head + 8, text: full, size: valueSize, fill: color, anchor: 'end', max: w / 2 })
   } else if (i.view === 'cylinders') {
     const n = Math.min(5, Math.max(1, i.cylinders ?? 2)), b = Math.min(56, (w - 40) / n - 12), top = label + (label ? 20 : 10), hh = h - top - 34, step = (w - 24) / n
     for (let k = 0; k < n; k++) {

@@ -9,8 +9,10 @@ export const CARD_STYLES = `
   .card:hover { border-color: var(--fs-text-muted, #9AB0CA); } .card.on { border-color: var(--fs-brand, #2563EB); background: var(--fs-primary-soft, #EDF1F7); }
   .pic { height: 104px; display: grid; place-items: center; } .pic lb-tile { height: 104px; max-width: 100%; } .plus { font-size: 54px; line-height: 1; color: var(--fs-text-secondary, #5A7292); }
   .name { font-weight: 500; font-size: 14px; }
-  button:focus-visible, input:focus-visible { outline: 3px solid var(--fs-brand-hover, #5FA0F8); outline-offset: 2px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--fs-brand-hover, #5FA0F8); outline-offset: 2px; }
   fieldset { border: 0; padding: 0; margin: 0 0 18px; } legend { padding: 0; margin-bottom: 6px; font-weight: 500; font-size: 14px; }
+  h3 { font-size: 15px; font-weight: 600; margin: 22px 0 10px; padding-top: 12px; border-top: 1px solid var(--fs-border, #d9d9d9); }
+  .group { display: flex; flex-wrap: wrap; gap: 0 14px; } .group fieldset { flex: 1 0 100%; min-width: 0; } .group .compact { flex: 0 0 125px; margin-bottom: 12px; } select { font: inherit; font-size: 14px; width: 100%; padding: 8px 6px; color: inherit; background: var(--fs-field-fill, #fff); border: 1px solid var(--fs-field-border, #d9d9d9); border-radius: var(--fs-field-radius, 4px); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { font: 500 14px/1.2 inherit; font-family: inherit; padding: 9px 14px; border: 1px solid var(--fs-border, #d9d9d9); border-radius: 6px; background: var(--fs-bg-card, #fff); color: var(--fs-text-primary, #1B2844); cursor: pointer; }
   .chip:hover { border-color: var(--fs-brand, #2563EB); } .chip.on { background: var(--fs-brand, #2563EB); border-color: var(--fs-brand, #2563EB); color: #fff; }

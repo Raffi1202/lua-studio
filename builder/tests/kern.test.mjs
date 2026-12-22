@@ -89,3 +89,35 @@ test('Kaputte Projektdateien', () => {
   const r = K.readProject({ ...p, models: ['jet', 'quatsch'], alarms: [null, { value: 'gibtsnicht' }], pages: [null, { id: 's', tiles: [null, { id: 'a', value: '?', view: 'number', x: 0, y: 0, w: 6, h: 3 }, { id: 'b', value: 'altitude', view: 'number', x: 'a', y: 0, w: 6, h: 3 }] }] })
   assert.equal(r.dropped, 4); assert.deepEqual(r.project.models, ['jet']); assert.equal(r.project.pages.length, 1)
 })
+test('Vorgaben wie in den heutigen Luas: ausgeschaltete Grenzen, Vibration, Zustände und Kommastellen je Modellart', () => {
+  const g = (id, m) => K.limitsOf(K.valueDef(id), [m])
+  for (const id of ['bec', 'usedMah']) assert.deepEqual([g(id, 'heli').warn, g(id, 'heli').alarm], [null, null], id)
+  for (const v of K.VALUES) for (const [m, l] of Object.entries(v.limits)) assert.equal(l.vibration, !['electric', 'jet'].includes(m), `${v.id} ${m}`)
+  assert.deepEqual([g('vfr24', 'glider').warn, g('rxVfr', 'glider').alarm], [70, 50])
+  const motor = K.valueDef('motorState'); assert.equal(K.forModels(motor, ['electric']).states.length, 2); assert.equal(K.forModels(motor, ['glider']).states.at(-1).name.de, 'LÄUFT')
+  assert.equal(K.forModels(K.valueDef('packVoltage'), ['gas']).decimals, 2)
+})
+test('Ausrüstung: nach Modellart gruppiert, Flugphase nur bei Bedarf, ungültige Antworten werden zur Vorgabe', () => {
+  const ids = (p) => K.equipmentGroups(p).map((x) => x.id)
+  assert.deepEqual(ids({ models: ['heli', 'electric'], equipment: {} }), ['electric', 'heli', 'receiver'])
+  const dlg = (e) => K.equipmentQuestions({ models: ['dlg'], equipment: e }).some((q) => q.id === 'launchPhase')
+  assert.equal(dlg({}), false); assert.equal(dlg({ launchEnd: '3' }), true)
+  const q = K.equipmentQuestions({ models: ['electric', 'jet'], equipment: {} }), f = (id) => q.find((x) => x.id === id)
+  assert.equal(K.equipmentValue(f('cells'), 2.5), 3); assert.equal(K.equipmentValue(f('jetTank'), -5), 0); assert.equal(K.equipmentValue(f('turbine'), 'quatsch'), 'maker:0'); assert.equal(K.equipmentValue(f('capacity'), ''), 4500)
+})
+test('Kurve: Titel und Wert überlappen nie', () => {
+  for (const v of K.VALUES) if (K.viewsFor(v).includes('curve')) for (const language of ['de', 'en']) {
+    const [a, b] = K.drawTile({ value: v, view: 'curve', w: 192, h: 93, x: v.sample, models: [], language }).filter((i) => i.t === 'text')
+    assert.ok(14 + a.text.length * 0.56 * a.size <= 180 - b.text.length * 0.56 * b.size, `${v.id} ${language}`)
+  }
+})
+test('Zwischenstände: festhalten, zurückholen ohne Verlust, höchstens 20, speichern', () => {
+  let p = K.newProject('x'); const s = p.pages[0].id
+  p = K.saveState(p, 1); assert.equal(K.saveState(p, 2), p)
+  p = K.addTile(p, s, 'altitude', 'number').project; const mit = p.pages
+  p = K.restoreState(p, p.saves[0].id, 3); assert.equal(p.pages[0].tiles.length, 0); assert.equal(p.saves.length, 2)
+  p = K.restoreState(p, p.saves[0].id, 4); assert.deepEqual(p.pages, mit); assert.equal(p.saves.length, 2)
+  const r = K.readProject(JSON.parse(JSON.stringify(p))); assert.equal(r.dropped, 0); assert.deepEqual(r.project, p)
+  for (let i = 0; i < 30; i++) p = K.saveState({ ...p, name: 'n' + i }, i); assert.equal(p.saves.length, 20); assert.equal(p.saves[0].state.name, 'n29')
+  assert.equal(K.removeSave(p, p.saves[0].id).saves.length, 19)
+})

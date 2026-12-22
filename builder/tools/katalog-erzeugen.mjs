@@ -90,6 +90,8 @@ const W = {
   ignition: { s: 1, q: gas('zuendung') },
 }
 const wert = (lua, s) => { const w = L[lua].werte.find((x) => x.s === s); if (!w) throw new Error(`${lua}: Wert ${s} fehlt`); return w }
+// Vibration ab Werk: Angabe am Grenzwert, sonst die Einstellung des Luas
+const vibriert = (l, g) => (g && typeof g.vibration === 'boolean' ? g.vibration : (L[l].einstellungen.find((e) => e.s === 'vibration') || { werk: true }).werk)
 const benutzt = new Set()
 const values = Object.entries(W).map(([id, d]) => {
   const qs = Object.entries(d.q), [l0, s0] = qs[0], w0 = wert(l0, s0)
@@ -99,12 +101,27 @@ const values = Object.entries(W).map(([id, d]) => {
     const w = wert(l, s), g = (L[l].standard.grenzen || {})['lua:' + s]
     if ((w.einheit || '') !== v.unit) throw new Error(`${id}: Einheit verschieden (${l} ${w.einheit} / ${v.unit})`)
     if (Number.isFinite(w.min) && !v.ranges[ART[l]]) v.ranges[ART[l]] = [w.min, w.max]
-    if (w.grenzeRichtung && !v.limits[ART[l]]) v.limits[ART[l]] = { below: w.grenzeRichtung === 'unter', warn: g && g.warnung !== undefined ? g.warnung : null, alarm: g && g.alarm !== undefined ? g.alarm : null }
+    if (w.grenzeRichtung && !v.limits[ART[l]]) v.limits[ART[l]] = { below: w.grenzeRichtung === 'unter', warn: g && !g.aus && g.warnung !== undefined ? g.warnung : null, alarm: g && !g.aus && g.alarm !== undefined ? g.alarm : null, vibration: vibriert(l, g) }
   }
-  if (w0.zustaende) v.states = w0.zustaende.map((z) => ({ value: z.wert, name: { de: z.de, en: z.en }, color: 'rgb(' + z.farbe.join(',') + ')' }))
+  const zustaende = (w) => w.zustaende && w.zustaende.map((z) => ({ value: z.wert, name: { de: z.de, en: z.en }, color: 'rgb(' + z.farbe.join(',') + ')' }))
+  if (w0.zustaende) v.states = zustaende(w0)
+  // Weichen Zustände oder Kommastellen einer Modellart ab, stehen sie einzeln da
+  for (const [l, s] of qs.slice(1)) {
+    const w = wert(l, s), z = zustaende(w), o = {}
+    if (!!z !== !!v.states) throw new Error(`${id}: Zustände nur in einem Teil der Luas (${l})`)
+    if (z && JSON.stringify(z) !== JSON.stringify(v.states)) o.states = z
+    if ((w.stellen || 0) !== v.decimals) o.decimals = w.stellen || 0
+    if (Object.keys(o).length && ART[l] !== ART[l0]) v.variants = { ...v.variants, [ART[l]]: { ...(v.variants || {})[ART[l]], ...o } }
+  }
   if (w0.zeit || w0.einheit === 's') v.time = true
   return v
 })
+// Glider warnt bei VFR je Band und auf RX VFR über Einstellungen statt über Grenzen am Wert
+const einst = (l, s) => L[l].einstellungen.find((e) => e.s === s).werk
+for (const [id, warn, alarm] of [['vfr24', einst('glider', 'vfr_w'), null], ['vfr900', einst('glider', 'vfr_w'), null], ['rxVfr', null, einst('glider', 'vfr_a')]]) {
+  const v = values.find((x) => x.id === id); if (!v) throw new Error(id + ' fehlt')
+  v.limits.glider = { below: true, warn, alarm, vibration: vibriert('glider') }
+}
 const fehlt = Object.entries(L).flatMap(([l, d]) => d.werte.map((w) => l + ':' + w.s)).filter((x) => !benutzt.has(x))
 if (fehlt.length) throw new Error('Nicht zugeordnet: ' + fehlt.join(', '))
 
@@ -133,7 +150,9 @@ const equipment = {
     { id: 'turbines', name: t('Anzahl Turbinen', 'Number of turbines'), kind: 'choice', initial: '1', options: opt([['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']]), legacy: {} },
     wahl('ecuBatteryType', 'jet', 'ecu_art'), wahl('ecuCells', 'jet', 'ecu_zellen'), wahl('jetTank', 'jet', 'tank', { step: 100 })],
   glider: [wahl('gliderKind', 'glider', 'modell'), wahl('releaseSource', 'glider', 'ak_quelle'), wahl('gliderCapacity', 'glider', 'kap', { step: 100, when: ['gliderKind', '2'] })],
-  dlg: [wahl('launchDetection', 'dlg', 'start_art'), wahl('landingDetection', 'dlg', 'land_art'), wahl('launchEnd', 'dlg', 'wurf_ende'), wahl('task', 'dlg', 'aufgabe')],
+  dlg: [wahl('launchDetection', 'dlg', 'start_art'), wahl('landingDetection', 'dlg', 'land_art'), wahl('launchEnd', 'dlg', 'wurf_ende'), wahl('launchPhase', 'dlg', 'wurf_phase', { when: ['launchEnd', '3'] }), wahl('task', 'dlg', 'aufgabe'), wahl('pokerTarget', 'dlg', 'poker_ziel', { step: 5 }),
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ ...wahl('phaseColor' + n, 'dlg', 'fp' + n, { name: t(`Phase ${n}: Farbe`, `Mode ${n}: colour`) }), compact: true })),
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ ...wahl('phaseVoice' + n, 'dlg', 'pa' + n, { name: t(`Phase ${n}: Ansage`, `Mode ${n}: voice`) }), compact: true }))],
   gas: [{ id: 'engineKind', name: t('Gemischaufbereitung', 'Fuel system'), kind: 'choice', initial: 'ecu', options: opt([['ecu', 'ECU / Einspritzer', 'ECU / injection'], ['carb', 'Vergaser', 'Carburettor']]), legacy: {} },
     wahl('cylinders', 'gas_ecu', 'zyl_anz'), wahl('gasTank', 'gas_ecu', 'tank', { step: 100 })],
   free: [],

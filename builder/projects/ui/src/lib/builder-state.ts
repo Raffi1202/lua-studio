@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core'
+import { Injectable, computed, effect, inject, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateService } from '@ngx-translate/core'
 import { map, startWith } from 'rxjs'
@@ -22,6 +22,7 @@ export class BuilderState {
   readonly tileId = signal<string | null>(null)
   readonly saveError = signal(false)
   readonly dropped = signal(0)
+  readonly unreadable = signal(0)
 
   readonly project = computed(() => this.projects().find((p) => p.id === this.openId()) ?? null)
   readonly page = computed(() => { const p = this.project(); return p ? p.pages.find((s) => s.id === this.pageId()) ?? p.pages[0] : null })
@@ -31,16 +32,38 @@ export class BuilderState {
 
   private readonly waiting = new Map<string, ReturnType<typeof setTimeout>>()
 
+  private readonly ready = signal(false)
+  constructor() {
+    effect(() => {
+      const text = JSON.stringify({ project: this.openId(), step: this.step(), page: this.pageId() })
+      if (this.ready()) this.store.saveSession?.(text).catch(() => undefined)
+    })
+  }
+
   text(t: LocalText): string { return t[this.language()] }
 
   async start(): Promise<void> {
     try {
       const list = await this.store.list()
       let dropped = 0
-      const projects = list.flatMap((e) => { try { const r = readProject(JSON.parse(e.text)); if (r) { dropped += r.dropped; return [r.project] } } catch { /* unlesbar: bleibt in der Ablage unberührt */ } return [] })
+      const projects = list.flatMap((e) => { try { const r = readProject(JSON.parse(e.text)); if (r) { dropped += r.dropped; return [{ ...r.project, id: e.id }] } } catch { /* unlesbar: bleibt in der Ablage unberührt */ } return [] })
       this.projects.set(projects)
       this.dropped.set(dropped)
+      this.unreadable.set(list.length - projects.length)
     } catch { this.saveError.set(true) }
+    await this.resume()
+    this.ready.set(true)
+  }
+  /** Dort weitermachen, wo zuletzt gearbeitet wurde */
+  private async resume(): Promise<void> {
+    try {
+      const s = JSON.parse((await this.store.loadSession?.()) ?? 'null') as { project?: string; step?: Step; page?: string } | null
+      const p = this.projects().find((x) => x.id === s?.project)
+      if (!s || !p || this.openId()) return
+      this.open(p.id)
+      if (s.step && STEPS.includes(s.step)) this.step.set(s.step)
+      if (p.pages.some((x) => x.id === s.page)) this.pageId.set(s.page!)
+    } catch { /* ohne gültige Angabe beginnt es bei der Projektliste */ }
   }
   create(): void {
     const p = newProject(this.translate.instant('LuaBuilder.Untitled'))

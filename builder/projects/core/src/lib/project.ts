@@ -1,5 +1,5 @@
 import { limitsOf, templateById, valueDef, viewsFor } from './catalog'
-import type { AlarmRule, Area, ModelType, Page, Project, Stat, Tile, ViewKind } from './types'
+import type { AlarmRule, Area, ModelType, Page, Project, ProjectSave, ProjectState, Stat, Tile, ViewKind } from './types'
 
 /** Seitenraster: 24 × 12 Felder unter der Kopfleiste. Eine Viertelspalte ist 6 Felder breit. */
 export const GRID = { columns: 24, rows: 12 } as const
@@ -133,7 +133,7 @@ export function alarmRule(project: Project, value: string): AlarmRule | undefine
   const own = project.alarms.find((a) => a.value === value)
   if (own) return own
   const v = valueDef(value), l = v && limitsOf(v, project.models)
-  return l && { value, below: l.below, warn: l.warn, alarm: l.alarm, color: true, sound: true, speech: true, vibration: false }
+  return l && { value, below: l.below, warn: l.warn, alarm: l.alarm, color: true, sound: true, speech: true, vibration: l.vibration }
 }
 export function setAlarm(project: Project, rule: AlarmRule): Project {
   return { ...project, alarms: [...project.alarms.filter((a) => a.value !== rule.value), rule] }
@@ -142,6 +142,24 @@ export function setAlarm(project: Project, rule: AlarmRule): Project {
 export function alarmOrderWrong(rule: AlarmRule): boolean {
   return rule.warn !== null && rule.alarm !== null && (rule.below ? rule.warn < rule.alarm : rule.warn > rule.alarm)
 }
+
+export const MAX_SAVES = 20
+const stateOf = (p: Project): ProjectState => { const { saves: _, ...state } = p; return state }
+const same = (a: ProjectState, b: ProjectState) => JSON.stringify(a) === JSON.stringify(b)
+/** Jetzigen Stand festhalten. Ist er schon der neueste Zwischenstand, bleibt alles gleich. Mehr als 20 werden nicht behalten. */
+export function saveState(project: Project, at: number): Project {
+  const state = stateOf(project), saves = project.saves ?? []
+  if (saves[0] && same(saves[0].state, state)) return project
+  return { ...project, saves: [{ id: newId('z'), at, state }, ...saves].slice(0, MAX_SAVES) }
+}
+/** Zwischenstand zurückholen. Der jetzige Stand wird vorher selbst festgehalten, damit nichts verloren geht. */
+export function restoreState(project: Project, saveId: string, at: number): Project {
+  const save = project.saves?.find((s) => s.id === saveId)
+  if (!save || same(save.state, stateOf(project))) return project
+  const known = project.saves!.some((s) => same(s.state, stateOf(project)))
+  return { ...save.state, saves: known ? project.saves : saveState(project, at).saves }
+}
+export function removeSave(project: Project, saveId: string): Project { return { ...project, saves: (project.saves ?? []).filter((s) => s.id !== saveId) } }
 
 /** Projektdatei prüfen und übernehmen. Unbekannte Werte und unmögliche Kacheln fallen weg und werden gezählt. */
 export function readProject(data: unknown): { project: Project; dropped: number } | null {
@@ -164,8 +182,13 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   const known: readonly string[] = ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas', 'free']
   const alarms = (Array.isArray(o.alarms) ? o.alarms : []).filter((a) => a && valueDef(a.value)).map((a) => ({ value: a.value, below: !!a.below, warn: num(a.warn), alarm: num(a.alarm), color: a.color !== false, sound: a.sound !== false, speech: a.speech !== false, vibration: !!a.vibration }))
   const equipment = Object.fromEntries(Object.entries(o.equipment && typeof o.equipment === 'object' ? o.equipment : {}).filter(([, x]) => typeof x === 'string' || num(x) !== null))
+  const saves: ProjectSave[] = []
+  for (const s of Array.isArray(o.saves) ? o.saves : []) {
+    const r = s && typeof s.id === 'string' && num(s.at) !== null ? readProject({ ...s.state, saves: undefined }) : null
+    if (r) saves.push({ id: s.id, at: s.at, state: { ...stateOf(r.project), id: o.id } }); else dropped++
+  }
   return {
-    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms },
+    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(saves.length ? { saves } : {}) },
     dropped,
   }
 }

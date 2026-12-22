@@ -35,17 +35,20 @@ export const VALUES: readonly ValueDef[] = [
    "electric": {
     "below": true,
     "warn": 30,
-    "alarm": 20
+    "alarm": 20,
+    "vibration": false
    },
    "heli": {
     "below": true,
     "warn": 35,
-    "alarm": 25
+    "alarm": 25,
+    "vibration": true
    },
    "glider": {
     "below": true,
     "warn": 30,
-    "alarm": 20
+    "alarm": 20,
+    "vibration": true
    }
   },
   "legacy": {
@@ -116,22 +119,26 @@ export const VALUES: readonly ValueDef[] = [
    "electric": {
     "below": true,
     "warn": 3.5,
-    "alarm": 3.3
+    "alarm": 3.3,
+    "vibration": false
    },
    "heli": {
     "below": true,
     "warn": 3.6,
-    "alarm": 3.5
+    "alarm": 3.5,
+    "vibration": true
    },
    "glider": {
     "below": true,
     "warn": 3.1,
-    "alarm": 2.9
+    "alarm": 2.9,
+    "vibration": true
    },
    "gas": {
     "below": true,
     "warn": 3.5,
-    "alarm": 3.3
+    "alarm": 3.3,
+    "vibration": true
    }
   },
   "legacy": {
@@ -175,12 +182,14 @@ export const VALUES: readonly ValueDef[] = [
    "glider": {
     "below": true,
     "warn": 3.5,
-    "alarm": 3.3
+    "alarm": 3.3,
+    "vibration": true
    },
    "gas": {
     "below": true,
     "warn": 3.5,
-    "alarm": 3.3
+    "alarm": 3.3,
+    "vibration": true
    }
   },
   "legacy": {
@@ -218,12 +227,14 @@ export const VALUES: readonly ValueDef[] = [
    "glider": {
     "below": true,
     "warn": 3.5,
-    "alarm": 3.3
+    "alarm": 3.3,
+    "vibration": true
    },
    "gas": {
     "below": true,
     "warn": 3.5,
-    "alarm": 3.3
+    "alarm": 3.3,
+    "vibration": true
    }
   },
   "legacy": {
@@ -260,12 +271,14 @@ export const VALUES: readonly ValueDef[] = [
    "electric": {
     "below": false,
     "warn": 0.1,
-    "alarm": 0.2
+    "alarm": 0.2,
+    "vibration": false
    },
    "gas": {
     "below": false,
     "warn": 0.15,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -315,6 +328,11 @@ export const VALUES: readonly ValueDef[] = [
    "glider": "antrieb_u",
    "gas_ecu": "akku1_v",
    "gas_carb": "akku1_v"
+  },
+  "variants": {
+   "gas": {
+    "decimals": 2
+   }
   }
  },
  {
@@ -346,6 +364,11 @@ export const VALUES: readonly ValueDef[] = [
    "electric": "spannung_2",
    "gas_ecu": "akku2_v",
    "gas_carb": "akku2_v"
+  },
+  "variants": {
+   "gas": {
+    "decimals": 2
+   }
   }
  },
  {
@@ -406,13 +429,19 @@ export const VALUES: readonly ValueDef[] = [
    "electric": {
     "below": false,
     "warn": 80,
-    "alarm": 100
+    "alarm": 100,
+    "vibration": false
    }
   },
   "legacy": {
    "electric": "strom",
    "heli": "strom",
    "glider": "strom"
+  },
+  "variants": {
+   "glider": {
+    "decimals": 1
+   }
   }
  },
  {
@@ -501,8 +530,9 @@ export const VALUES: readonly ValueDef[] = [
   "limits": {
    "heli": {
     "below": false,
-    "warn": 3500,
-    "alarm": 4000
+    "warn": null,
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -534,7 +564,8 @@ export const VALUES: readonly ValueDef[] = [
    "electric": {
     "below": false,
     "warn": 70,
-    "alarm": 80
+    "alarm": 80,
+    "vibration": false
    }
   },
   "legacy": {
@@ -574,7 +605,8 @@ export const VALUES: readonly ValueDef[] = [
    "gas": {
     "below": false,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -612,12 +644,14 @@ export const VALUES: readonly ValueDef[] = [
    "electric": {
     "below": false,
     "warn": 70,
-    "alarm": 85
+    "alarm": 85,
+    "vibration": false
    },
    "heli": {
     "below": false,
     "warn": 70,
-    "alarm": 80
+    "alarm": 80,
+    "vibration": true
    }
   },
   "legacy": {
@@ -668,22 +702,26 @@ export const VALUES: readonly ValueDef[] = [
    "electric": {
     "below": false,
     "warn": 110,
-    "alarm": 120
+    "alarm": 120,
+    "vibration": false
    },
    "jet": {
     "below": false,
     "warn": 110,
-    "alarm": 120
+    "alarm": 120,
+    "vibration": false
    },
    "glider": {
     "below": false,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    },
    "dlg": {
     "below": false,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -776,7 +814,8 @@ export const VALUES: readonly ValueDef[] = [
    "jet": {
     "below": false,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": false
    }
   },
   "legacy": {
@@ -940,7 +979,37 @@ export const VALUES: readonly ValueDef[] = [
     },
     "color": "rgb(64,220,110)"
    }
-  ]
+  ],
+  "variants": {
+   "glider": {
+    "states": [
+     {
+      "value": 0,
+      "name": {
+       "de": "AUS",
+       "en": "OFF"
+      },
+      "color": "rgb(34,197,94)"
+     },
+     {
+      "value": 1,
+      "name": {
+       "de": "EIN",
+       "en": "ON"
+      },
+      "color": "rgb(255,160,0)"
+     },
+     {
+      "value": 2,
+      "name": {
+       "de": "LÄUFT",
+       "en": "RUNNING"
+      },
+      "color": "rgb(59,130,246)"
+     }
+    ]
+   }
+  }
  },
  {
   "id": "signalDb",
@@ -975,12 +1044,14 @@ export const VALUES: readonly ValueDef[] = [
    "electric": {
     "below": true,
     "warn": 45,
-    "alarm": 40
+    "alarm": 40,
+    "vibration": false
    },
    "jet": {
     "below": true,
     "warn": 45,
-    "alarm": 40
+    "alarm": 40,
+    "vibration": false
    }
   },
   "legacy": {
@@ -1012,7 +1083,8 @@ export const VALUES: readonly ValueDef[] = [
    "jet": {
     "below": true,
     "warn": 45,
-    "alarm": 40
+    "alarm": 40,
+    "vibration": false
    }
   },
   "legacy": {
@@ -1052,12 +1124,14 @@ export const VALUES: readonly ValueDef[] = [
    "glider": {
     "below": true,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    },
    "dlg": {
     "below": true,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -1090,7 +1164,8 @@ export const VALUES: readonly ValueDef[] = [
    "electric": {
     "below": true,
     "warn": 70,
-    "alarm": 50
+    "alarm": 50,
+    "vibration": false
    }
   },
   "legacy": {
@@ -1181,7 +1256,14 @@ export const VALUES: readonly ValueDef[] = [
     100
    ]
   },
-  "limits": {},
+  "limits": {
+   "glider": {
+    "below": true,
+    "warn": 70,
+    "alarm": null,
+    "vibration": true
+   }
+  },
   "legacy": {
    "electric": "vfr_24",
    "glider": "vfr_24"
@@ -1211,7 +1293,14 @@ export const VALUES: readonly ValueDef[] = [
     100
    ]
   },
-  "limits": {},
+  "limits": {
+   "glider": {
+    "below": true,
+    "warn": 70,
+    "alarm": null,
+    "vibration": true
+   }
+  },
   "legacy": {
    "electric": "vfr_900",
    "glider": "vfr_900"
@@ -1241,7 +1330,14 @@ export const VALUES: readonly ValueDef[] = [
     100
    ]
   },
-  "limits": {},
+  "limits": {
+   "glider": {
+    "below": true,
+    "warn": null,
+    "alarm": 50,
+    "vibration": true
+   }
+  },
   "legacy": {
    "electric": "rx_vfr",
    "glider": "rx_vfr"
@@ -1270,7 +1366,8 @@ export const VALUES: readonly ValueDef[] = [
    "gas": {
     "below": true,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -1331,12 +1428,14 @@ export const VALUES: readonly ValueDef[] = [
    "electric": {
     "below": true,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": false
    },
    "heli": {
     "below": true,
-    "warn": 7.2,
-    "alarm": 7
+    "warn": null,
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -1382,12 +1481,14 @@ export const VALUES: readonly ValueDef[] = [
    "jet": {
     "below": true,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": false
    },
    "dlg": {
     "below": true,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -1396,6 +1497,14 @@ export const VALUES: readonly ValueDef[] = [
    "dlg": "rx_battery",
    "gas_ecu": "rx_batt",
    "gas_carb": "rx_batt"
+  },
+  "variants": {
+   "glider": {
+    "decimals": 2
+   },
+   "gas": {
+    "decimals": 2
+   }
   }
  },
  {
@@ -1426,7 +1535,8 @@ export const VALUES: readonly ValueDef[] = [
    "jet": {
     "below": true,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": false
    }
   },
   "legacy": {
@@ -1715,7 +1825,8 @@ export const VALUES: readonly ValueDef[] = [
    "jet": {
     "below": false,
     "warn": 720,
-    "alarm": 750
+    "alarm": 750,
+    "vibration": false
    }
   },
   "legacy": {
@@ -1750,12 +1861,14 @@ export const VALUES: readonly ValueDef[] = [
    "jet": {
     "below": true,
     "warn": 30,
-    "alarm": 20
+    "alarm": 20,
+    "vibration": false
    },
    "gas": {
     "below": true,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -1874,7 +1987,8 @@ export const VALUES: readonly ValueDef[] = [
    "gas": {
     "below": true,
     "warn": 1.5,
-    "alarm": 1
+    "alarm": 1,
+    "vibration": true
    }
   },
   "legacy": {
@@ -1904,7 +2018,8 @@ export const VALUES: readonly ValueDef[] = [
    "gas": {
     "below": true,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -1988,12 +2103,14 @@ export const VALUES: readonly ValueDef[] = [
    "jet": {
     "below": true,
     "warn": 7.4,
-    "alarm": 7
+    "alarm": 7,
+    "vibration": false
    },
    "gas": {
     "below": true,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -2603,7 +2720,8 @@ export const VALUES: readonly ValueDef[] = [
    "gas": {
     "below": false,
     "warn": 200,
-    "alarm": 230
+    "alarm": 230,
+    "vibration": true
    }
   },
   "legacy": {
@@ -2634,7 +2752,8 @@ export const VALUES: readonly ValueDef[] = [
    "gas": {
     "below": false,
     "warn": 40,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -2665,7 +2784,8 @@ export const VALUES: readonly ValueDef[] = [
    "gas": {
     "below": false,
     "warn": null,
-    "alarm": null
+    "alarm": null,
+    "vibration": true
    }
   },
   "legacy": {
@@ -3471,6 +3591,26 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
    ]
   },
   {
+   "id": "launchPhase",
+   "name": {
+    "de": "Flugphase Nr.",
+    "en": "Flight mode no."
+   },
+   "legacy": {
+    "dlg": "wurf_phase"
+   },
+   "kind": "number",
+   "initial": 2,
+   "min": 1,
+   "max": 8,
+   "step": 1,
+   "unit": "",
+   "when": [
+    "launchEnd",
+    "3"
+   ]
+  },
+  {
    "id": "task",
    "name": {
     "de": "Aufgabe",
@@ -3602,6 +3742,1214 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
      }
     }
    ]
+  },
+  {
+   "id": "pokerTarget",
+   "name": {
+    "de": "Poker Zielzeit",
+    "en": "Poker target time"
+   },
+   "legacy": {
+    "dlg": "poker_ziel"
+   },
+   "kind": "number",
+   "initial": 60,
+   "min": 5,
+   "max": 900,
+   "step": 5,
+   "unit": "s"
+  },
+  {
+   "id": "phaseColor1",
+   "name": {
+    "de": "Phase 1: Farbe",
+    "en": "Mode 1: colour"
+   },
+   "legacy": {
+    "dlg": "fp1"
+   },
+   "kind": "choice",
+   "initial": "2",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "Grau",
+      "en": "Grey"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Türkis",
+      "en": "Teal"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Rosa",
+      "en": "Pink"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "Weiss",
+      "en": "White"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseColor2",
+   "name": {
+    "de": "Phase 2: Farbe",
+    "en": "Mode 2: colour"
+   },
+   "legacy": {
+    "dlg": "fp2"
+   },
+   "kind": "choice",
+   "initial": "4",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "Grau",
+      "en": "Grey"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Türkis",
+      "en": "Teal"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Rosa",
+      "en": "Pink"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "Weiss",
+      "en": "White"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseColor3",
+   "name": {
+    "de": "Phase 3: Farbe",
+    "en": "Mode 3: colour"
+   },
+   "legacy": {
+    "dlg": "fp3"
+   },
+   "kind": "choice",
+   "initial": "3",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "Grau",
+      "en": "Grey"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Türkis",
+      "en": "Teal"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Rosa",
+      "en": "Pink"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "Weiss",
+      "en": "White"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseColor4",
+   "name": {
+    "de": "Phase 4: Farbe",
+    "en": "Mode 4: colour"
+   },
+   "legacy": {
+    "dlg": "fp4"
+   },
+   "kind": "choice",
+   "initial": "5",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "Grau",
+      "en": "Grey"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Türkis",
+      "en": "Teal"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Rosa",
+      "en": "Pink"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "Weiss",
+      "en": "White"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseColor5",
+   "name": {
+    "de": "Phase 5: Farbe",
+    "en": "Mode 5: colour"
+   },
+   "legacy": {
+    "dlg": "fp5"
+   },
+   "kind": "choice",
+   "initial": "6",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "Grau",
+      "en": "Grey"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Türkis",
+      "en": "Teal"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Rosa",
+      "en": "Pink"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "Weiss",
+      "en": "White"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseColor6",
+   "name": {
+    "de": "Phase 6: Farbe",
+    "en": "Mode 6: colour"
+   },
+   "legacy": {
+    "dlg": "fp6"
+   },
+   "kind": "choice",
+   "initial": "7",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "Grau",
+      "en": "Grey"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Türkis",
+      "en": "Teal"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Rosa",
+      "en": "Pink"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "Weiss",
+      "en": "White"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseColor7",
+   "name": {
+    "de": "Phase 7: Farbe",
+    "en": "Mode 7: colour"
+   },
+   "legacy": {
+    "dlg": "fp7"
+   },
+   "kind": "choice",
+   "initial": "8",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "Grau",
+      "en": "Grey"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Türkis",
+      "en": "Teal"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Rosa",
+      "en": "Pink"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "Weiss",
+      "en": "White"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseColor8",
+   "name": {
+    "de": "Phase 8: Farbe",
+    "en": "Mode 8: colour"
+   },
+   "legacy": {
+    "dlg": "fp8"
+   },
+   "kind": "choice",
+   "initial": "1",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "Grau",
+      "en": "Grey"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Grün",
+      "en": "Green"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Blau",
+      "en": "Blue"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Gelb",
+      "en": "Yellow"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Lila",
+      "en": "Purple"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Türkis",
+      "en": "Teal"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Rosa",
+      "en": "Pink"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "Weiss",
+      "en": "White"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseVoice1",
+   "name": {
+    "de": "Phase 1: Ansage",
+    "en": "Mode 1: voice"
+   },
+   "legacy": {
+    "dlg": "pa1"
+   },
+   "kind": "choice",
+   "initial": "0",
+   "options": [
+    {
+     "value": "0",
+     "name": {
+      "de": "automatisch",
+      "en": "automatic"
+     }
+    },
+    {
+     "value": "1",
+     "name": {
+      "de": "Start",
+      "en": "Launch"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Zoom",
+      "en": "Zoom"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Speed",
+      "en": "Speed"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Thermik",
+      "en": "Thermal"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Strecke",
+      "en": "Cruise"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Landung",
+      "en": "Landing"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Normal",
+      "en": "Normal"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "aus",
+      "en": "off"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseVoice2",
+   "name": {
+    "de": "Phase 2: Ansage",
+    "en": "Mode 2: voice"
+   },
+   "legacy": {
+    "dlg": "pa2"
+   },
+   "kind": "choice",
+   "initial": "0",
+   "options": [
+    {
+     "value": "0",
+     "name": {
+      "de": "automatisch",
+      "en": "automatic"
+     }
+    },
+    {
+     "value": "1",
+     "name": {
+      "de": "Start",
+      "en": "Launch"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Zoom",
+      "en": "Zoom"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Speed",
+      "en": "Speed"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Thermik",
+      "en": "Thermal"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Strecke",
+      "en": "Cruise"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Landung",
+      "en": "Landing"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Normal",
+      "en": "Normal"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "aus",
+      "en": "off"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseVoice3",
+   "name": {
+    "de": "Phase 3: Ansage",
+    "en": "Mode 3: voice"
+   },
+   "legacy": {
+    "dlg": "pa3"
+   },
+   "kind": "choice",
+   "initial": "0",
+   "options": [
+    {
+     "value": "0",
+     "name": {
+      "de": "automatisch",
+      "en": "automatic"
+     }
+    },
+    {
+     "value": "1",
+     "name": {
+      "de": "Start",
+      "en": "Launch"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Zoom",
+      "en": "Zoom"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Speed",
+      "en": "Speed"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Thermik",
+      "en": "Thermal"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Strecke",
+      "en": "Cruise"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Landung",
+      "en": "Landing"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Normal",
+      "en": "Normal"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "aus",
+      "en": "off"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseVoice4",
+   "name": {
+    "de": "Phase 4: Ansage",
+    "en": "Mode 4: voice"
+   },
+   "legacy": {
+    "dlg": "pa4"
+   },
+   "kind": "choice",
+   "initial": "0",
+   "options": [
+    {
+     "value": "0",
+     "name": {
+      "de": "automatisch",
+      "en": "automatic"
+     }
+    },
+    {
+     "value": "1",
+     "name": {
+      "de": "Start",
+      "en": "Launch"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Zoom",
+      "en": "Zoom"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Speed",
+      "en": "Speed"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Thermik",
+      "en": "Thermal"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Strecke",
+      "en": "Cruise"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Landung",
+      "en": "Landing"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Normal",
+      "en": "Normal"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "aus",
+      "en": "off"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseVoice5",
+   "name": {
+    "de": "Phase 5: Ansage",
+    "en": "Mode 5: voice"
+   },
+   "legacy": {
+    "dlg": "pa5"
+   },
+   "kind": "choice",
+   "initial": "0",
+   "options": [
+    {
+     "value": "0",
+     "name": {
+      "de": "automatisch",
+      "en": "automatic"
+     }
+    },
+    {
+     "value": "1",
+     "name": {
+      "de": "Start",
+      "en": "Launch"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Zoom",
+      "en": "Zoom"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Speed",
+      "en": "Speed"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Thermik",
+      "en": "Thermal"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Strecke",
+      "en": "Cruise"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Landung",
+      "en": "Landing"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Normal",
+      "en": "Normal"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "aus",
+      "en": "off"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseVoice6",
+   "name": {
+    "de": "Phase 6: Ansage",
+    "en": "Mode 6: voice"
+   },
+   "legacy": {
+    "dlg": "pa6"
+   },
+   "kind": "choice",
+   "initial": "0",
+   "options": [
+    {
+     "value": "0",
+     "name": {
+      "de": "automatisch",
+      "en": "automatic"
+     }
+    },
+    {
+     "value": "1",
+     "name": {
+      "de": "Start",
+      "en": "Launch"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Zoom",
+      "en": "Zoom"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Speed",
+      "en": "Speed"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Thermik",
+      "en": "Thermal"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Strecke",
+      "en": "Cruise"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Landung",
+      "en": "Landing"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Normal",
+      "en": "Normal"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "aus",
+      "en": "off"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseVoice7",
+   "name": {
+    "de": "Phase 7: Ansage",
+    "en": "Mode 7: voice"
+   },
+   "legacy": {
+    "dlg": "pa7"
+   },
+   "kind": "choice",
+   "initial": "0",
+   "options": [
+    {
+     "value": "0",
+     "name": {
+      "de": "automatisch",
+      "en": "automatic"
+     }
+    },
+    {
+     "value": "1",
+     "name": {
+      "de": "Start",
+      "en": "Launch"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Zoom",
+      "en": "Zoom"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Speed",
+      "en": "Speed"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Thermik",
+      "en": "Thermal"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Strecke",
+      "en": "Cruise"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Landung",
+      "en": "Landing"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Normal",
+      "en": "Normal"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "aus",
+      "en": "off"
+     }
+    }
+   ],
+   "compact": true
+  },
+  {
+   "id": "phaseVoice8",
+   "name": {
+    "de": "Phase 8: Ansage",
+    "en": "Mode 8: voice"
+   },
+   "legacy": {
+    "dlg": "pa8"
+   },
+   "kind": "choice",
+   "initial": "0",
+   "options": [
+    {
+     "value": "0",
+     "name": {
+      "de": "automatisch",
+      "en": "automatic"
+     }
+    },
+    {
+     "value": "1",
+     "name": {
+      "de": "Start",
+      "en": "Launch"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "Zoom",
+      "en": "Zoom"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "Speed",
+      "en": "Speed"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Thermik",
+      "en": "Thermal"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "Strecke",
+      "en": "Cruise"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "Landung",
+      "en": "Landing"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "Normal",
+      "en": "Normal"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "aus",
+      "en": "off"
+     }
+    }
+   ],
+   "compact": true
   }
  ],
  "gas": [

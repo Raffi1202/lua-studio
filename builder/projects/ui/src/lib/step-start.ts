@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, applyTemplate, equipmentQuestions, templatesFor, toggleModel, type EquipmentQuestion, type ModelType } from '@lua-builder/core'
+import { MODEL_TYPES, applyTemplate, equipmentGroups, equipmentValue, templatesFor, toggleModel, type EquipmentQuestion, type ModelType } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { PagePreview } from './page-preview'
 import { TileView } from './tile-view'
@@ -29,21 +29,21 @@ export class StepModel {
 @Component({
   selector: 'lb-step-equipment', imports: [TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
   template: `<h2 class="gap">{{ 'LuaBuilder.Equipment.Title' | translate }}</h2>
-  @for (q of questions(); track q.id) {
-    <fieldset><legend>{{ state.text(q.name) }}</legend>
-      @if (q.options) { <div class="chips">@for (o of q.options; track o.value) { <button type="button" class="chip" [class.on]="value(q) === o.value" [attr.aria-pressed]="value(q) === o.value" (click)="set(q, o.value)">{{ state.text(o.name) }}</button> }</div> }
+  @for (g of groups(); track g.id) { @if (groups().length > 1) { <h3>{{ state.text(g.name) }}</h3> } <div class="group">@for (q of g.questions; track q.id) {
+    <fieldset [class.compact]="q.compact"><legend>{{ state.text(q.name) }}</legend>
+      @if (q.compact) { <select [attr.aria-label]="state.text(q.name)" (change)="set(q, $any($event.target).value)">@for (o of q.options; track o.value) { <option [value]="o.value" [selected]="value(q) === o.value">{{ state.text(o.name) }}</option> }</select> }
+      @else if (q.options) { <div class="chips">@for (o of q.options; track o.value) { <button type="button" class="chip" [class.on]="value(q) === o.value" [attr.aria-pressed]="value(q) === o.value" (click)="set(q, o.value)">{{ state.text(o.name) }}</button> }</div> }
       @else { <label class="num"><input type="number" [attr.aria-label]="state.text(q.name)" [min]="q.min ?? 0" [max]="q.max ?? 99999" [step]="q.step ?? 1" [value]="value(q)" (change)="number(q, $event)" /> {{ q.unit }}</label> }
     </fieldset>
-  }`,
+  }</div> }`,
 })
 export class StepEquipment {
   protected readonly state = inject(BuilderState)
-  protected readonly questions = computed(() => { const p = this.state.project(); return p ? equipmentQuestions(p) : [] })
-  protected value(q: EquipmentQuestion): string { return String(this.state.project()?.equipment[q.id] ?? q.initial) }
+  protected readonly groups = computed(() => { const p = this.state.project(); return p ? equipmentGroups(p) : [] })
+  protected value(q: EquipmentQuestion): string { return String(equipmentValue(q, this.state.project()?.equipment[q.id])) }
   protected set(q: EquipmentQuestion, v: string | number): void { this.state.change((p) => ({ ...p, equipment: { ...p.equipment, [q.id]: v } })) }
   protected number(q: EquipmentQuestion, e: Event): void {
-    const el = e.target as HTMLInputElement, x = el.valueAsNumber
-    const v = Number.isFinite(x) ? Math.min(q.max ?? x, Math.max(q.min ?? x, x)) : Number(q.initial)
+    const el = e.target as HTMLInputElement, v = equipmentValue(q, el.value)
     el.value = String(v); this.set(q, v)
   }
 }
@@ -64,6 +64,6 @@ export class StepTemplate {
   protected label(model: string): string { const m = this.state.project()?.models ?? []; return m.length === 1 && m[0] !== 'free' ? '' : `${MODEL_TYPES.find((t) => t.id === model)?.name.de ?? ''} · ` }
   protected chosen(id: string): boolean { return (this.state.project()?.template ?? '') === id }
   /** Nachfragen, sobald auf Seite 1 schon etwas liegt */
-  protected choose(id: string): void { if (this.chosen(id) && id) return; if (this.state.project()?.pages[0].tiles.length) this.ask.set(id); else this.apply(id) }
+  protected choose(id: string): void { if (this.state.project()?.pages[0].tiles.length) this.ask.set(id); else this.apply(id) }
   protected apply(id: string): void { this.ask.set(undefined); this.state.tileId.set(null); this.state.change((p) => applyTemplate(p, id || null)) }
 }

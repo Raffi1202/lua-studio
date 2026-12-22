@@ -21,7 +21,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
     .corner { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; border-right: 4px solid var(--fs-brand-hover, #5FA0F8); border-bottom: 4px solid var(--fs-brand-hover, #5FA0F8); border-radius: 0 0 8px 0; }
     .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #b4bcc6; font-size: 15px; pointer-events: none; }
     .load { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin: 12px 0 4px; font-size: 14px; } .rail { height: 10px; border-radius: 5px; background: #dfe5ec; overflow: hidden; } .rail div { height: 100%; background: var(--fs-success-fg, #0E8040); } .rail .high { background: var(--fs-warning-fg, #C97700); } .rail .over { background: var(--fs-error-fg, #DC2626); }
-    .panel { background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); padding: 12px; margin-top: 12px; } .panel h3, .lib h3 { font-size: 15px; font-weight: 600; margin: 0 0 8px; } .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .push { margin-left: auto; } .more { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--fs-border-subtle, #f0f0f0); }
+    .panel { background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); padding: 12px; margin-top: 12px; } .panel h3, .lib h3 { border: 0; padding: 0; margin: 0 0 8px; } .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .push { margin-left: auto; } .more { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--fs-border-subtle, #f0f0f0); }
     .lib { background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); padding: 12px; } .lib input { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
     .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; max-height: 430px; overflow: auto; margin-top: 10px; padding: 3px; } .shelf button { border: 0; background: none; padding: 0; cursor: pointer; border-radius: 6px; } .shelf button:hover { outline: 2px solid var(--fs-brand, #2563EB); } .shelf lb-tile { height: 78px; }
     .chip { padding: 7px 11px; font-size: 13px; }
@@ -30,8 +30,9 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
   <div>
     <div class="bar" role="tablist">@for (s of state.project()!.pages; track s.id; let i = $index) { <button type="button" role="tab" class="chip" [class.on]="s.id === state.page()!.id" [attr.aria-selected]="s.id === state.page()!.id" (click)="page(s.id)">{{ 'LuaBuilder.Build.Page' | translate }} {{ i + 1 }}</button> }
       <button type="button" class="chip" (click)="newPage()">+ {{ 'LuaBuilder.Build.AddPage' | translate }}</button>
-      @if (state.project()!.pages.length > 1) { <button type="button" class="chip push" (click)="dropPage()">{{ 'LuaBuilder.Build.RemovePage' | translate }}</button> }
+      @if (state.project()!.pages.length > 1) { <button type="button" class="chip push" (click)="state.page()!.tiles.length ? askDrop.set(true) : dropPage()">{{ 'LuaBuilder.Build.RemovePage' | translate }}</button> }
     </div>
+    @if (askDrop()) { <div class="note" role="alert"><span>{{ 'LuaBuilder.Build.RemovePageAsk' | translate: { count: state.page()!.tiles.length } }}</span><button mat-flat-button type="button" (click)="dropPage()">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="askDrop.set(false)">{{ 'LuaBuilder.No' | translate }}</button></div> }
     <div #screen class="screen" [class.grid]="drag()" (pointerdown)="state.tileId.set(null)" (pointermove)="move($event)" (pointerup)="drop()" (pointercancel)="drag.set(null)">
       @for (t of state.page()!.tiles; track t.id) { @let a = areaOf(t);
         <div class="tile" role="button" tabindex="0" [attr.aria-label]="name(t.value)" [class.on]="t.id === state.tileId()" [class.drag]="drag()?.id === t.id" [class.bad]="drag()?.id === t.id && !drag()!.ok"
@@ -76,7 +77,8 @@ export class StepBuild {
   protected views(t: Tile): ViewKind[] { const v = valueDef(t.value); return v ? viewsFor(v) : [] }
   protected areaOf(t: Tile): Area { const d = this.drag(); return d && d.id === t.id ? d.to : t }
 
-  protected page(id: string): void { this.state.pageId.set(id); this.state.tileId.set(null) }
+  protected readonly askDrop = signal(false)
+  protected page(id: string): void { this.askDrop.set(false); this.state.pageId.set(id); this.state.tileId.set(null) }
   protected newPage(): void { let id = ''; this.state.change((p) => { const r = addPage(p); id = r.pageId; return r.project }); this.page(id) }
   protected dropPage(): void { const p = this.state.project()!, id = this.state.page()!.id, i = p.pages.findIndex((s) => s.id === id); this.state.change((x) => removePage(x, id)); this.page(p.pages[i ? i - 1 : 1].id) }
   protected add(v: ValueDef): void {

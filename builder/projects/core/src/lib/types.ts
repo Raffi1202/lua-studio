@@ -6,7 +6,7 @@ export type ModelType = 'electric' | 'heli' | 'jet' | 'glider' | 'dlg' | 'gas' |
 export type ViewKind = 'number' | 'ring' | 'bar' | 'curve' | 'status' | 'cylinders'
 
 export interface ValueState { readonly value: number; readonly name: LocalText; readonly color: string }
-export interface ValueLimits { readonly below: boolean; readonly warn: number | null; readonly alarm: number | null }
+export interface ValueLimits { readonly below: boolean; readonly warn: number | null; readonly alarm: number | null; readonly vibration: boolean }
 
 /** Ein Messwert, einheitlich über alle Modellarten. `legacy` nennt den Namen im jeweiligen heutigen Lua. */
 export interface ValueDef {
@@ -22,6 +22,8 @@ export interface ValueDef {
   readonly legacy: Readonly<Record<string, string>>
   readonly states?: readonly ValueState[]
   readonly time?: boolean
+  /** Abweichungen einzelner Modellarten; aufgelöst mit `forModels` */
+  readonly variants?: Readonly<Record<string, { readonly states?: readonly ValueState[]; readonly decimals?: number }>>
 }
 
 export interface EquipmentOption { readonly value: string; readonly name: LocalText }
@@ -35,6 +37,8 @@ export interface EquipmentQuestion {
   readonly max?: number
   readonly step?: number
   readonly unit?: string
+  /** Als Auswahlliste statt als Knöpfe zeigen */
+  readonly compact?: boolean
   /** Nur fragen, wenn eine andere Frage diesen Wert hat: [Frage, Wert] */
   readonly when?: readonly string[]
   readonly legacy: Readonly<Record<string, string>>
@@ -47,7 +51,11 @@ export type Stat = 'min' | 'max' | 'avg'
 export interface Tile extends Area {
   /** true = ohne Titel; die Anzeige nutzt den Platz. Fehlt die Angabe, steht der Titel da. */
   readonly hideTitle?: boolean
-  readonly stats?: readonly Stat[]; readonly id: string; readonly value: string; readonly view: ViewKind }
+  readonly stats?: readonly Stat[]
+  readonly id: string
+  readonly value: string
+  readonly view: ViewKind
+}
 export interface TemplateTile extends Area { readonly value: string; readonly view: string }
 export interface PageTemplate { readonly id: string; readonly model: string; readonly name: LocalText; readonly tiles: readonly TemplateTile[] }
 
@@ -73,4 +81,8 @@ export interface Project {
   readonly template: string | null
   readonly pages: readonly Page[]
   readonly alarms: readonly AlarmRule[]
+  /** Zwischenstände, der neueste zuerst */
+  readonly saves?: readonly ProjectSave[]
 }
+export type ProjectState = Omit<Project, 'saves'>
+export interface ProjectSave { readonly id: string; readonly at: number; readonly state: ProjectState }
