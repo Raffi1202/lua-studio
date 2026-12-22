@@ -526,9 +526,18 @@ function symbolUndEinheit(svg, p, farbe, einheit, zeitOderStatus, titel, th, pad
 function werkGrenzen() { return PROJEKT.werkGrenzen(beschreibung(), st.projekt.einstellungen, st.projekt.werte) }
 // Wert mit Warn- oder Alarmgrenze (wie das Lua: Zustand st vorhanden) -> Balken links bzw. Streifen grün statt Akzent
 function ueberwacht(k) {
-  if (!k || k === 'leer' || !st.projekt) return false
-  const g = PROJEKT.wirksam(st.projekt.grenzen[k], werkGrenzen()[k])
-  return !g.aus && (g.warnung !== false || g.alarm !== false)
+  if (!k || k === 'leer' || !st.projekt) return null
+  const e = st.projekt.grenzen[k], g = PROJEKT.wirksam(e, werkGrenzen()[k])
+  if (g.aus || (g.warnung === false && g.alarm === false)) return null
+  const w = wertInfo(k)
+  return { warnung: g.warnung, alarm: g.alarm, richtung: (w && w.def && w.def.grenzeRichtung) || (e && e.richtung) || 'unter' }
+}
+// Zustand wie im Lua: 0 in Ordnung, 1 Warnung, 2 Alarm, null nicht überwacht. Gas Engine meldet «über» schon beim Erreichen
+function zustandVon(g, x) {
+  if (!g) return null
+  const gleich = beschreibung().lua.startsWith('gas')
+  const ab = (gw) => gw !== false && (g.richtung === 'unter' ? x < gw : gleich ? x >= gw : x > gw)
+  return ab(g.alarm) ? 2 : ab(g.warnung) ? 1 : 0
 }
 // Werte mit Gas % in Prozent (Electric/Jet: gas_proz, Gas ECU/Carb: gas)
 const GAS_WERT = ['lua:gas_proz', 'lua:gas']
@@ -548,6 +557,14 @@ function platzInfo(p, stil) {
   // Einstellung «Gas umkehren» (gas_inv): das Lua rechnet Gas % = 100 − Gas %
   const ein = st.projekt && st.projekt.einstellungen
   if (ein && (ein.gas_inv === true || ein.gas_inv === 1) && GAS_WERT.includes(p.w)) wert = 100 - wert
+  // Der Beispielwert liegt im erlaubten Bereich der Grenze, sonst stünde die Vorschau dauernd im Alarm
+  const grenze = ueberwacht(p.w), testwert = !!(st.testWerte && typeof st.testWerte[p.w] === 'number')
+  let zst = zustandVon(grenze, wert)
+  if (zst && !testwert) {
+    const gz = [grenze.warnung, grenze.alarm].filter((x) => x !== false)
+    const ok = grenze.richtung === 'unter' ? (Math.max(...gz) + hi) / 2 : (lo + Math.min(...gz)) / 2
+    if (ok >= lo && ok <= hi && zustandVon(grenze, ok) === 0) { wert = ok; zst = 0 }
+  }
   const einheit = (st.projekt.werte[p.w] && st.projekt.werte[p.w].einheit) || einheitAnzeige(def.einheit) || (w && w.sensor && w.sensor.einheit) || (p.w && p.w.startsWith('kanal') ? '%' : '')
   const stellen = (st.projekt.werte[p.w] && st.projekt.werte[p.w].stellen) ?? def.stellen ?? 0
   let zahlText = wert.toFixed(stellen)
@@ -558,10 +575,17 @@ function platzInfo(p, stil) {
   let farbeWert = p.farbe ? rgbHex(sf(p.farbe)) : null
   for (const z of p.stufen || []) if (wert >= z.ab) farbeWert = rgbHex(sf(z.farbe))
   const T = (stil && stil.texte && (stil.texte[sprache] || stil.texte.en)) || {}
-  let statusText = def.zustaende && def.zustaende[1] ? name({ de: def.zustaende[1].de, en: def.zustaende[1].en }) : t('status')
-  let statusFarbe = def.zustaende && def.zustaende[1] && def.zustaende[1].farbe ? rgbHex(def.zustaende[1].farbe) : null
-  if ((p.w === 'lua:motor' || p.w === 'lua:scharf') && T.scharf) { statusText = T.scharf; statusFarbe = null }
-  return { p, w: p.w, leer: !p.w || p.w === 'leer', ueberwacht: ueberwacht(p.w), darstellung: p.darstellung || 'zahl', titel: p.titel || (def.titelLaufend ? name(def.titelLaufend) : (w ? w.text : '—')),
+  // Zustand als Text: Beispiel ist der zweite Eintrag; ohne Zustände zeichnet das Lua (Linie) den grauen Strich
+  const linie = !!(stil && stil.linie)
+  const zs = def.zustaende ? (testwert && def.zustaende.find((z) => z.wert === Math.round(wert))) || def.zustaende[1] : null
+  let statusText = zs ? name({ de: zs.de, en: zs.en }) : linie ? null : t('status')
+  let statusFarbe = zs && zs.farbe ? rgbHex(linie ? sf(zs.farbe) : zs.farbe) : null
+  if ((p.w === 'lua:motor' || p.w === 'lua:scharf') && T.scharf && !beschreibung().lua.match(/^g/) && zs && zs.wert === 1) { statusText = T.scharf; statusFarbe = null }
+  // Heli: «Drehzahl verloren» ist im Lua ein Alarm
+  if (linie && p.w === 'lua:governor' && zs && zs.wert === 6) zst = 2
+  return { p, w: p.w, leer: !p.w || p.w === 'leer', ueberwacht: !!grenze, st: zst, zustand: zs ? zs.wert : null,
+    vorzeichen: linie && p.w === 'lua:vario' && beschreibung().lua === 'dlg' && wert > 0.05 ? '+' : '',   // DLG: Steigen mit «+»
+    farbeWarn: p.farbeWarn ? rgbHex(sf(p.farbeWarn)) : null, farbeAlarm: p.farbeAlarm ? rgbHex(sf(p.farbeAlarm)) : null, darstellung: p.darstellung || 'zahl', titel: p.titel || (stil && stil.titel && stil.titel[p.w] ? name(stil.titel[p.w]) : def.titelLaufend ? name(def.titelLaufend) : (w ? w.text : '—')),
     einheit, zeit: !!def.zeit || !!(stil && stil.linie && p.w === 'lua:flugzeit'), zahlText, zeitText: mmss(wert), anteil: Math.max(0, Math.min(1, (wert - lo) / (hi - lo))),
     farbeWert, hintergrund: p.hintergrund ? rgbHex(p.hintergrund) : null, zusatz: p.zusatz, statusText, statusFarbe }
 }

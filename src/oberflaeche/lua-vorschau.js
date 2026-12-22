@@ -92,7 +92,8 @@
   // Schlüssel wie zeichnen.lua von Electric, Jet und Heli: kachel = panel, weiss = Haupttext, titel/gelb = Nebentext,
   // spur = leere Spur, hblau = Akzent
   const electricTab = (e) => ({ bg: e.bg, kachel: e.panel, rand: e.rand, linie: e.rand, weiss: e.text, titel: e.dim, grau: e.grau,
-    spur: e.leer, gelb: e.dim, hblau: e.akzent, akzent: e.akzent, orange: e.orange, rot: e.rot, gruen: e.gruen, dunkel: e.dunkel })
+    spur: e.leer, gelb: e.dim, hblau: e.akzent, akzent: e.akzent, orange: e.orange, rot: e.rot, gruen: e.gruen, dunkel: e.dunkel,
+    titelAlarm: e === EH ? e.sRot : e.text })
   const CD = electricTab(ED), CH = electricTab(EH)
   const C = { ...CD }
   // Flächenfarbe -> Schriftfarbe (Tabelle sf der Luas, Vergleich nach Farbwert): Grün, Orange und Rot als Schrift im
@@ -754,51 +755,76 @@
     }
   }
 
-  // Platz der Studio-Datei wie zeichnePlatz/berechne in ansicht.lua (ohne Zustand: überwachte Werte grün, sonst Akzent)
+  // Farben eines Platzes nach dem Zustand (q.st: 2 Alarm, 1 Warnung, 0 in Ordnung, null nicht überwacht): Grenze vor
+  // Farbstufe und Grundfarbe. fg Fläche, tf Schrift, streifen Balken links bzw. Streifen oben, rand Kachelrand bei Alarm
+  function zustandFarben(q, fgWerk, tfWerk) {
+    const fA = q.farbeAlarm || C.rot
+    const fg = q.st === 2 ? fA : q.st === 1 ? (q.farbeWarn || C.orange) : (q.farbeWert || fgWerk)
+    const tf = !q.st && !q.farbeWert ? tfWerk : sfarbe(fg)
+    return { fg, tf, rand: q.st === 2 ? fA : null, streifen: q.st === null ? C.akzent : [C.gruen, C.orange, C.rot][q.st] }
+  }
+  // Ring nur in den zwei Grössen der Linie; null: keine passt, der Platz zeigt den Wert als Zahl
+  function ringGroesse(s, b, h) {
+    for (const r of [[66, 12, 32, 28], [48, 9, 24, 22]]) {
+      const ra = r[0] * s
+      if (h - (r[2] + r[3]) * s >= ra * 1.71 && b >= 2 * ra + 12 * s) return { ra, sw: r[1] * s, ob: r[2] * s, un: r[3] * s }
+    }
+    return null
+  }
+  function streifenLinks(Z, h, f, kompakt) {
+    const s = Z.L.s
+    if (kompakt) Z.rechteck(3 * s, 8 * s, max(2, floor(3 * s + 0.5)), h - 16 * s, f)
+    else Z.rechteck(4 * s, 10 * s, max(2, floor(4 * s + 0.5)), h - 20 * s, f)
+  }
+  function beispielKurve(Z, px, py, pb, ph, f) {
+    let vor = null
+    for (let j = 0; j <= 60; j++) {
+      const sx = px + pb * j / 60, sy = py + ph - ph * (0.35 + 0.25 * Math.sin(j / 7) + 0.1 * Math.sin(j / 2.3))
+      if (vor) Z.linie(vor[0], vor[1], sx, sy, f)
+      vor = [sx, sy]
+    }
+  }
+
+  // Platz der Studio-Datei wie zeichnePlatz/berechne in ansicht.lua. Abweichungen je Lua: regeln.bau (jet, heli, dlg)
   function liniePlatz(svg, b, h, q, k) {
     const L = LL(k.ansicht.breite, k.ansicht.hoehe)
     const Z = linieZeichner(svg, L)
-    const s = L.s, komp = L.kompakt
+    const R = k.regeln || {}, heli = R.bau === 'heli', dlg = R.bau === 'dlg', jet = R.bau === 'jet'
+    const s = L.s, komp = L.kompakt && !heli
     const gr = (px) => max(6, px / (1.25 * s))
-    Z.kachel(0, 0, b, h, null, q.hintergrund)
+    if (q.leer && dlg) { Z.rechteck(0, 0, b, h, q.hintergrund || C.bg); return }
+    const F = zustandFarben(q, C.hblau, jet ? C.weiss : sfarbe(C.hblau))
+    Z.kachel(0, 0, b, h, q.leer ? null : F.rand, q.hintergrund)
     if (q.leer) return
-    const fg = q.farbeWert || C.hblau
-    const tf = sfarbe(fg)
-    const streifen = q.ueberwacht ? C.gruen : C.akzent
-    const th = min(18, max(9, h * 0.2)), pad = max(4, floor(6 * s)), gth = gr(th)
-    const tx = floor((komp ? 12 : 16) * s), tb = max(8, b - tx - pad), tcx = (tx + b - pad) / 2
+    const { fg, streifen } = F
+    const tf = jet && (q.st === 2 ? q.farbeAlarm : q.st === 1 ? q.farbeWarn : q.farbeWert) ? fg : F.tf   // Jet: eigene Farbe unverändert
+    const th = min(18, max(heli ? 10 : 9, h * 0.2)), pad = max(4, floor((dlg ? 8 : 6) * s)), gth = gr(th)
+    const tx = heli ? max(pad, floor(16 * s)) : floor((komp ? 12 : 16) * s), tb = max(8, b - tx - pad), tcx = dlg || heli ? b / 2 : (tx + b - pad) / 2
     const eh = k.symbol(svg, q, fg, th, pad).amWert ? q.einheit : ''
-    const zahl = q.zeit ? q.zeitText : q.zahlText
-    const wert = q.zeit ? zahl : (eh ? `${zahl} ${eh}` : zahl)
-    const zt = q.zusatz && q.zusatz !== 'keine' ? `${{ min: 'MIN ', max: 'MAX ', mittel: 'Ø ' }[q.zusatz]}${wert}` : null
-    let d = q.darstellung
-    let ring = null
-    if (d === 'ring') {
-      for (const r of [[66, 12, 32, 28], [48, 9, 24, 22]]) {
-        const ra = r[0] * s
-        if (h - (r[2] + r[3]) * s >= ra * 1.71 && b >= 2 * ra + 12 * s) { ring = { ra, sw: r[1] * s, ob: r[2] * s, un: r[3] * s }; break }
-      }
-      if (!ring) d = 'zahl'                                  // keine der zwei Ringgrössen passt: als Zahl
-    }
-    if (d !== 'ring' && d !== 'balken_s') {
-      if (komp) Z.rechteck(3 * s, 8 * s, max(2, floor(3 * s + 0.5)), h - 16 * s, streifen)
-      else Z.rechteck(4 * s, 10 * s, max(2, floor(4 * s + 0.5)), h - 20 * s, streifen)
-    }
+    const zahl = q.zeit ? q.zeitText : q.vorzeichen + q.zahlText
+    const mitEh = (z) => (!q.zeit && eh ? `${z} ${eh}` : z), wert = mitEh(zahl)
+    const zt = q.zusatz && q.zusatz !== 'keine' ? `${{ min: 'MIN ', max: 'MAX ', mittel: 'Ø ' }[q.zusatz]}${mitEh(q.zeit ? zahl : q.zahlText)}` : null
+    const ring = q.darstellung === 'ring' ? ringGroesse(s, b, h) : null
+    const d = q.darstellung === 'ring' && !ring ? 'zahl' : q.darstellung
+    // Titel bei Alarm: Electric und DLG hell (Zahl, Ring), Jet nur im Ring, Heli in der Alarmfarbe (nicht bei Balken und Kurve)
+    const tAlarm = q.st !== 2 ? C.titel : heli ? sfarbe(fg) : C.titelAlarm
+    if (d !== 'ring' && d !== 'balken_s') streifenLinks(Z, h, heli && F.rand ? F.rand : streifen, komp)
     if (d === 'status') {
-      Z.text(tx, pad + th / 2, q.titel, gth, C.titel, 'start', tb)
-      Z.wert(b / 2, (h + th) / 2 + pad / 2, q.statusText, gr(min(h * 0.4, 34)), sfarbe(q.statusFarbe || C.gruen), 'middle', b - 2 * pad, true)
+      Z.text(tx, pad + th / 2, q.titel, gth, heli ? tAlarm : C.titel, 'start', tb)
+      const f = R.statusFarbe && q.zustand !== null ? R.statusFarbe(q) : q.statusFarbe
+      Z.wert(b / 2, (h + th) / 2 + pad / 2, q.statusText, gr(heli ? min(h * 0.45, 40) : min(h * 0.4, 34)), sfarbe(f || C.gruen), 'middle', b - 2 * pad, !dlg)
     } else if (d === 'ring') {
       const { ra, sw, ob, un } = ring, gross = ra > 60 * s
-      Z.rechteck(10 * s, 3 * s, b - 20 * s, max(2, floor((gross ? 4 : 3) * s + 0.5)), streifen)
-      Z.text(b / 2, (gross ? 19 : 14) * s, q.titel, gross ? 14 : 12, C.titel, 'middle', b - 16 * s)
+      Z.rechteck(10 * s, 3 * s, b - 20 * s, max(2, floor((gross ? 4 : 3) * s + 0.5)), heli && F.rand ? F.rand : streifen)
+      Z.text(b / 2, (gross ? 19 : 14) * s, q.titel, gross ? 14 : 12, tAlarm, 'middle', b - 16 * s)
       const cx = b / 2, cy = ob + ra + (h - ob - un - ra * 1.71) / 2
       Z.bogen(cx, cy, ra - sw, ra, 225, 495, C.spur)
       if (q.anteil > 0) Z.bogen(cx, cy, ra - sw, ra, 225, 225 + q.anteil * 270, fg)
-      const lang = String(zahl).length > 3
+      const lang = !heli && String(zahl).length > 3
       const zg = gross ? (lang ? 34 : 42) : (lang ? 20 : 24)
       const vy = cy - 4 * s
-      const hw = Z.wert(cx, vy, zahl, zg, C.weiss, 'middle', 2 * (ra - sw) - 6 * s, true)[1]
-      if (eh && !q.zeit) Z.text(cx, vy + max(hw || 0, 16 * s) / 2 + (gross ? 9 : 7) * s, eh, 9, C.titel, 'middle', 2 * (ra - sw) - 10 * s)
+      const hw = Z.wert(cx, vy, zahl, zg, q.st > 0 ? tf : C.weiss, 'middle', 2 * (ra - sw) - 6 * s, true)[1]
+      if (eh && !q.zeit) Z.text(cx, heli ? cy + ra * 0.42 : vy + max(hw || 0, 16 * s) / 2 + (gross ? 9 : 7) * s, eh, heli ? gr(max(10, 11.25 * s)) : 9, C.titel, 'middle', 2 * (ra - sw) - 10 * s)
       if (zt) Z.text(cx, h - (gross ? 16 : 12) * s, zt, gross ? 12 : 10, C.titel, 'middle', b - 16 * s)
     } else if (d === 'balken_w') {
       Z.text(tx, pad + th / 2, q.titel, gth, C.titel, 'start', max(8, b * 0.5 - (tx - pad)))
@@ -806,10 +832,11 @@
       const by = h - pad - bh - (zt ? th : 0)
       const vh = by - (pad + th) - pad
       Z.wert(b - pad, pad + th / 2 + max(0, vh - th) / 2, wert, gr(max(th, min(vh + th, 44))), tf, 'end', b * 0.55, true)
-      Z.balken(pad, by, b - 2 * pad, bh, q.anteil, fg)       // wie die Preset-Balken: Spur als Rahmen, Füllung 2 px innen
+      const bx = dlg || heli ? tx : pad                       // DLG und Heli: Balken erst rechts vom Streifen
+      Z.balken(bx, by, b - bx - pad, bh, q.anteil, fg)       // wie die Preset-Balken: Spur als Rahmen, Füllung 2 px innen
       if (zt) Z.text(b - pad, h - pad - th / 2, zt, gth, C.gelb, 'end', b - 2 * pad)
     } else if (d === 'balken_s') {
-      Z.text(tcx, pad + th / 2, q.titel, gth, C.titel, 'middle', tb)
+      Z.text(tcx, pad + th / 2, q.titel, gth, C.titel, 'middle', heli ? b - 2 * pad : tb)
       const vh = min(30, max(12, h * 0.16)), zh = zt ? th : 0
       const bt = 2 * pad + th, bhoch = h - pad - vh - zh - pad - bt
       const bb = min(b * 0.4, 40), bx = (b - bb) / 2
@@ -821,24 +848,111 @@
       if (zt) Z.text(b / 2, h - pad - th / 2, zt, gth, C.gelb, 'middle', b - 2 * pad)
     } else if (d === 'kurve') {
       Z.text(tx, pad + th / 2, q.titel, gth, C.titel, 'start', max(8, b * 0.5 - (tx - pad)))
-      Z.wert(b - pad, pad + th / 2, wert, gr(th * 1.3), tf, 'end', b * 0.48, true)
-      const px = pad, py = 2 * pad + th, pb = b - 2 * pad, ph = h - 3 * pad - th - (zt ? th : 0)
+      Z.wert(b - pad, pad + th / 2, heli ? zahl : wert, gr(th * 1.3), tf, 'end', b * 0.48, true)
+      const px = dlg || heli ? tx : pad, py = 2 * pad + th, pb = b - px - pad, ph = h - 3 * pad - th - (zt ? th : 0)
       if (ph > 4) {
         Z.rechteck(px, py + ph, pb, 1, C.linie)
-        let vor = null
-        for (let j = 0; j <= 60; j++) {
-          const sx = px + pb * j / 60, sy = py + ph - ph * (0.35 + 0.25 * Math.sin(j / 7) + 0.1 * Math.sin(j / 2.3))
-          if (vor) Z.linie(vor[0], vor[1], sx, sy, fg)
-          vor = [sx, sy]
-        }
+        beispielKurve(Z, px, py, pb, ph, fg)
       }
       if (zt) Z.text(b - pad, h - pad - th / 2, zt, gth, C.gelb, 'end', b - 2 * pad)
     } else {
-      Z.text(tx, pad + th / 2, q.titel, gth, C.titel, 'start', tb)
+      Z.text(tx, pad + th / 2, q.titel, gth, jet ? C.titel : tAlarm, 'start', tb)
       const vy = pad + th + (h - 2 * pad - th - (zt ? th : 0)) / 2
-      Z.wert(b - pad, vy, wert, gr(min(h * 0.42, 52)), tf, 'end', b - 2 * pad, true)
+      Z.wert(b - pad, vy, wert, gr(min(h * 0.42, 52)), jet ? fg : tf, 'end', dlg ? tb : b - 2 * pad, true)
       if (zt) Z.text(b - pad, h - pad - th / 2, zt, gth, C.gelb, 'end', b - 2 * pad)
     }
+  }
+
+  // Platz der Studio-Datei wie A.zeichne in ansicht.lua von Gas Engine ECU 1.18.0 / Carb 0.18.0: Titel 13 und Wert 24
+  // mittig, Einheit immer am Wert, Zusatzzeile «Min/Max/Ø» ohne Einheit; Platz «leer» wird nicht gezeichnet
+  function gasLiniePlatz(svg, b, h, q, k) {
+    if (q.leer) return
+    const L = LL(k.ansicht.breite, k.ansicht.hoehe)
+    if (q.darstellung === 'zylinder' || q.darstellung === 'tank') { gasGruppe(svg, L, b, h, q, k); return }
+    const Z = linieZeichner(svg, L)
+    const s = L.s
+    const F = zustandFarben(q, C.hblau, C.weiss)
+    const { fg, streifen } = F, wf = q.st > 0 ? F.tf : C.weiss
+    Z.kachel(0, 0, b, h, F.rand, q.hintergrund)
+    const zst = q.zustand !== null
+    const wert = zst ? q.statusText : (q.einheit ? `${q.zahlText} ${q.einheit}` : q.zahlText)
+    const zl = q.zusatz && q.zusatz !== 'keine' ? `${{ min: 'Min', max: 'Max', mittel: 'Ø' }[q.zusatz]} ${zst ? q.zustand : q.zahlText}` : null
+    const ring = q.darstellung === 'ring' && !zst ? ringGroesse(s, b, h) : null
+    const d = zst ? 'status' : q.darstellung === 'ring' && !ring ? 'zahl' : q.darstellung
+    const th = max(15, 16 * s)
+    if (d !== 'ring' && d !== 'balken_s') streifenLinks(Z, h, streifen, L.kompakt)
+    if (d === 'zahl' || d === 'status') {
+      Z.text(b / 2, th * 0.6 + 2 * s, q.titel, 13, C.titel, 'middle', b - 8 * s)
+      Z.wert(b / 2, (h + th) / 2 - (zl ? 6 * s : 0), wert, d === 'status' ? 20 : 24, zst ? sfarbe(q.statusFarbe || wf) : wf, 'middle', b - 8 * s)
+      if (zl) Z.text(b / 2, h - 9 * s, zl, 12, C.titel, 'middle', b - 8 * s)
+    } else if (d === 'ring') {
+      const { ra, sw, ob, un } = ring, gross = ra > 60 * s
+      Z.rechteck(10 * s, 3 * s, b - 20 * s, max(2, floor((gross ? 4 : 3) * s + 0.5)), streifen)
+      Z.text(b / 2, (gross ? 19 : 14) * s, q.titel, gross ? 14 : 12, q.st === 2 ? C.titelAlarm : C.titel, 'middle', b - 16 * s)
+      const cx = b / 2, cy = ob + ra + (h - ob - un - ra * 1.71) / 2
+      Z.bogen(cx, cy, ra - sw, ra, 225, 495, C.spur)
+      if (q.anteil > 0) Z.bogen(cx, cy, ra - sw, ra, 225, 225 + 270 * q.anteil, fg)
+      const lang = q.zahlText.length > 3, vy = cy - 4 * s
+      const hw = Z.wert(cx, vy, q.zahlText, gross ? (lang ? 34 : 42) : (lang ? 20 : 24), wf, 'middle', 2 * (ra - sw) - 6 * s, true)[1]
+      if (q.einheit) Z.text(cx, vy + max(hw || 0, 16 * s) / 2 + (gross ? 9 : 7) * s, q.einheit, 9, C.titel, 'middle', 2 * (ra - sw) - 10 * s)
+      if (zl) Z.text(cx, h - (gross ? 16 : 12) * s, zl, gross ? 12 : 10, C.titel, 'middle', b - 16 * s)
+    } else if (d === 'balken_s') {
+      Z.text(b / 2, th * 0.6 + 2 * s, q.titel, 13, C.titel, 'middle', b - 6 * s)
+      const unten = 18 * s + (zl ? 12 * s : 0), bw = min(b * 0.5, 40 * s), by = th + 6 * s, bh = max(6, h - th - 10 * s - unten)
+      Z.rund((b - bw) / 2, by, bw, bh, 3 * s, C.spur)
+      if (q.anteil > 0) Z.rechteck((b - bw) / 2 + 2, by + 2 + (bh - 4) * (1 - q.anteil), bw - 4, (bh - 4) * q.anteil, fg)
+      Z.wert(b / 2, by + bh + 9 * s, wert, 15, wf, 'middle', b - 6 * s)
+      if (zl) Z.text(b / 2, h - 7 * s, zl, 12, C.titel, 'middle', b - 6 * s)
+    } else {
+      Z.text(16 * s, th * 0.6 + 2 * s, q.titel, 13, C.titel, 'start', b * 0.5 - 12 * s)
+      Z.wert(b - 8 * s, th * 0.6 + 2 * s, wert, 16, wf, 'end', b * 0.5)
+      if (d === 'kurve') beispielKurve(Z, 14 * s, th + 6 * s, b - 22 * s, h - th - 12 * s, fg)
+      else {
+        Z.balken(12 * s, th + 6 * s, b - 20 * s, max(6, h - th - 12 * s - (zl ? 12 * s : 0)), q.anteil, fg)
+        if (zl) Z.text(b / 2, h - 8 * s, zl, 12, C.titel, 'middle', b - 8 * s)
+      }
+    }
+  }
+  // Plätze «zylinder» und «tank»: Routinen der Seite 1 (seite1.lua) mit eigenem Massstab (Spalte 247 × 356 bzw. 316)
+  function gasGruppe(svg, L0, b, h, q, k) {
+    const zyl = q.darstellung === 'zylinder'
+    const s = min(1.2 * L0.s, b / 247, h / (zyl ? 356 : 316)), klein = s < 0.7
+    const Z = linieZeichner(svg, { ...L0, s })
+    Z.kachel(0, 0, b, h)
+    Z.text(b / 2, 19 * s, q.p.titel || (zyl ? k.T.zylinder : k.T.tank).toUpperCase(), 14, C.titel, 'middle', b - 12 * s)
+    if (zyl) {
+      const n = k.zyl || 2, cw = b * (n === 5 ? 0.12 : n === 4 ? 0.15 : n === 3 ? 0.19 : n === 1 ? 0.30 : 0.24), bt = 64 * s, bh = h * 0.46
+      const rp = (n === 5 ? 6 : 9) * s, r = max(1, floor(1.5 * s))
+      let gz = n === 5 ? 17 : n === 4 ? 20 : n === 3 ? 24 : 28
+      while (gz > 12 && Z.breite('888 °C', gz) + 4 * s > b / n) gz -= 2
+      const grad = Z.breite('888 °C', gz) + 4 * s <= b / n ? ' °C' : ''
+      for (let i = 0; i < n; i++) {
+        const cx = b * (n === 2 ? (i ? 0.73 : 0.27) : (i + 0.5) / n), temp = 142 - 4 * i, hoch = 151 - 4 * i
+        Z.text(cx, 41 * s, `Z${i + 1}`, 15, C.titel, 'middle')
+        Z.rechteck(cx - 4 * s, bt - 14 * s, 8 * s, 10 * s, C.grau)
+        Z.rund(cx - cw * 0.42, bt - 5 * s, cw * 0.84, 8 * s, 3 * s, C.grau)
+        for (let j = 1; j < 9; j++) Z.rechteck(cx - cw / 2 - rp, bt + 4 * s + bh * j / 9 - 1.5 * s, cw + 2 * rp, max(1, floor(3 * s + 0.5)), C.grau)
+        Z.rund(cx - cw / 2, bt + 4 * s, cw, bh, 4 * s, C.grau); Z.rund(cx - cw / 2 + r, bt + 4 * s + r, cw - 2 * r, bh - 2 * r, 4 * s - r, C.spur)
+        const fh = (bh - 4) * temp / 250
+        Z.rechteck(cx - cw / 2 + 2, bt + 4 * s + 2 + (bh - 4) - fh, cw - 4, fh, C.gruen)
+        Z.rechteck(cx - cw / 2 - 3 * s, bt + 4 * s + bh * (1 - hoch / 250) - 1, cw + 6 * s, 2, C.weiss)
+        Z.text(cx, bt + bh + 30 * s, `${temp}${grad}`, gz, sfarbe(C.gruen), 'middle', b / n - 4 * s, true)
+      }
+      Z.text(b / 2, h - 19 * s, ['Diff 4 °C', ...(klein ? [] : ['Max 151 °C'])].slice(n > 1 ? 0 : 1).join(' | '), 13, C.grau, 'middle', b - 12 * s)
+      return
+    }
+    const y = 34 * s, tx = 14 * s, tw = 46 * s, th = h - y - 14 * s, r = max(1, floor(1.5 * s))
+    Z.rund(tx, y, tw, th, 6 * s, C.grau); Z.rund(tx + r, y + r, tw - 2 * r, th - 2 * r, 6 * s - r, C.spur)
+    const fh = (th - 6) * 0.72
+    Z.rechteck(tx + 3, y + 3 + (th - 6) - fh, tw - 6, fh, C.gruen)
+    for (let x = floor(tx - 4 * s); x < floor(tx + tw + 4 * s); x += 7) Z.rechteck(x, y + th * 0.85, 4, r, C.orange)
+    const lx = 76 * s, lb = b - lx - 10 * s, kh = max(38 * s, L0.tipp || 32)
+    Z.wert(lx, y + 17 * s, '72 %', 26, sfarbe(C.gruen), 'start', lb, true)
+    Z.wert(lx, y + 44 * s, '1830 ml', 16, C.weiss, 'start', lb)
+    Z.text(lx, y + 75 * s, k.T.verbr, 15, C.titel, 'start', lb)
+    if (!klein) Z.text(lx, y + 99 * s, k.T.fluss, 15, C.titel, 'start', lb)
+    if (y + 167 * s < h - 51 * s) { Z.text(lx, y + 133 * s, k.T.restzeit, 14, C.titel, 'start', lb); Z.wert(lx, y + 155 * s, k.T.restWert, 19, C.weiss, 'start', lb, true) }
+    Z.knopf(lx + s, h - 13 * s - kh, b - lx - 14 * s, kh, k.T.vollgetankt, C.grau, false, 14)
   }
   // Plätze, die die Zählertaste (x 6–198, y 434–474) überdecken, kürzt das Lua (ansicht.lua kurz)
   function linieKurz(a, p) {
@@ -1000,7 +1114,7 @@
       dAkku: 'Battery at end', zurueck: '< BACK', flugLoeschen: 'DELETE FLIGHT %s', listeLoeschen: 'CLEAR LIST' },
   }
   STILE.electric = { name: 'Electric 0.15.0', linie: true, hintergrund: C.bg, flaeche: linieFlaeche, platz: liniePlatz, kurz: linieKurz,
-    zahlKomma: true, seiten: 3, regeln: { kopf: 'electric', seiten: 3, zaehler: true }, texte: LINIE_TEXTE }
+    zahlKomma: true, seiten: 3, regeln: { statusFarbe: (q) => (q.zustand === 1 ? C.gruen : C.grau), kopf: 'electric', seiten: 3, zaehler: true }, texte: LINIE_TEXTE }
   // ---------- Glider 0.11.0 nach der Linie (seite1.lua, seite2.lua, seite3.lua, kompakt.lua) ----------
   // Seite 1 «Flug» zeigt in Lua-Studio die Plätze des Presets (drei Kacheln, Verlauf, Leiste unten; linie.js), gezeichnet
   // wie platz.lua mit den Bausteinen der Linie (liniePlatz). Keine Zählertaste, darum kein «kurz». Seiten 2 und 3 nur als
@@ -1080,17 +1194,18 @@
   }
   // Platz der Studio-Datei wie VORB.* in platz.lua von Glider 0.11.0 (andere Masse als ansicht.lua von Electric): Titel
   // 11–16 px, Wert mittig in Weiss (Ring, Säule, Kurve: Bogen bzw. Fläche im Akzent), Einheit am Wert, Zusatzzeile
-  // «Min/Max/Ø» unten; Balken links bzw. Streifen oben grün, wenn der Wert überwacht wird, sonst im Akzent.
+  // «Min/Max/Ø» unten; Balken links bzw. Streifen oben in der Zustandsfarbe, wenn der Wert überwacht wird, sonst im Akzent.
   function gliderLiniePlatz(svg, b, h, q, k) {
     const L = LL(k.ansicht.breite, k.ansicht.hoehe)
     const Z = linieZeichner(svg, L)
     const s = L.s
     const gr = (px) => max(6, px / (1.25 * s))
-    Z.kachel(0, 0, b, h, null, q.hintergrund)
+    const F = zustandFarben(q, C.akzent, C.weiss)
+    Z.kachel(0, 0, b, h, q.leer ? null : F.rand, q.hintergrund)
     if (q.leer) return
-    const marke = q.ueberwacht ? C.gruen : C.akzent
-    const fb = q.farbeWert || C.akzent                       // Bogen, Säule, Balken, Kurve
-    const wf = q.farbeWert ? sfarbe(q.farbeWert) : C.weiss   // Wert (eigene Farbe der Datei, sonst Weiss)
+    const marke = F.streifen, fb = F.fg                      // fb: Bogen, Säule, Balken, Kurve
+    const wf = F.tf                                          // Zahl: eigene Farbe der Datei, sonst Weiss
+    const wz = q.st > 0 ? F.tf : C.weiss                     // Ring, Säule, Balken, Kurve: farbig nur bei Warnung und Alarm
     const eh = k.symbol(svg, q, fb, 12, 4).amWert ? q.einheit : ''
     const zahl = q.zeit ? q.zeitText : q.zahlText
     const wert = q.zeit ? zahl : (eh ? `${zahl} ${eh}` : zahl)
@@ -1102,29 +1217,23 @@
     }
     const oben = (gross) => Z.rechteck(10 * s, 3 * s, b - 20 * s, max(2, floor((gross ? 4 : 3) * s + 0.5)), marke)
     let d = q.darstellung
-    let ring = null
-    if (d === 'ring') {
-      for (const r of [[66, 12, 32, 28], [48, 9, 24, 22]]) {
-        const ra = r[0] * s
-        if (h - (r[2] + r[3]) * s >= ra * 1.71 && b >= 2 * ra + 12 * s) { ring = { ra, sw: r[1] * s, ob: r[2] * s, un: r[3] * s }; break }
-      }
-      if (!ring) d = 'zahl'                                  // keine der zwei Ringgrössen passt: als Zahl
-    }
+    const ring = d === 'ring' ? ringGroesse(s, b, h) : null
+    if (d === 'ring' && !ring) d = 'zahl'                    // keine der zwei Ringgrössen passt: als Zahl
     if (d === 'ring') {
       const { ra, sw, ob, un } = ring, gross = ra > 60 * s
       oben(gross)
-      Z.text(b / 2, (gross ? 19 : 14) * s, q.titel, gross ? 14 : 12, C.titel, 'middle', b - 16 * s)
+      Z.text(b / 2, (gross ? 19 : 14) * s, q.titel, gross ? 14 : 12, q.st === 2 ? C.titelAlarm : C.titel, 'middle', b - 16 * s)
       const cx = b / 2, cy = ob + ra + (h - ob - un - ra * 1.71) / 2
       Z.bogen(cx, cy, ra - sw, ra, 225, 495, C.spur)
       if (q.anteil > 0) Z.bogen(cx, cy, ra - sw, ra, 225, 225 + q.anteil * 270, fb)
       const zg = gross ? (wert.length > 6 ? 34 : 42) : (wert.length > 6 ? 20 : 24)
-      Z.text(cx, cy - 4 * s, wert, zg, C.weiss, 'middle', 2 * (ra - sw) - 6 * s)
+      Z.text(cx, cy - 4 * s, wert, zg, wz, 'middle', 2 * (ra - sw) - 6 * s)
       if (zt) Z.text(cx, h - (gross ? 16 : 12) * s, zt, gross ? 12 : 10, C.titel, 'middle', b - 16 * s)
     } else if (d === 'balken_w') {
       const tg = min(16, max(11, h * 0.28)), l = 14 * s
       links()
       Z.text(l, tg * 0.75 + 4, q.titel, gr(tg), C.titel, 'start', b * 0.5 - l)
-      Z.text(b - 8, tg * 0.75 + 4, wert, gr(tg * 1.15), C.weiss, 'end', b * 0.48)
+      Z.text(b - 8, tg * 0.75 + 4, wert, gr(tg * 1.15), wz, 'end', b * 0.48)
       const by = tg + 8, bh = max(6, h - by - 8)
       Z.rechteck(l, by, b - l - 8, bh, C.spur)
       if (q.anteil > 0) Z.rechteck(l + 2, by + 2, max(2, (b - l - 12) * q.anteil), bh - 4, fb)
@@ -1135,12 +1244,12 @@
       const by = tg + 10, bh = max(10, h - by - vt - 6), bb = min(b - 12, max(14, b * 0.4)), bx = (b - bb) / 2
       Z.rechteck(bx, by, bb, bh, C.spur)
       if (q.anteil > 0) Z.rechteck(bx + 2, by + 2 + (bh - 4) * (1 - q.anteil), bb - 4, max(2, (bh - 4) * q.anteil), fb)
-      Z.text(b / 2, h - vt * 0.6 - 2, wert, gr(vt), C.weiss, 'middle', b - 6)
+      Z.text(b / 2, h - vt * 0.6 - 2, wert, gr(vt), wz, 'middle', b - 6)
     } else if (d === 'kurve') {
       const tg = min(16, max(11, h * 0.16)), l = 14 * s
       links()
       Z.text(l, tg * 0.75 + 4, q.titel, gr(tg), C.titel, 'start', b * 0.5 - l)
-      Z.text(b - 8, tg * 0.75 + 4, wert, gr(tg * 1.15), C.weiss, 'end', b * 0.48)
+      Z.text(b - 8, tg * 0.75 + 4, wert, gr(tg * 1.15), wz, 'end', b * 0.48)
       const gx = l, gy = tg + 10, gb = b - l - 8, gh = h - gy - 8
       if (gh >= 8) {
         Z.rechteck(gx, gy + gh, gb, 1, C.linie)
@@ -1178,7 +1287,8 @@
       gLaengster: 'Longest flight', gMotor: 'Motor total', antippen: 'tap = values', nr: 'No.', dauer: 'Duration', start: 'Launch', gAusklinkK: 'Release height',
       laeuft: 'running', schlepp: 'Aerotow', eStart: 'E-launch', proFlug: 'Ø 9:12 per flight', flugLoeschenG: 'DELETE FLIGHT', zuruecksetzen: 'RESET SUMMARY' },
   }
-  STILE.glider = { name: 'Glider 0.11.0', linie: true, hintergrund: C.bg, flaeche: linieFlaeche, platz: gliderLiniePlatz,
+  // titel: Namen, die das Lua anders zeigt als seine Beschreibung
+  STILE.glider = { name: 'Glider 0.11.0', linie: true, titel: { 'lua:hoehe_max': { de: 'Max Höhe', en: 'Max altitude' } }, hintergrund: C.bg, flaeche: linieFlaeche, platz: gliderLiniePlatz,
     zahlKomma: true, seiten: 3, regeln: { kopf: 'glider', seiten: 3, leistePillen: true, seite2: gliderSeite2, seite3: gliderSeite3 }, texte: GLIDER_LINIE_TEXTE }
   // Heli 1.21.0 nach der Linie (ansicht.lua wie Electric 0.15.0): Kopfleiste OK · Governor · SCHARF, keine Zählertaste
   // in Studio-Ansichten (der Zähler ist ein Platz, ansicht.lua kürzt keinen Platz). Seiten 2 und 3 haben denselben Aufbau wie bei Electric (Elektrik,
@@ -1197,7 +1307,9 @@
         ['11', '5:41', '4105', '91 °C', 'wahl'], ['10', '4:35', '3420', '81 °C'], ['9', '5:12', '3980', '88 °C']],
     }
   }
-  STILE.heli = { ...STILE.electric, name: 'Heli 1.21.0', kurz: null, regeln: { kopf: 'heli', seiten: 3, zaehler: false, seite2: heliSeite2, seite3Daten: heliSeite3 },
+  STILE.heli = { ...STILE.electric, name: 'Heli 1.21.0', kurz: null, hellText: [90, 85, 90],
+    // Status wie govText und «scharf» in ansicht.lua
+    regeln: { bau: 'heli', statusFarbe: (q) => (q.w === 'lua:scharf' ? (q.zustand === 1 ? C.akzent : C.gruen) : { 2: C.orange, 3: C.orange, 4: C.gruen, 5: C.titel, 6: C.rot, 7: C.titel, 8: C.orange, 9: C.orange }[q.zustand] || C.grau), kopf: 'heli', seiten: 3, zaehler: false, seite2: heliSeite2, seite3Daten: heliSeite3 },
     texte: { de: { ...LINIE_TEXTE.de, gov: 'AKTIV', eAkku: 'AKKU', eBec: 'BEC-SPANNUNG', dRpm: 'Max. Drehzahl', dBec: 'Min. BEC', uRpm: 'U/min', gesamt: '%s gesamt' },
       en: { ...LINIE_TEXTE.en, gov: 'ACTIVE', eAkku: 'BATTERY', eBec: 'BEC VOLTAGE', dRpm: 'Max. RPM', dBec: 'Min. BEC', uRpm: 'rpm', gesamt: '%s total' } } }
   // Gas Engine Seite 2 «Elektrik» (seite2.lua) wie das Simulatorbild «Gas Engine Carb - Sim 800x480 05 Seite 2 Elektrik»:
@@ -1252,12 +1364,13 @@
     gMaxFluss: 'Max. flow', gSteigen: 'Max. climb', gSinken: 'Max. sink', gEcu: 'Min. ECU battery', gSchnitt: 'Ø %s ml per flight',
     gFlugLoeschen: 'DELETE FLIGHT', gZuruecksetzen: 'RESET SUMMARY', fertig: '%s done' }
   // Gas Engine ECU 1.18.0 / Carb 0.18.0 nach der Linie (kopf.lua, kompakt.lua): Zustand OK · «MOTOR LÄUFT» (unter 560 breit «LÄUFT», kopf.lua L.klein), kompakt
-  // OK · «LÄUFT», keine Zählertaste; Zylinder- und Tank-Plätze zeichnen die Routinen von Seite 1 (hier wie bisher gasPlatz).
+  // OK · «LÄUFT», keine Zählertaste; Zylinder- und Tank-Plätze zeichnen die Routinen von Seite 1 (gasGruppe).
   // Muss nach GAS_KOPF_* stehen.
   for (const [lua, name] of [['gas_ecu', 'Gas Engine ECU 1.18.0'], ['gas_carb', 'Gas Engine Carb 0.18.0']]) {
     STILE[lua + '_alt'] = STILE[lua]
     STILE[lua] = { ...STILE.electric, name, kurz: null, regeln: { kopf: 'gas', seiten: 3, zaehler: false, seite2: gasSeite2, seite3Daten: gasSeite3(lua === 'gas_ecu') },
-      platz: (svg, b, h, q, k) => (q.darstellung === 'zylinder' || q.darstellung === 'tank' ? gasPlatz : liniePlatz)(svg, b, h, q, k),
+      titel: { 'lua:cht_max': { de: 'Zylinder Max', en: 'Cylinder Max' }, 'lua:kanalstrom_max': { de: 'Max Kanalstrom', en: 'Max channel current' } },
+      platz: gasLiniePlatz, hellText: [90, 85, 90],
       texte: { de: { ...LINIE_TEXTE.de, ...GAS_DE, ...GAS_S_DE, motor: GAS_KOPF_DE.motor, motorK: GAS_KOPF_DE.ok, scharf: GAS_KOPF_DE.ok }, en: { ...LINIE_TEXTE.en, ...GAS_EN, ...GAS_S_EN, motor: GAS_KOPF_EN.motor, motorK: GAS_KOPF_EN.ok, scharf: GAS_KOPF_EN.ok } } }
   }
   // Jet 0.13.0 nach der Linie (seite1.lua wie Electric 0.15.0 mit Zählertaste «Läufe» 6/434/192/40). Seite 2
@@ -1317,7 +1430,7 @@
     dRpm: 'Max. RPM', dEcu: 'Min. ECU batt', dKraftstoff: 'Fuel at end', eTief: 'Temperature too low', eSf: 'SF off', eAbsch: 'Shutdown' }
   STILE.jet_alt = STILE.jet
   STILE.jet = { ...STILE.electric, name: 'Jet 0.13.0',
-    regeln: { kopf: 'jetLinie', seiten: 3, zaehler: true, seite2: jetSeite2, seite3Daten: jetSeite3 },
+    regeln: { bau: 'jet', statusFarbe: (q) => ({ 2: C.weiss, 3: C.gruen, 4: C.rot }[q.zustand] || C.grau), kopf: 'jetLinie', seiten: 3, zaehler: true, seite2: jetSeite2, seite3Daten: jetSeite3 },
     texte: { de: { ...LINIE_TEXTE.de, ...JET_DE }, en: { ...LINIE_TEXTE.en, ...JET_EN } } }
   // DLG 0.7.0 nach der Linie (seite1.lua, zeichnen.lua Z.tasten): Kopfleiste OK · Flugphase | VFR · Flugnummer, unten die
   // Seitentasten FLUG | ELEKTRIK | STARTS | F3K (Vollbild 40, Kompakt 32 hoch, nie unter 32 px; die offene grün gefüllt).
@@ -1508,8 +1621,8 @@
   const DLG_PHASE_RGB = [34, 197, 94]
   const dlgLiniePlatz = (svg, b, h, q, k) => liniePlatz(svg, b, h, q.w === 'lua:flight_phase' && q.darstellung === 'status'
     ? { ...q, statusText: k.T.phase, statusFarbe: hex(k.hell ? hellFarbe(DLG_PHASE_RGB, [90, 85, 90]) : DLG_PHASE_RGB) } : q, k)
-  STILE.dlg = { ...STILE.electric, name: 'DLG 0.7.0', kurz: null, flaeche: dlgLinieFlaeche, platz: dlgLiniePlatz, seiten: 4,
-    regeln: { kopf: 'dlg', seiten: 4, zaehler: false }, texte: DLG_TEXTE }
+  STILE.dlg = { ...STILE.electric, name: 'DLG 0.7.0', kurz: null, flaeche: dlgLinieFlaeche, platz: dlgLiniePlatz, hellText: [90, 85, 90], seiten: 4,
+    regeln: { bau: 'dlg', kopf: 'dlg', seiten: 4, zaehler: false }, texte: DLG_TEXTE }
   // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
   // Ab dieser Version zeichnet das Lua nach der Linie; davor gilt die alte Vorschau (Versionsweiche)
   const LINIE_AB = { electric: '0.15.0', heli: '1.21.0', glider: '0.11.0', gas_ecu: '1.18.0', gas_carb: '0.18.0', jet: '0.13.0', dlg: '0.7.0' }
