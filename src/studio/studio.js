@@ -646,7 +646,7 @@ async function uebertragen({ ziel, ablage, funkeName, kennung, lua, projekt, met
   melde('geschrieben')
 
   // 4. Übernommene Änderungen auf der Funke löschen (sonst gälten sie weiter über der neuen Studio-Datei); kaputte sind gesichert
-  if (fu.nurNeu && funkeKaputt) {
+  if (fu.nurNeu && fu.kaputt) {
     // gilt im Lua ohnehin nicht: misslungenes Löschen schadet nicht
     try { await ziel.loeschen(fu.nameNeu); melde('funkeKaputtGeloescht') } catch { /* bleibt liegen */ }
   } else if (fu.roh && funkeUebernehmen) {
