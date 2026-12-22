@@ -36,7 +36,7 @@ test('Reservierte Flächen: Kopfleiste und Meldezeile, Leiste, Zählertaste 6/43
 
 function sauberAufDemRaster(p, res) {
   for (const x of p) {
-    assert.strictEqual(x.ansichten.length, 6)
+    assert.strictEqual(x.ansichten.length, 7)
     for (const a of x.ansichten) {
       assert.ok(a.plaetze.length <= 16, `${x.s} ${a.breite}: höchstens 16 Plätze`)
       const f = a.breite / 800
@@ -51,7 +51,7 @@ function sauberAufDemRaster(p, res) {
   }
 }
 
-test('Presets Electric: Original, Gross, Viele Werte in allen sechs Grössen, sauber auf dem Raster', () => {
+test('Presets Electric: Original, Gross, Viele Werte in allen sieben Grössen, sauber auf dem Raster', () => {
   const p = LINIE.presets('electric')
   assert.deepStrictEqual(p.map((x) => x.s), ['original', 'gross', 'viele'])
   sauberAufDemRaster(p, LINIE.reserviert('electric', { de: 'Z' }))
@@ -246,7 +246,7 @@ test('Presets Gas Engine: nur «Original» wie Seite 1 (ansicht.lua, kompakt.lua
         for (const r of N.reserviert.filter((z) => z.breite === a.breite && z.hoehe === a.hoehe)) assert.ok(!ueberlappt(q, r), `${lua} ${a.breite} Platz ${i} reserviert`)
       })
     }
-    assert.strictEqual(p[0].ansichten.length, 6)
+    assert.strictEqual(p[0].ansichten.length, 7)
     const v = p[0].ansichten.find((a) => a.breite === 800)
     assert.deepStrictEqual(v.plaetze.slice(0, 3).map((q) => [q.w, q.darstellung]), [['lua:cht_max', 'zylinder'], ['lua:rpm', 'ring'], ['lua:tank_proz', 'tank']])
     const k = p[0].ansichten.find((a) => a.breite === 784)
@@ -266,7 +266,7 @@ test('Presets DLG: «Original» und «F3K-Wettbewerb» wie seite1.lua, sauber au
   assert.ok(S.presets(DLG_ALT).some((x) => x.s === 'standard'), 'DLG 0.6.0: bisherige Vorlage')
   const werte = new Set(DLG_NEU.werte.map((w) => w.s))
   for (const x of p) {
-    assert.strictEqual(x.ansichten.length, 6)
+    assert.strictEqual(x.ansichten.length, 7)
     for (const a of x.ansichten) {
       a.plaetze.forEach((q, i) => {
         assert.ok(werte.has(q.w.replace(/^lua:/, '')), `${x.s} ${a.breite} ${q.w}`)

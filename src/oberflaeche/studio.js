@@ -141,7 +141,8 @@ function werteListe() {
   const b = beschreibung()
   const liste = []
   for (const w of (b && b.werte) || []) liste.push({ k: `lua:${w.s}`, text: name(w.name), def: w })
-  const sensoren = (st.m && st.m.info && st.m.info.sensoren) || []
+  const s0 = st.m && st.m.info && st.m.info.sensoren   // aus der Info-Datei, kann kaputt sein
+  const sensoren = Array.isArray(s0) ? s0.filter((s) => s && Number.isInteger(s.appId)) : []
   const zahl = {}
   for (const s of sensoren) { const k = `${s.appId}:${s.sub}`; zahl[k] = (zahl[k] || 0) + 1 }
   for (const s of sensoren) {
@@ -307,6 +308,7 @@ async function modellOeffnen(m) {
     if (nummer !== st.oeffnen) return
   } while (speicherPlan)
   st.m = m
+  $('fuerAlle').value = 'modell'   // «Für alle Modelle» gilt nur für das Modell, bei dem es gewählt wurde
   if (st.neuAngelegt) verlaeufe.delete(modellSchluessel(m))
   // Ansicht vorwählen, die das Lua auf der Funke zeigt (M6, 21.11.: der User gestaltete die kompakte, die Funke zeigte Vollbild)
   st.projekt = r.projekt
@@ -426,7 +428,7 @@ function anordnungMeldungZeigen(fehler, a) {
 // Prüfungen des Studios (Format v1, 6.3 und 7): Rand, Mindestgrösse, Überlappung, Kurven
 function reserviert(a) {
   const b = beschreibung()
-  return ((b && b.reserviert) || []).filter((r) => r.breite === a.breite && r.hoehe === a.hoehe)
+  return LINIE.reserviertVon(b, a.breite, a.hoehe)
 }
 function ueberlappt(p, q) { return p.x < q.x + q.b && q.x < p.x + p.b && p.y < q.y + q.h && q.y < p.y + p.h }
 
@@ -801,7 +803,7 @@ if (api.beiBearbeiten) api.beiBearbeiten(bearbeiten)
 
 // Automatisch anordnen (0.4.0): Zerlegung in Zeilen und Spalten, gleiche Abstände G, Fläche füllen; Rechnung im Hauptprozess
 // (src/studio/anordnen.js). Standardabstand: 8 px im Vollbild, sonst 5 px. Schmuck bleibt, wo er ist.
-const VOLLBILD = [[800, 480], [640, 360], [480, 320]]
+const VOLLBILD = [[800, 480], [640, 360], [480, 320], [480, 272]]
 function abstandStandard(a) {
   // Luas auf der Linie: Abstand gp der Linie (800 × 480: 6, 784 × 316: 5)
   const s = luaStil()
@@ -1309,8 +1311,11 @@ async function vorlageLaden() {
 async function vorlageSpeichern() {
   const n = $('vorlageName').value.trim()
   if (!n) { $('vorlageName').focus(); return }
+  const da = (await api.studio('vorlagen', st.m.lua)).find((x) => x.toLowerCase() === n.toLowerCase())
+  if (da && !(await window.frage(t('vorlageErsetzen').replace('{name}', da)))) return
+  const r = await api.studio('vorlageSpeichern', { lua: st.m.lua, name: n, projekt: st.projekt })
+  if (!r.ok) { window.melde(fehlerText(r.fehler), 'fehler'); return }
   $('vorlageName').value = ''
-  await api.studio('vorlageSpeichern', { lua: st.m.lua, name: n, projekt: st.projekt })
   vorlagenZeigen()
 }
 

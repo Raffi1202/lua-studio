@@ -483,5 +483,6 @@
   "laeuftNoch": "Transfer running – please wait",
   "modellLadenFrage": "After the transfer the radio loads the model “{modell}”, even if another one is active. Load it?",
   "modellLadenFrageHf": "After the transfer the radio loads the model “{modell}”, even if another one is active. The radio has not reported whether RF is active. Load it?",
+  "vorlageErsetzen": "The template “{name}” already exists. Replace it?",
   "zielFehlt": "First choose a target above: SD card or folder."
 }

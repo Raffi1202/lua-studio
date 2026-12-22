@@ -54,10 +54,10 @@ const HINWEIS = {
 
 // Weitere Fenstergrössen aus den Grössen der X18RS (Vollbild aus 800 × 480, kompakt aus 784 × 316)
 const UMRECHNEN = [
-  { von: [800, 480], nach: [[640, 360], [480, 320]] },
+  { von: [800, 480], nach: [[640, 360], [480, 320], [480, 272]] },
   { von: [784, 316], nach: [[630, 258], [472, 210]] },
   // Luas ohne Vollbild in der Beschreibung (Glider, Gas Engine): Vollbild aus der Kompaktansicht, unter der Kopfzeile
-  { von: [784, 316], nach: [[800, 480], [640, 360], [480, 320]], band: true },
+  { von: [784, 316], nach: [[800, 480], [640, 360], [480, 320], [480, 272]], band: true },
 ]
 // Höhe des reservierten Bands oben (Kopfzeile des Luas) für eine Fenstergrösse
 function bandOben(beschreibung, b, h) {

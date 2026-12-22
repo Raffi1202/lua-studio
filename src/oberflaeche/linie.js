@@ -38,6 +38,7 @@
   // Fenstergrössen, in denen die Presets gelten (wie «Original» bisher: X18RS/X20, X14, X18/Twin X Lite)
   const VOLLBILD = [[800, 480], [640, 360], [480, 320]]
   const KOMPAKT = [[784, 316], [630, 258], [472, 210]]
+  const WEITERE = [[480, 272]]   // X10 / X12S: Vollbild, das die Beschreibungen (ausser Glider) nicht nennen
   // Mindestgrössen der Darstellungen bei 800 px Breite (Format v1 §7); das Lua verwirft kleinere Plätze
   const MINDEST = { zahl: [90, 50], ring: [110, 110], balken_w: [140, 40], balken_s: [50, 110], kurve: [180, 90], status: [120, 40] }
   const mindestH = (d, W) => round((MINDEST[d] || MINDEST.zahl)[1] * W / 800)
@@ -127,6 +128,15 @@
     }
     return { breite: W, hoehe: H, plaetze: pl }
   }
+  // Reservierte Flächen einer Ansicht: aus der Beschreibung, für WEITERE nach denselben Regeln gerechnet
+  function reserviertVon(b, W, H) {
+    const r = ((b && b.reserviert) || []).filter((x) => x.breite === W && x.hoehe === H)
+    if (r.length || !b || !WEITERE.some((g) => g[0] === W && g[1] === H) || !istLinie(b.lua, b.luaVersion)) return r
+    const L = layout(W, H), was = { de: 'Kopfleiste und Meldezeile', en: 'Top bar and message line' }
+    const band = (y, h, x) => ({ breite: W, hoehe: H, x: 0, y, b: W, h, was: x })
+    if (b.lua === 'dlg') { const u = dlgRaster(W, H).unten - L.gp; return [band(0, L.y0, was), band(u, H - u, { de: 'Seitentasten', en: 'Page buttons' })] }
+    return [band(0, b.lua.startsWith('gas_') ? gasOben(W, H) : L.top + L.mh, was)]
+  }
   function ringPresets(d, eigene) {
     const NAMEN = {
       original: { de: 'Original', en: 'Original' },
@@ -141,7 +151,7 @@
     return ['original', 'gross', 'viele'].map((art) => ({
       s: art, name: NAMEN[art], hinweis: (eigene && eigene[art]) || HINWEIS[art],
       // Reihenfolge wie die bisherige Vorlage «Original»: 784 × 316, 800 × 480, dann die umgerechneten Grössen
-      ansichten: [kompakt(...KOMPAKT[0], d), ...VOLLBILD.map(([W, H]) => vollbild(W, H, art, d)), ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, d))],
+      ansichten: [kompakt(...KOMPAKT[0], d), ...VOLLBILD.map(([W, H]) => vollbild(W, H, art, d)), ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, d)), ...WEITERE.map(([W, H]) => vollbild(W, H, art, d))],
     }))
   }
 
@@ -173,7 +183,7 @@
       hinweis: { de: 'Die Seite «Motor» des Luas: Zylinder, Drehzahl und Kraftstoff, darunter Höhe, Steigen und Speed; kompakt vier Ringe und acht Felder.',
         en: 'The «Engine» page of the Lua: cylinders, RPM and fuel, below them altitude, climb and speed; compact four rings and eight fields.' },
       ansichten: [kompakt(...KOMPAKT[0], { ...d, kompaktErste: 'zahl' }), ...VOLLBILD.map(([W, H]) => gasVollbild(W, H, d)),
-        ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, { ...d, kompaktErste: 'zahl' }))] }]
+        ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, { ...d, kompaktErste: 'zahl' })), ...WEITERE.map(([W, H]) => gasVollbild(W, H, d))] }]
   }
 
   // Glider (ohne Ringreihe, eigene Aufteilung der Seite 1, Konzept der Linie Abschnitt 5 «Glider»; seite1.lua S.zeichne):
@@ -201,7 +211,7 @@
     return { breite: W, hoehe: H, plaetze: pl }
   }
   function gliderPresets(d) {
-    const ansichten = (x) => [kompakt(...KOMPAKT[0], x), ...VOLLBILD.map(([W, H]) => gliderVollbild(W, H, x)), ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, x))]
+    const ansichten = (x) => [kompakt(...KOMPAKT[0], x), ...VOLLBILD.map(([W, H]) => gliderVollbild(W, H, x)), ...KOMPAKT.slice(1).map(([W, H]) => kompakt(W, H, x)), ...WEITERE.map(([W, H]) => gliderVollbild(W, H, x))]
     const n = { ...d, kompaktErste: 'zahl' }
     // «Reiner Segler» (Studio-Konzept Abschnitt 6): an Stelle von «Antriebsakku %» steht «Empfang» (dritter Ring); die
     // Leiste unten zeigt wie das Lua ohne Antriebsakku nur RX-Akku und Empfang
@@ -265,7 +275,7 @@
     ] }
   }
   function dlgPresets(d) {
-    const groessen = (f) => [f(...KOMPAKT[0], d), ...VOLLBILD.map(([W, H]) => f(W, H, d)), ...KOMPAKT.slice(1).map(([W, H]) => f(W, H, d))]
+    const groessen = (f) => [f(...KOMPAKT[0], d), ...VOLLBILD.map(([W, H]) => f(W, H, d)), ...[...KOMPAKT.slice(1), ...WEITERE].map(([W, H]) => f(W, H, d))]
     return [
       { s: 'original', name: { de: 'Original', en: 'Original' },
         hinweis: { de: 'Die Seite FLUG des Luas: Phasenband, darunter sechs Kacheln (Flugzeit, Wurfhöhe, Vario, Höhe, Empfänger-Akku, Empfang); kompakt bleiben zwei Felder frei.',
@@ -522,7 +532,7 @@
     return ringPresets({ ...l.presets, wertArt: l.wertArt }, l.hinweise)
   }
 
-  const LINIE = { layout, spalte, flaeche, reserviert, presets, istLinie, versionKleiner, LUAS, VOLLBILD, KOMPAKT, MINDEST }
+  const LINIE = { layout, spalte, flaeche, reserviert, reserviertVon, WEITERE, presets, istLinie, versionKleiner, LUAS, VOLLBILD, KOMPAKT, MINDEST }
   if (typeof module !== 'undefined' && module.exports) module.exports = LINIE
   else window.LINIE = LINIE
 })()

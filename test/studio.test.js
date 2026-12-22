@@ -155,12 +155,12 @@ test('Umbenennung: alte Studio-Datei auf der Funke wird erkannt und bleibt beim 
   assert.ok(schritte.includes('alteDateiBleibt|Extra.elektro.lua'))
 })
 
-test('Vorlage «Original» (0.6.0): Electric mit Farben wie die eingebaute Anzeige, alle 6 Fenstergrössen, gültig', () => {
+test('Vorlage «Original» (0.6.0): Electric mit Farben wie die eingebaute Anzeige, alle 7 Fenstergrössen, gültig', () => {
   const b = S.beschreibungenLaden(path.join(__dirname, '..', 'src', 'luas'))
   const p = S.presets(b.electric)
   assert.strictEqual(p[0].s, 'original')
   assert.deepStrictEqual(p[0].verworfen, [])
-  assert.deepStrictEqual(p[0].ansichten.map((a) => `${a.breite}x${a.hoehe}`).sort(), ['472x210', '480x320', '630x258', '640x360', '784x316', '800x480'])
+  assert.deepStrictEqual(p[0].ansichten.map((a) => `${a.breite}x${a.hoehe}`).sort(), ['472x210', '480x272', '480x320', '630x258', '640x360', '784x316', '800x480'])
   for (const a of p[0].ansichten) {
     for (const q of a.plaetze) assert.ok(q.x >= 0 && q.y >= 0 && q.x + q.b <= a.breite && q.y + q.h <= a.hoehe)
     for (const q of a.plaetze) for (const r of a.plaetze) if (q !== r) assert.ok(!(q.x < r.x + r.b && r.x < q.x + q.b && q.y < r.y + r.h && r.y < q.y + q.h))
@@ -173,8 +173,8 @@ test('Vorlage «Original» (0.6.0): Electric mit Farben wie die eingebaute Anzei
   const d = S.dateiDaten({ einstellungen: {}, werte: {}, grenzen: {}, ansichten: p[0].ansichten.filter((a) => a.breite >= 784) }, { formate: [1, 2] })
   assert.strictEqual(F.pruefenWieFunke(F.dateiText(d)), null)
   // Luas ohne Original-Vorlage: unverändert
-  assert.ok(S.presets(b.jet)[0].s === 'original' && S.presets(b.jet)[0].ansichten.length === 6, 'Jet hat ab 0.7.0 eine Vorlage «Original»')
-  assert.ok(S.presets(b.heli)[0].s === 'original' && S.presets(b.heli)[0].ansichten.length === 6, 'Heli hat ab 0.7.2 eine Vorlage «Original»')
+  assert.ok(S.presets(b.jet)[0].s === 'original' && S.presets(b.jet)[0].ansichten.length === 7, 'Jet hat ab 0.7.0 eine Vorlage «Original»')
+  assert.ok(S.presets(b.heli)[0].s === 'original' && S.presets(b.heli)[0].ansichten.length === 7, 'Heli hat ab 0.7.2 eine Vorlage «Original»')
   assert.ok(S.presets(b.gas_ecu)[0].s === 'original' && S.presets(b.gas_carb)[0].s === 'original')
   // Neue Modelle beginnen mit der Vorlage «Original»
   const np = S.neuesProjekt(b.electric, S.vorbereitetInfo('M', b.electric, 'Neu'))
@@ -190,7 +190,8 @@ test('Vorlagen «Original» von Electric, Jet und Heli: jede Grösse gültig (Ra
     assert.deepStrictEqual(o.verworfen, [], lua)
     for (const a of o.ansichten) {
       const f = a.breite / 800
-      const res = (b[lua].reserviert || []).filter((r) => r.breite === a.breite && r.hoehe === a.hoehe)
+      const res = require('../src/oberflaeche/linie').reserviertVon(b[lua], a.breite, a.hoehe)
+      assert.ok(res.length || lua === 'dlg', `${lua} ${a.breite}x${a.hoehe}: Kopfleiste reserviert`)
       const ue = (p, q) => p.x < q.x + q.b && q.x < p.x + p.b && p.y < q.y + q.h && q.y < p.y + p.h
       for (const p of a.plaetze) {
         const wo = `${lua} ${a.breite}x${a.hoehe} ${p.w}`

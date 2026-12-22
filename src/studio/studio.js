@@ -86,16 +86,29 @@ class Ablage {
   vorlagen(lua) {
     const o = path.join(this.wurzel, 'vorlagen', lua)
     if (!fs.existsSync(o)) return []
-    return fs.readdirSync(o).filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -5))
+    return fs.readdirSync(o).filter((n) => n.endsWith('.json')).map((n) => this._vorlageName(o, n)).sort((a, b) => a.localeCompare(b))
+  }
+  // Der ganze Name steht in der Datei; Vorlagen vor 0.18.1 heissen wie ihre Datei
+  _vorlageName(o, datei) {
+    try { const d = JSON.parse(fs.readFileSync(path.join(o, datei), 'utf8')); if (d && typeof d.name === 'string' && d.name) return d.name } catch { /* kaputt */ }
+    return datei.slice(0, -5)
+  }
+  // Pfad der Vorlage: die vorhandene mit diesem Namen, sonst neu. Passt der Name nicht in einen Dateinamen
+  // (z. B. Umlaute), kommt eine Prüfsumme dazu, damit sich ähnliche Namen nicht überschreiben
+  _vorlagePfad(lua, name) {
+    const o = path.join(this.wurzel, 'vorlagen', lua), klein = name.toLowerCase()
+    const da = fs.existsSync(o) ? fs.readdirSync(o).find((n) => n.endsWith('.json') && this._vorlageName(o, n).toLowerCase() === klein) : null
+    const s = sicher(name)
+    return path.join(o, da || (s === name ? `${s}.json` : `${s}~${require('crypto').createHash('sha1').update(klein).digest('hex').slice(0, 8)}.json`))
   }
 
-  vorlageLesen(lua, name) { return JSON.parse(fs.readFileSync(path.join(this.wurzel, 'vorlagen', lua, `${sicher(name)}.json`), 'utf8')) }
+  vorlageLesen(lua, name) { return JSON.parse(fs.readFileSync(this._vorlagePfad(lua, name), 'utf8')) }
 
   vorlageSpeichern(lua, name, daten) {
-    const o = path.join(this.wurzel, 'vorlagen', lua)
-    fs.mkdirSync(o, { recursive: true })
+    const p = this._vorlagePfad(lua, name)
+    fs.mkdirSync(path.dirname(p), { recursive: true })
     const { einstellungen, werte, grenzen, grenzenStand, ansichten } = daten
-    sicherSchreiben(path.join(o, `${sicher(name)}.json`), JSON.stringify({ einstellungen, werte, grenzen, grenzenStand, ansichten }, null, 2))
+    sicherSchreiben(p, JSON.stringify({ name, einstellungen, werte, grenzen, grenzenStand, ansichten }, null, 2))
   }
 
   // Sicherung einer Datei von der Funke, bevor sie ersetzt oder gelöscht wird
@@ -450,6 +463,7 @@ const GRUPPEN = {
   L: { name: 'X18RS / X20S / X20PRO', fenster: [{ breite: 784, hoehe: 316 }, { breite: 800, hoehe: 480 }] },
   M: { name: 'X14', fenster: [{ breite: 630, hoehe: 258 }, { breite: 640, hoehe: 360 }] },
   S: { name: 'X18 / Twin X Lite', fenster: [{ breite: 472, hoehe: 210 }, { breite: 480, hoehe: 320 }] },
+  XS: { name: 'X10 / X12S', fenster: [{ breite: 480, hoehe: 272 }] },
 }
 const VORBEREITET = 'Vorbereitet '
 function gruppeVonFenster(fenster) {

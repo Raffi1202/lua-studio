@@ -21,6 +21,9 @@ const { BEFEHL } = require('../geraet/rahmen')
 
 // Nur für Tests: eigener Datenordner, damit Selbsttests nichts in der echten Ablage anlegen (vor dem Protokoll setzen)
 if (process.env.LUA_STUDIO_DATEN) app.setPath('userData', process.env.LUA_STUDIO_DATEN)
+// Nur ein Programm je Datenordner: Zwei Fenster überschrieben sich gegenseitig die Projekte. Ein zweiter Start holt das erste nach vorn.
+if (!app.requestSingleInstanceLock()) { console.log('Lua-Studio läuft schon'); app.exit(0); process.exit(0) }
+app.on('second-instance', () => { if (fenster && !fenster.isDestroyed()) { if (fenster.isMinimized()) fenster.restore(); fenster.show(); fenster.focus() } })
 
 // ---------- Fehlerprotokoll (ab 0.3.3): Kopf je Start, Ereignisse, jeder Fehler mit Stack ----------
 const P = new Fehlerprotokoll({ ordner: path.join(app.getPath('userData'), 'Protokoll') })
@@ -90,7 +93,9 @@ function fensterOeffnen() {
   })
   fenster.removeMenu()
   fenster.loadFile(path.join(__dirname, '..', 'oberflaeche', 'index.html'))
-  fenster.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
+  // Links nur im Browser und nur http(s); das Fenster selbst bleibt immer auf der Oberfläche
+  fenster.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' } })
+  fenster.webContents.on('will-navigate', (e) => e.preventDefault())
   // Nicht mitten im Schreiben beenden: Die Datei auf der Funke wäre unvollständig
   fenster.on('close', (e) => { if (uebertraegt) { e.preventDefault(); melden('studio:laeuft') } })
   fenster.on('closed', () => { fenster = null })

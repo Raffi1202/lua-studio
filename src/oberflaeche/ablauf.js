@@ -103,8 +103,13 @@
   // Stimmt das Projekt ganz mit einem Preset überein (auch die Werte)? Dann geht beim Wechsel nichts verloren.
   function wieDasPreset(projekt, p) {
     if (!p) return false
-    const voll = (a) => JSON.stringify(a.plaetze.map((x) => [x.x, x.y, x.b, x.h, x.darstellung || 'zahl', x.w]))
-    return projekt.ansichten.every((a) => { const q = p.ansichten.find((x) => x.breite === a.breite && x.hoehe === a.hoehe); return !q || voll(q) === voll(a) })
+    // Alle Angaben vergleichen (auch Titel, Farben, Bereich, Stufen, Schmuck); Reihenfolge der Felder zählt nicht
+    const flach = (o) => (Array.isArray(o) ? o.map(flach) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, flach(o[k])])) : o)
+    const voll = (a) => { const { plaetze, deko, ...rest } = a || {}; return JSON.stringify([flach(rest), (plaetze || []).map((x) => flach({ ...x, darstellung: x.darstellung || 'zahl' })), flach(deko || [])]) }
+    return projekt.ansichten.every((a) => {
+      const q = p.ansichten.find((x) => x.breite === a.breite && x.hoehe === a.hoehe)
+      return q ? voll(q) === voll(a) : !(a.plaetze.length || (a.deko || []).length)
+    })
   }
 
   function schrittSetzen(n) {

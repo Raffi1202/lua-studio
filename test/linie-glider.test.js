@@ -32,10 +32,10 @@ test('Versionsweiche Glider: Linie ab 0.11.0, Presets nur Original und Reiner Se
   assert.strictEqual(S.presets(ALT)[0].name.de, 'Original (wie das Lua)')
 })
 
-test('Presets Glider: sechs Grössen, sauber auf dem Raster, Mindestgrössen, nichts auf reservierten Flächen', () => {
+test('Presets Glider: sieben Grössen, sauber auf dem Raster, Mindestgrössen, nichts auf reservierten Flächen', () => {
   const res = NEU.reserviert
   for (const x of LINIE.presets('glider')) {
-    assert.deepStrictEqual(x.ansichten.map((a) => `${a.breite}x${a.hoehe}`), ['784x316', '800x480', '640x360', '480x320', '630x258', '472x210'])
+    assert.deepStrictEqual(x.ansichten.map((a) => `${a.breite}x${a.hoehe}`), ['784x316', '800x480', '640x360', '480x320', '630x258', '472x210', '480x272'])
     for (const a of x.ansichten) {
       const f = a.breite / 800
       a.plaetze.forEach((q, i) => {
