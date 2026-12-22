@@ -45,6 +45,28 @@ module.exports = ({ js, befehl, neu, oeffne, lies, schlaf, ziel, D, SRC, fs, pat
     await assert.rejects(befehl('grenze', { wert: 'lua:restzeit', warnung: 5 }))
   })
 
+  test('Gas Engine: negativer Faktor wird gemeldet und nicht übernommen', async () => {
+    await auf('gas_ecu', 'FaktorGas')
+    const faktor = (v) => js(`(() => { const z = [...document.querySelectorAll('#tabWerte tr')].find((r) => r.textContent.startsWith(wertInfo('lua:cht_max').text)), e = z.querySelector('input'); e.value = '${v}'; e.dispatchEvent(new Event('input')); return [!!e.style.color, st.projekt.werte['lua:cht_max'] || null] })()`)
+    assert.deepStrictEqual(await faktor(2), [false, { faktor: 2 }]); assert.deepStrictEqual(await faktor(-1), [true, { faktor: 2 }])
+    assert.ok((await js(`$('meldezeile').textContent`)).includes(await js(`t('fFaktorNegativ')`)))
+    // aus einem bestehenden Projekt: Übertragen gesperrt, mit Grund
+    await js(`st.projekt.werte['lua:cht_max'] = { faktor: -1 }; pruefen().then(() => 0)`)
+    assert.ok((await js('sperreSatz()')).includes(await js(`t('fFaktorNegativ')`)))
+  })
+
+  test('Glider: Akkuart ändert Grenzen, Balkenbereich und Platzhalter', async () => {
+    await auf('glider', 'ArtGlider'); await js('erweitertSetzen(true); 0')
+    const stand = () => js(`(() => { const a = ansichtAktuell(), p = { x: 8, y: 60, b: 200, h: 200, w: 'lua:akku1_zelle', darstellung: 'ring' }; a.plaetze = [p]; st.gewaehlt = 0; eigenschaftenZeigen()
+      const f = [...document.querySelectorAll('#eigenschaften input[type=number]')].slice(0, 2).map((e) => e.placeholder); return [...f, platzInfo(p, luaStil()).zahlText] })()`)
+    assert.deepStrictEqual(await stand(), ['2.8', '3.6', '3,30'])
+    await js(`unterWechseln('grenzen'); 0`); await waehle('a1_typ', 1)
+    // Platzhalter gleich nach der Umstellung, ohne neuen Klick
+    assert.deepStrictEqual(await js(`[...document.querySelectorAll('#eigenschaften input[type=number]')].slice(0, 2).map((e) => e.placeholder)`), ['3.3', '4.2'])
+    assert.deepStrictEqual([(await feld('lua:akku1_zelle', 0)).v, (await feld('lua:akku1_zelle', 1)).v], ['3.5', '3.3'])
+    assert.deepStrictEqual((await stand()).slice(0, 2), ['3.3', '4.2']); await js('erweitertSetzen(false); 0')
+  })
+
   test('Einstellungen: leer = Werkwert, Kommastellen wie im Lua', async () => {
     await auf('electric', 'EinstEl')
     await einst('kapaz', 6000); await einst('kapaz', ''); assert.strictEqual(await js('st.projekt.einstellungen.kapaz'), 4500)
@@ -68,5 +90,8 @@ module.exports = ({ js, befehl, neu, oeffne, lies, schlaf, ziel, D, SRC, fs, pat
     fs.writeFileSync(path.join(D, '..', '..', 'vorlagen', 'electric', 'Alt.json'), JSON.stringify({ einstellungen: d.einstellungen, werte: {}, grenzen: d.grenzen, ansichten: d.ansichten }))
     await oeffne('Anderes'); await js(`vorlagenZeigen().then(() => { $('vorlage').value = 'Alt'; return vorlageLaden() }).then(() => 0)`)
     assert.deepStrictEqual(await grenzen(), { 'lua:strom': { warnung: 80, alarm: 111 } })
+    // der Name der Vorlage kommt nicht ins Projekt
+    await js(`(async () => { await api.studio('vorlageSpeichern', { lua: 'electric', name: 'Mit Name', projekt: st.projekt }); await vorlagenZeigen(); $('vorlage').value = 'Mit Name'; await vorlageLaden(); await speichernJetzt() })().then(() => 0)`)
+    assert.ok(!('name' in await js('st.projekt'))); assert.ok(!('name' in lies('Anderes.electric.json')))
   })
 }

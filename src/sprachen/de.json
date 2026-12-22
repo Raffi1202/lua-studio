@@ -484,5 +484,12 @@
   "modellLadenFrage": "Nach dem Übertragen lädt die Funke das Modell «{modell}», auch wenn dort ein anderes aktiv ist. Laden?",
   "modellLadenFrageHf": "Nach dem Übertragen lädt die Funke das Modell «{modell}», auch wenn dort ein anderes aktiv ist. Ob HF aktiv ist, hat die Funke nicht gemeldet. Laden?",
   "vorlageErsetzen": "Die Vorlage «{name}» gibt es schon. Ersetzen?",
-  "zielFehlt": "Zuerst oben ein Ziel wählen: SD-Karte oder Ordner."
+  "zielFehlt": "Zuerst oben ein Ziel wählen: SD-Karte oder Ordner.",
+  "speichernFehler": "Speichern am PC fehlgeschlagen. Die letzte Änderung ist noch offen, neuer Versuch alle 5 s.",
+  "wiederGespeichert": "Änderungen am PC gespeichert.",
+  "schliessenOhneSpeichern": "Die letzte Änderung liess sich nicht speichern und geht beim Schliessen verloren. Trotzdem schliessen?",
+  "schliessenZurueck": "Zurück",
+  "schliessenTrotzdem": "Trotzdem schliessen",
+  "fFaktorNegativ": "negativer Faktor nicht möglich, der Alarm fiele aus",
+  "projektKaputtKopie": "Die gespeicherte Einstellung dieses Modells war nicht lesbar und liegt als Kopie im Datenordner."
 }

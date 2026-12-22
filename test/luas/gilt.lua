@@ -1,5 +1,5 @@
 -- Liest Studio-Dateien mit der echten studio.lua eines Luas und gibt je Datei eine Zeile aus: was danach gilt
--- (Einstellungen, Grenzen, Ansage und Vibration je Grenze). Aufruf: lua gilt.lua <Ordner des Luas> <lua> <Datei> …
+-- (Einstellungen, Grenzen, Ansage und Vibration je Grenze). Liegt daneben <Datei>.funke, gilt sie als .funke.lua. Aufruf: lua gilt.lua <Ordner des Luas> <lua> <Datei> …
 local ordner, L = arg[1] .. "/", arg[2]
 local lf, ioo = loadfile, io.open
 loadfile = function(p, ...) return lf(ordner .. p, ...) end
@@ -11,6 +11,7 @@ model = { name = function() return "TEST" end, path = function() return "/m" end
 system = { getSources = function() return {} end, getSource = function() end, getVersion = function() return { board = "X", version = "26" } end,
   listFiles = function() return {} end, getLocale = function() return "de" end }
 io.open = function(p, m)
+  if p:find("TEST%." .. L .. "%.funke%.lua$") then return ioo(cur .. ".funke", m) end
   if p:find("TEST%." .. L .. "%.lua$") then return ioo(cur, m) end
   if p:sub(1, 1) == "/" then return ioo(p, m) end
   if p:find(":/") then return nil end
@@ -20,6 +21,19 @@ os.mkdir = function() return true end
 local S = assert(loadfile("studio.lua"))()
 local F, H = lf(ordner .. "felder.lua"), nil
 F = F and F()
+-- Lokale Funktion des Kerns über die Upvalues suchen
+local function finde(f, t, name, gesehen)
+  for i = 1, 255 do
+    local n, v = debug.getupvalue(f, i)
+    if not n then return nil end
+    if n == name then return v end
+    if type(v) == "function" and t > 0 and not gesehen[v] then gesehen[v] = true local r = finde(v, t - 1, name, gesehen) if r then return r end end
+  end
+end
+local skalen
+if L == "glider" then
+  for _, f in pairs(assert(loadfile("kern.lua"))()) do if type(f) == "function" and not skalen then skalen = finde(f, 5, "skalen", {}) end end
+end
 if L == "heli" then
   local gesehen = {}
   local function suche(f, t)
@@ -47,18 +61,29 @@ for i = 3, #arg do
   if L:find("^gas") then
     local d, g = S.laden(cur, 1)
     assert(d, g)
-    local st = S.pruefe(d, nil, F, {})
+    local st = S.pruefe(d, S.laden(cur .. ".funke", 1), F, assert(lf(ordner .. "werte.lua"))())
+    assert(st.fehler == 0, cur .. ": " .. st.fehler .. " Fehler")
     local w = { cfg = F.standard() }
     S.anwenden(w, st, F)
     r = { zustand = "geladen", cfg = w.cfg, haken = {} }
-    for k in pairs(S.GRENZ_FELD) do local e = st.gr["lua:" .. k] r.haken[k] = { ans = not e or e.ansage ~= false, vib = not e or e.vibration ~= false } end
+    -- Ansage, Vibration und «bei Motor aus» zählen nur, wo eine Stufe gilt
+    for k, m in pairs(S.GRENZ_FELD) do
+      local e, mf = st.gr["lua:" .. k], S.maFeld(F, k)
+      if (w.cfg[m[1] or 0] or 0) > 0 or (w.cfg[m[2] or 0] or 0) > 0 then r.haken[k] = { ans = not e or e.ansage ~= false, vib = not e or e.vibration ~= false }
+      elseif mf then w.cfg[mf] = nil end
+    end
   elseif L == "glider" then
-    local w, si = { cfg = F.standard(), sp = 1, version = "x", fenster = {} }, {}
+    local w, si = { cfg = F.standard(), sp = 1, version = "x", fenster = {}, kennung = "TEST" }, {}
     for _ = 1, 900 do if S.schritt(w, function() return F end, si) then break end end
     local c = F.standard()
     for k, v in pairs(w.sd.ueber) do c[k] = v end
     r = { zustand = w.sd.status, cfg = c, mon = {}, haken = {} }
     for _, m in ipairs(w.sd.mon) do r.mon[m.key] = { m.richtung, m.warn, m.alarm, m.ans ~= false, m.vib ~= false } end
+    -- Balkenbereich der Plätze, wie ihn der Kern setzt
+    w.cfg = c
+    if skalen then skalen(w) end
+    r.skala = {}
+    for _, a in ipairs(w.sd.ansichten or {}) do for _, p in ipairs(a.plaetze) do if p.key:find("^lua:akku%d_zelle$") then r.skala[p.key] = { p.min, p.max } end end end
     for k, o in pairs(w.sd.opt) do if o.ans == false or o.vib == false then r.haken[k] = { o.ans ~= false, o.vib ~= false } end end
   elseif L == "heli" then
     local w, J = { cfg = H.standard(), v = {}, st = {} }, nil

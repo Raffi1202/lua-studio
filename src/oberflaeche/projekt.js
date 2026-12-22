@@ -29,24 +29,28 @@
   const zahl = (v) => typeof v === 'number' && Number.isFinite(v)
 
   // Was die Beschreibungen nicht sagen (aus felder.lua/kern.lua der Luas, test/grenzen.test.js vergleicht mit den Luas):
-  // art: Werkgrenze je Akkuart { Wert, Einstellung der Akkuart, Einstellung der Zellenzahl (Grenze je Zelle), Stufen }
+  // art: Werkgrenzen je Akkuart, je Wert { Wert, Einstellung der Akkuart, Einstellung der Zellenzahl (Grenze je Zelle), Stufen,
+  //   skala: Balkenbereich ohne eigenes Min/Max, wo er im Lua der Akkuart folgt }
   // nur: Werte, die im Lua nur eine Stufe haben. max: höchste Grenze im Menü (mal Zellenzahl, wo je Zelle)
   // vibration: ohne Eintrag gilt die allgemeine Einstellung «vibration»
+  const ZELLE = { 1: [3.5, 3.3], 2: [3.1, 2.9], 3: [1.15, 1.05] }
+  const dreiAkkus = (mehr) => [1, 2, 3].map((i) => ({ wert: `lua:akku${i}_zelle`, art: `a${i}_typ`, stufen: ZELLE, ...mehr }))
   const GAS = {
+    art: dreiAkkus(),
     nur: { 'lua:restzeit': 'alarm', 'lua:cht_diff': 'warnung', 'lua:akku_diff': 'warnung' },
     max: { 'lua:cht_max': 600, 'lua:cht_diff': 300, 'lua:rpm': 30000, 'lua:druck': 999.9, 'lua:ecu_v': 30, 'lua:tank_proz': 100, 'lua:restzeit': 120,
       'lua:akku1_zelle': 5, 'lua:akku2_zelle': 5, 'lua:akku3_zelle': 5, 'lua:akku_diff': 2, 'lua:kanalstrom_max': 50, 'lua:rx1_rssi': 100 },
   }
   const LUA = {
     electric: { vibration: true,
-      art: { wert: 'lua:zelle', art: 'akkuart', stufen: { 1: [3.5, 3.3], 2: [3.5, 3.3], 3: [3, 2.8], 4: [3.2, 3], 5: [1.1, 1] } },
+      art: [{ wert: 'lua:zelle', art: 'akkuart', stufen: { 1: [3.5, 3.3], 2: [3.5, 3.3], 3: [3, 2.8], 4: [3.2, 3], 5: [1.1, 1] } }],
       max: { 'lua:akku_proz': 100, 'lua:zelle': 4.5, 'lua:zelle_diff': 1, 'lua:reglertemp': 200, 'lua:strom': 999, 'lua:verbraucht_proz': 100, 'lua:bec': 20, 'lua:hoehe': 5000, 'lua:rssi': 120, 'lua:lq': 100 } },
-    heli: { art: { wert: 'lua:zelle', art: 'akkutyp', stufen: { 1: [3.6, 3.5], 2: [3.6, 3.5], 3: [3.1, 3] } } },
+    heli: { art: [{ wert: 'lua:zelle', art: 'akkutyp', stufen: { 1: [3.6, 3.5], 2: [3.6, 3.5], 3: [3.1, 3] } }] },
     jet: { vibration: true,
-      art: { wert: 'lua:ecu_akku', art: 'ecu_art', zellen: 'ecu_zellen', stufen: { 1: [3.7, 3.5], 2: [3.1, 3], 3: [3.4, 3.2], 4: [1.15, 1.1] } },
+      art: [{ wert: 'lua:ecu_akku', art: 'ecu_art', zellen: 'ecu_zellen', stufen: { 1: [3.7, 3.5], 2: [3.1, 3], 3: [3.4, 3.2], 4: [1.15, 1.1] } }],
       max: { 'lua:egt': 1200, 'lua:kraftstoff_proz': 100, 'lua:ecu_akku': 4.5, 'lua:rx_akku': 20, 'lua:rx_akku_2': 20, 'lua:empfang': 120, 'lua:empfang_2': 120, 'lua:hoehe': 5000, 'lua:speed': 1500 } },
     dlg: { vibration: true, max: { 'lua:altitude': 2000, 'lua:rx_battery': 20, 'lua:signal': 100 } },
-    glider: {},
+    glider: { art: dreiAkkus({ skala: { 1: [3.3, 4.2], 2: [2.8, 3.6], 3: [1, 1.45] } }) },
     gas_ecu: GAS,
     gas_carb: GAS,
   }
@@ -56,7 +60,9 @@
     const e = ((b && b.einstellungen) || []).find((x) => x && x.s === s)
     return e ? e.werk : undefined
   }
-  const zellen = (b, einst, L) => { const n = Number(einstellung(b, einst, L.art.zellen)); return Number.isInteger(n) && n >= 1 ? n : 2 }
+  // Eintrag der Tabelle art für einen Wert, und Zellenzahl, mit der seine Grenze malgenommen wird
+  const artVon = (lua, k) => ((LUA[lua] || {}).art || []).find((a) => a.wert === k)
+  const zellen = (b, einst, A) => { if (!A || !A.zellen) return 1; const n = Number(einstellung(b, einst, A.zellen)); return Number.isInteger(n) && n >= 1 ? n : 2 }
   const rund = (x) => Number(x.toFixed(4))
   // Anpassung eines überwachten Werts, wie das Lua sie nimmt (negativer Faktor gilt dort nicht, ausser beim Glider)
   function anpassung(lua, werte, k) {
@@ -70,10 +76,9 @@
   function werkGrenzen(b, einst, werte) {
     const lua = b && b.lua, L = LUA[lua] || {}
     const r = kopie((b && b.standard && b.standard.grenzen) || {})
-    if (L.art && r[L.art.wert]) {
-      const s = L.art.stufen[einstellung(b, einst, L.art.art)] || L.art.stufen[1]
-      const n = L.art.zellen ? zellen(b, einst, L) : 1
-      r[L.art.wert].warnung = rund(s[0] * n); r[L.art.wert].alarm = rund(s[1] * n)
+    for (const A of L.art || []) if (r[A.wert]) {
+      const s = A.stufen[einstellung(b, einst, A.art)] || A.stufen[1], n = zellen(b, einst, A)
+      r[A.wert].warnung = rund(s[0] * n); r[A.wert].alarm = rund(s[1] * n)
     }
     const vib = L.vibration ? einstellung(b, einst, 'vibration') !== false : true
     for (const [k, g] of Object.entries(r)) {
@@ -85,6 +90,10 @@
     }
     return r
   }
+
+  // Gas Engine rechnet Grenzen mit negativem Faktor auf 0, der Alarm fiele still aus: solche Werte dürfen nicht in die Datei
+  const faktorGesperrt = (b, k, faktor) => !!b && String(b.lua).startsWith('gas') && zahl(faktor) && faktor < 0 &&
+    (b.werte || []).some((w) => w && `lua:${w.s}` === k && !!w.grenzeRichtung)
 
   // Eintrag des Projekts und Werkgrenze zusammen: was im Lua gilt. Stufe = Zahl oder false (aus)
   function wirksam(g, werk) {
@@ -163,6 +172,11 @@
     const p = kopie(projekt)
     if (!istObjekt(daten)) return p
     if (istObjekt(daten.einstellungen)) Object.assign(p.einstellungen, daten.einstellungen)
+    // Allgemeine Vibration am Sender umgestellt: Einträge der Studio-Datei behalten ihre (ohne Angabe «ein»). Nur was
+    // allein aus .funke.lua kommt und keine Vibration nennt, folgt der allgemeinen Einstellung.
+    if ((LUA[b.lua] || {}).vibration && (einstellung(b, projekt.einstellungen, 'vibration') !== false) !== (einstellung(b, p.einstellungen, 'vibration') !== false)) {
+      for (const [k, g] of Object.entries(grenzenDatei(projekt, b))) if (typeof (p.grenzen[k] || {}).vibration !== 'boolean') p.grenzen[k] = { ...p.grenzen[k], vibration: g.vibration !== false }
+    }
     const werk = werkGrenzen(b, p.einstellungen, p.werte)
     for (const [k, g] of Object.entries(istObjekt(daten.grenzen) ? daten.grenzen : {})) {
       if (!istObjekt(g)) continue
@@ -188,17 +202,24 @@
     const L = LUA[b && b.lua] || {}
     if (!L.max || !zahl(L.max[k])) return null
     const { f, v } = anpassung(b.lua, werte, k)
-    return rund(L.max[k] * (L.art && L.art.zellen && L.art.wert === k ? zellen(b, einst, L) : 1) * f + v)
+    return rund(L.max[k] * zellen(b, einst, artVon(b.lua, k)) * f + v)
   }
 
-  // Balkenbereich eines Platzes: Die meisten Luas nehmen min und max nur zusammen. Fehlt eines, gilt das der
-  // Beschreibung (sonst 0 bzw. 100), wie die Vorschau es zeigt.
-  function bereich(p, b) {
-    const def = ((b && b.werte) || []).find((w) => `lua:${w.s}` === p.w) || {}
-    return { min: zahl(p.min) ? p.min : zahl(def.min) ? def.min : 0, max: zahl(p.max) ? p.max : zahl(def.max) ? def.max : 100 }
+  // Balkenbereich eines Werts ohne eigenes Min/Max: aus der Akkuart, wo das Lua es so macht, sonst aus der Beschreibung
+  function skala(b, einst, k) {
+    const A = artVon(b && b.lua, k), s = A && A.skala && (A.skala[einstellung(b, einst, A.art)] || A.skala[1])
+    if (s) return { min: s[0], max: s[1] }
+    const def = ((b && b.werte) || []).find((w) => `lua:${w.s}` === k) || {}
+    return { min: zahl(def.min) ? def.min : 0, max: zahl(def.max) ? def.max : 100 }
+  }
+  // Balkenbereich eines Platzes: Die meisten Luas nehmen min und max nur zusammen. Fehlt eines, gilt das ab Werk,
+  // wie die Vorschau es zeigt.
+  function bereich(p, b, einst) {
+    const s = skala(b, einst, p.w)
+    return { min: zahl(p.min) ? p.min : s.min, max: zahl(p.max) ? p.max : s.max }
   }
 
-  const PROJEKT = { bereich, zusammenfuehren, STUFEN, nurStufe, werkGrenzen, wirksam, grenzenDatei, eintragUebernehmen, umstellen, funkeUebernehmen, hoechst }
+  const PROJEKT = { bereich, skala, faktorGesperrt, zusammenfuehren, STUFEN, nurStufe, werkGrenzen, wirksam, grenzenDatei, eintragUebernehmen, umstellen, funkeUebernehmen, hoechst }
   if (typeof module !== 'undefined' && module.exports) module.exports = PROJEKT
   else window.PROJEKT = PROJEKT
 })()

@@ -177,13 +177,39 @@ function funkeName(m = st.m) { return (m && m.info && m.info.funke) || 'ohne Fun
 let speicherPlan = null
 const modellZiel = (m) => ({ funkeName: funkeName(m), lua: m.lua, kennung: m.kennung })
 const modellSchluessel = (m) => (m ? `${funkeName(m)}|${m.lua}|${m.kennung}` : '')
+// true = gespeichert. Misslingt es, bleibt der Plan stehen und wird alle 5 s neu versucht
+let speicherFehler = false
 async function speichernJetzt() {
   clearTimeout(speicherUhr)
   const d = speicherPlan
-  speicherPlan = null
-  if (d) await api.studio('speichern', d)
+  if (!d) return true
+  let ok = false
+  try { ok = (await api.studio('speichern', d)).ok } catch { /* wie misslungen */ }
+  if (ok) {
+    if (speicherPlan === d) speicherPlan = null
+    if (speicherFehler) { speicherFehler = false; window.melde(t('wiederGespeichert'), 'hinweis') }
+    return true
+  }
+  if (!speicherPlan) return true   // inzwischen verworfen (Modell gelöscht)
+  speicherFehler = true
+  window.melde(t('speichernFehler'), 'fehler')
+  if (speicherPlan === d) { clearTimeout(speicherUhr); speicherUhr = setTimeout(speichernJetzt, 5000) }
+  return false
 }
-window.addEventListener('beforeunload', () => { clearTimeout(speicherUhr); if (speicherPlan) { const d = speicherPlan; speicherPlan = null; api.speichernSofort(d) } })
+// Offene Änderung eines Modells verwerfen, das gelöscht wird
+function planVerwerfen(m) {
+  if (speicherPlan && modellSchluessel(m) === `${speicherPlan.funkeName}|${speicherPlan.lua}|${speicherPlan.kennung}`) { clearTimeout(speicherUhr); speicherPlan = null; speicherFehler = false }
+}
+window.addEventListener('beforeunload', (e) => {
+  clearTimeout(speicherUhr)
+  if (!speicherPlan) return
+  if (api.speichernSofort(speicherPlan).ok) { speicherPlan = null; return }
+  // Fenster offen halten; das Hauptprogramm fragt nach (will-prevent-unload)
+  speicherFehler = true
+  window.melde(t('speichernFehler'), 'fehler')
+  speicherUhr = setTimeout(speichernJetzt, 5000)
+  e.preventDefault(); e.returnValue = ''
+})
 function meta() {
   const i = (st.m && st.m.info) || {}
   const immerAlarm = (beschreibung().werte || []).filter((w) => w && w.immerAlarm).map((w) => `lua:${w.s}`)
@@ -196,6 +222,7 @@ async function pruefen() {
   const r = await api.studio('pruefen', { projekt: st.projekt, meta: meta() })
   const z = $('zaehlung')
   if (!r.ok) { z.textContent = r.fehler; return }
+  r.fehler = r.fehler.map((f) => (f.startsWith('faktorNegativ|') ? `${(wertInfo(f.slice(14)) || {}).text || f.slice(14)}: ${t('fFaktorNegativ')}` : f))
   z.textContent = `${t('angaben')}: ${r.zaehlung.elemente} / ${r.grenze.elemente} · ${Math.round(r.zaehlung.byte / 102.4) / 10} KB · Format ${r.format}`
   z.style.color = r.fehler.length ? 'var(--fehler)' : ''
   z.title = r.fehler.join('\n')
@@ -287,7 +314,7 @@ function passendeVorbereitete(m) {
 }
 async function vorbereitetLoeschen(m) {
   if (!(await window.frage(t('vorbereitetLoeschenFrage'), t('rfLoeschen')))) return
-  if (modellSchluessel(st.m) === modellSchluessel(m)) { clearTimeout(speicherUhr); speicherPlan = null }
+  planVerwerfen(m)
   await api.studio('vorbereitetLoeschen', { gruppe: gruppeVon(m.info.fenster), lua: m.lua, kennung: m.kennung })
   verlaeufe.delete(modellSchluessel(m))
   if (modellSchluessel(st.m) === modellSchluessel(m)) { st.m = null; st.projekt = null; $('editor').hidden = true }
@@ -300,7 +327,7 @@ async function modellOeffnen(m) {
   const nummer = st.oeffnen = (st.oeffnen || 0) + 1
   let r, presets
   do {
-    await speichernJetzt()
+    if (!(await speichernJetzt())) return   // bisheriges Modell bleibt offen, sonst ginge die Änderung verloren
     r = await api.studio('projekt', { ...modellZiel(m), info: m.info, spec: m.vorbereitet ? undefined : st.quelle })
     if (nummer !== st.oeffnen) return
     if (!r.ok) { const f = fehlerText(r.fehler); $('quelleMeldung').textContent = f; window.melde(f, 'fehler'); return }
@@ -330,9 +357,11 @@ async function modellOeffnen(m) {
   if (r.neu || r.uebernommen) geaendert(true)
   st.seite = 1
   if (window.nachModellOeffnen) window.nachModellOeffnen(!!r.neu)
-  if (r.uebernommen) window.melde(t('dateiUebernommen'), 'hinweis')
-  if (r.dateiKaputt) window.melde(t('dateiKaputt'), 'warnung')
-  if (r.kaputt || m.kaputt) { m.kaputt = false; window.melde(t('projektKaputt'), 'warnung') }
+  const hinweise = []
+  if (r.kaputt || m.kaputt) { m.kaputt = false; hinweise.push(t(r.uebernommen ? 'projektKaputtKopie' : 'projektKaputt')) }
+  if (r.uebernommen) hinweise.push(t('dateiUebernommen'))
+  if (r.dateiKaputt) hinweise.push(t('dateiKaputt'))
+  if (hinweise.length) window.melde(hinweise.join(' '), hinweise.length === 1 && r.uebernommen ? 'hinweis' : 'warnung')
   // Konzept Abschnitt 5: Modell der Funke ohne eigene Gestaltung, Vorbereitung mit derselben Kennung vorhanden -> gleich anbieten
   if (r.neu && !m.vorbereitet) {
     const v = passendeVorbereitete(m).find((x) => x.kennung.toLowerCase() === m.kennung.toLowerCase())
@@ -547,8 +576,8 @@ const ZAEHLER_BEISPIEL = { 'lua:fluege': 8, 'lua:laeufe': 6, 'lua:launches': 5 }
 function platzInfo(p, stil) {
   const w = wertInfo(p.w)
   const def = (w && w.def) || {}
-  const lo = p.min !== undefined ? p.min : (def.min !== undefined ? def.min : 0)
-  let hi = p.max !== undefined ? p.max : (def.max !== undefined ? def.max : 100)
+  const bereich = PROJEKT.bereich(p, beschreibung(), st.projekt.einstellungen), lo = bereich.min
+  let hi = bereich.max
   if (hi <= lo) hi = lo + 1
   // Beispielwert 62 % des Bereichs; für Vergleichsbilder mit dem Simulator feste Testwerte (nur über die Steuerschnittstelle)
   // Zähler: Beispiel wie im Text der Kopfleiste (Electric/Heli «8 Flüge», Jet «6 Läufe», DLG «# 5»), nicht 62 % des Bereichs
@@ -603,8 +632,7 @@ function luaPlatz(stil, p, a) {
 function vorschau(p) {
   const w = wertInfo(p.w)
   const def = (w && w.def) || {}
-  const min = p.min !== undefined ? p.min : (def.min !== undefined ? def.min : 0)
-  const max = p.max !== undefined ? p.max : (def.max !== undefined ? def.max : 100)
+  const { min, max } = PROJEKT.bereich(p, beschreibung(), st.projekt.einstellungen)
   const wert = min + (max - min) * 0.62
   const einheit = (st.projekt.werte[p.w] && st.projekt.werte[p.w].einheit) || einheitAnzeige(def.einheit) || (w && w.sensor && w.sensor.einheit) || (p.w && p.w.startsWith('kanal') ? '%' : '')
   const stellen = (st.projekt.werte[p.w] && st.projekt.werte[p.w].stellen) ?? def.stellen ?? 0
@@ -944,9 +972,9 @@ function eigenschaftenZeigen() {
   }
 
   const zahlFeld = (k, ph) => el('input', { type: 'number', value: p[k] ?? '', placeholder: ph, oninput: (e) => { if (e.target.value === '') delete p[k]; else p[k] = Number(e.target.value); neu() } })
-  const def = (wertInfo(p.w) || {}).def || {}
+  const skala = PROJEKT.skala(beschreibung(), st.projekt.einstellungen, p.w)
   box.appendChild(el('label', { text: t('bereich') }))
-  box.appendChild(el('div', { class: 'paar' }, [zahlFeld('min', String(def.min ?? 0)), zahlFeld('max', String(def.max ?? 100))]))
+  box.appendChild(el('div', { class: 'paar' }, [zahlFeld('min', String(skala.min)), zahlFeld('max', String(skala.max))]))
 
   const farbe = (k, ersatz) => el('input', { type: 'color', value: rgbHex(p[k], ersatz), onchange: (e) => { p[k] = hexRgb(e.target.value); neu() } })
   const zurueck = (k) => el('button', { class: 'neben klein', text: '↺', title: t('standardFarbe'), onclick: () => { delete p[k]; eigenschaftenZeigen(); neu() } })
@@ -972,7 +1000,7 @@ function eigenschaftenZeigen() {
       el('button', { class: 'neben klein', text: '×', onclick: () => { stufen.splice(n, 1); if (!stufen.length) delete p.stufen; eigenschaftenZeigen(); neu() } }),
     ]))
   })
-  if (stufen.length < 3) box.appendChild(el('button', { class: 'neben klein', text: t('stufeNeu'), onclick: () => { p.stufen = stufen; stufen.push({ ab: Math.round((p.max ?? def.max ?? 100) * 0.5), farbe: [255, 255, 0] }); eigenschaftenZeigen(); neu() } }))
+  if (stufen.length < 3) box.appendChild(el('button', { class: 'neben klein', text: t('stufeNeu'), onclick: () => { p.stufen = stufen; stufen.push({ ab: Math.round((p.max ?? skala.max) * 0.5), farbe: [255, 255, 0] }); eigenschaftenZeigen(); neu() } }))
 
   box.appendChild(el('p', { class: 'leise klein', text: `x ${p.x} · y ${p.y} · ${p.b} × ${p.h} px` }))
 }
@@ -1113,7 +1141,10 @@ function grenzenZeigen() {
     const zahl = (f, ph, opt = {}) => el('input', { type: 'number', step: 'any', value: a[f] ?? '', placeholder: ph, ...opt, oninput: (e) => {
       let v = e.target.value === '' ? undefined : Number(e.target.value)
       if (f === 'faktor' && v !== undefined && (Math.abs(v) < 0.0001 || Math.abs(v) > 10000)) { e.target.style.color = 'var(--fehler)'; return }
-      e.target.style.color = ''
+      const gesperrt = f === 'faktor' && PROJEKT.faktorGesperrt(b, k, v)
+      e.target.style.color = gesperrt ? 'var(--fehler)' : ''
+      e.target.title = gesperrt ? t('fFaktorNegativ') : ''
+      if (gesperrt) { window.melde(`${w ? w.text : k}: ${t('fFaktorNegativ')}`, 'fehler'); return }
       if (f === 'stellen' && v !== undefined) v = Math.max(0, Math.min(3, Math.round(v)))
       setze(f, v)
     } })
@@ -1129,8 +1160,8 @@ function grenzenZeigen() {
   for (const e of b.einstellungen || []) {
     const v = st.projekt.einstellungen[e.s] ?? e.werk
     let eingabe
-    // Akkuart, Zellenzahl und Vibration ändern auch die Werkgrenzen
-    const setze = (x) => { st.projekt.einstellungen[e.s] = x; grenzTabelleZeigen(); geaendert() }
+    // Akkuart, Zellenzahl und Vibration ändern auch die Werkgrenzen, die Akkuart auch den Balkenbereich
+    const setze = (x) => { st.projekt.einstellungen[e.s] = x; grenzTabelleZeigen(); if (e.art === 'w') eigenschaftenZeigen(); geaendert() }
     if (e.art === 'b') eingabe = el('input', { type: 'checkbox', checked: !!v, onchange: (x) => setze(x.target.checked) })
     else if (e.art === 'w') {
       eingabe = el('select', { onchange: (x) => setze(Number(x.target.value)) })
@@ -1549,7 +1580,7 @@ function wertePruefen() {
   for (const [k, a] of Object.entries(st.projekt.werte)) if (typeof a.versatz === 'number' && Math.abs(a.versatz) > 100000) f.push(`${k}: ${t('fVersatz')}`)
   st.projekt.ansichten.forEach((a) => a.plaetze.forEach((p, i) => {
     const titel = `${a.breite}×${a.hoehe} #${i + 1}`
-    const r = PROJEKT.bereich(p, b)
+    const r = PROJEKT.bereich(p, b, st.projekt.einstellungen)
     if ((typeof p.min === 'number' || typeof p.max === 'number') && !(r.max > r.min)) f.push(`${titel}: ${t('fBereich')}`)
     const s = p.stufen || []
     if (s.some((x) => typeof x.ab !== 'number' || !Number.isFinite(x.ab)) || s.some((x, n) => n > 0 && !(x.ab > s[n - 1].ab))) f.push(`${titel}: ${t('fStufen')}`)

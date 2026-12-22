@@ -14,6 +14,14 @@ module.exports = ({ js, oeffne, schlaf, ziel, info, quelle, UD, SRC, fs, path, a
     assert.deepStrictEqual(await js(`[st.projekt.einstellungen.kapaz, st.projekt.grenzen['lua:strom'].alarm, st.schritt, $('meldezeile').textContent === t('dateiUebernommen')]`), [3300, 55, 3, true])
     assert.strictEqual(JSON.parse(fs.readFileSync(path.join(UD, 'Studio', 'modelle', 'X18RS', 'Fremd.electric.json'), 'utf8')).einstellungen.kapaz, 3300)
     await oeffne('Defekt'); await schlaf(600); assert.ok(await js(`$('meldezeile').textContent === t('dateiKaputt')`))
+    // Projekt am PC kaputt und Datei im Ziel übernommen bzw. auch kaputt: beide Meldungen
+    const pc = (k) => path.join(UD, 'Studio', 'modelle', 'X18RS', `${k}.electric.json`)
+    await oeffne('Defekt'); await schlaf(500)
+    fs.writeFileSync(pc('Fremd'), '{'); await oeffne('Fremd'); await schlaf(500)
+    assert.ok(await js(`['projektKaputtKopie', 'dateiUebernommen'].every((k) => $('meldezeile').textContent.includes(t(k)))`))
+    assert.strictEqual(await js('st.projekt.einstellungen.kapaz'), 3300)
+    fs.writeFileSync(pc('Defekt'), '{'); await oeffne('Defekt'); await schlaf(500)
+    assert.ok(await js(`['projektKaputt', 'dateiKaputt'].every((k) => $('meldezeile').textContent.includes(t(k)))`))
     // Ziel nicht lesbar: Modell nicht mit Werkwerten öffnen
     fs.mkdirSync(path.join(o, 'Leer.electric.lua'))
     await oeffne('Leer'); assert.strictEqual(await js('st.m.kennung'), 'Defekt')

@@ -98,6 +98,12 @@ function fensterOeffnen() {
   fenster.webContents.on('will-navigate', (e) => e.preventDefault())
   // Nicht mitten im Schreiben beenden: Die Datei auf der Funke wäre unvollständig
   fenster.on('close', (e) => { if (uebertraegt) { e.preventDefault(); melden('studio:laeuft') } })
+  // Die letzte Änderung liess sich beim Schliessen nicht speichern: nur nach Rückfrage schliessen
+  fenster.webContents.on('will-prevent-unload', (e) => {
+    const wahl = dialog.showMessageBoxSync(fenster, { type: 'warning', message: texte.schliessenOhneSpeichern, buttons: [texte.schliessenZurueck, texte.schliessenTrotzdem], defaultId: 0, cancelId: 0 })
+    P.warnung('ablage', `Änderung nicht gespeichert, Fenster ${wahl === 1 ? 'trotzdem geschlossen' : 'bleibt offen'}`)
+    if (wahl === 1) e.preventDefault()   // hier heisst das: trotzdem schliessen
+  })
   fenster.on('closed', () => { fenster = null })
   const wc = fenster.webContents
   wc.on('render-process-gone', (_e, d) => P.fehler('oberflaeche', new Error(`Oberfläche beendet: ${d.reason} (Code ${d.exitCode})`)))
@@ -209,7 +215,8 @@ async function verbinden(ziel) {
   }
 }
 
-ipcMain.handle('texte', (_e, sprache) => SPRACHEN[sprache] || SPRACHEN.de)
+let texte = SPRACHEN.de   // Texte in der Sprache der Oberfläche, für Rückfragen des Hauptprogramms
+ipcMain.handle('texte', (_e, sprache) => (texte = SPRACHEN[sprache] || SPRACHEN.de))
 // Neue Version (0.13.0): nur auf Anfrage der Oberfläche (Schalter «Nach Updates suchen», höchstens 1× pro Tag);
 // nicht unter --steuerung (Tests, Bilder), dort auch keine automatische Tour
 const OHNE_EINBLENDUNGEN = process.argv.includes('--steuerung')
@@ -367,8 +374,8 @@ ipcMain.handle('studio:projekt', async (_e, { funkeName, lua, kennung, info, spe
       if (datei) {
         let projekt = null
         try { projekt = S.projektAusDatei(F.lesen(datei.toString('utf8')), b, info) } catch (e) { P.warnung('modell', `Studio-Datei im Ziel nicht lesbar: ${e.message}`) }
-        if (projekt) { P.info('modell', 'Studio-Datei aus dem Ziel übernommen'); return { ok: true, projekt, neu: false, uebernommen: true } }
-        return { ok: true, projekt: S.neuesProjekt(b, info), neu: true, dateiKaputt: true }
+        if (projekt) { P.info('modell', 'Studio-Datei aus dem Ziel übernommen'); return { ok: true, projekt, neu: false, uebernommen: true, kaputt: !!kaputt } }
+        return { ok: true, projekt: S.neuesProjekt(b, info), neu: true, dateiKaputt: true, kaputt: !!kaputt }
       }
     } catch (e) { return fehlerAntwort(e) }
   }

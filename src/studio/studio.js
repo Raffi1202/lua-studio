@@ -102,7 +102,8 @@ class Ablage {
     return path.join(o, da || (s === name ? `${s}.json` : `${s}~${require('crypto').createHash('sha1').update(klein).digest('hex').slice(0, 8)}.json`))
   }
 
-  vorlageLesen(lua, name) { return JSON.parse(fs.readFileSync(this._vorlagePfad(lua, name), 'utf8')) }
+  // ohne den Namen der Vorlage, er gehört nicht ins Projekt
+  vorlageLesen(lua, name) { const { name: _name, ...daten } = JSON.parse(fs.readFileSync(this._vorlagePfad(lua, name), 'utf8')); return daten }
 
   vorlageSpeichern(lua, name, daten) {
     const p = this._vorlagePfad(lua, name)
@@ -250,7 +251,7 @@ function dateiDatenMitInfo(projekt, meta) {
   let ansichten = (projekt.ansichten || []).filter((a) => a.plaetze && a.plaetze.length > 0).slice(0, 2)
   // ab 0.11.0 keine Symbole mehr (Entscheid User 22.11.): nie Symbole schreiben, keine Symbolbilder
   ansichten = ansichten.map(ohneSymbole)
-  if (meta.beschreibung) ansichten = ansichten.map((a) => ({ ...a, plaetze: a.plaetze.map((p) => ((p.min === undefined) === (p.max === undefined) ? p : { ...p, ...P.bereich(p, meta.beschreibung) })) }))
+  if (meta.beschreibung) ansichten = ansichten.map((a) => ({ ...a, plaetze: a.plaetze.map((p) => ((p.min === undefined) === (p.max === undefined) ? p : { ...p, ...P.bereich(p, meta.beschreibung, projekt.einstellungen) })) }))
   const kann2 = Array.isArray(meta.formate) && meta.formate.includes(2)
   const braucht2 = Y.benutztFormat2(ansichten)
   const wegfall = []
@@ -387,6 +388,7 @@ function bauenMitWaechter(projekt, meta) {
   const gebaut = F.bauen(info.daten)
   const waechter = W.pruefen(gebaut.text, info.daten)
   const fehler = [...gebaut.fehler]
+  for (const [k, a] of Object.entries(projekt.werte || {})) if (a && P.faktorGesperrt(meta.beschreibung, k, a.faktor)) fehler.push(`faktorNegativ|${k}`)
   for (const r of waechter.zeilen) if (r.ampel === 'rot' && !['datei', 'elemente', 'tabellen'].includes(r.k)) fehler.push(`Grössenwächter rot: ${r.k} ${r.anzeige}`)
   return { ...gebaut, fehler, waechter, daten: info.daten, wegfall: info.wegfall, verworfen: info.verworfen }
 }

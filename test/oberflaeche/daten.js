@@ -47,6 +47,24 @@ module.exports = ({ js, befehl, neu, oeffne, lies, schlaf, stoer, ziel, D, UD, f
     assert.strictEqual(await js(`$('meldezeile').textContent`), await js(`t('projektKaputt')`))
   })
 
+  test('Speichern am PC misslingt: melden, Modell bleibt offen, neuer Versuch', async () => {
+    await neu('electric', 'Voll'); await neu('electric', 'Frei'); await oeffne('Voll'); await schlaf(500)
+    const zeile = () => js(`$('meldezeile').textContent`), T = (k) => js(`t('${k}')`)
+    fs.chmodSync(D, 0o555)
+    try {
+      await setze(5555); await schlaf(700)
+      assert.strictEqual(await zeile(), await T('speichernFehler')); assert.strictEqual(kapaz('Voll'), 4500)
+      await oeffne('Frei'); assert.deepStrictEqual(await js('[st.m.kennung, st.projekt.einstellungen.kapaz]'), ['Voll', 5555])
+      await setze(5556)   // weitere Änderung ersetzt den offenen Plan
+    } finally { fs.chmodSync(D, 0o755) }
+    await schlaf(700); assert.strictEqual(kapaz('Voll'), 5556); assert.strictEqual(await zeile(), await T('wiederGespeichert'))
+    // ohne weitere Eingabe: neuer Versuch von selbst
+    fs.chmodSync(D, 0o555)
+    try { await setze(5557); await schlaf(700) } finally { fs.chmodSync(D, 0o755) }
+    assert.strictEqual(kapaz('Voll'), 5556); await schlaf(5000); assert.strictEqual(kapaz('Voll'), 5557)
+    await oeffne('Frei'); assert.strictEqual(await js('st.m.kennung'), 'Frei')
+  })
+
   test('Verlauf eines gelöschten Modells gilt nicht für ein neues mit gleichem Namen', async () => {
     await neu('electric', 'Wieder'); await setze(1234); await schlaf(500)
     await js(`vorbereitetLoeschen(st.vorbereitete.find((m) => m.kennung === 'Wieder')).then(() => 0)`); await schlaf(500)

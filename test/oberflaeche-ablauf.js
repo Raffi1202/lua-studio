@@ -28,7 +28,8 @@ if (!process.versions.electron) {
   Modul._load = function (n, ...r) { return n === 'electron' ? { ...electron, app, shell, BrowserWindow: Fenster } : laden.call(this, n, ...r) }
   // Ziele verlangsamen oder scheitern lassen
   const Z = require(path.join(SRC, 'studio', 'ziel'))
-  const stoer = { ms: 0, schreiben: null, geoeffnet: [] }
+  const stoer = { ms: 0, schreiben: null, geoeffnet: [], dialoge: [], wahl: 0 }
+  electron.dialog.showMessageBoxSync = (_f, o) => { stoer.dialoge.push(o); return stoer.wahl }   // Rückfrage beim Schliessen
   Z.laufwerkeSuchen = () => []
   const ordnerZiel = Z.ordnerZiel
   Z.ordnerZiel = (art, w) => {
@@ -89,5 +90,5 @@ if (!process.versions.electron) {
     console.log(schlecht ? `${schlecht} Ablauftests schlecht` : 'alle Ablauftests gut')
     app.exit(schlecht ? 1 : 0)
   })
-  setTimeout(() => { console.log('Zeit abgelaufen'); app.exit(3) }, 240000)
+  setTimeout(() => { console.log('Zeit abgelaufen'); app.exit(3) }, 400000)
 }

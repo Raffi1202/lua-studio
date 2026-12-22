@@ -484,5 +484,12 @@
   "modellLadenFrage": "After the transfer the radio loads the model “{modell}”, even if another one is active. Load it?",
   "modellLadenFrageHf": "After the transfer the radio loads the model “{modell}”, even if another one is active. The radio has not reported whether RF is active. Load it?",
   "vorlageErsetzen": "The template “{name}” already exists. Replace it?",
-  "zielFehlt": "First choose a target above: SD card or folder."
+  "zielFehlt": "First choose a target above: SD card or folder.",
+  "speichernFehler": "Saving on the PC failed. The last change is still open, trying again every 5 s.",
+  "wiederGespeichert": "Changes saved on the PC.",
+  "schliessenOhneSpeichern": "The last change could not be saved and is lost when you close. Close anyway?",
+  "schliessenZurueck": "Back",
+  "schliessenTrotzdem": "Close anyway",
+  "fFaktorNegativ": "negative factor not possible, the alarm would fail",
+  "projektKaputtKopie": "The saved settings of this model could not be read; a copy is kept in the data folder."
 }

@@ -22,13 +22,13 @@ const immer = (b) => b.werte.filter((w) => w.immerAlarm).map((w) => `lua:${w.s}`
 const meta = (b) => ({ studioVersion: '0', luaVersion: b.luaVersion, formate: b.formate, beschreibung: b, immerAlarm: immer(b), werk: Object.fromEntries(b.einstellungen.map((e) => [e.s, e.werk])), extra: S.extraDarstellungen(b, b.luaVersion) })
 const bauen = (p, b) => { const g = S.bauenMitWaechter(p, meta(b)); assert.deepStrictEqual(g.fehler, []); return g }
 
-// Was nach dem Lesen im Lua gilt, eine Zeile je Datei
-function gilt(lua, texte) {
+// Was nach dem Lesen im Lua gilt, eine Zeile je Datei; funke: dazu je eine .funke.lua
+function gilt(lua, texte, funke) {
   const o = fs.mkdtempSync(path.join(os.tmpdir(), 'ls-grenzen-'))
   try {
     const zeilen = []
     for (let i = 0; i < texte.length; i += 200) {
-      const namen = texte.slice(i, i + 200).map((x, j) => { const p = path.join(o, `${i + j}.lua`); fs.writeFileSync(p, x); return p })
+      const namen = texte.slice(i, i + 200).map((x, j) => { const p = path.join(o, `${i + j}.lua`); fs.writeFileSync(p, x); if (funke) fs.writeFileSync(p + '.funke', funke[i + j]); return p })
       const r = spawnSync(LUA, [path.join(__dirname, 'luas', 'gilt.lua'), path.join(path.resolve(LUAS), ORDNER[lua]), lua, ...namen], { encoding: 'utf8', maxBuffer: 1e8 })
       assert.strictEqual(r.status, 0, r.stderr)
       zeilen.push(...r.stdout.trim().split('\n'))
@@ -60,6 +60,7 @@ for (const lua of Object.keys(ORDNER)) test(`${lua}: Tabelle und Studio-Datei ge
     if (art) p.einstellungen[art] = a
     if (zellen) { const e = b.einstellungen.find((x) => x.s === zellen); if (c < e.min || c > e.max) continue; p.einstellungen[zellen] = c }
     if ('vibration' in p.einstellungen) p.einstellungen.vibration = vib
+    for (const s of ['a2_typ', 'a3_typ']) if (s in p.einstellungen) p.einstellungen[s] = 1 + zufall(3)
     projekte.push(p)
     // dazu eigene Angaben: Zahlen, Stufe aus, ganz aus, eingeschaltet, Haken, Wert-Anpassung
     for (let i = 0; i < 12; i++) {
@@ -88,6 +89,64 @@ for (const lua of Object.keys(ORDNER)) test(`${lua}: Tabelle und Studio-Datei ge
   assert.strictEqual(ist.length, projekte.length)
   ist.forEach((x, i) => { assert.match(x, /zustand=(geladen|ok)/); if (x !== soll[i]) assert.fail(`${i}: ${JSON.stringify(projekte[i].grenzen)} ${JSON.stringify(projekte[i].werte)}\n${bauen(projekte[i], b).text}\nist  ${x}\nsoll ${soll[i]}`) })
   t.diagnostic(`${lua}: ${projekte.length} Projekte`)
+})
+
+for (const lua of Object.keys(ORDNER)) test(`${lua}: Änderungen vom Sender übernommen gelten im Lua wie vorher mit .funke.lua`, { skip: ohne }, () => {
+  const b = B[lua], [art, n] = ART[lua] || [null, 1], alt = [], neu = [], funke = []
+  let z = 11
+  const zufall = (m) => { z = (z * 1103515245 + 12345) % 2147483648; return Math.floor(z / 65536) % m }
+  for (let i = 0; i < 200; i++) {
+    const p = S.neuesProjekt(b, FENSTER), d = { format: 1, einstellungen: {}, grenzen: {} }, hatVib = 'vibration' in p.einstellungen
+    if (hatVib) { p.einstellungen.vibration = zufall(2) === 1; if (zufall(2)) d.einstellungen.vibration = zufall(2) === 1 }
+    if (art && zufall(2)) d.einstellungen[art] = 1 + zufall(n)
+    for (const w of b.werte) {
+      const k = `lua:${w.s}`; if (!w.grenzeRichtung) continue
+      const max = Math.min(P.hoechst(b, p.einstellungen, {}, k) || Infinity, w.max || 100), nur = P.nurStufe(lua, k)
+      const stufen = (f) => { const t = Number((max * f).toFixed(2)), h = Number((max * f * 1.05).toFixed(2)), g = w.grenzeRichtung === 'unter' ? { warnung: h, alarm: t } : { warnung: t, alarm: h }; if (nur) delete g[nur === 'alarm' ? 'warnung' : 'alarm']; return g }
+      if (zufall(3) === 0) { p.grenzen[k] = stufen(0.5); if (zufall(3) === 0) p.grenzen[k].vibration = zufall(2) === 1 }
+      // Das Lua nennt die Vibration in .funke.lua nicht
+      if (zufall(3) === 0) d.grenzen[k] = { aus: false, ...stufen(0.7) }
+    }
+    alt.push(bauen(p, b).text); funke.push(F.dateiText(d)); neu.push(bauen(P.funkeUebernehmen(p, d, b), b).text)
+  }
+  const ist = gilt(lua, alt, funke), soll = gilt(lua, neu)
+  ist.forEach((x, i) => { if (x !== soll[i]) assert.fail(`${i}: ${alt[i]}\n${funke[i]}\n${neu[i]}\nmit .funke.lua ${x}\nübernommen      ${soll[i]}`) })
+})
+
+test('Vibration übernehmen: nur aus .funke.lua = wie allgemein, Eintrag der Studio-Datei ohne Angabe bleibt «ein»', () => {
+  for (const [lua, a, c] of [['electric', 'lua:strom', 'lua:bec'], ['jet', 'lua:egt', 'lua:hoehe'], ['dlg', 'lua:altitude', 'lua:signal']]) {
+    const b = B[lua], p = S.neuesProjekt(b, FENSTER), g = (k) => (b.werte.find((w) => `lua:${w.s}` === k).grenzeRichtung === 'unter' ? { warnung: 9, alarm: 8 } : { warnung: 8, alarm: 9 })
+    p.einstellungen.vibration = true; p.grenzen = { [a]: g(a) }
+    const r = P.funkeUebernehmen(p, { einstellungen: { vibration: false }, grenzen: { [c]: { aus: false, ...g(c) } } }, b)
+    assert.strictEqual(r.grenzen[a].vibration, true, lua); assert.ok(!('vibration' in r.grenzen[c]), lua)
+    const d = P.grenzenDatei(r, b); assert.strictEqual(d[a].vibration, true); assert.strictEqual(d[c].vibration, false)
+  }
+})
+
+test('Akku 1 bis 3: Werkgrenze und Balkenbereich je Akkuart', { skip: false }, (t) => {
+  const zeile = (b, e, i) => { const k = `lua:akku${i}_zelle`, g = P.werkGrenzen(b, e, {})[k], s = P.skala(b, e, k); return [g.warnung, g.alarm, s.min, s.max] }
+  assert.deepStrictEqual([1, 2, 3].map((i) => zeile(B.glider, {}, i)), [[3.1, 2.9, 2.8, 3.6], [3.5, 3.3, 3.3, 4.2], [3.5, 3.3, 3.3, 4.2]])
+  assert.deepStrictEqual(zeile(B.glider, { a2_typ: 3 }, 2), [1.15, 1.05, 1, 1.45])
+  for (const b of [B.gas_ecu, B.gas_carb]) assert.deepStrictEqual([1, 2, 3].map((i) => zeile(b, { a1_typ: 2, a2_typ: 3 }, i).slice(0, 2)), [[3.1, 2.9], [1.15, 1.05], [3.5, 3.3]])
+  // nur Min gesetzt: Max der Akkuart steht mit in der Datei
+  assert.deepStrictEqual(P.bereich({ w: 'lua:akku1_zelle', min: 3 }, B.glider, { a1_typ: 1 }), { min: 3, max: 4.2 })
+  if (ohne) return t.diagnostic('ohne Vergleich mit dem Lua')
+  const ps = [1, 2, 3].map((a) => {
+    const p = S.neuesProjekt(B.glider, FENSTER); Object.assign(p.einstellungen, { a1_typ: a, a2_typ: a % 3 + 1, a3_typ: 4 - a })
+    p.ansichten = [{ breite: 800, hoehe: 480, plaetze: [1, 2, 3].map((i) => ({ x: 8 + (i - 1) * 210, y: 60, b: 200, h: 200, w: `lua:akku${i}_zelle`, darstellung: 'ring' })) }]
+    return p
+  })
+  gilt('glider', ps.map((p) => bauen(p, B.glider).text)).forEach((x, n) => {
+    for (const i of [1, 2, 3]) { const s = P.skala(B.glider, ps[n].einstellungen, `lua:akku${i}_zelle`), m = new RegExp(`lua:akku${i}_zelle={1=([\\d.]+) 2=([\\d.]+)}`).exec(x.slice(x.indexOf('skala='))); assert.ok(m, x); assert.deepStrictEqual([Number(m[1]), Number(m[2])], [s.min, s.max]) }
+  })
+})
+
+test('Gas Engine: negativer Faktor bei einem Wert mit Grenze sperrt die Datei', () => {
+  for (const b of [B.gas_ecu, B.gas_carb]) {
+    const p = S.neuesProjekt(b, FENSTER); p.werte = { 'lua:cht_max': { faktor: -1 }, 'lua:cht1': { faktor: -1 } }
+    assert.deepStrictEqual(S.bauenMitWaechter(p, meta(b)).fehler, ['faktorNegativ|lua:cht_max'])
+  }
+  const g = S.neuesProjekt(B.glider, FENSTER); g.werte = { 'lua:empfang': { faktor: -1 } }; assert.deepStrictEqual(S.bauenMitWaechter(g, meta(B.glider)).fehler, [])
 })
 
 test('neues Projekt: keine Grenzen in Projekt und Datei, Werkgrenze folgt Akkuart und Zellenzahl', () => {
