@@ -1,9 +1,29 @@
 'use strict'
 // Modelle einer Quelle (Ordner mit Info-Dateien)
-module.exports = ({ js, oeffne, schlaf, ziel, info, quelle, UD, SRC, fs, path, assert, test }) => {
+module.exports = ({ js, befehl, neu, oeffne, schlaf, ziel, info, quelle, UD, SRC, fs, path, assert, test }) => {
   const S = require(path.join(SRC, 'studio', 'studio')), F = require(path.join(SRC, 'format', 'format'))
   const b = S.beschreibungenLaden(path.join(SRC, 'luas')).electric
   const datei = (o, k, d) => fs.writeFileSync(path.join(o, `${k}.electric.lua`), typeof d === 'string' ? d : F.dateiText(d))
+
+  test('älteres Lua auf der Funke: Grenzen der Akkuart in der Datei, Hinweis auf die neuere Version', async () => {
+    const o = ziel('q-alt')
+    await quelle(o, [info('AltGl', { lua: 'glider', luaVersion: '0.11.0', formate: [1] }), info('AltGas', { lua: 'gas_ecu', luaVersion: '1.18.0', formate: [1] }), info('NeuGl', { lua: 'glider', luaVersion: '0.11.1', formate: [1] }), info('OhneV', { luaVersion: undefined })])
+    for (const [k, lua, v] of [['AltGl', 'glider', '0.11.0'], ['AltGas', 'gas_ecu', '1.18.0'], ['NeuGl', 'glider', '0.11.1']]) {
+      await oeffne(k); await schlaf(300); await js(`st.projekt.einstellungen.a1_typ = 3; grenzenZeigen(); geaendert(); schrittSetzen(4); 0`); await schlaf(400)
+      const alt = k !== 'NeuGl', satz = await js(`$('meldezeile').textContent`)
+      assert.strictEqual(satz === await js('luaNeuerSatz()') && satz.includes(v), alt, satz)
+      const tabelle = await js(`(() => { const g = werkGrenzen()['lua:akku1_zelle']; return [g.warnung, g.alarm] })()`)
+      await js('uebertragenStart().then(() => 0)')
+      const g = F.lesen(fs.readFileSync(path.join(o, `${k}.${lua}.lua`), 'utf8')).grenzen || {}
+      assert.deepStrictEqual(g['lua:akku1_zelle'], alt ? { warnung: 1.15, alarm: 1.05 } : undefined); assert.deepStrictEqual(tabelle, [1.15, 1.05])
+      assert.ok(!(await js(`$('schritte').textContent`)).includes((await js(`t('versionUnbekannt')`)).split('{')[0]))
+      assert.deepStrictEqual(await js('st.projekt.grenzen'), {})
+    }
+    // Version unbekannt: Hinweis beim Übertragen und beim Speichern als Datei
+    const hinweis = async () => (await js(`$('schritte').textContent`)).includes((await js(`t('versionUnbekannt')`)).split('{')[0])
+    await oeffne('OhneV'); await schlaf(300); await js('schrittSetzen(4); uebertragenStart().then(() => 0)'); assert.ok(await hinweis())
+    await neu('gas_ecu', 'OhneFunke'); await befehl('speichernDatei', { pfad: path.join(o, 'x.lua') }); assert.ok(await hinweis())
+  })
 
   test('vorhandene Studio-Datei im Ziel wird übernommen statt überschrieben', async () => {
     const o = ziel('q-uebernehmen')

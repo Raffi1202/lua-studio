@@ -490,6 +490,9 @@
   "schliessenOhneSpeichern": "The last change could not be saved and is lost when you close. Close anyway?",
   "schliessenZurueck": "Back",
   "schliessenTrotzdem": "Close anyway",
+  "fGrenzeNull": "limit is 0 or less in the Lua and would not apply. Clear the field or choose «Off»",
+  "luaNeuer": "There is a newer version of {lua} {v} on the radio ({ab}).",
+  "versionUnbekannt": "Version on the radio unknown: {lua} {ab} or newer needed. Update Lua-Studio and the Luas together.",
   "fFaktorNegativ": "negative factor not possible, the alarm would fail",
   "projektKaputtKopie": "The saved settings of this model could not be read; a copy is kept in the data folder."
 }

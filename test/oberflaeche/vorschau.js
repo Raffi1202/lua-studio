@@ -44,11 +44,11 @@ module.exports = ({ js, befehl, neu, schlaf, ziel, SRC, fs, path, assert, test }
     const def = await js(`beschreibung().werte.map((w) => 'lua:' + w.s)`)
     for (const k of [f.u[0], f.o[0], ...f.z.map((z) => z[0])]) assert.ok(def.includes(k), `${k} fehlt: ${def.join(' ')}`)
     const o = ziel('ziel-vorschau'), schlecht = [], b = S.beschreibungenLaden(path.join(SRC, 'luas'))[lua]
-    const vergleiche = async (B, H, hell, was, arg) => {
+    const vergleiche = async (B, H, hell, was, arg, null0) => {   // null0: Grenze 0 steht im Projekt, die Datei wäre gesperrt
       const [projekt, meta, pl] = await js('[st.projekt, meta(), ansichtAktuell().plaetze]')
       const g = S.bauenMitWaechter(projekt, { ...meta, studioVersion: '0', beschreibung: b, immerAlarm: [], werk: Object.fromEntries(b.einstellungen.map((e) => [e.s, e.werk])), extra: S.extraDarstellungen(b, b.luaVersion) })
       const datei = path.join(o, `${lua}.lua`)
-      assert.deepStrictEqual(g.fehler, []); fs.writeFileSync(datei, g.text)
+      assert.deepStrictEqual(g.fehler.filter((x) => !null0 || !x.startsWith('grenzeNull|')), []); fs.writeFileSync(datei, g.text)
       const r = spawnSync(LUA, [path.join(__dirname, '..', 'luas', 'zeichnet.lua'), path.join(path.resolve(LUAS), ORDNER[lua]), lua, datei, B, H, hell ? 1 : 0, ...arg], { encoding: 'utf8' })
       assert.strictEqual(r.status, 0, r.stderr)
       const soll = menge(r.stdout.trim().split('\n').map((l) => { const [i, a, c, t] = l.split('\t'); return [Number(i), a, c, t] })), ist = menge(await svgInhalt())
@@ -94,7 +94,7 @@ module.exports = ({ js, befehl, neu, schlaf, ziel, SRC, fs, path, assert, test }
         const werte = { 'lua:tank_proz': 55, 'lua:rpm': 5000, 'lua:akku1_zelle': 3.9 }
         await befehl('testwerte', { werte })
         streifen[was] = await js(`ansichtAktuell().plaetze.map((p) => platzInfo(p, luaStil()).st)`)
-        await vergleiche(800, 480, false, `Grenze ${was}`, Object.entries(werte).map(([k, v]) => `${k}=${v}=0`))
+        await vergleiche(800, 480, false, `Grenze ${was}`, Object.entries(werte).map(([k, v]) => `${k}=${v}=0`), was === '0' || was === 'nur Alarm')
       }
       assert.deepStrictEqual([streifen.aus, streifen['0'], streifen['nur Alarm']], [[null, null, null], [null, null, null], [0, 0, 0]])
     }

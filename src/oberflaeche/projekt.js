@@ -33,9 +33,14 @@
   //   skala: Balkenbereich ohne eigenes Min/Max, wo er im Lua der Akkuart folgt (Zahlen oder Namen der Einstellungen) }
   // nur: Werte, die im Lua nur eine Stufe haben. max: höchste Grenze im Menü (mal Zellenzahl, wo je Zelle)
   // vibration: ohne Eintrag gilt die allgemeine Einstellung «vibration»
+  // artAb: Version, ab der Grenzen (und Skala) im Lua der Akkuart der Studio-Datei folgen; davor schreibt das Studio sie aus
+  // teiler: So speichert das Lua die Grenze (Rohwert mal Teiler, gerundet). Unter 1 schaltet Gas Engine sie aus, Electric,
+  //   Jet und DLG heben sie auf 1. Heli und Glider überwachen dann im angezeigten Wert, darum dort kein Eintrag.
   const ZELLE = { 1: [3.5, 3.3], 2: [3.1, 2.9], 3: [1.15, 1.05] }
   const dreiAkkus = (mehr) => [1, 2, 3].map((i) => ({ wert: `lua:akku${i}_zelle`, art: `a${i}_typ`, stufen: ZELLE, ...mehr }))
   const GAS = {
+    teiler: { 'lua:cht_max': 1, 'lua:cht_diff': 1, 'lua:rpm': 1, 'lua:druck': 10, 'lua:ecu_v': 10, 'lua:tank_proz': 1, 'lua:restzeit': 1, 'lua:akku1_zelle': 100,
+      'lua:akku2_zelle': 100, 'lua:akku3_zelle': 100, 'lua:akku_diff': 100, 'lua:kanalstrom_max': 10, 'lua:rx1_rssi': 1 },
     art: dreiAkkus({ skala: { 1: ['z_leer', 'z_voll'], 2: [2.8, 3.6], 3: [1, 1.45] } }),
     nur: { 'lua:restzeit': 'alarm', 'lua:cht_diff': 'warnung', 'lua:akku_diff': 'warnung' },
     max: { 'lua:cht_max': 600, 'lua:cht_diff': 300, 'lua:rpm': 30000, 'lua:druck': 999.9, 'lua:ecu_v': 30, 'lua:tank_proz': 100, 'lua:restzeit': 120,
@@ -43,16 +48,26 @@
   }
   const LUA = {
     electric: { vibration: true,
+      teiler: { 'lua:akku_proz': 1, 'lua:zelle': 100, 'lua:zelle_diff': 100, 'lua:reglertemp': 1, 'lua:strom': 1, 'lua:verbraucht_proz': 1, 'lua:bec': 10, 'lua:hoehe': 1, 'lua:rssi': 1, 'lua:lq': 1 },
       art: [{ wert: 'lua:zelle', art: 'akkuart', stufen: { 1: [3.5, 3.3], 2: [3.5, 3.3], 3: [3, 2.8], 4: [3.2, 3], 5: [1.1, 1] } }],
       max: { 'lua:akku_proz': 100, 'lua:zelle': 4.5, 'lua:zelle_diff': 1, 'lua:reglertemp': 200, 'lua:strom': 999, 'lua:verbraucht_proz': 100, 'lua:bec': 20, 'lua:hoehe': 5000, 'lua:rssi': 120, 'lua:lq': 100 } },
     heli: { art: [{ wert: 'lua:zelle', art: 'akkutyp', stufen: { 1: [3.6, 3.5], 2: [3.6, 3.5], 3: [3.1, 3] } }] },
     jet: { vibration: true,
+      teiler: { 'lua:egt': 1, 'lua:kraftstoff_proz': 1, 'lua:ecu_akku': 100, 'lua:rx_akku': 100, 'lua:rx_akku_2': 100, 'lua:empfang': 1, 'lua:empfang_2': 1, 'lua:hoehe': 1, 'lua:speed': 1 },
       art: [{ wert: 'lua:ecu_akku', art: 'ecu_art', zellen: 'ecu_zellen', stufen: { 1: [3.7, 3.5], 2: [3.1, 3], 3: [3.4, 3.2], 4: [1.15, 1.1] } }],
       max: { 'lua:egt': 1200, 'lua:kraftstoff_proz': 100, 'lua:ecu_akku': 4.5, 'lua:rx_akku': 20, 'lua:rx_akku_2': 20, 'lua:empfang': 120, 'lua:empfang_2': 120, 'lua:hoehe': 5000, 'lua:speed': 1500 } },
-    dlg: { vibration: true, max: { 'lua:altitude': 2000, 'lua:rx_battery': 20, 'lua:signal': 100 } },
-    glider: { art: dreiAkkus({ skala: { 1: [3.3, 4.2], 2: [2.8, 3.6], 3: [1, 1.45] } }) },
-    gas_ecu: GAS,
-    gas_carb: GAS,
+    dlg: { vibration: true, teiler: { 'lua:altitude': 1, 'lua:rx_battery': 10, 'lua:signal': 1 }, max: { 'lua:altitude': 2000, 'lua:rx_battery': 20, 'lua:signal': 100 } },
+    glider: { artAb: '0.11.1', art: dreiAkkus({ skala: { 1: [3.3, 4.2], 2: [2.8, 3.6], 3: [1, 1.45] } }) },
+    gas_ecu: { ...GAS, artAb: '1.18.1' },
+    gas_carb: { ...GAS, artAb: '0.18.1' },
+  }
+  // Kennt das Lua in dieser Version die Grenzen je Akkuart noch nicht? Ohne Version (unbekannt): nein
+  function ohneArt(lua, version) {
+    const ab = (LUA[lua] || {}).artAb
+    if (!ab || !version) return false
+    const x = String(version).split('.').map(Number), y = ab.split('.').map(Number)
+    for (let i = 0; i < 3; i++) if ((x[i] || 0) !== y[i]) return (x[i] || 0) < y[i]
+    return false
   }
   const nurStufe = (lua, k) => ((LUA[lua] || {}).nur || {})[k] || null
   const einstellung = (b, einst, s) => {
@@ -113,7 +128,8 @@
 
   // Grenzen für die Studio-Datei: nur Werte, die der User gesetzt hat. Steht eine Stufe drin, muss die andere dazu
   // (sonst wäre sie im Lua aus). immer = Werte mit immerAlarm, dort hat beiMotorAus keine Wirkung.
-  function grenzenDatei(projekt, b, immer = []) {
+  // version = Lua auf der Funke: Ein älteres nähme sonst bei jeder Akkuart seine festen Werkgrenzen (ohneArt).
+  function grenzenDatei(projekt, b, immer = [], version) {
     const werk = werkGrenzen(b, projekt.einstellungen, projekt.werte), r = {}
     for (const [k, g] of Object.entries(projekt.grenzen || {})) {
       if (!g || typeof g !== 'object') continue
@@ -127,6 +143,12 @@
       // Mit Eintrag gilt im Lua «Vibration ein», ohne Eintrag die Einstellung: gleich lassen wie angezeigt
       if (q.vibration === undefined && !w.vibration) q.vibration = false
       r[k] = q
+    }
+    if (ohneArt(b.lua, version)) for (const { wert: k } of LUA[b.lua].art) {
+      const q = r[k] || {}, w = wirksam((projekt.grenzen || {})[k], werk[k])
+      if (w.aus || STUFEN.some((x) => zahl(q[x]))) continue
+      const stufen = Object.fromEntries(STUFEN.filter((x) => w[x] !== false).map((x) => [x, w[x]]))
+      if (Object.keys(stufen).length) r[k] = { ...stufen, ...q }
     }
     return r
   }
@@ -143,7 +165,8 @@
     if (hat && !STUFEN.every((x) => s[x] === soll(x))) {
       for (const x of STUFEN) if ((!nur || x === nur) && (!jeStufe || s[x] !== soll(x))) r[x] = s[x]
     }
-    if (g.aus === true) { if (!w.aus || STUFEN.some((x) => zahl(r[x]))) r.aus = true } else if (w.aus && hat) r.aus = false
+    // Ab 0.18.1 steht «aus» nur in der Datei, wenn der User es gesetzt hat (jeStufe): immer behalten
+    if (g.aus === true) { if (jeStufe || !w.aus || STUFEN.some((x) => zahl(r[x]))) r.aus = true } else if (w.aus && hat) r.aus = false
     if (!vergleich && g.richtung) r.richtung = g.richtung
     if ((g.ansage !== false) !== (w.ansage !== false)) r.ansage = g.ansage !== false
     if ((g.vibration !== false) !== (w.vibration !== false)) r.vibration = g.vibration !== false
@@ -197,12 +220,22 @@
     return p
   }
 
-  // Gas Engine: Eine Grenze, die ohne Anpassung 0 oder weniger ist, gilt dort als nicht gesetzt
-  function nullAus(b, werte, k, g) {
-    if (!b || !String(b.lua).startsWith('gas')) return g
-    const { f, v } = anpassung(b.lua, werte, k), r = { ...g }
-    for (const x of STUFEN) if (zahl(r[x]) && (r[x] - v) / f <= 0) r[x] = false
+  // Ergibt diese Grenze (angezeigte Einheit) im Lua 0 oder weniger? Dann gälte sie dort nicht, wie die Tabelle sie zeigt
+  function istNull(b, einst, werte, k, x) {
+    const T = (LUA[b && b.lua] || {}).teiler
+    if (!T || !T[k] || !zahl(x)) return false
+    const { f, v } = anpassung(b.lua, werte, k)
+    return Math.floor(((x - v) / f) * (T[k] / zellen(b, einst, artVon(b.lua, k))) + 0.5) < 1
+  }
+  // Was die Vorschau als wirksam zeigen darf: ohne solche Grenzen
+  function nullAus(b, einst, werte, k, g) {
+    const r = { ...g }
+    for (const x of STUFEN) if (istNull(b, einst, werte, k, r[x])) r[x] = false
     return r
+  }
+  // Werte, deren eigene Grenzen so nicht in die Datei dürfen
+  function grenzenNull(projekt, b) {
+    return Object.entries(projekt.grenzen || {}).filter(([k, g]) => g && g.aus !== true && STUFEN.some((x) => istNull(b, projekt.einstellungen, projekt.werte, k, g[x]))).map(([k]) => k)
   }
 
   // Höchste Grenze, die das Menü des Luas kennt, in der angezeigten Einheit (null = keine Grenze bekannt)
@@ -230,7 +263,21 @@
     return { min: zahl(p.min) ? p.min : s.min, max: zahl(p.max) ? p.max : s.max }
   }
 
-  const PROJEKT = { bereich, skala, faktorGesperrt, zusammenfuehren, STUFEN, nurStufe, werkGrenzen, wirksam, nullAus, grenzenDatei, eintragUebernehmen, umstellen, funkeUebernehmen, hoechst }
+  // Älteres Lua (ohneArt): Akku-Plätze ohne eigenes Min/Max bekommen den Bereich der Akkuart, den die Vorschau zeigt.
+  // Beim Zurücklesen einer solchen Datei fallen sie wieder weg, damit der Balken der Akkuart folgt.
+  const skalaWert = (b, k) => !!(artVon(b.lua, k) || {}).skala
+  function platzFuerVersion(p, b, einst, version) {
+    return ohneArt(b.lua, version) && skalaWert(b, p.w) && !zahl(p.min) && !zahl(p.max) ? { ...p, ...skala(b, einst, p.w) } : p
+  }
+  function platzAusDatei(p, b, einst, version) {
+    if (!p || !ohneArt(b.lua, version) || !skalaWert(b, p.w)) return p
+    const s = skala(b, einst, p.w)
+    if (p.min !== s.min || p.max !== s.max) return p
+    const { min: _a, max: _b, ...q } = p
+    return q
+  }
+
+  const PROJEKT = { ohneArt, istNull, grenzenNull, platzFuerVersion, platzAusDatei, bereich, skala, faktorGesperrt, zusammenfuehren, STUFEN, nurStufe, werkGrenzen, wirksam, nullAus, grenzenDatei, eintragUebernehmen, umstellen, funkeUebernehmen, hoechst }
   if (typeof module !== 'undefined' && module.exports) module.exports = PROJEKT
   else window.PROJEKT = PROJEKT
 })()

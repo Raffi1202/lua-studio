@@ -199,6 +199,8 @@ async function speichernJetzt() {
 // Offene Änderung eines Modells verwerfen, das gelöscht wird
 function planVerwerfen(m) {
   if (speicherPlan && modellSchluessel(m) === `${speicherPlan.funkeName}|${speicherPlan.lua}|${speicherPlan.kennung}`) { clearTimeout(speicherUhr); speicherPlan = null; speicherFehler = false }
+  // Nichts mehr offen: Die Meldung «neuer Versuch alle 5 s» stimmt nicht mehr
+  if (!speicherPlan && $('meldezeile').textContent === t('speichernFehler')) window.melde('')
 }
 window.addEventListener('beforeunload', (e) => {
   clearTimeout(speicherUhr)
@@ -222,7 +224,10 @@ async function pruefen() {
   const r = await api.studio('pruefen', { projekt: st.projekt, meta: meta() })
   const z = $('zaehlung')
   if (!r.ok) { z.textContent = r.fehler; return }
-  r.fehler = r.fehler.map((f) => (f.startsWith('faktorNegativ|') ? `${(wertInfo(f.slice(14)) || {}).text || f.slice(14)}: ${t('fFaktorNegativ')}` : f))
+  r.fehler = r.fehler.map((f) => {
+    const [code, k] = f.split('|'), satz = { faktorNegativ: 'fFaktorNegativ', grenzeNull: 'fGrenzeNull' }[code]
+    return satz ? `${(wertInfo(k) || {}).text || k}: ${t(satz)}` : f
+  })
   z.textContent = `${t('angaben')}: ${r.zaehlung.elemente} / ${r.grenze.elemente} · ${Math.round(r.zaehlung.byte / 102.4) / 10} KB · Format ${r.format}`
   z.style.color = r.fehler.length ? 'var(--fehler)' : ''
   z.title = r.fehler.join('\n')
@@ -556,7 +561,7 @@ function werkGrenzen() { return PROJEKT.werkGrenzen(beschreibung(), st.projekt.e
 // Wert mit Warn- oder Alarmgrenze (wie das Lua: Zustand st vorhanden) -> Balken links bzw. Streifen grün statt Akzent
 function ueberwacht(k) {
   if (!k || k === 'leer' || !st.projekt) return null
-  const e = st.projekt.grenzen[k], g = PROJEKT.nullAus(beschreibung(), st.projekt.werte, k, PROJEKT.wirksam(e, werkGrenzen()[k]))
+  const e = st.projekt.grenzen[k], g = PROJEKT.nullAus(beschreibung(), st.projekt.einstellungen, st.projekt.werte, k, PROJEKT.wirksam(e, werkGrenzen()[k]))
   if (g.aus || (g.warnung === false && g.alarm === false)) return null
   const w = wertInfo(k)
   return { warnung: g.warnung, alarm: g.alarm, richtung: (w && w.def && w.def.grenzeRichtung) || (e && e.richtung) || 'unter' }
@@ -1084,8 +1089,9 @@ function grenzTabelleZeigen() {
         if (i !== document.activeElement) i.value = da ? w2[f] : ''
         i.placeholder = da ? `${t('werk')} ${w2[f]}` : t('aus')
         const zuHoch = eigen && hoechst !== null && Math.abs(w2[f]) > Math.abs(hoechst)
-        i.style.color = zuHoch ? 'var(--fehler)' : ''
-        i.title = zuHoch ? t('fHoechst').replace('{max}', hoechst) : da && !eigen ? `${t('werk')} ${w2[f]}` : ''
+        const zuTief = eigen && da && PROJEKT.istNull(b, st.projekt.einstellungen, st.projekt.werte, k, w2[f])
+        i.style.color = zuHoch || zuTief ? 'var(--fehler)' : ''
+        i.title = zuTief ? t('fGrenzeNull') : zuHoch ? t('fHoechst').replace('{max}', hoechst) : da && !eigen ? `${t('werk')} ${w2[f]}` : ''
       }
     }
     const zahl = (f) => {
@@ -1137,14 +1143,24 @@ function grenzenZeigen() {
       if (Object.keys(neu).length) st.projekt.werte[k] = neu; else delete st.projekt.werte[k]
       grenzTabelleZeigen(); flaecheZeigen(); geaendert()
     }
-    const zahl = (f, ph, opt = {}) => el('input', { type: 'number', step: 'any', value: a[f] ?? '', placeholder: ph, ...opt, oninput: (e) => {
+    // Letzter gültiger Faktor: gilt weiter, wenn die Eingabe abgelehnt wird (auch wenn das Feld dazwischen leer war), und
+    // steht nach der Eingabe wieder im Feld
+    let gut = a.faktor
+    const zahl = (f, ph, opt = {}) => el('input', { type: 'number', step: 'any', value: a[f] ?? '', placeholder: ph, ...opt, onchange: (e) => {
+      if (f !== 'faktor') return
+      if (e.target.style.color || e.target.validity.badInput) { e.target.value = gut ?? ''; e.target.style.color = ''; e.target.title = ''; if ((st.projekt.werte[k] || {}).faktor !== gut) setze(f, gut) }
+      else gut = (st.projekt.werte[k] || {}).faktor
+    }, oninput: (e) => {
       let v = e.target.value === '' ? undefined : Number(e.target.value)
-      if (f === 'faktor' && v !== undefined && (Math.abs(v) < 0.0001 || Math.abs(v) > 10000)) { e.target.style.color = 'var(--fehler)'; return }
+      if (f === 'faktor' && e.target.validity.badInput) return   // angefangene Eingabe, z. B. «-»
       const gesperrt = f === 'faktor' && PROJEKT.faktorGesperrt(b, k, v)
+      if (f === 'faktor' && v !== undefined && (gesperrt || Math.abs(v) < 0.0001 || Math.abs(v) > 10000) && (st.projekt.werte[k] || {}).faktor !== gut) setze(f, gut)
+      if (f === 'faktor' && v !== undefined && (Math.abs(v) < 0.0001 || Math.abs(v) > 10000)) { e.target.style.color = 'var(--fehler)'; return }
       e.target.style.color = gesperrt ? 'var(--fehler)' : ''
       e.target.title = gesperrt ? t('fFaktorNegativ') : ''
       if (gesperrt) { window.melde(`${w ? w.text : k}: ${t('fFaktorNegativ')}`, 'fehler'); return }
       if (f === 'stellen' && v !== undefined) v = Math.max(0, Math.min(3, Math.round(v)))
+      if (f === 'faktor' && v !== undefined) gut = v
       setze(f, v)
     } })
     const einheit = el('input', { type: 'text', value: a.einheit || '', placeholder: einheitAnzeige(w && w.def && w.def.einheit) || (w && w.sensor && w.sensor.einheit) || '', oninput: (e) => {
@@ -1439,6 +1455,17 @@ async function extraWarnungOk() {
   if (!benutzt.length) return true
   return window.frage(t('extraWarnung').replace('{was}', benutzt.map(darstellungName).join(', ')).replace('{lua}', luaName(st.m.lua)).replace('{version}', b.luaVersion || t('neueVersion')))
 }
+// Neuere Lua-Version da, mit der die Grenzen der Akkuart folgen ('' = nichts zu melden)
+function luaNeuerSatz() {
+  const v = st.m && !st.m.vorbereitet && st.m.info && st.m.info.luaVersion, b = beschreibung()
+  return v && b && PROJEKT.ohneArt(b.lua, String(v)) ? t('luaNeuer').replace('{lua}', luaName(b.lua)).replace('{v}', v).replace('{ab}', b.luaVersion) : ''
+}
+// Version auf der Funke unbekannt (ohne Funke vorbereitet, alte Info-Datei): Studio und Lua müssen zusammenpassen
+function versionHinweis() {
+  if (!st.m || (!st.m.vorbereitet && st.m.info && st.m.info.luaVersion)) return
+  const b = beschreibung() || {}
+  $('schritte').appendChild(el('li', { class: 'warn', text: t('versionUnbekannt').replace('{lua}', luaName(st.m.lua)).replace('{ab}', b.luaVersion || t('neueVersion')) }))
+}
 // pfad: nur über die Steuerschnittstelle (ohne Dialog); beim Klick kommt hier das Ereignis an
 async function exportDatei(pfad) {
   if (!st.m || !st.projekt) return
@@ -1449,6 +1476,7 @@ async function exportDatei(pfad) {
   $('schritte').textContent = ''
   if (!r.ok) { const f = `${t('fehler')}: ${fehlerText(String(r.fehler).startsWith('pruefen|') ? r.fehler : 'u_' + r.fehler)}`; $('schritte').appendChild(el('li', { class: 'fehler', text: f })); window.melde(f, 'fehler'); return }
   window.melde(t('gespeichertDatei'), 'hinweis')
+  versionHinweis()
   const bb = beschreibung() || {}
   const neueWahl = NEUE_WAHL[st.m.lua] && bb.luaVersion && !versionKleinerUI(bb.luaVersion, NEUE_WAHL[st.m.lua])
   $('schritte').appendChild(el('li', { class: 'gut', text: neueWahl ? t('exportDateiGespeichert').replace('{pfad}', r.pfad) : t('exportDateiOk').replace('{pfad}', r.pfad).replace('{datei}', `${st.m.kennung}.${st.m.lua}.lua`) }))
@@ -1618,6 +1646,7 @@ async function uebertragenLauf() {
   const probleme = st.projekt.ansichten.map(anordnungPruefen).reduce((n, m) => n + m.size, 0)
   if (probleme && !(await window.frage(t('anordnungFehlerFrage')))) return
   $('schritte').textContent = ''
+  versionHinweis()
   $('schnelltestListe').textContent = ''
   // Modell laden schaltet die Funke auf dieses Modell um: vorher fragen, bei laufender HF gar nicht
   const hf = ziel.art === 'funke' && st.m.info && st.m.info.modellPfad ? await api.studio('hf') : undefined

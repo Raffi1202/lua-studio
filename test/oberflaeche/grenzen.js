@@ -50,9 +50,25 @@ module.exports = ({ js, befehl, neu, oeffne, lies, schlaf, ziel, D, SRC, fs, pat
     const faktor = (v) => js(`(() => { const z = [...document.querySelectorAll('#tabWerte tr')].find((r) => r.textContent.startsWith(wertInfo('lua:cht_max').text)), e = z.querySelector('input'); e.value = '${v}'; e.dispatchEvent(new Event('input')); return [!!e.style.color, st.projekt.werte['lua:cht_max'] || null] })()`)
     assert.deepStrictEqual(await faktor(2), [false, { faktor: 2 }]); assert.deepStrictEqual(await faktor(-1), [true, { faktor: 2 }])
     assert.ok((await js(`$('meldezeile').textContent`)).includes(await js(`t('fFaktorNegativ')`)))
+    // Feld dazwischen leer: Der letzte gültige Faktor gilt weiter und steht nach der Eingabe wieder im Feld
+    await faktor(''); assert.deepStrictEqual(await faktor(-1), [true, { faktor: 2 }])
+    const verlassen = () => js(`(() => { const e = [...document.querySelectorAll('#tabWerte tr')].find((r) => r.textContent.startsWith(wertInfo('lua:cht_max').text)).querySelector('input'); e.dispatchEvent(new Event('change')); return [e.value, !!e.style.color] })()`)
+    assert.deepStrictEqual(await verlassen(), ['2', false])
+    await faktor(''); await verlassen(); assert.deepStrictEqual(await faktor(-1), [true, null]); assert.deepStrictEqual(await verlassen(), ['', false])   // bewusst geleert
     // aus einem bestehenden Projekt: Übertragen gesperrt, mit Grund
     await js(`st.projekt.werte['lua:cht_max'] = { faktor: -1 }; pruefen().then(() => 0)`)
     assert.ok((await js('sperreSatz()')).includes(await js(`t('fFaktorNegativ')`)))
+  })
+
+  test('Grenze, die im Lua 0 ergibt: Feld rot, Übertragen gesperrt mit Grund, Balken nicht als überwacht', async () => {
+    for (const [lua, k, werte] of [['gas_ecu', 'lua:cht_max', { faktor: 1.8, versatz: 32 }], ['electric', 'lua:strom', null]]) {
+      await auf(lua, `Null_${lua}`)
+      await js(`st.projekt.werte = ${JSON.stringify(werte ? { [k]: werte } : {})}; grenzenZeigen(); 0`)
+      await grenze(k, 0, werte ? 20 : 0); await grenze(k, 1, werte ? 30 : 0); await js('pruefen().then(() => 0)')
+      assert.deepStrictEqual(await js(`[...document.querySelectorAll('#tabGrenzen tr[data-k="${k}"] input[type=number]')].map((e) => [!!e.style.color, e.title === t('fGrenzeNull')])`), [[true, true], [true, true]])
+      assert.ok((await js('sperreSatz()')).includes(await js(`t('fGrenzeNull')`))); assert.strictEqual(await js(`ueberwacht('${k}')`), null)
+      await js(`schrittSetzen(4); 0`); assert.ok(await js(`$('uebertragenKnopf').disabled`)); await js(`schrittSetzen(3); 0`)
+    }
   })
 
   test('Glider: Akkuart ändert Grenzen, Balkenbereich und Platzhalter', async () => {

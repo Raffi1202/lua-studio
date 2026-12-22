@@ -84,7 +84,9 @@ for i = 3, #arg do
     r.skala = {}
     for _, a in ipairs(st.ansichten) do for _, p in ipairs(a.plaetze) do
       local n = tonumber(p.w:match("^lua:akku(%d)_zelle$"))
-      if n then r.skala[p.w] = { p.min or w.g.zLeerA[n], p.max or w.g.zVollA[n] } end
+      -- Luas vor der Skala je Akkuart: fester Bereich aus werte.lua
+      local W = assert(lf(ordner .. "werte.lua"))()
+      if n then r.skala[p.w] = { p.min or (w.g.zLeerA or {})[n] or W[p.w:sub(5)][5], p.max or (w.g.zVollA or {})[n] or W[p.w:sub(5)][6] } end
     end end
   elseif L == "glider" then
     local w, si = { cfg = F.standard(), sp = 1, version = "x", fenster = {}, kennung = "TEST" }, {}

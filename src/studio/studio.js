@@ -236,6 +236,7 @@ function projektAusDatei(d, beschreibung, info) {
   }
   // Ansichten der Datei; Fenstergrössen ohne Ansicht bleiben leer, dort zeigt das Lua seine eingebaute Anzeige
   const eigene = (Array.isArray(d.ansichten) ? d.ansichten : []).filter((a) => a && Number.isInteger(a.breite) && Number.isInteger(a.hoehe) && Array.isArray(a.plaetze))
+    .map((a) => ({ ...a, plaetze: a.plaetze.map((x) => P.platzAusDatei(x, beschreibung, p.einstellungen, d.luaVersion)) }))
   const fenster = ((info && Array.isArray(info.fenster)) ? info.fenster : []).filter((f) => f && Number.isInteger(f.breite) && Number.isInteger(f.hoehe))
   const gleich = (a) => (f) => f.breite === a.breite && f.hoehe === a.hoehe
   p.ansichten = [...eigene, ...fenster.filter((f) => !eigene.some(gleich(f))).map((f) => ({ breite: f.breite, hoehe: f.hoehe, plaetze: [] }))]
@@ -251,7 +252,8 @@ function dateiDatenMitInfo(projekt, meta) {
   let ansichten = (projekt.ansichten || []).filter((a) => a.plaetze && a.plaetze.length > 0).slice(0, 2)
   // ab 0.11.0 keine Symbole mehr (Entscheid User 22.11.): nie Symbole schreiben, keine Symbolbilder
   ansichten = ansichten.map(ohneSymbole)
-  if (meta.beschreibung) ansichten = ansichten.map((a) => ({ ...a, plaetze: a.plaetze.map((p) => ((p.min === undefined) === (p.max === undefined) ? p : { ...p, ...P.bereich(p, meta.beschreibung, projekt.einstellungen) })) }))
+  if (meta.beschreibung) ansichten = ansichten.map((a) => ({ ...a, plaetze: a.plaetze.map((p) => ((p.min === undefined) === (p.max === undefined) ? p : { ...p, ...P.bereich(p, meta.beschreibung, projekt.einstellungen) }))
+    .map((p) => P.platzFuerVersion(p, meta.beschreibung, projekt.einstellungen, meta.luaVersion)) }))
   const kann2 = Array.isArray(meta.formate) && meta.formate.includes(2)
   const braucht2 = Y.benutztFormat2(ansichten)
   const wegfall = []
@@ -300,7 +302,7 @@ function dateiDatenMitInfo(projekt, meta) {
     luaVersion: meta.luaVersion,
     einstellungen: einstellungenSchreiben(projekt.einstellungen, meta.werk),
     werte: projekt.werte,
-    grenzen: meta.beschreibung ? P.grenzenDatei(projekt, meta.beschreibung, meta.immerAlarm || []) : grenzenSchreiben(projekt.grenzen, meta.immerAlarm),
+    grenzen: meta.beschreibung ? P.grenzenDatei(projekt, meta.beschreibung, meta.immerAlarm || [], meta.luaVersion) : grenzenSchreiben(projekt.grenzen, meta.immerAlarm),
   }
   if (format === 2) {
     const sy = Y.symbolListe(ansichten)
@@ -389,6 +391,7 @@ function bauenMitWaechter(projekt, meta) {
   const waechter = W.pruefen(gebaut.text, info.daten)
   const fehler = [...gebaut.fehler]
   for (const [k, a] of Object.entries(projekt.werte || {})) if (a && P.faktorGesperrt(meta.beschreibung, k, a.faktor)) fehler.push(`faktorNegativ|${k}`)
+  if (meta.beschreibung) for (const k of P.grenzenNull(projekt, meta.beschreibung)) fehler.push(`grenzeNull|${k}`)
   for (const r of waechter.zeilen) if (r.ampel === 'rot' && !['datei', 'elemente', 'tabellen'].includes(r.k)) fehler.push(`Grössenwächter rot: ${r.k} ${r.anzeige}`)
   return { ...gebaut, fehler, waechter, daten: info.daten, wegfall: info.wegfall, verworfen: info.verworfen }
 }

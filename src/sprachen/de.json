@@ -490,6 +490,9 @@
   "schliessenOhneSpeichern": "Die letzte Änderung liess sich nicht speichern und geht beim Schliessen verloren. Trotzdem schliessen?",
   "schliessenZurueck": "Zurück",
   "schliessenTrotzdem": "Trotzdem schliessen",
+  "fGrenzeNull": "Grenze ergibt im Lua 0 oder weniger und gälte nicht. Feld leeren oder «Aus» wählen",
+  "luaNeuer": "Für {lua} {v} auf der Funke gibt es eine neuere Version ({ab}).",
+  "versionUnbekannt": "Version auf der Funke unbekannt: {lua} {ab} oder neuer nötig. Lua-Studio und Luas zusammen aktualisieren.",
   "fFaktorNegativ": "negativer Faktor nicht möglich, der Alarm fiele aus",
   "projektKaputtKopie": "Die gespeicherte Einstellung dieses Modells war nicht lesbar und liegt als Kopie im Datenordner."
 }

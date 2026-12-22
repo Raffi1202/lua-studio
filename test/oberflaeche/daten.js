@@ -65,6 +65,17 @@ module.exports = ({ js, befehl, neu, oeffne, lies, schlaf, stoer, ziel, D, UD, f
     await oeffne('Frei'); assert.strictEqual(await js('st.m.kennung'), 'Frei')
   })
 
+  test('Modell mit offenem Speicherfehler gelöscht: Meldung weg', async () => {
+    await neu('electric', 'Bleibt'); await neu('electric', 'Weg'); await schlaf(500)
+    const p = path.join(D, 'Weg.electric.json')
+    fs.renameSync(p, p + '.x'); fs.mkdirSync(p)   // nur diese Datei klemmt
+    await setze(5555); await schlaf(700)
+    assert.strictEqual(await js(`$('meldezeile').textContent`), await js(`t('speichernFehler')`))
+    fs.rmdirSync(p); fs.renameSync(p + '.x', p)
+    await js(`vorbereitetLoeschen(st.m).then(() => 0)`); await schlaf(300)
+    assert.strictEqual(await js(`$('meldezeile').textContent`), ''); assert.strictEqual(await js('!!speicherPlan'), false)
+  })
+
   test('Verlauf eines gelöschten Modells gilt nicht für ein neues mit gleichem Namen', async () => {
     await neu('electric', 'Wieder'); await setze(1234); await schlaf(500)
     await js(`vorbereitetLoeschen(st.vorbereitete.find((m) => m.kennung === 'Wieder')).then(() => 0)`); await schlaf(500)

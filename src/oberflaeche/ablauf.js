@@ -174,6 +174,7 @@
     if (n === 4 && sperre()) return auto(sperre(), 'warnung')
     if (n === 4 && st.m && st.m.vorbereitet && !zielSpec()) return auto(text('zielFehlt'), 'warnung')
     if (n >= 2 && st.m && luaAltSatz()) return auto(luaAltSatz(), 'warnung')
+    if (n >= 2 && st.m && luaNeuerSatz()) return auto(luaNeuerSatz(), 'hinweis')
     if (st.meldungAuto || st.meldungSchritt !== n) auto('', 'hinweis')
   }
   // Probleme der Anordnung (nur bei «Erweitert» möglich) als Fehler in der Meldezeile
