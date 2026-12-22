@@ -67,6 +67,18 @@ module.exports = ({ js, befehl, neu, oeffne, lies, schlaf, ziel, D, SRC, fs, pat
     assert.deepStrictEqual((await stand()).slice(0, 2), ['3.3', '4.2']); await js('erweitertSetzen(false); 0')
   })
 
+  for (const lua of ['gas_ecu', 'gas_carb']) test(`${lua}: Balkenbereich folgt Akkuart und «Zellenbalken leer/voll bei»`, async () => {
+    await auf(lua, `Art_${lua}`); await js('erweitertSetzen(true); 0')
+    await js(`(() => { ansichtAktuell().plaetze = [{ x: 8, y: 60, b: 200, h: 200, w: 'lua:akku1_zelle', darstellung: 'ring' }]; st.gewaehlt = 0; eigenschaftenZeigen(); unterWechseln('grenzen'); return 0 })()`)
+    // Platzhalter ohne neuen Klick, dazu Anteil des Balkens beim selben Wert
+    const stand = () => js(`(() => { st.testWerte = { 'lua:akku1_zelle': 3.4 }; const r = [...document.querySelectorAll('#eigenschaften input[type=number]')].slice(0, 2).map((e) => e.placeholder), q = platzInfo(ansichtAktuell().plaetze[0], luaStil()); st.testWerte = null; return [...r, q.anteil.toFixed(2)] })()`)
+    await waehle('a1_typ', 1); assert.deepStrictEqual(await stand(), ['3', '4.2', '0.33'])
+    await einst('z_leer', '3.2'); await einst('z_voll', '4.0'); assert.deepStrictEqual(await stand(), ['3.2', '4', '0.25'])
+    await waehle('a1_typ', 2); assert.deepStrictEqual(await stand(), ['2.8', '3.6', '0.75'])
+    await waehle('a1_typ', 3); assert.deepStrictEqual((await stand()).slice(0, 2), ['1', '1.45'])
+    assert.deepStrictEqual(await js(`['min', 'max'].filter((k) => k in ansichtAktuell().plaetze[0])`), []); await js('erweitertSetzen(false); 0')
+  })
+
   test('Einstellungen: leer = Werkwert, Kommastellen wie im Lua', async () => {
     await auf('electric', 'EinstEl')
     await einst('kapaz', 6000); await einst('kapaz', ''); assert.strictEqual(await js('st.projekt.einstellungen.kapaz'), 4500)

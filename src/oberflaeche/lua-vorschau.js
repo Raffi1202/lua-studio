@@ -1368,9 +1368,7 @@
   // Muss nach GAS_KOPF_* stehen.
   for (const [lua, name] of [['gas_ecu', 'Gas Engine ECU 1.18.0'], ['gas_carb', 'Gas Engine Carb 0.18.0']]) {
     STILE[lua + '_alt'] = STILE[lua]
-    STILE[lua] = { ...STILE.electric, name, kurz: null, regeln: { kopf: 'gas', seiten: 3, zaehler: false, seite2: gasSeite2, seite3Daten: gasSeite3(lua === 'gas_ecu'),
-        // Werte mit Grenzfeld im Menü (GRENZ_FELD in studio.lua): Balken immer grün, auch ohne gesetzte Grenze
-        grenzFeld: ['cht_max', 'cht_diff', 'rpm', 'druck', 'ecu_v', 'tank_proz', 'restzeit', 'akku1_zelle', 'akku2_zelle', 'akku3_zelle', 'akku_diff', 'kanalstrom_max', 'rx1_rssi'].map((x) => `lua:${x}`) },
+    STILE[lua] = { ...STILE.electric, name, kurz: null, regeln: { kopf: 'gas', seiten: 3, zaehler: false, seite2: gasSeite2, seite3Daten: gasSeite3(lua === 'gas_ecu') },
       titel: { 'lua:cht_max': { de: 'Zylinder Max', en: 'Cylinder Max' }, 'lua:kanalstrom_max': { de: 'Max Kanalstrom', en: 'Max channel current' } },
       platz: gasLiniePlatz, hellText: [90, 85, 90],
       texte: { de: { ...LINIE_TEXTE.de, ...GAS_DE, ...GAS_S_DE, motor: GAS_KOPF_DE.motor, motorK: GAS_KOPF_DE.ok, scharf: GAS_KOPF_DE.ok }, en: { ...LINIE_TEXTE.en, ...GAS_EN, ...GAS_S_EN, motor: GAS_KOPF_EN.motor, motorK: GAS_KOPF_EN.ok, scharf: GAS_KOPF_EN.ok } } }

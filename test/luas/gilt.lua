@@ -30,9 +30,13 @@ local function finde(f, t, name, gesehen)
     if type(v) == "function" and t > 0 and not gesehen[v] then gesehen[v] = true local r = finde(v, t - 1, name, gesehen) if r then return r end end
   end
 end
-local skalen
+local skalen, grenzen
 if L == "glider" then
   for _, f in pairs(assert(loadfile("kern.lua"))()) do if type(f) == "function" and not skalen then skalen = finde(f, 5, "skalen", {}) end end
+end
+if L:find("^gas") then
+  for _, f in pairs(assert(loadfile("kern.lua"))()) do if type(f) == "function" and not grenzen then grenzen = finde(f, 5, "grenzen", {}) end end
+  assert(type(grenzen) == "function", "grenzen nicht gefunden")
 end
 if L == "heli" then
   local gesehen = {}
@@ -72,6 +76,16 @@ for i = 3, #arg do
       if (w.cfg[m[1] or 0] or 0) > 0 or (w.cfg[m[2] or 0] or 0) > 0 then r.haken[k] = { ans = not e or e.ansage ~= false, vib = not e or e.vibration ~= false }
       elseif mf then w.cfg[mf] = nil end
     end
+    -- Balkenbereich der Plätze wie in ansicht.lua: eigenes Min/Max, sonst leer/voll des Akkus aus dem Kern
+    local c = {}
+    for k, v in pairs(w.cfg) do c[k] = v end
+    w.g = {}
+    grenzen({ cfg = c, g = w.g })
+    r.skala = {}
+    for _, a in ipairs(st.ansichten) do for _, p in ipairs(a.plaetze) do
+      local n = tonumber(p.w:match("^lua:akku(%d)_zelle$"))
+      if n then r.skala[p.w] = { p.min or w.g.zLeerA[n], p.max or w.g.zVollA[n] } end
+    end end
   elseif L == "glider" then
     local w, si = { cfg = F.standard(), sp = 1, version = "x", fenster = {}, kennung = "TEST" }, {}
     for _ = 1, 900 do if S.schritt(w, function() return F end, si) then break end end

@@ -85,6 +85,19 @@ module.exports = ({ js, befehl, neu, schlaf, ziel, SRC, fs, path, assert, test }
         }
       }
     }
+    // Gas Engine: Balken grün nur mit wirksamer Grenze, sonst Akzent (aus, leerer Eintrag, 0)
+    if (lua.startsWith('gas')) {
+      await befehl('ansicht', { breite: 800, hoehe: 480 }); await befehl('design', { wert: 'dunkel' })
+      const streifen = {}
+      for (const [was, g] of [['aus', { aus: true }], ['leer', {}], ['0', { warnung: 0, alarm: 0 }], ['nur Alarm', { warnung: 0, alarm: 5 }]]) {
+        await js(`(() => { ansichtAktuell().plaetze = ${JSON.stringify(['lua:tank_proz', 'lua:rpm', 'lua:akku1_zelle'].map((w, i) => ({ x: 8 + i * 210, y: 60, b: 200, h: 170, w, darstellung: 'zahl', titel: 'AB', zusatz: 'keine' })))}; st.projekt.grenzen = { 'lua:tank_proz': ${JSON.stringify(g)}, 'lua:rpm': ${JSON.stringify(was === 'nur Alarm' ? { warnung: 0, alarm: 9000 } : g)}, 'lua:akku1_zelle': ${JSON.stringify(was === 'nur Alarm' ? { warnung: 0, alarm: 3.3 } : g)} }; geaendert(); return 0 })()`)
+        const werte = { 'lua:tank_proz': 55, 'lua:rpm': 5000, 'lua:akku1_zelle': 3.9 }
+        await befehl('testwerte', { werte })
+        streifen[was] = await js(`ansichtAktuell().plaetze.map((p) => platzInfo(p, luaStil()).st)`)
+        await vergleiche(800, 480, false, `Grenze ${was}`, Object.entries(werte).map(([k, v]) => `${k}=${v}=0`))
+      }
+      assert.deepStrictEqual([streifen.aus, streifen['0'], streifen['nur Alarm']], [[null, null, null], [null, null, null], [0, 0, 0]])
+    }
     await befehl('design', { wert: 'dunkel' }); await befehl('testwerte', { werte: null }); await schlaf(50)
     if (process.env.LUA_STUDIO_ZEIGEN) console.log(schlecht.join('\n'))
     assert.strictEqual(schlecht.length, 0, `${schlecht.length} Abweichungen, erste: ${schlecht[0]}`)

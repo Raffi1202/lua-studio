@@ -30,13 +30,13 @@
 
   // Was die Beschreibungen nicht sagen (aus felder.lua/kern.lua der Luas, test/grenzen.test.js vergleicht mit den Luas):
   // art: Werkgrenzen je Akkuart, je Wert { Wert, Einstellung der Akkuart, Einstellung der Zellenzahl (Grenze je Zelle), Stufen,
-  //   skala: Balkenbereich ohne eigenes Min/Max, wo er im Lua der Akkuart folgt }
+  //   skala: Balkenbereich ohne eigenes Min/Max, wo er im Lua der Akkuart folgt (Zahlen oder Namen der Einstellungen) }
   // nur: Werte, die im Lua nur eine Stufe haben. max: höchste Grenze im Menü (mal Zellenzahl, wo je Zelle)
   // vibration: ohne Eintrag gilt die allgemeine Einstellung «vibration»
   const ZELLE = { 1: [3.5, 3.3], 2: [3.1, 2.9], 3: [1.15, 1.05] }
   const dreiAkkus = (mehr) => [1, 2, 3].map((i) => ({ wert: `lua:akku${i}_zelle`, art: `a${i}_typ`, stufen: ZELLE, ...mehr }))
   const GAS = {
-    art: dreiAkkus(),
+    art: dreiAkkus({ skala: { 1: ['z_leer', 'z_voll'], 2: [2.8, 3.6], 3: [1, 1.45] } }),
     nur: { 'lua:restzeit': 'alarm', 'lua:cht_diff': 'warnung', 'lua:akku_diff': 'warnung' },
     max: { 'lua:cht_max': 600, 'lua:cht_diff': 300, 'lua:rpm': 30000, 'lua:druck': 999.9, 'lua:ecu_v': 30, 'lua:tank_proz': 100, 'lua:restzeit': 120,
       'lua:akku1_zelle': 5, 'lua:akku2_zelle': 5, 'lua:akku3_zelle': 5, 'lua:akku_diff': 2, 'lua:kanalstrom_max': 50, 'lua:rx1_rssi': 100 },
@@ -197,6 +197,14 @@
     return p
   }
 
+  // Gas Engine: Eine Grenze, die ohne Anpassung 0 oder weniger ist, gilt dort als nicht gesetzt
+  function nullAus(b, werte, k, g) {
+    if (!b || !String(b.lua).startsWith('gas')) return g
+    const { f, v } = anpassung(b.lua, werte, k), r = { ...g }
+    for (const x of STUFEN) if (zahl(r[x]) && (r[x] - v) / f <= 0) r[x] = false
+    return r
+  }
+
   // Höchste Grenze, die das Menü des Luas kennt, in der angezeigten Einheit (null = keine Grenze bekannt)
   function hoechst(b, einst, werte, k) {
     const L = LUA[b && b.lua] || {}
@@ -208,7 +216,10 @@
   // Balkenbereich eines Werts ohne eigenes Min/Max: aus der Akkuart, wo das Lua es so macht, sonst aus der Beschreibung
   function skala(b, einst, k) {
     const A = artVon(b && b.lua, k), s = A && A.skala && (A.skala[einstellung(b, einst, A.art)] || A.skala[1])
-    if (s) return { min: s[0], max: s[1] }
+    if (s) {
+      const [min, max] = s.map((x) => (zahl(x) ? x : einstellung(b, einst, x)))
+      if (zahl(min) && zahl(max)) return { min, max: max > min ? max : rund(min + 0.1) }     // voll nicht über leer: wie im Lua leer + 0.1
+    }
     const def = ((b && b.werte) || []).find((w) => `lua:${w.s}` === k) || {}
     return { min: zahl(def.min) ? def.min : 0, max: zahl(def.max) ? def.max : 100 }
   }
@@ -219,7 +230,7 @@
     return { min: zahl(p.min) ? p.min : s.min, max: zahl(p.max) ? p.max : s.max }
   }
 
-  const PROJEKT = { bereich, skala, faktorGesperrt, zusammenfuehren, STUFEN, nurStufe, werkGrenzen, wirksam, grenzenDatei, eintragUebernehmen, umstellen, funkeUebernehmen, hoechst }
+  const PROJEKT = { bereich, skala, faktorGesperrt, zusammenfuehren, STUFEN, nurStufe, werkGrenzen, wirksam, nullAus, grenzenDatei, eintragUebernehmen, umstellen, funkeUebernehmen, hoechst }
   if (typeof module !== 'undefined' && module.exports) module.exports = PROJEKT
   else window.PROJEKT = PROJEKT
 })()

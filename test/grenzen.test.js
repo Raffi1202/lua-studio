@@ -130,6 +130,12 @@ test('Akku 1 bis 3: Werkgrenze und Balkenbereich je Akkuart', { skip: false }, (
   for (const b of [B.gas_ecu, B.gas_carb]) assert.deepStrictEqual([1, 2, 3].map((i) => zeile(b, { a1_typ: 2, a2_typ: 3 }, i).slice(0, 2)), [[3.1, 2.9], [1.15, 1.05], [3.5, 3.3]])
   // nur Min gesetzt: Max der Akkuart steht mit in der Datei
   assert.deepStrictEqual(P.bereich({ w: 'lua:akku1_zelle', min: 3 }, B.glider, { a1_typ: 1 }), { min: 3, max: 4.2 })
+  // Gas Engine: LiFe und NiMH fest, LiPo nach «Zellenbalken leer/voll bei»
+  for (const b of [B.gas_ecu, B.gas_carb]) {
+    const s = (e, i) => zeile(b, e, i).slice(2)
+    assert.deepStrictEqual([1, 2, 3].map((i) => s({ a1_typ: 2, a2_typ: 3, a3_typ: 1 }, i)), [[2.8, 3.6], [1, 1.45], [3, 4.2]])
+    assert.deepStrictEqual([s({ a1_typ: 1, z_leer: 3.3, z_voll: 4.35 }, 1), s({ a1_typ: 2, z_leer: 3.3 }, 1), s({ z_leer: 4.4 }, 3), s({ z_leer: 0, z_voll: 0 }, 3)], [[3.3, 4.35], [2.8, 3.6], [4.4, 4.5], [0, 0.1]])
+  }
   if (ohne) return t.diagnostic('ohne Vergleich mit dem Lua')
   const ps = [1, 2, 3].map((a) => {
     const p = S.neuesProjekt(B.glider, FENSTER); Object.assign(p.einstellungen, { a1_typ: a, a2_typ: a % 3 + 1, a3_typ: 4 - a })
@@ -139,6 +145,34 @@ test('Akku 1 bis 3: Werkgrenze und Balkenbereich je Akkuart', { skip: false }, (
   gilt('glider', ps.map((p) => bauen(p, B.glider).text)).forEach((x, n) => {
     for (const i of [1, 2, 3]) { const s = P.skala(B.glider, ps[n].einstellungen, `lua:akku${i}_zelle`), m = new RegExp(`lua:akku${i}_zelle={1=([\\d.]+) 2=([\\d.]+)}`).exec(x.slice(x.indexOf('skala='))); assert.ok(m, x); assert.deepStrictEqual([Number(m[1]), Number(m[2])], [s.min, s.max]) }
   })
+  for (const lua of ['gas_ecu', 'gas_carb']) {
+    const gs = [{}, { a1_typ: 2, a2_typ: 3, a3_typ: 1 }, { a1_typ: 3, a2_typ: 1, a3_typ: 2, z_leer: 3.3, z_voll: 4.35 }, { a1_typ: 1, z_leer: 4.4 }, { a1_typ: 1, z_leer: 0, z_voll: 0 }].map((e) => {
+      const p = S.neuesProjekt(B[lua], FENSTER); Object.assign(p.einstellungen, e)
+      p.ansichten = [{ breite: 800, hoehe: 480, plaetze: [1, 2, 3].map((i) => ({ x: 8 + (i - 1) * 210, y: 60, b: 200, h: 200, w: `lua:akku${i}_zelle`, darstellung: 'ring' })) }]
+      return p
+    })
+    const dateien = gs.map((p) => bauen(p, B[lua]))
+    // ohne eigenes Min/Max steht keines in der Datei, sonst folgte der Balken der Akkuart nicht mehr
+    for (const d of dateien) for (const a of d.daten.ansichten) for (const pl of a.plaetze) assert.ok(!('min' in pl) && !('max' in pl), JSON.stringify(pl))
+    gilt(lua, dateien.map((d) => d.text)).forEach((x, n) => {
+      for (const i of [1, 2, 3]) { const s = P.skala(B[lua], gs[n].einstellungen, `lua:akku${i}_zelle`), m = new RegExp(`lua:akku${i}_zelle={1=([\\d.]+) 2=([\\d.]+)}`).exec(x.slice(x.indexOf('skala='))); assert.ok(m, x); assert.deepStrictEqual([Number(m[1]), Number(m[2])], [s.min, s.max], `${lua} ${n} Akku ${i}`) }
+    })
+  }
+})
+
+test('neues Projekt und Presets: kein Min/Max bei Akku 1 bis 3 in der Datei', () => {
+  for (const b of [B.gas_ecu, B.gas_carb, B.glider]) {
+    for (const a of [...bauen(S.neuesProjekt(b, FENSTER), b).daten.ansichten, ...(b.vorlagen || []).flatMap((v) => v.ansichten || [])]) {
+      for (const pl of a.plaetze) if (/^lua:akku\d_zelle$/.test(pl.w)) assert.ok(!('min' in pl) && !('max' in pl), `${b.lua} ${JSON.stringify(pl)}`)
+    }
+  }
+})
+
+test('Gas Engine: Grenze 0 (ohne Anpassung) gilt als nicht gesetzt, andere Luas behalten sie', () => {
+  const g = { warnung: 0, alarm: 5 }
+  assert.deepStrictEqual(P.nullAus(B.gas_ecu, {}, 'lua:tank_proz', g), { warnung: false, alarm: 5 })
+  assert.deepStrictEqual(P.nullAus(B.gas_carb, { 'lua:cht_max': { faktor: 1.8, versatz: 32 } }, 'lua:cht_max', { warnung: 32, alarm: 33 }), { warnung: false, alarm: 33 })
+  assert.deepStrictEqual(P.nullAus(B.electric, {}, 'lua:akku_proz', g), g)
 })
 
 test('Gas Engine: negativer Faktor bei einem Wert mit Grenze sperrt die Datei', () => {

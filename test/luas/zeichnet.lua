@@ -91,13 +91,14 @@ elseif L:find("^gas") then
   A.wert = function(w2, k) local _, e, d, n, z = alt(w2, k) return WERT[k], e, d, n, z end
   -- Grenzen und Stufe rechnet das Lua selbst (studioGrenzen im Kern, A.stufe)
   S.anwenden(w, st, F)
+  local gerechnet = false
   for _, f in pairs(lade("kern.lua")) do
-    if type(f) == "function" and not next(w.studio.grenze) then
+    if type(f) == "function" and not gerechnet then
       local g = finde(f, 5, "studioGrenzen", {})
-      if g then g(w, S) end
+      if g then g(w, S) gerechnet = true end
     end
   end
-  assert(next(w.studio.grenze), "studioGrenzen nicht gefunden")
+  assert(gerechnet, "studioGrenzen nicht gefunden")
   Z.farben(hell)
   Z.punkt = false
   local pos = { a = 0, p = 1 }

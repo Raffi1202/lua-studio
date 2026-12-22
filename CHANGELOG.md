@@ -4,11 +4,11 @@ New entries in English. Older entries in German.
 
 ## 0.18.1 (22 Dec 2026)
 
-- **Limits:** the table shows the factory limits that really apply in the Lua with the chosen battery type and cell count (Glider and Gas Engine: batteries 1 to 3 each with their own type; Glider also the bar range). Only limits you set yourself are saved and transferred; your own values stay, also in existing projects. Levels a Lua does not have are locked, values above the menu range are reported. Gas Engine: a negative factor on a value with a limit is refused, the alarm would fail.
+- **Limits:** the table shows the factory limits that really apply in the Lua with the chosen battery type and cell count (Glider and Gas Engine: batteries 1 to 3 each with their own type; Glider and Gas Engine also the bar range, Gas Engine with LiPo from «Cell bar empty/full at»). Only limits you set yourself are saved and transferred; your own values stay, also in existing projects. Levels a Lua does not have are locked, values above the menu range are reported. Gas Engine: a negative factor on a value with a limit is refused, the alarm would fail.
 - **Settings:** an empty field gives the factory value again, decimals as in the Lua.
 - **Nothing gets lost:** the last change is saved when you switch models or close the window, changes during a transfer stay, a damaged project file is put aside and reported. If saving on the PC fails, Lua-Studio says so, keeps the model open and tries again; before closing it asks. If there is no project yet but a studio file on the target, it is taken over with a note.
 - **Transfer:** the old file stays complete if writing fails; a read error stops the transfer instead of overwriting; no second transfer at the same time. Before the radio loads the model Lua-Studio asks; while RF is on it does not load it.
-- **Preview:** colours, frame and texts for warning and alarm like in the Luas; Gas Engine, Heli, DLG and Jet drawn like the current versions. The example value lies within the limits.
+- **Preview:** colours, frame and texts for warning and alarm like in the Luas; Gas Engine, Heli, DLG and Jet drawn like the current versions (Electric 0.15.1, Heli 1.21.1, Jet 0.13.1, Glider 0.11.1, Gas Engine 1.18.1 / 0.18.1, DLG 0.7.1). Gas Engine: the bar is green only with a limit that really applies, otherwise in the accent colour. The example value lies within the limits.
 - **Operation:** the question before a preset change also covers own titles, colours and decoration; templates keep their name and are only replaced after a question; display size 480 × 272; the program starts only once; links open only in the browser.
 
 ## 0.18.0 (20 Dec 2026)

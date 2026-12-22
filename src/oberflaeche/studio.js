@@ -556,7 +556,7 @@ function werkGrenzen() { return PROJEKT.werkGrenzen(beschreibung(), st.projekt.e
 // Wert mit Warn- oder Alarmgrenze (wie das Lua: Zustand st vorhanden) -> Balken links bzw. Streifen grün statt Akzent
 function ueberwacht(k) {
   if (!k || k === 'leer' || !st.projekt) return null
-  const e = st.projekt.grenzen[k], g = PROJEKT.wirksam(e, werkGrenzen()[k])
+  const e = st.projekt.grenzen[k], g = PROJEKT.nullAus(beschreibung(), st.projekt.werte, k, PROJEKT.wirksam(e, werkGrenzen()[k]))
   if (g.aus || (g.warnung === false && g.alarm === false)) return null
   const w = wertInfo(k)
   return { warnung: g.warnung, alarm: g.alarm, richtung: (w && w.def && w.def.grenzeRichtung) || (e && e.richtung) || 'unter' }
@@ -610,7 +610,6 @@ function platzInfo(p, stil) {
   let statusText = zs ? name({ de: zs.de, en: zs.en }) : linie ? null : t('status')
   let statusFarbe = zs && zs.farbe ? rgbHex(linie ? sf(zs.farbe) : zs.farbe) : null
   if ((p.w === 'lua:motor' || p.w === 'lua:scharf') && T.scharf && !beschreibung().lua.match(/^g/) && zs && zs.wert === 1) { statusText = T.scharf; statusFarbe = null }
-  if (zst === null && stil && stil.regeln && (stil.regeln.grenzFeld || []).includes(p.w)) zst = 0
   // Heli: «Drehzahl verloren» ist im Lua ein Alarm
   if (linie && p.w === 'lua:governor' && zs && zs.wert === 6) zst = 2
   return { p, w: p.w, leer: !p.w || p.w === 'leer', ueberwacht: !!grenze, st: zst, zustand: zs ? zs.wert : null,
@@ -1160,8 +1159,8 @@ function grenzenZeigen() {
   for (const e of b.einstellungen || []) {
     const v = st.projekt.einstellungen[e.s] ?? e.werk
     let eingabe
-    // Akkuart, Zellenzahl und Vibration ändern auch die Werkgrenzen, die Akkuart auch den Balkenbereich
-    const setze = (x) => { st.projekt.einstellungen[e.s] = x; grenzTabelleZeigen(); if (e.art === 'w') eigenschaftenZeigen(); geaendert() }
+    // Akkuart, Zellenzahl und Vibration ändern auch die Werkgrenzen, Akkuart und «Zellenbalken leer/voll» den Balkenbereich
+    const setze = (x) => { st.projekt.einstellungen[e.s] = x; grenzTabelleZeigen(); if (e.art === 'w' || e.s === 'z_leer' || e.s === 'z_voll') eigenschaftenZeigen(); geaendert() }
     if (e.art === 'b') eingabe = el('input', { type: 'checkbox', checked: !!v, onchange: (x) => setze(x.target.checked) })
     else if (e.art === 'w') {
       eingabe = el('select', { onchange: (x) => setze(Number(x.target.value)) })
