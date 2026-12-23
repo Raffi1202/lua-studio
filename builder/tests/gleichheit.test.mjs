@@ -141,9 +141,10 @@ for (const [fall, models, values, ausr] of [
     ['durchhybrid', mitListe(['electric', 'gas'], ['current', 'engineState', ...F], { gasTank: 1000 })], ['durchturbine', mitListe(['electric', 'jet'], ['current', 'turbineState', ...F])],
     ['rollhybrid', mitListe(['electric', 'gas'], ['current', 'engineState', ...F], { gasTank: 1000 })], ['rollturbine', mitListe(['electric', 'jet'], ['current', 'turbineState', ...F])],
     ['ersthybrid', mitListe(['electric', 'gas'], ['current', 'engineState', ...F], { gasTank: 1000 })], ['erstturbine', mitListe(['electric', 'jet'], ['current', 'turbineState', ...F])],
+    ['ersthybrid', mitListe(['electric', 'gas'], ['current', 'engineState', ...F], { gasTank: 1000 }), 'halt'], ['erstturbine', mitListe(['electric', 'jet'], ['current', 'turbineState', ...F]), 'halt'],
     ['tausch', funkeLayout(['gas'], ['cylinder1', 'cylinder2', 'rpm', 'fuelPct'], { gasTank: 1000, cylinders: '2' })],
     ['segler', mitListe(['glider', 'jet'], ['altitude', 'turbineState', 'turbineRpm', ...F])], ['jet', funkeLayout(['jet'], ['turbineState', 'turbineRpm', 'throttle', ...F])]])
-    test(`Sensoren kommen zurück, Flüge mit mehreren Antrieben: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('rueckkehr', a, fall, ...(b ? [b] : [])), 'gut') })
+    test(`Sensoren kommen zurück, Flüge mit mehreren Antrieben: ${fall}${b === 'halt' ? ' mit Halt' : ''}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('rueckkehr', a, fall, ...(b ? [b] : [])), 'gut') })
 }
 test('Sensorspeicher der Funke: höchstens 51 Einträge, alte Formate lesbar', { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('speicher'), 'gut') })
 

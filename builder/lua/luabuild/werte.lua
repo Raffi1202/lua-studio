@@ -168,7 +168,7 @@ function M.neu(w)
   for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.verlauf = {}, 0, 0, nil, d.verlauf and {} or nil end
   w.mahVor = nil
   w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, nil, 0, nil, 0, nil
-  w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start = (w.neuS or 0) + 1, nil, nil, nil, nil
+  w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start, w.geflogen = (w.neuS or 0) + 1, nil, nil, nil, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
   if w.sg and not w.L.equipment.glider then w.sg.letzt = w.sg.f end   -- ohne Segler gehört die höchste Höhe zum Akku
   if w.tu then w.tu.absch, w.tu.zeit, w.tu.vorher, w.tu.gezaehlt, w.tu.tZaehl = nil, 0, 0, nil, nil end
@@ -349,7 +349,7 @@ local function flugMerken(w, now, tele, an)
     local seit = u and (u - d.flU) % 1000000
     if d.flU == nil or w.gezaehlt or seit == nil or seit > LUFT_S or now - w.tFort > 8 then w.fortDa = true if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
     elseif an then
-      w.fortDa, w.zeit, w.wh, w.gezaehlt, w.tFlug0 = true, (w.zeit or 0) + (d.flT or 0) + seit, (w.wh or 0) + M.whNach((d.flW or 0) / 100, d.flT, seit), true, now
+      w.fortDa, w.geflogen, w.zeit, w.wh, w.gezaehlt, w.tFlug0 = true, true, (w.zeit or 0) + (d.flT or 0) + seit, (w.wh or 0) + M.whNach((d.flW or 0) / 100, d.flT, seit), true, now
       M.laufWeiter(w, d.flL or w.tu and w.zeit - seit or nil, d.flA, seit)
     end
   end
@@ -583,7 +583,7 @@ function M.lesen(w, now, dt)
   -- oder Verbrenner läuft oder das Modell abhebt; er zählt dann ab dem ersten Start. Rollen mit dem Elektromotor gehört noch zum alten.
   if kombi and tele then
     if not an then if (w.ruheT or 0) >= 10 then w.start = nil end   -- kurz vom Gas beim Rollen: der erste Start gilt weiter
-    elseif not w.anVor and w.ruhe and not w.start then w.start = { zeit = w.zeit or 0, lz = w.gs and w.gs.lz, flug = w.gs and w.gs.flug, t = now } end
+    elseif not w.anVor and w.ruhe and not w.start then w.start = { zeit = w.geflogen and w.zeit or 0, lz = w.gs and w.gs.lz, flug = w.gs and w.gs.flug, t = now } end
     local v = w.start
     local los = v and (turbo or treibt == "gas" and w.gs.lauf or hoehe and hoehe - (w.hStart or hoehe) > 15)
     if los and v.zeit == 0 then w.start = nil         -- der allererste Start: das Rollen davor gehört schon zu diesem Flug
@@ -595,6 +595,8 @@ function M.lesen(w, now, dt)
       if w.tu then w.tu.zeit, w.tu.gezaehlt = tz, tg end
       if w.gs then w.gs.lz, w.gs.flug = lz, fl end
     end
+    -- Schon geflogen? Nur Gerolltes gehört zum kommenden Flug, egal wie lange es dazwischen stand. Ohne Höhe lässt sich das nicht sagen.
+    if an and not hoehe or turbo or w.gs and w.gs.lauf or hoehe and hoehe - (w.hStart or hoehe) > 6 then w.geflogen = true end
     -- bis das feststeht, bleibt der Eintrag des vorigen Flugs stehen (fluege.lua)
     w.vorstart = w.start ~= nil and w.start.zeit > 0 and w.gezaehlt and (hoehe ~= nil or now - w.start.t < 30) or nil
   end

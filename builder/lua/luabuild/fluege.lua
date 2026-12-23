@@ -63,7 +63,7 @@ local function merke(w, e)
 end
 local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j, e.k = nil, nil, nil, nil, nil, nil, nil end   -- Motor aus oder Flug abgeschlossen
 local function weiter(w, f, s)
-  w.zeit, w.wh, w.mahVor, w.gezaehlt = (f.z or 0) + s, (w.wh or 0) + (f.w or 0) * ((f.z or 0) >= 10 and 1 + s / f.z or 1), f.v, true
+  w.geflogen, w.zeit, w.wh, w.mahVor, w.gezaehlt = true, (f.z or 0) + s, (w.wh or 0) + (f.w or 0) * ((f.z or 0) >= 10 and 1 + s / f.z or 1), f.v, true
   if w.gs then w.gs.flug = f["fuelUsed.last"] or 0 end
   w.laufWeiter(w, f.j, f.k, s)
 end

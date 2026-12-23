@@ -12,6 +12,8 @@ const steps = (...l: HelpFigure[]): readonly HelpFigure[] => l.map((f, i) => ({ 
 const PROJECTS = fig('app-projects', ['Neues Projekt anlegen', 'Create a new project'])
 const MODEL = fig('app-model', ['Name des Projekts', 'Name of the project'], ['Modellart anklicken, mehrere gehen', 'Click the model type, several are possible'], ['Weiter zum nächsten Schritt', 'On to the next step'])
 const EQUIPMENT = fig('app-equipment', ['Angaben zu deinem Modell', 'Details of your model'], ['Öffnet dieses Wiki', 'Opens this wiki'])
+const BUILD = fig('app-build', ['Kacheln zum Hinzufügen', 'Tiles to add'], ['Gewählte Kachel, ziehen verschiebt sie', 'Selected tile, drag to move it'], ['Ecke ziehen ändert die Grösse', 'Drag the corner to resize'], ['Einstellungen der Kachel', 'Settings of the tile'], ['Weitere Seite', 'Another page'])
+const TILE = fig('app-tile', ['Unter «Meine» speichern', 'Save under “Mine”'], ['Kachel von der Seite nehmen', 'Remove the tile from the page'], ['Darstellung wählen', 'Choose the display type'], ['Titel aus, an oder eigener Text', 'Title off, on or your own text'], ['Min, Max oder Ø klein darunter', 'Min, max or Ø small below'], ['Eigene Farbe', 'Own colour'], ['Farbiger Strich am Rand', 'Coloured stripe at the edge'])
 const ALARMS = fig('app-alarms', ['Grenze', 'Limit'], ['Farbe', 'Colour'], ['Ton', 'Sound'], ['Ansage', 'Speech'], ['Vibration', 'Vibration'], ['Weitere Warnung', 'Another warning'])
 const SIM = fig('app-sim', ['Seite wechseln', 'Switch pages'], ['Anhalten und weiterlaufen lassen', 'Pause and resume'], ['Alarm auslösen', 'Trigger an alarm'], ['Displaygrösse einer anderen Funke', 'Display size of another radio'])
 const SAVE = fig('app-radio', ['ZIP-Datei für die FrSky Suite speichern', 'Save the ZIP file for the FrSky Suite'])
@@ -26,7 +28,13 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
   'start:1': [PROJECTS],
   'start:2': [MODEL, EQUIPMENT],
   'start:3': [fig('app-template', ['Fertige Seite anklicken', 'Click a ready-made page'])],
-  'start:4': [fig('app-build', ['Kacheln zum Hinzufügen', 'Tiles to add'], ['Gewählte Kachel, ziehen verschiebt sie', 'Selected tile, drag to move it'], ['Ecke ziehen ändert die Grösse', 'Drag the corner to resize'], ['Einstellungen der Kachel', 'Settings of the tile'], ['Weitere Seite', 'Another page'])],
+  'start:4': [BUILD],
+  'build:library': [BUILD],
+  'tile:move': [TILE],
+  'build:settings': [fig('app-settings', ['Öffnet die Einstellungen', 'Opens the settings'], ['Anzeige, Kopfleiste oder Farben', 'Display, top bar or colours'], ['Vollbild oder kleineres Feld', 'Full screen or smaller field'], ['Breite der Alarmleiste', 'Width of the alarm bar'], ['Striche aller Kacheln', 'Stripes of all tiles'])],
+  'bar:header': [fig('app-header', ['Kopfleiste antippen', 'Click the top bar'], ['Für jeden Platz einen Wert wählen', 'Choose a value for each place'])],
+  'bar:phase': [fig('app-phase', ['Ziehen verschiebt sie, an den Rändern ändert sich die Grösse', 'Drag to move it, drag the edges to resize'], ['Textgrösse', 'Text size'], ['Name und Farbe jeder Flugphase', 'Name and colour of each flight mode'])],
+  'colors': [fig('app-colors', ['Fertige Farbsätze', 'Ready-made colour sets'], ['Jede Farbe einzeln', 'Each colour individually'])],
   'start:5': [ALARMS],
   'start:6': [SIM],
   'start:7': steps(SAVE, SUITE),
@@ -46,6 +54,7 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
     fig('radio-model2', ['Auf der zweiten Seite «Telemetrie» öffnen', 'Open “Telemetry” on the second page']),
     fig('radio-telemetry', ['Die drei Punkte antippen', 'Tap the three dots']),
     fig('radio-discover', ['«Sensoren suchen» wählen', 'Choose “Discover new sensors”']),
+    fig('radio-find', ['Danach im Widget-Menü «Suchen» drücken', 'Then press “Search” in the widget menu']),
   ),
   'radio:check': [fig('radio-live')],
   'menu:layout': [MENU],
@@ -53,3 +62,6 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
   'menu:maker': [TURBINE], 'menu:pulse': [GAS], 'menu:battery': [BATTERY],
   'sens:turbine': [fig('radio-turbine', ['Antippen und den Sensor wählen', 'Tap to choose the sensor'])],
 }
+
+/** Kapitel «Darstellungen»: ein Wert, an dem die Darstellung zu sehen ist */
+export const VIEW_SAMPLES: Readonly<Record<string, string>> = { number: 'current', ring: 'cellVoltage', bar: 'usedMah', curve: 'altitude', status: 'turbineState', battery: 'batteryPct', segments: 'batteryPct', cells: 'packVoltage', cylinders: 'cylinderMax', tank: 'fuelPct', link: 'signalPct', button: 'usedMah' }
