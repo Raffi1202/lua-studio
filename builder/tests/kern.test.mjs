@@ -436,3 +436,9 @@ test('Kopfleiste: eigener Titel, auch knapp, nie bei Modellname und Uhrzeit', ()
   assert.ok(b(p).includes('Abgas')); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))).project, p); assert.ok(!b(K.setHeader(p, 1, { hideTitle: true })).includes('Abgas')); assert.equal(K.setHeader(p, 1, { title: ' ' }).header[1].title, undefined); assert.equal(K.setHeader(p, 1, { source: 'speed', title: undefined }).header[1].title, undefined)
   assert.deepEqual(['name', 'clock', 'page', 'egt'].map(K.hasHeaderTitle), [false, false, true, true])
 })
+test('Alarmreihenfolge, ausgeblendete Hauptzeile und niedrige Kachel', () => {
+  for (const below of [true, false]) assert.equal(K.alarmOrderWrong(K.readRule({ below, warn: 30, alarm: 30 })), true)
+  let p = K.toggleModel(K.newProject('x'), 'electric'); const s = p.pages[0].id; p = K.addTile(p, s, 'linkQuality', 'link').project
+  assert.ok(K.alarmValues(p).includes('linkQuality')); assert.ok(!K.alarmValues(K.setRow(p, s, p.pages[0].tiles[0].id, 'main', { hide: true })).includes('linkQuality'))
+  const v = K.valueDef('batteryPct'), z = K.drawTile({ value: v, view: 'number', w: 74, h: 32, x: 64, models: ['electric'], language: 'de', stats: ['min'] }).find((i) => i.t === 'text' && i.text.startsWith('64')); assert.ok(z.size > 9, `${z.size}`)
+})

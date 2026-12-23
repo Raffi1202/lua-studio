@@ -42,6 +42,8 @@ export interface HeaderInput {
 }
 interface Part { readonly label: string; readonly text: string; readonly fill: string; readonly share?: number; readonly cap?: boolean }
 const WIDE = 0.58
+/** Grossbuchstaben sind breiter, M und W am breitesten */
+const letters = (s: string) => [...s].reduce((n, c) => n + (/[WMmw@]/.test(c) ? 1.6 : /[A-ZÄÖÜ]/.test(c) ? 1.2 : 1), 0)
 const BATTERY = /battery|cell\d?voltage|pack|radio/i
 
 export function drawHeader(i: HeaderInput): DrawItem[] {
@@ -54,7 +56,7 @@ export function drawHeader(i: HeaderInput): DrawItem[] {
     const d = valueDef(f.source); return d ? valuePart(forModels(d, i.models), f, i, name) : null
   })
   // Reicht der Platz nicht, wird zuerst der Modellname gekürzt, dann alles kleiner
-  const width = (p: Part) => (p.label ? p.label.length * WIDE * small + gap * 0.3 : 0) + (p.share === undefined ? p.text.length * WIDE * big : barW)
+  const width = (p: Part) => (p.label ? letters(p.label) * WIDE * small + gap * 0.3 : 0) + (p.share === undefined ? p.text.length * WIDE * big : barW)
   const total = (l: readonly (Part | null)[]) => l.reduce((n, p) => n + (p ? width(p) + gap : 0), -gap)
   if (total(parts) > room) i.fields.forEach((f, j) => { const p = parts[j], s = f && !f.title && SHORT[f.source]; if (p?.label && s && s.length < p.label.length) parts[j] = { ...p, label: s } })
   const n = i.fields.findIndex((f) => f?.source === 'name'), at = n >= 0 ? parts[n] : null

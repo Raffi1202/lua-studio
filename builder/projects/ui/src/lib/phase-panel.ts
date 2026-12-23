@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core'
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, output } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
 import { PHASES_MAX, PHASE_NAME, colorsOf, phasesOf, screenOf, setPhaseText, setPhases, type FlightPhase } from '@lua-builder/core'
@@ -14,12 +14,14 @@ const tidy = ({ name, color }: FlightPhase): FlightPhase => (color ? { name, col
       <div class="top"><h3>{{ 'LuaBuilder.View.phase' | translate }}</h3><button mat-stroked-button type="button" (click)="removed.emit()">{{ 'LuaBuilder.Build.Remove' | translate }}</button></div>
       <div class="line" role="group" [attr.aria-label]="'LuaBuilder.View.Text' | translate"><span>{{ 'LuaBuilder.View.Text' | translate }}</span><div class="row">@for (t of texts; track t.x) { <button type="button" class="chip" [class.on]="(f.text ?? 1) === t.x" [attr.aria-pressed]="(f.text ?? 1) === t.x" (click)="text(t.x)">{{ 'LuaBuilder.View.' + t.name | translate }}</button> }</div></div>
       <div class="line tall" role="group" [attr.aria-label]="'LuaBuilder.View.Phases' | translate"><span>{{ 'LuaBuilder.View.Phases' | translate }}</span><div><div class="list">
-        @for (p of phases(); track $index; let i = $index) { <div class="phase"><input type="color" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.Alarms.Color' | translate)" [value]="p.color ?? green()" (focus)="show(i)" (input)="phase(i, { color: $any($event.target).value })" /><input type="text" [attr.aria-label]="('LuaBuilder.View.PhaseName' | translate) + ' ' + (i + 1)" [attr.maxlength]="nameMax" [value]="p.name" (focus)="show(i)" (change)="rename(i, $event)" />@if (p.color) { <button type="button" class="x" [title]="'LuaBuilder.Build.ResetColor' | translate" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.Build.ResetColor' | translate)" (click)="phase(i, { color: undefined })">↺</button> }@if (phases().length > 1) { <button type="button" class="x" [title]="'LuaBuilder.View.DropPhase' | translate" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.View.DropPhase' | translate)" (click)="drop(i)">×</button> }</div> }</div>
+        @for (p of phases(); track $index; let i = $index) { <div class="phase"><input type="color" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.Alarms.Color' | translate)" [value]="p.color ?? green()" (focus)="show(i)" (input)="phase(i, { color: $any($event.target).value })" /><input #word type="text" [attr.aria-label]="('LuaBuilder.View.PhaseName' | translate) + ' ' + (i + 1)" [attr.maxlength]="nameMax" [value]="p.name" (focus)="show(i)" (change)="rename(i, $event)" />@if (p.color) { <button type="button" class="x" [title]="'LuaBuilder.Build.ResetColor' | translate" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.Build.ResetColor' | translate)" (click)="word.focus(); phase(i, { color: undefined })">↺</button> }@if (phases().length > 1) { <button type="button" class="x" [title]="'LuaBuilder.View.DropPhase' | translate" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.View.DropPhase' | translate)" (click)="drop(i)">×</button> }</div> }</div>
         @if (phases().length < phasesMax) { <button type="button" class="chip" (click)="add()">+ {{ 'LuaBuilder.View.AddPhase' | translate }}</button> }<p class="hint">{{ 'LuaBuilder.View.PhaseHint' | translate }}</p></div></div>
     }`,
 })
 export class PhasePanel {
   private readonly state = inject(BuilderState)
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
+  private readonly injector = inject(Injector)
   readonly removed = output<void>()
   protected readonly bar = computed(() => screenOf(this.state.project()).phase)
   protected readonly texts = [{ x: 0.7, name: 'Small' }, { x: 1, name: 'Middling' }, { x: 1.5, name: 'Large' }, { x: 2.2, name: 'Huge' }] as const
@@ -31,6 +33,7 @@ export class PhasePanel {
   protected phase(i: number, c: Partial<FlightPhase>): void { const list = this.phases(); this.state.change((p) => setPhases(p, list.map((x, k) => (k === i ? tidy({ ...x, ...c }) : x)))); this.show(i) }
   protected show(i: number): void { this.state.phaseShown.set(i) }
   protected rename(i: number, e: Event): void { const el = e.target as HTMLInputElement, name = el.value.trim(), same = this.phases().some((x, k) => k !== i && x.name.trim().toLowerCase() === name.toLowerCase()); if (name && !same) this.phase(i, { name }); else el.value = this.phases()[i].name }
-  protected drop(i: number): void { const list = this.phases(); this.state.change((p) => setPhases(p, list.filter((_, k) => k !== i))) }
+  protected drop(i: number): void { const list = this.phases(); this.state.change((p) => setPhases(p, list.filter((_, k) => k !== i)))
+    afterNextRender(() => { const l = this.host.nativeElement.querySelectorAll<HTMLInputElement>('.phase input[type=text]'); l[Math.min(i, l.length - 1)]?.focus() }, { injector: this.injector }) }
   protected add(): void { const list = this.phases(), word = this.state.text({ de: 'Phase', en: 'Mode' }); let n = list.length + 1; while (list.some((x) => x.name.toLowerCase() === `${word} ${n}`.toLowerCase())) n++; this.state.change((p) => setPhases(p, [...list, { name: `${word} ${n}` }])); this.show(list.length) }
 }

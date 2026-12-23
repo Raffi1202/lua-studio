@@ -49,7 +49,8 @@ const LINK_PARTS = [{ id: 'vfr24' }, { id: 'rssi24' }]
 export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
   const stats = footStats(i), has = (p: TilePart) => !i.off?.includes(p), multi = i.view === 'cells' || i.view === 'cylinders', diff = multi && has('diff') && (stats.length > 0 || i.h > 96)
-  const foot = stats.length || diff ? Math.min(18, Math.max(13, i.h * (multi ? 0.1 : 0.15))) : 0
+  // In sehr niedrigen Kacheln bliebe neben Titel und Fuss nichts für die Zahl: dann geht die Zahl vor
+  const tight = !multi && i.h < (i.hideTitle ? 30 : 38), foot = !tight && (stats.length || diff) ? Math.min(18, Math.max(13, i.h * (multi ? 0.1 : 0.15))) : 0
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
   const gone = (id: string) => i.view === 'link' && rowHidden(i.rows, (i.parts ?? LINK_PARTS).map((p) => p.id), id)
   const hit = gone('main') ? null : levelColor(x, i.rule, C), drawn = !['number', 'ring', 'bar', 'curve', 'status'].includes(i.view), color = hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok

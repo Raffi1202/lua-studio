@@ -17,9 +17,9 @@ const TABLE = `table { width: 100%; border-collapse: collapse; background: var(-
         @if (r.room) { <div><button type="button" class="more" (click)="open(r.def.id)">+ {{ 'LuaBuilder.Alarms.More' | translate }}</button></div> }</td> }
       <td>{{ (l.alarm ? 'LuaBuilder.Alarms.Alarm' : 'LuaBuilder.Alarms.More') | translate }}{{ l.alarm ? '' : ' ' + (l.i + 1) }}</td>
       <td class="nowrap"><input class="nr" [type]="r.def.time ? 'text' : 'number'" step="any" [attr.placeholder]="r.def.time ? 'min:s' : null" [title]="r.def.time ? ('LuaBuilder.Alarms.TimeHint' | translate) : ''" [attr.data-new]="!l.step && extra() === r.def.id && !l.alarm ? '' : null" [attr.aria-label]="n" [value]="shown(r.def, l.step)" (change)="limit(r.rule, l, $event)" /> <span class="unit">{{ unit(r.def) }}</span></td>
-      <td class="nowrap"><mat-checkbox [disabled]="!l.step" [checked]="!!l.step?.show" [aria-label]="n + ': ' + ('LuaBuilder.Alarms.Color' | translate)" (change)="edit(r.rule, l, { show: $event.checked })" /><input type="color" [disabled]="!l.step?.show" [attr.aria-label]="n + ': ' + ('LuaBuilder.Alarms.Paint' | translate)" [value]="l.step?.color ?? base(l.alarm)" (input)="paint(r.rule, l, $any($event.target).value)" /></td>
+      <td class="nowrap"><mat-checkbox [disabled]="!l.step" [checked]="!!l.step?.show" [aria-label]="n + ': ' + ('LuaBuilder.Alarms.Color' | translate)" (change)="edit(r.rule, l, { show: $event.checked })" /><input type="color" [disabled]="!l.step?.show" [attr.aria-label]="n + ': ' + ('LuaBuilder.Alarms.Paint' | translate)" [value]="l.step?.color ?? base(l.alarm)" (input)="paint(r.rule, l, $any($event.target).value)" #own />@if (l.step?.color) { <button type="button" class="x" [title]="'LuaBuilder.Build.ResetColor' | translate" [attr.aria-label]="n + ': ' + ('LuaBuilder.Build.ResetColor' | translate)" (click)="own.focus(); paint(r.rule, l, base(l.alarm))">↺</button> }</td>
       @for (k of kinds; track k.key) { <td><mat-checkbox [disabled]="!l.step" [checked]="!!l.step?.[k.key]" [aria-label]="n + ': ' + (k.label | translate)" (change)="flip(r.rule, l, k.key, $event.checked)" /></td> }
-      <td>@if (!l.alarm && (l.step || l.i > 0)) { <button type="button" class="x" [attr.aria-label]="n + ': ' + ('LuaBuilder.Alarms.Drop' | translate)" (click)="drop(r.rule, l)">×</button> }</td></tr> }</tbody> }
+      <td>@if (l.step || (!l.alarm && l.i > 0)) { <button type="button" class="x" [title]="(l.alarm ? 'LuaBuilder.Alarms.DropAlarm' : 'LuaBuilder.Alarms.Drop') | translate" [attr.aria-label]="n + ': ' + ((l.alarm ? 'LuaBuilder.Alarms.DropAlarm' : 'LuaBuilder.Alarms.Drop') | translate)" (click)="drop(r.rule, l, $event)">×</button> }</td></tr> }</tbody> }
   </table></div> } @else { <p class="hint">{{ 'LuaBuilder.Alarms.None' | translate }}</p> }`,
 })
 export class StepAlarms {
@@ -55,11 +55,15 @@ export class StepAlarms {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
   private readonly injector = inject(Injector)
   protected open(id: string): void { this.extra.set(id); afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('[data-new]')?.focus(), { injector: this.injector }) }
-  protected drop(rule: AlarmRule, l: Line): void { this.extra.set(null); if (l.step) this.put(rule, l, null) }
+  protected drop(rule: AlarmRule, l: Line, e: Event): void {
+    const body = (e.currentTarget as HTMLElement).closest('tbody')!
+    this.extra.set(null); if (l.step) this.put(rule, l, null)
+    afterNextRender(() => { const all = body.querySelectorAll<HTMLInputElement>('.nr'); all[l.alarm ? all.length - 1 : Math.min(l.i, all.length - 1)]?.focus() }, { injector: this.injector })
+  }
   protected limit(rule: AlarmRule, l: Line, e: Event): void {
     const el = e.target as HTMLInputElement, v = valueDef(rule.value)!, at = this.read(v, el), p = this.state.project()!
-    // Unlesbare Zeit löscht nichts
-    if (v.time && el.value.trim() && !Number.isFinite(at)) { el.value = this.shown(v, l.step); return }
+    // Unlesbares löscht nichts, nur ein leeres Feld
+    if (el.validity.badInput || (v.time && el.value.trim() && !Number.isFinite(at))) { el.value = this.shown(v, l.step); return }
     // Zweimal dieselbe Zahl wäre eine Warnung weniger: Eingabe zurücknehmen
     if (!l.alarm && rule.warns.some((s, i) => i !== l.i && s.at === at)) { el.value = this.shown(v, l.step); return }
     if (!l.alarm) this.extra.set(null)

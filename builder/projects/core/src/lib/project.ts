@@ -213,7 +213,7 @@ export function applyTemplate(project: Project, id: string | null): Project {
 
 /** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */
 export function alarmValues(project: Project): string[] {
-  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(project, t.value, t.view).filter((id) => !(t.view === 'link' && rowHidden(t.rows, partsOf(project, t.value, t.view), id.replace('rssi', 'vfr'))))])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
+  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [...(t.view === 'link' && rowHidden(t.rows, partsOf(project, t.value, t.view), 'main') ? [] : [t.value]), ...partsOf(project, t.value, t.view).filter((id) => !(t.view === 'link' && rowHidden(t.rows, partsOf(project, t.value, t.view), id.replace('rssi', 'vfr'))))])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
   return [...new Set(ids)].filter((id) => { const v = valueDef(id); return !!v && !!limitsOf(v, project.models) })
 }
 /** Alarmregel eines Werts: die eigene, sonst die Voreinstellung aus dem heutigen Lua */
@@ -235,7 +235,7 @@ export function setAlarm(project: Project, rule: AlarmRule): Project {
 }
 function sorted(list: readonly AlarmStep[], below: boolean): AlarmStep[] { return list.filter((s, i) => list.findIndex((x) => x.at === s.at) === i).sort((a, b) => (below ? b.at - a.at : a.at - b.at)).slice(0, WARN_MAX) }
 /** true, wenn eine Warnung erst nach dem Alarm käme (z. B. «unter»: Orange 20, Rot 30) */
-export function alarmOrderWrong(rule: AlarmRule): boolean { const a = rule.alarm; return a !== null && rule.warns.some((w) => (rule.below ? w.at < a.at : w.at > a.at)) }
+export function alarmOrderWrong(rule: AlarmRule): boolean { const a = rule.alarm; return a !== null && rule.warns.some((w) => (rule.below ? w.at <= a.at : w.at >= a.at)) }
 /** Regel lesen. Bis 23.12.2026 gab es eine Warnung und einen Alarm als Zahl mit gemeinsamen Schaltern. */
 export function readRule(data: unknown): AlarmRule {
   const o = data as Record<string, unknown>, num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x), below = !!o['below']
