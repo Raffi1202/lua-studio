@@ -3,6 +3,7 @@
   "productName": "Lua Builder",
   "version": "0.1.0",
   "private": true,
+  "description": "Baukasten für eigene Ethos-Anzeigen auf FrSky-Funken",
   "author": "Raffi1202",
   "license": "GPL-3.0-or-later",
   "main": "electron/main.cjs",

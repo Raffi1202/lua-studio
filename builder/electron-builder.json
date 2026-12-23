@@ -1,0 +1,14 @@
+{
+  "appId": "io.github.raffi1202.lua-builder",
+  "productName": "Lua Builder",
+  "copyright": "© 2026 Raffi1202",
+  "electronVersion": "45.2.3",
+  "electronFuses": { "runAsNode": false, "enableNodeCliInspectArguments": false },
+  "artifactName": "Lua-Builder-${version}-${os}-${arch}.${ext}",
+  "files": ["electron/**/*", "dist/app/**/*", "package.json"],
+  "afterSign": "./bau/adhoc-signieren.js",
+  "directories": { "output": "../fertig" },
+  "npmRebuild": false,
+  "mac": { "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "category": "public.app-category.utilities", "identity": null, "icon": "bau/icon.icns" },
+  "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "icon": "bau/icon.ico" }
+}

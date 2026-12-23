@@ -22,3 +22,4 @@ builder/dist/
 builder/node_modules
 builder/node_modules.nosync/
 builder/projects/app/src/laufzeit.data.ts
+builder/dist-programm/

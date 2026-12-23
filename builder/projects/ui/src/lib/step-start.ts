@@ -10,7 +10,7 @@ import { CARD_STYLES } from './styles'
   selector: 'lb-step-model', imports: [TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
   template: `<h2>{{ 'LuaBuilder.Model.Title' | translate }}</h2><p class="hint">{{ 'LuaBuilder.Model.Hint' | translate }}</p>
   <div class="cards">@for (m of types; track m.id) {
-    <button type="button" class="card word" [class.on]="has(m.id)" [attr.aria-pressed]="has(m.id)" (click)="toggle(m.id)">
+    <button type="button" class="card word" data-help="model:type" [class.on]="has(m.id)" [attr.aria-pressed]="has(m.id)" (click)="toggle(m.id)">
       <span class="name">{{ state.text(m.name) }}</span>
     </button> }</div>`,
 })
@@ -25,7 +25,7 @@ export class StepModel {
   selector: 'lb-step-equipment', imports: [TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
   template: `<h2 class="gap">{{ 'LuaBuilder.Equipment.Title' | translate }}</h2>
   @for (g of groups(); track g.id) { @if (groups().length > 1) { <h3>{{ state.text(g.name) }}</h3> } <div class="group">@for (q of g.questions; track q.id) {
-    <fieldset [class.compact]="q.compact"><legend>{{ state.text(q.name) }}</legend>
+    <fieldset [attr.data-help]="'eq:' + q.id" [class.compact]="q.compact"><legend>{{ state.text(q.name) }}</legend>
       @if (q.compact) { <select [attr.aria-label]="state.text(q.name)" (change)="set(q, $any($event.target).value)">@for (o of q.options; track o.value) { <option [value]="o.value" [selected]="value(q) === o.value">{{ state.text(o.name) }}</option> }</select> }
       @else if (q.options) { <div class="chips">@for (o of q.options; track o.value) { <button type="button" class="chip" [class.on]="value(q) === o.value" [attr.aria-pressed]="value(q) === o.value" (click)="set(q, o.value)">{{ state.text(o.name) }}</button> }</div> }
       @else { <label class="num"><input type="number" [attr.aria-label]="state.text(q.name)" [min]="q.min ?? 0" [max]="q.max ?? 99999" [step]="q.step ?? 1" [value]="value(q)" (change)="number(q, $event)" /> {{ q.unit }}</label> }
@@ -48,7 +48,7 @@ export class StepEquipment {
   selector: 'lb-step-template', imports: [PagePreview, TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
   template: `<h2>{{ 'LuaBuilder.Template.Title' | translate }}</h2><p class="hint">{{ 'LuaBuilder.Template.Hint' | translate }}</p>
   @if (ask() !== undefined) { <div class="note" role="alert"><span>@for (k of lost(); track k) { {{ 'LuaBuilder.Template.' + k | translate }} }</span><button mat-flat-button type="button" (click)="apply(ask()!)">{{ 'LuaBuilder.Template.ReplaceYes' | translate }}</button><button mat-button type="button" (click)="ask.set(undefined)">{{ 'LuaBuilder.No' | translate }}</button></div> }
-  <div class="cards wide">
+  <div class="cards wide" data-help="template">
     <button type="button" class="card" [class.on]="chosen('')" [attr.aria-pressed]="chosen('')" (click)="choose('')"><lb-page-preview [title]="state.project()!.name" [tiles]="[]" [screen]="plain()" /><span class="name">{{ 'LuaBuilder.Template.Empty' | translate }}</span></button>
     @for (t of templates(); track t.id) { <button type="button" class="card" [class.on]="chosen(t.id)" [attr.aria-pressed]="chosen(t.id)" (click)="choose(t.id)">@let q = with(t.id); <lb-page-preview [title]="state.project()!.name" [tiles]="q.pages[0].tiles" [screen]="screen(q)" [project]="q" /><span class="name">{{ label(t.model) }}{{ state.text(t.name) }}</span></button> }
   </div>`,

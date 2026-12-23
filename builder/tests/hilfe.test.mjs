@@ -1,0 +1,34 @@
+// Wiki und Erklärungen: jeder Wert, jede Frage und jede Angabe «data-help» der Oberfläche hat einen Text in beiden Sprachen
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { HELP, VALUES, MODEL_TYPES, equipmentGroups, helpFor, searchHelp, tileHelp, viewsFor, newProject, presetsOf } from '../dist/core/fesm2022/lua-builder-core.mjs'
+
+const alle = HELP.flatMap((c) => c.entries), ids = alle.map((e) => e.id)
+test('Texte vollständig, Kennungen eindeutig', () => {
+  assert.equal(new Set(ids).size, ids.length)
+  for (const e of alle) for (const l of ['de', 'en']) { assert.ok(e.title[l].trim() && e.text[l].trim(), e.id); assert.ok(!/ß|\s{2}/.test(e.text[l]), e.id) }
+})
+test('jeder Wert steht genau einmal im Wiki', () => assert.deepEqual(ids.filter((i) => i.startsWith('v:')).map((i) => i.slice(2)).sort(), VALUES.map((v) => v.id).sort()))
+test('jede Frage zur Ausrüstung ist erklärt', () => {
+  const p = { ...newProject('x'), models: MODEL_TYPES.map((m) => m.id) }
+  const fragen = new Set([p, ...MODEL_TYPES.map((m) => ({ ...p, models: [m.id] }))].flatMap((q) => ['', '2', 'both', 'elektro', 'carb', 'ecu'].flatMap((b) => equipmentGroups({ ...q, equipment: b ? { batteries: b, gliderKind: b, engineKind: b, band: b } : {} }).flatMap((g) => g.questions.map((f) => f.id)))))
+  assert.ok(fragen.size > 15); for (const f of fragen) assert.equal(helpFor('eq:' + f).length, 1, f)
+})
+test('jede Kachel hat eine Erklärung', () => { for (const v of VALUES) for (const a of [...viewsFor(v), ...presetsOf(v.id).map((p) => p.view)]) { const t = tileHelp(v.id, a); assert.equal(helpFor(t).length, t.split(' ').length, t) } })
+test('jede Angabe in der Oberfläche zeigt auf einen Text', () => {
+  const ordner = new URL('../projects/ui/src/lib/', import.meta.url), text = readdirSync(ordner).map((f) => readFileSync(new URL(f, ordner), 'utf8')).join('\n')
+  const fest = [...text.matchAll(/data-help="([^"[\]]+)"|help: '([^']+)'/g)].map((m) => m[1] ?? m[2]).filter((x) => /^[a-zA-Z: ]+$/.test(x))
+  assert.ok(fest.length > 50); for (const x of fest) assert.equal(helpFor(x).length, 1, x)
+  for (const x of ['alarm:sound', 'alarm:speech', 'alarm:vibration', 'bar:alarm', 'bar:phase', 'build:mine', 'build:library']) assert.equal(helpFor(x).length, 1, x)
+})
+test('Suche', () => { assert.ok(searchHelp('xicoy', 'de').length); assert.equal(searchHelp('qqqq', 'de').length, 0); assert.ok(searchHelp('layout menu', 'en').length) })
+test('jede Zeile im Widget-Menü der Funke ist erklärt', () => {
+  const lua = readFileSync(new URL('../lua/luabuild/menue.lua', import.meta.url), 'utf8'), [sens, menue] = [lua.slice(0, lua.indexOf('for i = 1, 5')), lua.slice(lua.indexOf('return function(w, F'))]
+  const text = Object.fromEntries(['menu', 'sensors'].map((k) => [k, Object.fromEntries(['de', 'en'].map((l) => [l, HELP.find((c) => c.id === k).entries.map((e) => e.title[l] + ' ' + e.text[l]).join('\n')]))]))
+  // Zeilen des Menüs: form.addLine(t("…", "…") und die Namen, die an schalter, nummer, zahl gehen
+  const kurz = (s) => s.replace(/ \(0 = .*\)$/, ''), zeilen = [...menue.matchAll(/(?:addLine\(|zahl\(|nummer\(|= \{ )t\("([^"]+)", "([^"]+)"\)/g)].map((m) => [kurz(m[1]), kurz(m[2])]).filter(([d]) => !['wie im Builder', 'automatisch'].includes(d))
+  assert.ok(zeilen.length > 22, zeilen.length); for (const [d, e] of zeilen) { assert.ok(text.menu.de.includes(d), d); assert.ok(text.menu.en.includes(e), e) }
+  const namen = [...sens.matchAll(/= \{ "([^"]+)", "([^"]+)" \}/g)].map((m) => [m[1], m[2]])
+  assert.ok(namen.length > 35, namen.length); for (const [d, e] of namen) { assert.ok(text.sensors.de.includes(d), d); assert.ok(text.sensors.en.includes(e), e) }
+})

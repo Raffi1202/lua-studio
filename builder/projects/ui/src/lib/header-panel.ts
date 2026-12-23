@@ -9,7 +9,7 @@ import { CARD_STYLES } from './styles'
   selector: 'lb-header-panel', imports: [TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [CARD_STYLES, `:host { display: block; } .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 14px; } .line label { display: flex; align-items: center; gap: 8px; } .line label span { width: 96px; } select { width: 180px; } .chip { padding: 7px 11px; font-size: 13px; } .word { margin-left: 8px; font-size: 13px; color: var(--fs-text-secondary, #5A7292); } .words { width: 92px; padding: 6px 8px; font-size: 13px; }`],
   template: `
-    <div>@for (p of places; track p; let i = $index) { @let f = fields()[i];
+    <div data-help="bar:header">@for (p of places; track p; let i = $index) { @let f = fields()[i];
       <div class="line"><label><span>{{ 'LuaBuilder.Header.' + p | translate }}</span><select (change)="choose(i, $any($event.target).value)">
         <option value="" [selected]="!f">{{ 'LuaBuilder.Header.None' | translate }}</option>
         <optgroup [label]="'LuaBuilder.Header.General' | translate">@for (e of extras; track e.id) { <option [value]="e.id" [selected]="f?.source === e.id">{{ state.text(e.name) }}</option> }<option value="radioVoltage" [selected]="f?.source === 'radioVoltage'">{{ radio() }}</option></optgroup>

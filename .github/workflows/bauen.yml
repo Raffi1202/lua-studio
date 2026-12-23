@@ -1,53 +1,45 @@
-# Baut die Windows-EXE und die Mac-App bei jedem Versions-Tag (v*) und hängt sie an den GitHub-Release dieses Tags.
-# (Release statt Artefakt: Das Artefakt-Kontingent des Kontos ist begrenzt.)
-# Von Hand: Actions › Bauen › Run workflow, Tag angeben (z. B. v0.1.0).
+# Baut den Lua Builder für Windows (EXE) und Mac (DMG) und legt sie als ZIP mit Anleitung bei diesem Lauf ab (Actions › Bauen › Lauf › Artifacts).
+# Nur von Hand: Actions › Bauen › Run workflow. Es entsteht kein Release und kein Tag.
 name: Bauen
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Release-Tag, an den die Dateien kommen (z. B. v0.1.0)'
-        required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   bauen:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        include:
+          - { os: windows-latest, name: Windows, ziel: --win }
+          - { os: macos-latest, name: Mac, ziel: --mac }
     runs-on: ${{ matrix.os }}
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: builder
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - run: npm ci
-      - run: npm test
-      - name: Release anlegen (falls noch nicht da)
-        shell: bash
+      - run: npm run bauen
+      - run: node --test tests/kern.test.mjs tests/hilfe.test.mjs tests/uebersetzung.test.mjs
+      - run: node tools/programm-packen.mjs ${{ matrix.ziel }}
+      - name: ZIP mit Anleitung
         run: |
-          # Text: Abschnitt der Version aus CHANGELOG.md und «Bekannte Grenzen» aus README.md
-          { awk '/^## /{n++} n==1' CHANGELOG.md; echo; awk '/^## Bekannte Grenzen/{p=1} /^## /&&!/Bekannte Grenzen/{p=0} p' README.md; } > notizen.md
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --latest --title "Lua V2 ${TAG#v}" --notes-file notizen.md || true
-      - name: Windows-EXE
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          npx electron-builder --win --publish never
-          gh release upload "$TAG" dist/*.exe --clobber
-      - name: Mac-App
-        if: runner.os == 'macOS'
-        run: |
-          npx electron-builder --mac --publish never
-          gh release upload "$TAG" dist/*.dmg --clobber
+          mkdir -p ../ablage && v=$(node -p "require('./package.json').version")
+          packen() { cp "dist-programm/fertig/Lua-Builder-$v-$1" "anleitung/Lua Builder - Anleitung.pdf" ../ablage/ && (cd ../ablage && 7z a -tzip "Lua Builder $v - $2.zip" "Lua-Builder-$v-$1" "Lua Builder - Anleitung.pdf" && rm "Lua-Builder-$v-$1" *.pdf); }
+          if [ "$RUNNER_OS" = Windows ]; then packen win-x64.exe Windows; else packen mac-arm64.dmg "Mac Apple-Chip"; packen mac-x64.dmg "Mac Intel"; fi
+          ls -l ../ablage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lua-Builder-${{ matrix.name }}
+          path: ablage/*.zip
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error

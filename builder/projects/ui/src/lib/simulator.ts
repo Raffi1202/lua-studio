@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, outpu
 import { CdkTrapFocus } from '@angular/cdk/a11y'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe, TranslateService } from '@ngx-translate/core'
-import { DISPLAYS, crowded, fontsOf, phasesOf, forProject, placeOf, sampleOf, alarmRule, cellCount, cellSlots, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type SimAlarm, type Stat } from '@lua-builder/core'
+import { DISPLAYS, crowded, fontsOf, phasesOf, forProject, placeOf, sampleOf, alarmRule, cellCount, cellSlots, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type SimAlarm, type Stat, tileHelp } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ScreenBars } from './screen-bars'
 import { TileView, type LiveValue } from './tile-view'
@@ -25,16 +25,16 @@ const STEP = 0.25, HISTORY = 120
     <div class="hold"><div class="display" [style.width]="real() ? layout().w + 'px' : 'calc(100% - 16px)'" [style.aspect-ratio]="layout().w / layout().h" [style.background-color]="colors().background">
       <lb-screen-bars [layout]="layout()" [title]="project().name" [colors]="colors()" [now]="now()" [page]="index() + 1" [live]="live()" />
       <div class="area" [style.top.%]="layout().area.y / layout().h * 100" [style.height.%]="layout().area.h / layout().h * 100">@for (t of page().tiles; track t.id) { @let b = place(layout(), t);
-        <lb-tile [fonts]="layout().fonts" [value]="t.value" [view]="t.view" [w]="b.w" [h]="b.h" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!project().hideMarks" [rows]="t.rows" [off]="t.off" [cols]="t.cols" [back]="index() > 0" [live]="live().get(t.value)" [others]="live()"
+        <lb-tile [attr.data-help]="help(t.value, t.view)" [fonts]="layout().fonts" [value]="t.value" [view]="t.view" [w]="b.w" [h]="b.h" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!project().hideMarks" [rows]="t.rows" [off]="t.off" [cols]="t.cols" [back]="index() > 0" [live]="live().get(t.value)" [others]="live()"
           [style.left.%]="b.left" [style.top.%]="b.top" [style.width.%]="b.width" [style.height.%]="b.height" /> }</div>
     </div></div>
-    <div class="bar"><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Prev' | translate" [disabled]="project().pages.length < 2" (click)="turn(-1)">◀</button><b>{{ 'LuaBuilder.Build.Page' | translate }} {{ index() + 1 }} / {{ project().pages.length }}</b><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Next' | translate" [disabled]="project().pages.length < 2" (click)="turn(1)">▶</button>
-      <button type="button" class="chip" (click)="running.set(!running())">{{ (running() ? 'LuaBuilder.Sim.Pause' : 'LuaBuilder.Sim.Run') | translate }}</button><button type="button" class="chip" (click)="restart()">{{ 'LuaBuilder.Sim.Restart' | translate }}</button>
-      @if (screen().phase || values().includes('flightPhase')) { <button type="button" class="chip" (click)="phase.set(phase() + 1)">{{ 'LuaBuilder.Sim.Phase' | translate }}</button> }</div>
-    <div class="bar">@if (alarms().length) { <label>{{ 'LuaBuilder.Sim.Alarm' | translate }} <select class="sel" (change)="fire($any($event.target).value)"><option value="">{{ 'LuaBuilder.Sim.None' | translate }}</option>@for (a of alarms(); track $index) { <option [value]="$index">{{ name(a) }} · {{ (a.level === 'warn' ? 'LuaBuilder.Alarms.More' : 'LuaBuilder.Alarms.Alarm') | translate }} {{ limit(a) }}</option> }</select></label>
+    <div class="bar"><button type="button" class="chip" data-help="sim:page" [attr.aria-label]="'LuaBuilder.Sim.Prev' | translate" [disabled]="project().pages.length < 2" (click)="turn(-1)">◀</button><b>{{ 'LuaBuilder.Build.Page' | translate }} {{ index() + 1 }} / {{ project().pages.length }}</b><button type="button" class="chip" data-help="sim:page" [attr.aria-label]="'LuaBuilder.Sim.Next' | translate" [disabled]="project().pages.length < 2" (click)="turn(1)">▶</button>
+      <button type="button" class="chip" data-help="sim:run" (click)="running.set(!running())">{{ (running() ? 'LuaBuilder.Sim.Pause' : 'LuaBuilder.Sim.Run') | translate }}</button><button type="button" class="chip" data-help="sim:run" (click)="restart()">{{ 'LuaBuilder.Sim.Restart' | translate }}</button>
+      @if (screen().phase || values().includes('flightPhase')) { <button type="button" class="chip" data-help="sim:phase" (click)="phase.set(phase() + 1)">{{ 'LuaBuilder.Sim.Phase' | translate }}</button> }</div>
+    <div class="bar">@if (alarms().length) { <label data-help="sim:alarm">{{ 'LuaBuilder.Sim.Alarm' | translate }} <select class="sel" (change)="fire($any($event.target).value)"><option value="">{{ 'LuaBuilder.Sim.None' | translate }}</option>@for (a of alarms(); track $index) { <option [value]="$index">{{ name(a) }} · {{ (a.level === 'warn' ? 'LuaBuilder.Alarms.More' : 'LuaBuilder.Alarms.Alarm') | translate }} {{ limit(a) }}</option> }</select></label>
         @if (kinds(); as k) { <span>{{ 'LuaBuilder.Sim.Also' | translate }}: @for (x of k; track x; let last = $last) { {{ 'LuaBuilder.' + x | translate }}{{ last ? '' : ', ' }} }</span> } } @else { <span>{{ 'LuaBuilder.Sim.NoAlarms' | translate }}</span> }
-      <label class="push">{{ 'LuaBuilder.Sim.Display' | translate }} <select class="sel" (change)="displayId.set($any($event.target).value)">@for (d of displays(); track d.id) { <option [value]="d.id" [selected]="d.id === display().id">{{ size(d.id) }} · {{ d.radios }}</option> }</select></label>
-      <label><input type="checkbox" [checked]="real()" (change)="real.set($any($event.target).checked)" /> {{ 'LuaBuilder.Sim.Real' | translate }}</label></div>
+      <label class="push" data-help="sim:display">{{ 'LuaBuilder.Sim.Display' | translate }} <select class="sel" (change)="displayId.set($any($event.target).value)">@for (d of displays(); track d.id) { <option [value]="d.id" [selected]="d.id === display().id">{{ size(d.id) }} · {{ d.radios }}</option> }</select></label>
+      <label data-help="sim:real"><input type="checkbox" [checked]="real()" (change)="real.set($any($event.target).checked)" /> {{ 'LuaBuilder.Sim.Real' | translate }}</label></div>
     @if (tiny().length) { <p class="warn" role="status">{{ (tiny().length === 1 ? 'LuaBuilder.Sim.TinyOne' : 'LuaBuilder.Sim.Tiny') | translate: { count: tiny().length, names: tiny().join(', ') } }}</p> } @else { <p class="fine">{{ 'LuaBuilder.Sim.Good' | translate }}</p> }
     <p class="hint">{{ 'LuaBuilder.Sim.Hint' | translate }}</p></div>`,
 })
@@ -42,6 +42,7 @@ export class Simulator {
   protected readonly state = inject(BuilderState)
   private readonly translate = inject(TranslateService)
   readonly closed = output<void>()
+  protected readonly help = tileHelp
   protected readonly place = placeOf
   protected readonly photoOf = photoOf
   protected readonly project = computed(() => this.state.project()!)

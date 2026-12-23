@@ -15,9 +15,9 @@ import { CARD_STYLES } from './styles'
     label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; } input[type=color] { width: 38px; height: 28px; flex: none; padding: 2px; cursor: pointer; }
     .custom { align-self: center; font-size: 13px; color: var(--fs-text-secondary, #5A7292); }`],
   template: `
-  <div class="sets">@for (s of sets; track s.id) { <button type="button" class="chip set" [class.on]="s.id === chosen()?.id" [attr.aria-pressed]="s.id === chosen()?.id" (click)="use(s)"><span class="dots" aria-hidden="true"><i [style.background]="s.colors.background"></i><i [style.background]="s.colors.tile"></i><i [style.background]="s.colors.value"></i><i [style.background]="s.colors.ok"></i></span>{{ state.text(s.name) }}</button> }
+  <div class="sets" data-help="colors">@for (s of sets; track s.id) { <button type="button" class="chip set" [class.on]="s.id === chosen()?.id" [attr.aria-pressed]="s.id === chosen()?.id" (click)="use(s)"><span class="dots" aria-hidden="true"><i [style.background]="s.colors.background"></i><i [style.background]="s.colors.tile"></i><i [style.background]="s.colors.value"></i><i [style.background]="s.colors.ok"></i></span>{{ state.text(s.name) }}</button> }
     @if (!chosen()) { <span class="custom">{{ 'LuaBuilder.Colors.Own' | translate }}</span> }</div>
-  <div class="own">@for (k of keys; track k) { <label><input type="color" [value]="colors()[k]" (input)="set(k, $any($event.target).value)" />{{ 'LuaBuilder.Colors.' + k | translate }}</label> }</div>`,
+  <div class="own" data-help="colors">@for (k of keys; track k) { <label><input type="color" [value]="colors()[k]" (input)="set(k, $any($event.target).value)" />{{ 'LuaBuilder.Colors.' + k | translate }}</label> }</div>`,
 })
 export class ColorPanel {
   protected readonly state = inject(BuilderState)
