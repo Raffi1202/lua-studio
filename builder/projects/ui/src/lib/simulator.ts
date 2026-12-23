@@ -112,6 +112,6 @@ export class Simulator {
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); this.turn(1) } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); this.turn(-1) }
   }
   protected name(a: SimAlarm): string { const v = valueDef(a.value); return v ? this.state.text(v.name) : a.value }
-  protected limit(a: SimAlarm): string { const v = valueDef(a.value), l = this.state.language(); return v ? `${formatValue(forModels(v, this.project().models), a.at, l)} ${unitText(v, l)}` : '' }
+  protected limit(a: SimAlarm): string { const v = valueDef(a.value), l = this.state.language(); return v ? `${formatValue(forModels(v, this.project().models), a.at, l)}${v.time ? '' : ' ' + unitText(v, l)}` : '' }
   protected size(id: string): string { const s = DISPLAYS.find((d) => d.id === id)?.[this.screen().size]; return s ? `${s[0]} × ${s[1]}` : id }
 }
