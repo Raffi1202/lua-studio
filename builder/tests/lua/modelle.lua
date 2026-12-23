@@ -28,14 +28,14 @@ if fall == "segler" then
   -- Schlepp mit Kupplung: im Schlepp auch kurz gesunken, bei 300 m ausgeklinkt
   w = H.start({ swAus = sw }) an(sw, false) boden(25)
   gleich(w.cfg.hoehe, alt, "Höhe gefunden") gleich(x("releaseHeight"), nil, "vor dem Flug") gleich(x("flights"), 0, "Flüge")
-  flug(60, 200) flug(5, -8) flug(40, 108) an(sw, true) H.lauf({ w }, 0.2) nah(x("releaseHeight"), 300, 1, "Schleppkupplung")
+  flug(60, 200) flug(5, -8) flug(40, 108) an(sw, true) H.lauf({ w }, 0.2) nah(x("releaseHeight"), 300, 1, "Schleppkupplung") gleich(x("thermalGain"), nil, "Schlepp ist keine Thermik")
   flug(20, -20) flug(40, 100) nah(x("altitudeMax"), 380, 1, "höchste Höhe") nah(x("climbAverage"), 2.5, 0.2, "Mittel 20 s") assert(x("thermalGain") > 85, "Thermik-Gewinn") assert(x("thermalTime") > 30, "Thermik-Dauer")
   nah(x("releaseHeight"), 300, 1, "bleibt") assert(x("phaseTime") > 100, "Zeit in der Phase") gleich(x("flights"), 1, "ein Flug")
   -- Lücke im Empfang: nichts springt
   local z = x("flightTime") weg(2) H.lauf({ w }, 1) nah(x("releaseHeight"), 300, 1, "nach der Lücke") assert(x("flightTime") >= z, "Zeit")
   flug(60, -380) boden(30) local fz = x("flightTime") nah(fz, 230, 12, "Flugzeit bis zum Aufsetzen") H.lauf({ w }, 20) gleich(x("flightTime"), fz, "steht") nah(x("releaseHeight"), 300, 1, "nach der Landung sichtbar") gleich(x("motorState"), nil, "ohne Motor")
   -- zweiter Flug ohne die Kupplung (Handstart oder Winde): höchster Punkt nach dem Start; alles beginnt neu
-  an(sw, false) boden(5) flug(8, 120) flug(20, -20) nah(x("releaseHeight"), 120, 2, "höchster Punkt") nah(x("altitudeMax"), 120, 2, "neu") assert(x("flightTime") < 40, "Flugzeit neu") H.lauf({ w }, 20) gleich(x("flights"), 2, "zweiter Flug")
+  an(sw, false) boden(5) flug(8, 120) flug(20, -20) nah(x("releaseHeight"), 120, 2, "höchster Punkt") nah(x("altitudeMax"), 120, 2, "neu") gleich(x("thermalGain"), nil, "Steigen im Start ist keine Thermik") assert(x("flightTime") < 40, "Flugzeit neu") H.lauf({ w }, 20) gleich(x("flights"), 2, "zweiter Flug")
   -- Neustart im Flug: die Ausklinkhöhe bleibt
   H.lauf({ w }, 5) w = nil H.aus() w = H.start() H.lauf({ w }, 25) nah(x("releaseHeight"), 120, 2, "nach dem Neustart")
   gleich(x("gliderState"), 1, "Zustand gut") weg(6) fehlerlos()

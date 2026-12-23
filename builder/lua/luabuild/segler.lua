@@ -17,7 +17,9 @@ function M.neu() return { ring = {}, thT = 0, thU = 0 } end
 -- übersteht; 0 = kein Flug offen.
 local function ausgeklinkt(w, f, h, art, fest, still)
   if h == nil then return end
-  w.sg.merk = true
+  local t = w.sg
+  t.merk = true
+  t.th, t.kand, t.thT, t.thU = nil, nil, 0, 0      -- das Steigen bis hierher war der Start, keine Thermik
   f.ak, f.art, f.fest, f.still = h, art, fest, still or nil
   w.dauer.ak, w.dateiOffen = max(0, floor(h + 0.5)) + 1, true
 end
