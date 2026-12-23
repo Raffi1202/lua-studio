@@ -340,7 +340,7 @@ test('Empfangsanzeige: jede Zeile einzeln anpassen', () => {
   const setze = (q, id, o) => K.setRow(q, s, k, id, o); let q = setze(setze(setze(p, 'main', { name: 'Haupt', side: 'none' }), 'vfr24', { side: 'min', color: '#ff00aa' }), 'vfr900', { hide: true })
   const w = wort(q); assert.ok(w.includes('Haupt') && !w.includes('RX') && !w.includes('900 MHz') && !w.some((x) => x.startsWith('RSSI')) && w.filter((x) => x.startsWith('Min')).length === 1, w.join()); assert.ok(texte(q).some((i) => i.fill === '#ff00aa'))
   assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))), { project: q, dropped: 0 }); assert.ok(K.alarmValues(p).includes('vfr900') && !K.alarmValues(q).includes('vfr900'))
-  q = setze(q, 'vfr24', { hide: true }); assert.deepEqual(setze(q, 'main', { hide: true }), q, 'die letzte Zeile bleibt'); assert.equal(K.setView(q, s, k, 'ring').pages[0].tiles[0].rows, undefined)
+  q = setze(q, 'vfr24', { hide: true }); assert.deepEqual(setze(q, 'main', { hide: true }), q, 'die letzte Zeile bleibt'); assert.deepEqual(K.setView(q, s, k, 'ring').pages[0].tiles[0].rows, q.pages[0].tiles[0].rows)
   assert.deepEqual(setze(setze(p, 'main', { name: 'A' }), 'main', { name: '' }), p); const kaputt = JSON.parse(JSON.stringify(p)); kaputt.pages[0].tiles[0].rows = { main: null, fremd: { hide: true }, vfr24: { color: 'rot', side: 'x' } }; assert.deepEqual(K.readProject(kaputt).project, p)
 })
 test('Leiste an jeder Stelle: jede neue Kachel überlebt das Laden oder wird gar nicht erst angelegt', () => {
@@ -359,4 +359,22 @@ test('Beschädigte Leiste: die Kacheln gehen vor; Beispielwerte im Editor lösen
   const p = K.applyTemplate(K.newProject('x'), K.TEMPLATES[0].id); for (const screen of [{ size: 'normal', phase: { x: 0, w: 24, y: 0, h: 3 } }, { size: 'normal', top: 99, phase: { x: 0, w: 24, y: 3, h: 1 } }, { top: -3 }, { size: 3, phase: 'x', last: { x: 1 } }]) { const r = K.readProject({ ...p, screen }); assert.equal(r.dropped, 0); assert.deepEqual(r.project.pages, p.pages) }
   const o = K.showPhase(p, true); o.pages[0].tiles[0].y === 0 && assert.equal(K.readProject({ ...K.placeTile(K.setBarSpan(p, 'alarm', { x: 0, w: 6 }), p.pages[0].id, p.pages[0].tiles.at(-1).id, p.pages[0].tiles.at(-1)), screen: { top: 99 } }).dropped, 0)
   for (const v of K.VALUES) for (const m of v.models) for (const [a, b] of [[0.2, 0.4], [1.5, 1.2], [1, 1]]) { let q = K.toggleModel(K.newProject('x'), m); const r = K.alarmRule(q, v.id); if (!r || v.states) continue; q = K.setAlarm(q, K.readRule({ value: v.id, below: r.below, warn: v.sample * a, alarm: v.sample * b })); assert.equal(K.levelOf(K.calmSample(q, v), K.alarmRule(q, v.id)), 'ok', `${v.id} ${m}`) }
+})
+
+test('Nachprüfung: Aus/Ein ohne neue Zeilen, Löschen schliesst Zeilen, Empfang nie leer, Zeilen bleiben beim Darstellungswechsel', () => {
+  // Leiste im freien Platz: aus und ein ergibt denselben Stand
+  let p = K.showPhase(K.newProject('x'), true); const wieder = (q) => { const aus = K.readProject(JSON.parse(JSON.stringify(K.showPhase(q, false)))).project; assert.deepEqual(K.showPhase(aus, true).screen, q.screen) }; wieder(p)
+  p = K.placePhase(p, { x: 0, y: 6, w: 24, h: 2 }); assert.equal(p.screen.top ?? 0, 0); wieder(p)
+  // Kachel neben der Alarmleiste löschen: die zusätzliche Zeile verschwindet
+  p = K.applyTemplate(K.newProject('x'), 'electric-sport'); const id = p.pages[0].id
+  const extra = { ...p, screen: { ...K.screenOf(p), top: 2 }, pages: [...p.pages, { id: 's2', name: '', tiles: [{ id: 'k9', value: 'current', view: 'number', x: 0, y: -2, w: 8, h: 2 }] }] }
+  assert.equal(K.screenOf(K.removeTile(extra, 's2', 'k9')).top ?? 0, 0); assert.equal(K.screenOf(K.removePage(extra, 's2')).top ?? 0, 0); assert.equal(K.screenOf(K.removeTile(extra, id, 'x')).top, 2)
+  // Empfang: alles ausgeblendet zeigt alles, Name übersteht einen Wechsel der Darstellung und das Laden
+  const rows = { main: { hide: true, name: 'Haupt' }, vfr24: { hide: true } }, q = { ...K.newProject('y'), equipment: { band: '24' }, pages: [{ id: 's', name: '', tiles: [{ id: 'k', value: 'linkQuality', view: 'link', x: 0, y: 0, w: 12, h: 6, rows }] }] }
+  assert.ok(K.rowHidden({ main: { hide: true } }, ['vfr24', 'rssi24'], 'main')); assert.ok(!K.rowHidden(rows, ['vfr24', 'rssi24'], 'main'))
+  assert.deepEqual(K.setRow(q, 's', 'k', 'vfr24', { hide: true }).pages[0].tiles[0].rows, { main: { name: 'Haupt' }, vfr24: { hide: true } })
+  const ring = K.setView(q, 's', 'k', 'ring'), back = K.setView(K.readProject(JSON.parse(JSON.stringify(ring))).project, 's', 'k', 'link')
+  assert.equal(ring.pages[0].tiles[0].view, 'ring'); assert.deepEqual(back.pages[0].tiles[0].rows, rows)
+  // Beispielwert bleibt im Bereich
+  for (const at of [99, 100]) assert.equal(K.calmSample({ ...K.newProject('z'), alarms: [{ value: 'batteryPct', below: true, warns: [{ at, show: true, sound: true, speech: true, vibration: true }], alarm: null }] }, K.valueDef('batteryPct')), 100)
 })

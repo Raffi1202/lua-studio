@@ -1,6 +1,6 @@
-import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, overlaps, phaseLetters, screenLayout, screenOf, type BarId } from './screen'
+import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, overlaps, phaseLetters, rowAt, screenLayout, screenOf, type BarId } from './screen'
 import { SIM_PHASES } from './simulate'
-import type { Area, FlightPhase, Language, PhaseBar, Project, Screen, Span } from './types'
+import type { Area, FlightPhase, Language, LastBar, PhaseBar, Project, Screen, Span } from './types'
 
 /*
  * Die Flugphasenleiste liegt im selben Raster wie die Kacheln, auf allen Seiten gleich. Ist an der gewünschten Stelle
@@ -66,8 +66,11 @@ export function setPhaseHeight(project: Project, rows: number): Project {
 /** Einschalten: wo und wie sie zuletzt war, sonst über die ganze Breite unter der Alarmleiste. Ausschalten: die Kacheln bekommen den Platz zurück. */
 export function showPhase(project: Project, on: boolean): Project {
   const s = screenOf(project); if (!!s.phase === on) return project
-  if (!on) { const { x, w, h, text } = s.phase!, l = screenLayout(s), p = closeRows(withScreen(project, { phase: null }), s.phase); return { ...p, screen: { ...screenOf(p), last: { x, w, h, at: Math.min(1, boxOf(l, s.phase!).y / l.h), ...(text ? { text } : {}) } } } }
-  const l = screenLayout(s), { at, ...old } = s.last ?? { x: 0, w: GRID.columns, h: 2, at: l.area.y / l.h }
+  if (!on) { const { x, w, h, text } = s.phase!, l = screenLayout(s), p = closeRows(withScreen(project, { phase: null }), s.phase); return { ...p, screen: { ...screenOf(p), last: { x, w, h, at: Math.min(1, boxOf(l, s.phase!).y / l.h), ...((screenOf(p).top ?? 0) === (s.top ?? 0) ? { free: true } : {}), ...(text ? { text } : {}) } } } }
+  const l = screenLayout(s), { at, free, ...old }: LastBar = s.last ?? { x: 0, w: GRID.columns, h: 2, at: l.area.y / l.h }
+  // Lag sie auf freiem Platz und ist er noch frei, muss nichts rücken
+  const there: PhaseBar = { ...old, y: Math.min(rowAt(l, at * l.h), GRID.rows - old.h) }
+  if (free && freeFor(project, there)) return withScreen(project, { phase: there })
   // Mit weniger Höhe, falls die zusätzlichen Zeilen ausgehen
   for (let h = old.h; h > 0; h--) { const p = insertNear(project, { ...old, y: 0, h }, at * l.h); if (p) return beside(p) }
   return project

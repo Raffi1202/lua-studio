@@ -1,4 +1,4 @@
-import { limitsOf, linkRows, partsOf, templateById, templateTiles, valueDef, viewsFor } from './catalog'
+import { limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { PHOTO_VALUE, readPhotos } from './photo'
@@ -128,8 +128,10 @@ export const ROW_NAME = 12
 export function setRow(project: Project, pageId: string, tileId: string, row: string, change: RowLook): Project {
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => {
     const v = valueDef(t.value); if (t.id !== tileId || t.view !== 'link' || !v) return t
-    const next = readRows({ ...t.rows, [row]: { ...t.rows?.[row], ...change } }), { rows: _, ...rest } = t
-    if (linkRows(v, partsOf(project, t.value, t.view), 'de').every((r) => next?.[r.id]?.hide)) return t
+    // Sind alle ausgeblendet und darum doch zu sehen, gilt das Ausblenden nicht mehr
+    const list = linkRows(v, partsOf(project, t.value, t.view), 'de'), all = list.every((r) => t.rows?.[r.id]?.hide), was = all ? { ...t.rows, ...Object.fromEntries(list.map((r) => [r.id, { ...t.rows![r.id], hide: false }])) } : t.rows
+    const next = readRows({ ...was, [row]: { ...was?.[row], ...change } }), { rows: _, ...rest } = t
+    if (list.every((r) => next?.[r.id]?.hide)) return t
     return { ...rest, ...(next ? { rows: next } : {}) }
   }) }))
 }
@@ -161,8 +163,8 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
   if (!page || !tile) return project
   const merged = { ...tile, ...change }
   // Nur wirkliche Angaben behalten, damit «aus und wieder ein» denselben Stand ergibt
-  const { hideTitle, stats, color, rows, ...rest } = merged
-  const next: Tile = { ...rest, ...(rows && merged.view === 'link' ? { rows } : {}), ...(hideTitle ? { hideTitle } : {}), ...(stats?.length && hasStats(merged.value, merged.view) ? { stats } : {}), ...(color ? { color } : {}) }
+  const { hideTitle, stats, color, ...rest } = merged
+  const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length && hasStats(merged.value, merged.view) ? { stats } : {}), ...(color ? { color } : {}) }
   const [w, h] = minSize(next, cellOf(project))
   const nw = Math.max(tile.w, w), nh = Math.max(tile.h, h)
   const area = { x: Math.min(tile.x, GRID.columns - nw), y: Math.min(tile.y, GRID.rows - nh), w: nw, h: nh }
@@ -170,7 +172,7 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...next, ...area } : t)) }))
 }
 export function removeTile(project: Project, pageId: string, tileId: string): Project {
-  return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.filter((t) => t.id !== tileId) }))
+  return closeRows(withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.filter((t) => t.id !== tileId) })))
 }
 export function addPage(project: Project): { project: Project; pageId: string } {
   const page = emptyPage()
@@ -179,7 +181,7 @@ export function addPage(project: Project): { project: Project; pageId: string } 
 /** Seite löschen; die letzte Seite wird nur geleert */
 export function removePage(project: Project, pageId: string): Project {
   const rest = project.pages.filter((s) => s.id !== pageId)
-  return { ...project, pages: rest.length ? rest : [emptyPage()] }
+  return closeRows({ ...project, pages: rest.length ? rest : [emptyPage()] })
 }
 
 export function toggleModel(project: Project, model: ModelType): Project {
@@ -201,7 +203,7 @@ export function applyTemplate(project: Project, id: string | null): Project {
 
 /** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */
 export function alarmValues(project: Project): string[] {
-  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(project, t.value, t.view).filter((id) => !(t.view === 'link' && t.rows?.[id]?.hide))])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
+  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(project, t.value, t.view).filter((id) => !(t.view === 'link' && rowHidden(t.rows, partsOf(project, t.value, t.view), id)))])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
   return [...new Set(ids)].filter((id) => { const v = valueDef(id); return !!v && !!limitsOf(v, project.models) })
 }
 /** Alarmregel eines Werts: die eigene, sonst die Voreinstellung aus dem heutigen Lua */
@@ -277,7 +279,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       if (v && t.photo !== undefined && !photos.some((x) => x.id === t.photo)) dropped++ // nur der Hintergrund geht verloren
       const stats = v && Array.isArray(t.stats) && hasStats(t.value, t.view) ? STATS.filter((x) => t.stats!.includes(x)) : []
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
-      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(t.view === 'link' && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
+      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
     }
     pages.push(page)
   }

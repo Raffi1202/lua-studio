@@ -104,7 +104,7 @@ export interface AlarmRule { readonly value: string; readonly below: boolean; re
 /** Fenster auf der Funke: Vollbild oder kompakt. Die Alarmleiste ist immer da, die Flugphasenleiste wahlweise. */
 export interface Screen { readonly size: 'normal' | 'compact'; readonly alarmSpan?: Span; readonly phase?: PhaseBar; /** Zusätzliche Rasterzeilen zwischen Alarmleiste und Zeile 0 */ readonly top?: number; readonly last?: LastBar }
 /** Zuletzt gezeigte Flugphasenleiste, solange sie aus ist. `at`: Höhe ihrer Oberkante als Anteil des Displays */
-export interface LastBar extends Span { readonly h: number; readonly at: number; readonly text?: number }
+export interface LastBar extends Span { readonly h: number; readonly at: number; /** Lag auf freiem Platz, ohne eingeschobene Zeilen */ readonly free?: boolean; readonly text?: number }
 /** Flugphasenleiste: liegt auf jeder Seite an derselben Stelle im Raster. `text`: Schriftgrösse, 1 = normal */
 export interface PhaseBar extends Area { readonly text?: number }
 /** Flugphase mit dem Namen wie auf der Funke; ohne eigene Farbe das Grün des ganzen Luas */

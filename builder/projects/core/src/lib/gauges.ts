@@ -106,7 +106,7 @@ export function drawCylinders(g: GaugeInput, list: readonly { readonly x: number
 /** Empfang: je Wert und Funkband ein Balken, rechts der Wert, bei genug Breite dazu Min oder RSSI */
 export function drawLink(g: GaugeInput, rows: readonly LinkRow[]): DrawItem[] {
   const { w, h, C } = g, y0 = g.top ? g.top + 6 : 6, rh = Math.min(38, (h - y0 - 6) / rows.length), start = y0 + (h - y0 - 6 - rh * rows.length) / 2, out: DrawItem[] = []
-  const names = Math.max(...rows.map((r) => r.name.length)), values = Math.max(...rows.map((r) => r.text.length)), more = w > 330 ? Math.max(0, ...rows.map((r) => r.extra?.length ?? 0)) : 0
+  const names = Math.max(...rows.map((r) => Math.max(r.name.length, [...r.name].reduce((n, c) => n + (/[WM@mw]/.test(c) ? 1.6 : /[A-ZÄÖÜ]/.test(c) ? 1.2 : 1), 0)))), values = Math.max(...rows.map((r) => r.text.length)), more = w > 330 ? Math.max(0, ...rows.map((r) => r.extra?.length ?? 0)) : 0
   const s = Math.max(8, Math.min(14, rh * 0.52, (w * 0.3) / (names * 0.52))), v = Math.max(9, Math.min(18, rh * 0.62, (w * 0.26) / (values * 0.52))), e = Math.min(13, s)
   const bx = 14 + names * 0.58 * s + 8, ex = more ? more * 0.54 * e + 14 : 0, end = w - 12 - ex, bw = end - values * 0.56 * v - 8 - bx, bh = Math.max(5, Math.min(14, rh * 0.42))
   rows.forEach((r, i) => {
