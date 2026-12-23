@@ -33,6 +33,7 @@ for _, fall in ipairs(dofile(daten .. "/faelle.lua")) do
     local x, y, w, h = Z.box(l, t)
     n('["box",' .. zahl(x) .. "," .. zahl(y) .. "," .. zahl(w) .. "," .. zahl(h) .. "]")
     for _, id in ipairs({ t.value, table.unpack(t.parts or {}) }) do fall.live[id] = fall.live[id] or {} fall.live[id].regel = L.rules[id] end
+    if fall.liste then local d, f = fall.live[t.value], fall.liste d.fluege, d.oben, d.wahl, d.laeuft = f.fluege, f.oben, f.fluege[f.wahl or 0], f.laeuft and f.fluege[1] or nil end
     Z.kachel(P, F, L, t, w - 6, h - 6, D, fall.de)
   end
   aus:write("[" .. table.concat(z, ",") .. "]\n")

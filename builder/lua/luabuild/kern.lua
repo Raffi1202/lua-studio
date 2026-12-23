@@ -3,7 +3,7 @@
 -- darum bleibt es weit unter der Befehlsgrenze von Ethos (20'000 je Aufruf).
 local K = {}
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
-local Z, WERTE, ALARM, TURB
+local Z, WERTE, ALARM, TURB, FLUG
 local TEST = nil  -- TESTHAKEN: der Simulator-Ablauf ersetzt genau diese Zeile
 
 local DT = 0.2          -- s: Werte lesen
@@ -126,6 +126,17 @@ local function uebernehmen(w, L)
   TURB = e and (TURB or lade("turbine.lua")) or TURB
   w.TURB = e and TURB.braucht(L) and TURB or nil
   w.tu = w.TURB and (w.tu or TURB.neu()) or nil
+  local altFl = w.fl                               -- hält die Liste fest, bis die neue Gestaltung sie wieder nimmt
+  w.fl = nil
+  for _, s in ipairs(L.pages) do for _, t in ipairs(s.tiles) do if t.cols then w.flug = true end end end
+  if w.flug then
+    w.flug = nil
+    if w.pfad == nil then w.pfad = lade("speicher.lua").pfad() end
+    FLUG = FLUG or lade("fluege.lua")
+    FLUG.oeffne(w)
+  end
+  if altFl and altFl ~= w.fl and (altFl.offen or altFl.neu) then FLUG.sichern(altFl, lade("speicher.lua")) end
+  w.zeiger, w.flOben, w.flWahl = nil, 0, nil
   w.seite = min(w.seite or 1, #L.pages)
   if #L.pages < 1 or not (L.screen and L.header and L.colors and L.colors.tile) then error("unvollständig", 0) end
 end
@@ -158,6 +169,7 @@ end
 -- ===== Bild: welche Kachel hat sich geändert? =====
 local function schluessel(w, t)
   if t.view == "photo" then return w.bilder[t.img] and "b" or "" end
+  if t.view == "list" then return w.fl.rev .. "|" .. (w.flOben or 0) .. "|" .. tostring(w.flWahl) end
   local z, n = {}, 0
   local function dazu(id)
     local d = w.D[id]
@@ -208,6 +220,13 @@ local function malen(w, now)
       x = function(id) return w.D[id] and w.D[id].x end, regel = function(id) return L.rules[id] end }
     local alt = w.bild
     if alt and (alt.seite ~= w.seite or alt.l ~= l or alt.L ~= L or alt.de ~= w.de) then alt = nil end
+    if w.fl and w.D.flights then                   -- neueste zuerst
+      local r, l = {}, w.fl.liste
+      for i = #l, 1, -1 do r[#r + 1] = l[i] end
+      w.flOben = max(0, min(w.flOben or 0, #r - 1))
+      w.D.flights.fluege, w.D.flights.oben = r, w.flOben
+      w.D.flights.wahl, w.D.flights.laeuft = w.flWahl, not w.fl.ruht and w.fl.akt or nil
+    end
     J = { seite = w.seite, l = l, L = L, de = w.de, i = 0, n = #seite.tiles, k = {}, t = {}, offen = {}, S = S }
     for i = 0, J.n do
       local k = i == 0 and leistenSchluessel(w, S) or schluessel(w, seite.tiles[i])
@@ -345,6 +364,7 @@ function K.wecke(w)
       if now > w.hinweis.bis then w.hinweis = nil
       elseif w.meldung == nil then w.meldung = w.hinweis end
     end
+    if w.fl then FLUG.lauf(w, w.zeitU) end
     geloeschtPruefen(w)
     if TEST and TEST.nach then TEST.nach(w, now) end
     if w.autoOffen and w.tele and w.suche == nil and now >= (w.tAuto or 0) then
@@ -357,6 +377,12 @@ function K.wecke(w)
     return
   end
   if (w.alt or w.dateiOffen) and now >= (w.tDatei or 0) then return speichern(w, now) end
+  if w.fl and w.fl.offen and now >= (w.tFlug or 0) then
+    local gut = FLUG.sichern(w.fl, lade("speicher.lua"))
+    w.fl.offen = not gut or nil
+    w.tFlug = now + (gut and 2 or 10)
+    return
+  end
   if w.anlegen and not w.tu then w.anlegen = nil end
   if w.anlegen then
     w.ANLEGEN = w.ANLEGEN or lade("anlegen.lua")
@@ -397,6 +423,7 @@ function K.wecke(w)
     end
     return
   end
+  if w.zeiger and now > w.zeiger.bis then w.zeiger = nil lcd.invalidate() end
   if lcd.isVisible and not lcd.isVisible() then return end
   local W, H = lcd.getWindowSize()
   if type(W) ~= "number" or W < 1 or H < 1 then return end
@@ -425,17 +452,153 @@ function K.zeichne(w)
     return
   end
   for i = 0, B.n do abspielen(B.t[i]) end
+  local z = w.zeiger                               -- mit ENTER und Drehrad gewähltes Element
+  if z and z.x and lcd.drawRectangle then
+    lcd.color(farbe(B.L.colors.text))
+    lcd.drawRectangle(z.x, z.y, z.w, z.h, 2)
+  end
+end
+
+-- ===== Bedienen: Knöpfe und Fluglisten der sichtbaren Seite, mit dem Finger oder mit ENTER und Drehrad =====
+local function hinweis(w, de, en, gut)
+  w.hinweis = { t = w.de and de or en, c = gut and w.L.colors.ok or w.L.colors.warn, bis = os.clock() + 4 }
+end
+local function frage(w, titel, text, ja, tat)
+  if not form.openDialog then return end
+  local L, D = w.L, w.dauer                        -- wechselt das Modell oder das Layout bei offener Frage, passiert nichts mehr
+  pcall(form.openDialog, { title = titel, message = text, buttons = {
+    { label = ja, action = function() if w.L == L and w.dauer == D then pcall(tat) end return true end },
+    { label = w.de and "Abbrechen" or "Cancel", action = function() return true end } } })
+end
+local function tun(w, e)
+  local de = w.de
+  if e.wahl then w.flWahl, w.job = e.flug, nil     -- Zeile der Flüge-Seite: diesen Flug links zeigen
+  elseif e.knopf == "zurueck" then w.seite, w.job, w.zeiger, w.flOben, w.flWahl = 1, nil, nil, 0, nil
+  elseif e.knopf == "liste" then
+    frage(w, de and "Ganze Liste löschen?" or "Clear the whole list?", de and "Alle Flüge gehen verloren, der Zähler beginnt bei 0." or "All flights are lost, the counter starts at 0.", de and "Löschen" or "Delete", function()
+      FLUG.leeren(w)
+      w.flOben, w.flWahl = 0, nil
+      dreckig(w) hinweis(w, "Flugliste gelöscht", "Flight list cleared", true)
+    end)
+  elseif e.flug then
+    local n = string.format("%d", e.flug.n)
+    frage(w, de and "Flug " .. n .. " löschen?" or "Delete flight " .. n .. "?", de and "Spätere Nummern rücken nach." or "Later numbers move up.", de and "Löschen" or "Delete", function()
+      if FLUG.loeschen(w, e.flug) then dreckig(w) end
+    end)
+  elseif e.t.reset == "tank" then
+    frage(w, de and "Tank voll?" or "Tank full?", de and "Die Anzeige beginnt wieder bei vollem Tank." or "The display starts again with a full tank.", de and "Voll" or "Full", function()
+      if WERTE.zurueck(w, "tank") then dreckig(w) hinweis(w, "Tank voll", "Tank full", true) else hinweis(w, "Kein Kraftstoffwert", "No fuel value") end
+    end)
+  else
+    frage(w, de and "Verbrauch auf 0?" or "Reset used mAh?", de and "Die verbrauchten mAh beginnen wieder bei 0." or "The used mAh start again from 0.", de and "Auf 0" or "Reset", function()
+      if WERTE.zurueck(w, "mah") then dreckig(w) hinweis(w, "Verbrauch auf 0", "Used mAh reset", true) else hinweis(w, "Kein Verbrauchswert", "No used mAh value") end
+    end)
+  end
+end
+-- Bedienbares der Seite: Knöpfe und die sichtbaren Zeilen der Liste
+local function elemente(w)
+  local r = {}
+  if not (w.L and w.l) then return r end
+  for i, t in ipairs(w.L.pages[w.seite].tiles) do
+    if t.reset or t.cols then
+      local x, y, b, h = Z.box(w.l, t)
+      x, y, b, h = floor(x + 3), floor(y + 3), floor(b - 6), floor(h - 6)
+      if t.reset then r[#r + 1] = { t = t, i = i, x = x, y = y, w = b, h = h }
+      else
+        local d = w.D.flights
+        local g, l = d and d.lage, d and d.fluege or {}
+        if g then
+          for k = 1, min(g.n, #l - (d.oben or 0)) do
+            r[#r + 1] = { t = t, i = i, flug = l[k + (d.oben or 0)], x = x + 8, y = floor(y + g.y + g.rh * (k - 1)), w = b - 14, h = floor(g.rh), liste = true, erste = k == 1, letzte = k == g.n }
+            if g.x then local e = r[#r] e.wahl, e.x, e.w = true, floor(x + g.x + 6), floor(g.w - 12) end
+          end
+          for _, k in ipairs(g.knoepfe or {}) do
+            r[#r + 1] = { t = t, i = i, knopf = k.art, flug = k.art == "flug" and g.sel or nil, x = floor(x + k.x), y = floor(y + k.y), w = floor(k.w), h = floor(k.h) }
+          end
+        end
+      end
+    end
+  end
+  return r
+end
+local function rollen(w, k)
+  local n = w.fl and #w.fl.liste or 0
+  local g = w.D.flights and w.D.flights.lage
+  local neu = max(0, min((w.flOben or 0) + k, n - (g and g.n or 1)))
+  if neu == (w.flOben or 0) then return false end
+  w.flOben, w.job = neu, nil
+  return true
+end
+local function zeige(w, e, nr)
+  w.zeiger = e and { nr = nr, x = e.x, y = e.y, w = e.w, h = e.h, bis = os.clock() + 15 } or nil
+  lcd.invalidate()
 end
 
 -- Wisch nach links/rechts, Drehrad und PAGE blättern. Bei nur einer Seite bleibt alles bei Ethos.
 function K.ereignis(w, kat, wert, x, y)
   local n = w.L and #w.L.pages or 1
-  if n < 2 then return false end
+  if w.L == nil then return false end
   -- Neben einem leeren Bildschirm bekommt das Widget Tasten auch dann, wenn es nicht zu sehen ist
   if kat == EVT_KEY and lcd.isVisible and not lcd.isVisible() then return false end
+  local E = elemente(w)
+  if kat == EVT_KEY and #E > 0 then
+    local z = w.zeiger
+    if wert == KEY_ENTER_FIRST then return true end
+    if wert == KEY_ENTER_BREAK then
+      if z and E[z.nr] then
+        zeige(w, E[z.nr], z.nr)
+        tun(w, E[z.nr])
+      else zeige(w, E[1], 1) end
+      return true
+    end
+    if z then
+      if wert == KEY_ROTARY_RIGHT or wert == KEY_ROTARY_LEFT then
+        local k = wert == KEY_ROTARY_RIGHT and 1 or -1
+        local e = E[z.nr]
+        if e and ((k > 0 and e.letzte) or (k < 0 and e.erste)) and rollen(w, k) then z.bis = os.clock() + 15 return true end
+        local nr = max(1, min(#E, z.nr + k))
+        zeige(w, E[nr], nr)
+        return true
+      end
+      if wert == KEY_RTN_FIRST or wert == KEY_RTN_BREAK then
+        if wert == KEY_RTN_BREAK then zeige(w, nil) end
+        return true
+      end
+    end
+  end
+  if kat == EVT_TOUCH and #E > 0 and type(x) == "number" and type(y) == "number" then
+    local t = w.touch
+    if wert == TOUCH_START then
+      w.touch = { x = x, y = y, unten = y }
+      if w.zeiger then zeige(w, nil) end
+    elseif wert == TOUCH_MOVE and t and not t.mein and not t.ethos then
+      local dx, dy = x - t.x, y - t.y
+      for _, e in ipairs(E) do                     -- senkrecht über die Liste ziehen: rollen
+        if e.liste and not t.rollt and abs(dy) > SLOP and abs(dy) > abs(dx) and t.x >= e.x and t.x <= e.x + e.w and t.y >= e.y and t.y <= e.y + e.h then t.rollt = e.h end
+      end
+      if t.rollt then
+        local k = floor((t.unten - y) / t.rollt)
+        if k ~= 0 then rollen(w, k) t.unten = t.unten - k * t.rollt end
+        return true
+      end
+      t.weg = t.weg or abs(dx) > SLOP or abs(dy) > SLOP
+    elseif wert == TOUCH_END and t then
+      if t.rollt then w.touch = nil return true end
+      if not (t.weg or t.mein or t.ethos) then
+        for _, e in ipairs(E) do
+          if x >= e.x and x <= e.x + e.w and y >= e.y and y <= e.y + e.h then
+            w.touch = nil
+            tun(w, e)
+            return true
+          end
+        end
+      end
+    end
+  end
+  if n < 2 then return false end
   local function blaettern(k)
     w.seite = max(1, min(n, w.seite + k))
-    w.job = nil
+    w.job, w.zeiger, w.flOben, w.flWahl = nil, nil, 0, nil
   end
   if kat == EVT_KEY and (wert == KEY_ROTARY_RIGHT or wert == KEY_ROTARY_LEFT) then
     blaettern(wert == KEY_ROTARY_RIGHT and 1 or -1)
@@ -460,7 +623,7 @@ function K.ereignis(w, kat, wert, x, y)
   end
   if kat ~= EVT_TOUCH or type(x) ~= "number" or type(y) ~= "number" then return false end
   local t = w.touch
-  if wert == TOUCH_START then w.touch = { x = x, y = y } return false end
+  if wert == TOUCH_START then w.touch = { x = x, y = y, unten = y } return false end
   if wert == TOUCH_MOVE and t then
     local dx, dy = x - t.x, y - t.y
     if not t.mein and not t.ethos and abs(dx) > SLOP and abs(dx) > abs(dy) then
@@ -512,7 +675,9 @@ function K.lies(w)
   w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = false, not da, 0, 0
   w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
   w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil
+  if w.fl and (w.fl.offen or w.fl.neu) and vor ~= w.pfad then FLUG.sichern(w.fl, F) end
   if vor ~= w.pfad then
+    w.fl = nil
     w.tu, w.anlegen, w.anJob, w.hinweis = nil, nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     WERTE.neu(w)

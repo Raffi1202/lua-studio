@@ -67,7 +67,7 @@ export function libraryGroups(models: readonly ModelType[], equipment: Project['
   // Zweiter Antriebsakku und einzelne Zylinder nur, wenn es sie laut Ausrüstung gibt
   const two = String(equipment['batteries'] ?? '1') !== '1', cylinders = cylinderCount({ equipment })
   const fitted = (v: ValueDef, m: string) => (m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)
-  const own = MODEL_TYPES.filter((m) => m.id !== 'free').map((m) => ({ id: m.id as string, name: m.name, values: VALUES.filter((v) => !v.receiver && v.models.includes(m.id) && fitted(v, m.id)) }))
+  const own = MODEL_TYPES.filter((m) => m.id !== 'free').map((m) => ({ id: m.id as string, name: m.name, values: VALUES.filter((v) => !v.receiver && (v.models.includes(m.id) || v.id === 'flights') && fitted(v, m.id)) }))
   const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver && offered(v)) }
   const first = own.filter((g) => models.includes(g.id as ModelType))
   return [...first, receiver, ...own.filter((g) => !first.includes(g))]
@@ -110,7 +110,7 @@ export function tankSize(project: Project | null | undefined): number { return a
 export function setTank(project: Project, ml: number): Project { return answer(project, TANKS, Math.min(TANK_MAX, Math.max(0, Math.round(ml) || 0))) }
 /** Teile einer gezeichneten Anzeige, die sich einzeln weglassen lassen */
 export function tileParts(project: Pick<Project, 'equipment' | 'models'> | null | undefined, value: string, view: ViewKind): readonly TilePart[] {
-  return view === 'cells' ? ['total', 'values', 'diff'] : view === 'cylinders' ? ['names', 'values', 'diff'] : view === 'tank' && partsOf(project, value, view).length ? ['amount'] : []
+  return view === 'cells' ? ['total', 'values', 'diff'] : view === 'cylinders' ? ['names', 'values', 'diff'] : view === 'tank' && partsOf(project, value, view).length ? ['amount'] : view === 'button' ? ['value'] : []
 }
 /** Werte, die sich aus einem anderen ergeben, damit zusammengehörende Zahlen zusammenpassen */
 export function derivedFrom(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): { readonly from: string; readonly factor: number } | null {
@@ -137,12 +137,15 @@ export function linkRows(value: ValueDef, parts: readonly string[], language: La
 /** Ist diese Zeile ausgeblendet? Bliebe keine übrig (etwa nach einem Wechsel des Funkbands), sind alle zu sehen */
 export function rowHidden(rows: Tile['rows'], parts: readonly string[], id: string): boolean { return !!rows?.[id]?.hide && ['main', ...parts.filter((p) => !p.startsWith('rssi'))].some((x) => !rows[x]?.hide) }
 /** Min/Max/Ø einer Kachel, soweit ihre Darstellung sie zeigt. Gespeichert bleiben sie auch sonst, für den Wechsel zurück. */
-export function footStats(t: Pick<Tile, 'stats'> & { readonly view: ViewKind }): readonly Stat[] { return t.view === 'status' || t.view === 'link' || t.view === 'photo' ? [] : t.stats ?? [] }
+export function footStats(t: Pick<Tile, 'stats'> & { readonly view: ViewKind }): readonly Stat[] { return ['status', 'link', 'photo', 'button', 'list'].includes(t.view) ? [] : t.stats ?? [] }
 /** Name einer Kachel: Anzeigen mit mehreren Werten heissen nach dem Ganzen */
 export function tileName(value: ValueDef, view: ViewKind): LocalText { return view === 'link' ? { de: 'Empfang', en: 'Reception' } : view === 'cylinders' ? { de: 'Zylinder', en: 'Cylinders' } : value.id === 'cylinderDifference' ? { de: 'Zylinder-Diff.', en: 'Cylinder diff.' } : value.name }
 
 /** Darstellungen, die zu einem Wert passen; die erste ist der Vorschlag */
-export function viewsFor(value: ValueDef): ViewKind[] {
+export function viewsFor(value: ValueDef): ViewKind[] { return [...measuredViews(value), ...(resetOf(value.id) ? ['button' as const] : value.id === 'flights' ? ['list' as const] : [])] }
+/** Was der Knopf dieser Kachel auf der Funke zurücksetzt: die verbrauchten mAh oder den Tank */
+export function resetOf(value: string): 'mah' | 'tank' | null { return value === 'usedMah' || value === 'usedPct' ? 'mah' : value === 'fuelPct' || value === 'fuelMl' ? 'tank' : null }
+function measuredViews(value: ValueDef): ViewKind[] {
   if (value.states) return ['status']
   if (value.id === 'cylinderMax') return ['cylinders', 'ring', 'number', 'bar', 'curve']
   if (BATTERY.includes(value.id)) return ['battery', 'segments', 'bar', 'ring', 'number', 'curve']

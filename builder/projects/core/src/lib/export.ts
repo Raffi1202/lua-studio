@@ -1,10 +1,11 @@
-import { chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
+import { colLabel, colName, colShort, flightCols } from './flights'
+import { chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
 import { colorNumber, colorsOf } from './colors'
 import { plain } from './fonts'
 import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
 import { photoOf } from './photo'
 import { phasesOf } from './phase-bar'
-import { alarmRule, alarmValues } from './project'
+import { alarmRule, alarmValues, flightValues } from './project'
 import { barSpan, screenOf } from './screen'
 import { zip } from './zip'
 import type { AlarmRule, AlarmStep, Project, Tile, ValueDef } from './types'
@@ -24,7 +25,7 @@ export function missingOnRadio(project: Project): readonly ValueDef[] { return u
 
 const partsFor = (p: Project, t: Tile) => partsOf(p, t.value, t.view)
 function usedValues(p: Project): string[] {
-  const ids = [...p.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsFor(p, t)])), ...headerOf(p).flatMap((f) => (f ? [f.source] : [])), ...alarmValues(p)]
+  const ids = [...p.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsFor(p, t)])), ...headerOf(p).flatMap((f) => (f ? [f.source] : [])), ...flightValues(p), ...alarmValues(p)]
   return [...new Set(ids)].filter((id) => valueDef(id))
 }
 type Data = string | number | boolean | null | undefined | readonly Data[] | { readonly [key: string]: Data }
@@ -61,7 +62,8 @@ export function layoutData(p: Project): Data {
       return { id: r.id, ...name, side: own?.side ?? r.sides[0], rssi: r.id !== 'main' && parts.includes(rssi) && rssi !== r.id ? rssi : undefined, color: color && rgb(color) }
     })
     return { ...box, value: t.value, ...(t.title ? { title: plain(t.title) } : { de: plain(name.de), en: plain(name.en) }), noTitle: t.hideTitle, noMark: t.hideMark || p.hideMarks || undefined, stats: stats.length ? stats : undefined, color: t.color && rgb(t.color), off, img,
-      parts: parts.length ? parts : undefined, rows, mainGone: gone('main') || undefined, gone: hidden.length ? Object.fromEntries(hidden.map((x) => [x, true])) : undefined, slots: t.view === 'cells' ? cellSlots(p, v.id) : undefined, cylinders: t.view === 'cylinders' ? cylinderCount(p) : undefined }
+      parts: parts.length ? parts : undefined, rows, mainGone: gone('main') || undefined, gone: hidden.length ? Object.fromEntries(hidden.map((x) => [x, true])) : undefined, slots: t.view === 'cells' ? cellSlots(p, v.id) : undefined, cylinders: t.view === 'cylinders' ? cylinderCount(p) : undefined,
+      reset: t.view === 'button' ? resetOf(t.value) : undefined, cols: t.view === 'list' ? flightCols(p, t.cols).map((c): Data => ({ id: c.value, s: c.stat, de: plain(colName(c, 'de')), en: plain(colName(c, 'en')), lde: plain(colLabel(c, 'de')), len: plain(colLabel(c, 'en')), kde: plain(colShort(c, 'de', p.models)), ken: plain(colShort(c, 'en', p.models)) })) : undefined, back: t.view === 'list' && !p.pages[0].tiles.includes(t) ? true : undefined }
   }
   const rules = used.flatMap((id) => { const r = alarmRule(p, id); return r ? [[id, ruleData(r)] as const] : [] })
   return {

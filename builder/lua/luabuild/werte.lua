@@ -157,10 +157,26 @@ end
 
 -- Alles neu: Min/Max/Ø, Verlauf, Flugzeit, Akku-Rechnung (neuer Akku oder Knopf «Auf 0»)
 function M.neu(w)
-  for _, d in pairs(w.D) do d.m, d.n, d.summe, d.verlauf = {}, 0, 0, d.verlauf and {} or nil end
+  for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.verlauf = {}, 0, 0, nil, d.verlauf and {} or nil end
+  w.mahVor = nil
   w.anker, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, 0, nil, 0, nil
   w.neuS = (w.neuS or 0) + 1
   if w.tu then w.tu.absch, w.tu.zeit, w.tu.gezaehlt = nil, 0, nil end
+end
+
+-- Knopf einer Kachel: «mah» setzt den Verbrauch auf 0, «tank» meldet den Tank als voll. Flugzeit und die übrigen Min/Max bleiben.
+-- Rückgabe false = kein Sensor, nichts gemacht
+function M.zurueck(w, was)
+  if was == "tank" then
+    if not w.tu then return false end
+    return w.TURB.voll(w)
+  end
+  if w.mahHoch == nil then return false end
+  if w.gezaehlt then w.mahVor = (w.mahVor or 0) + max(0, w.mahHoch - (w.dauer.mahNull or 0)) end   -- nur im laufenden Flug
+  w.dauer.mahNull = floor(w.mahHoch + 0.5)
+  w.anker, w.tRuhe, w.prozRuhe = nil, nil, nil     -- Akku % neu aus der Ruhespannung
+  for _, id in ipairs({ "usedMah", "usedPct" }) do local d = w.D[id] if d then d.m, d.n, d.summe, d.l = {}, 0, 0, nil end end
+  return true
 end
 
 -- Ausrüstung: Angabe des Modells im Menü, sonst jene des Builders
@@ -176,6 +192,7 @@ local function setze(w, id, x)
   if d == nil then return end                      -- dieses Layout zeigt den Wert nicht
   d.x = x
   if x == nil or (STILL[id] and x <= STILL[id]) then return end
+  d.l = x                                          -- letzter Wert, für die Flugliste
   local m = d.m
   if m.min == nil or x < m.min then m.min = x end
   if m.max == nil or x > m.max then m.max = x end
@@ -349,7 +366,13 @@ function M.lesen(w, now, dt)
     end
   end
   local an
-  if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 end
+  -- Turbine ohne Strom, Gas und Schalter: geflogen wird, solange sie läuft; ein neuer Start ist ein neuer Flug
+  local nurTurbine = w.tu and c.swMotor == nil and c.gas == nil and c.strom == nil
+  if nurTurbine then
+    if w.tu.dreht and not w.drehVor and w.gezaehlt then M.neu(w) end
+    w.drehVor = w.tu.dreht
+  end
+  if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 or (nurTurbine and w.tu.dreht) or false end
   if an and w.anVor and dt <= 5 and w.teleDa then   -- ohne Modell zählt Knüppelbewegen nicht als Flug
     w.zeit = (w.zeit or 0) + dt
     if not w.gezaehlt and w.zeit >= 30 then

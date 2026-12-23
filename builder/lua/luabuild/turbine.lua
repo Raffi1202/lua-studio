@@ -211,6 +211,17 @@ local function zustand(w, b, roh, tab)
   if b.text == nil and code ~= nil then b.text = "Code " .. code end
 end
 
+-- Knopf «Tank voll»; false = die ECU sendet keinen Kraftstoff
+function M.voll(w)
+  local t, d = w.tu, w.dauer
+  if t.rohMl == nil and t.rohPz == nil then return false end
+  if t.rohMl then d.tankMl = floor(t.rohMl + 0.5) + 1 end
+  if t.rohPz then d.tankPz = floor(t.rohPz + 0.5) + 1 end
+  t.fl = nil
+  for _, id in ipairs({ "fuelMl", "fuelPct" }) do local e = w.D[id] if e then e.m, e.n, e.summe = {}, 0, 0 end end
+  return true
+end
+
 -- Alle Turbinenwerte. s(feld) liest ein Sensorfeld geprüft und umgerechnet, setze(id, x) legt den Wert ab.
 function M.lesen(w, now, dt, s, setze)
   local t, c = w.tu, w.cfg
@@ -232,6 +243,23 @@ function M.lesen(w, now, dt, s, setze)
   local f = max(1, c.rpmMal or 1)
   if v.rpm then v.rpm = v.rpm * f end
   if v.welle then v.welle = v.welle * f end
+  -- «Tank voll» am Sender: ab dem Stand von damals zählen. Setzt die ECU selbst zurück (Wert springt zur vollen Seite), gilt wieder sie.
+  -- dauer.tankMl und tankPz: Stand + 1, 0 = nicht gesetzt
+  local d, art0 = w.dauer, kraftArt(w)
+  t.rohMl, t.rohPz = v.ml, v.proz
+  if v.ml and (d.tankMl or 0) > 0 and art0 then
+    local n = d.tankMl - 1
+    if (art0 == 2 and v.ml < n - 5) or (art0 == 1 and v.ml > n + 50) then d.tankMl, w.dateiOffen = 0, true
+    elseif art0 == 2 then v.ml = max(0, v.ml - n)
+    else
+      local g = (c.tank or 0) > 0 and c.tank or (w.L.equipment.tank or 0) > 0 and w.L.equipment.tank or n
+      v.ml = max(0, g - max(0, n - v.ml))
+    end
+  end
+  if v.proz and (d.tankPz or 0) > 0 then
+    if v.proz > d.tankPz + 2 then d.tankPz, w.dateiOffen = 0, true
+    else v.proz = max(0, 100 - max(0, d.tankPz - 1 - v.proz)) end
+  end
   -- Kraftstoff: % von der ECU, sonst aus ml und Tankgrösse; ml = Rest im Tank
   local tank = (c.tank or 0) > 0 and c.tank or (w.L.equipment.tank or 0) > 0 and w.L.equipment.tank or nil
   local art, rest = kraftArt(w), nil

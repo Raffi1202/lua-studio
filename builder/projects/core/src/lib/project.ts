@@ -1,24 +1,25 @@
 import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
+import { flightCols, readCols } from './flights'
 import { PHOTO_VALUE, readPhotos } from './photo'
 import { closeRows, readPhases, replaceTiles } from './phase-bar'
 import { GRID, barAreas, firstRow, overlaps, readScreen, screenLayout, screenOf } from './screen'
-import type { AlarmRule, AlarmStep, Area, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
+import type { AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [4, 2], ring: [4, 4], bar: [5, 2], curve: [6, 3], status: [4, 2], cylinders: [6, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2],
+  number: [4, 2], ring: [4, 4], bar: [5, 2], curve: [6, 3], status: [4, 2], cylinders: [6, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 4],
 }
 /** Ohne Titel reicht weniger Platz */
 const MIN_SIZE_PLAIN: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [3, 1], ring: [3, 3], bar: [4, 2], curve: [6, 2], status: [3, 1], cylinders: [6, 4], battery: [4, 2], segments: [4, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2],
+  number: [3, 1], ring: [3, 3], bar: [4, 2], curve: [6, 2], status: [3, 1], cylinders: [6, 4], battery: [4, 2], segments: [4, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 3],
 }
 export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'>
 /** Die Zeile mit Min/Max/Ø braucht den Platz eines Titels, alle drei zusammen mindestens sechs Felder Breite */
 export function minSize(t: Look, cell = CELL_H): readonly [number, number] {
   const [w, h] = baseSize(t)
   // Kompakt und mit mehreren Leisten sind die Felder niedriger: dann braucht dieselbe Anzeige mehr Felder
-  const need = ['bar', 'battery', 'segments', 'cells', 'tank', 'link', 'cylinders'].includes(t.view) || (t.view === 'status' && t.hideTitle) ? 0.9 : footStats(t).length ? 0.75 : 0.68
+  const need = ['bar', 'battery', 'segments', 'cells', 'tank', 'link', 'cylinders', 'button', 'list'].includes(t.view) || (t.view === 'status' && t.hideTitle) ? 0.9 : footStats(t).length ? 0.75 : 0.68
   return [w, Math.min(GRID.rows, Math.max(h, Math.ceil((h * CELL_H * need) / cell)))]
 }
 const CELL_H = 33
@@ -35,7 +36,7 @@ function baseSize(t: Look): readonly [number, number] {
   return [n > 2 ? Math.max(6, w) : w, ['bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : h]
 }
 export const START_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [6, 3], ring: [6, 6], bar: [6, 3], curve: [12, 6], status: [6, 3], cylinders: [12, 6], battery: [6, 3], segments: [6, 3], cells: [12, 6], tank: [6, 6], link: [12, 4], photo: [6, 6],
+  number: [6, 3], ring: [6, 6], bar: [6, 3], curve: [12, 6], status: [6, 3], cylinders: [12, 6], battery: [6, 3], segments: [6, 3], cells: [12, 6], tank: [6, 6], link: [12, 4], photo: [6, 6], button: [6, 3], list: [24, 12],
 }
 
 let counter = 0
@@ -100,7 +101,7 @@ export function setView(project: Project, pageId: string, tileId: string, view: 
 /** Titel ein- oder ausblenden; beim Einblenden wächst die Kachel, wenn sie dafür zu klein ist */
 export function setTitle(project: Project, pageId: string, tileId: string, show: boolean): Project { return restyle(project, pageId, tileId, { hideTitle: !show }) }
 /** Der Status hat seine eigenen Farben, beim Empfang wählt man sie je Zeile */
-export function hasColor(view: ViewKind): boolean { return !['status', 'link', 'photo'].includes(view) }
+export function hasColor(view: ViewKind): boolean { return !['status', 'link', 'photo', 'list'].includes(view) }
 /** Foto ganz zeigen oder die Kachel füllen */
 export function setWhole(project: Project, pageId: string, tileId: string, whole: boolean): Project { return decorate(project, pageId, tileId, { whole }) }
 /** Bild einer Kachel setzen oder wegnehmen */
@@ -142,7 +143,13 @@ export function togglePart(project: Project, pageId: string, tileId: string, par
     const { off = [], ...rest } = t, next = PARTS.filter((p) => off.includes(p) !== (p === part)); return { ...rest, ...(next.length ? { off: next } : {}) }
   }) }))
 }
-const PARTS: readonly TilePart[] = ['total', 'values', 'diff', 'names', 'amount']
+/** Spalten der Flugliste setzen; ohne Angabe wieder die Vorgabe */
+export function setCols(project: Project, pageId: string, tileId: string, cols: readonly FlightCol[]): Project {
+  const next = readCols(cols); return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => { if (t.id !== tileId || t.view !== 'list') return t; const { cols: _, ...rest } = t; return { ...rest, ...(next ? { cols: next } : {}) } }) }))
+}
+/** Alle Werte, welche die Fluglisten des Projekts festhalten */
+export function flightValues(project: Project): readonly string[] { return [...new Set(project.pages.flatMap((s) => s.tiles.flatMap((t) => (t.view === 'list' ? flightCols(project, t.cols).map((c) => c.value) : []))))].filter((id) => valueDef(id)) }
+const PARTS: readonly TilePart[] = ['total', 'values', 'diff', 'names', 'amount', 'value']
 /** Nur wirkliche Angaben behalten */
 function readRows(data: unknown): Tile['rows'] {
   const rows = Object.entries(data && typeof data === 'object' ? (data as Record<string, RowLook | null>) : {}).flatMap(([id, r]): [string, RowLook][] => {
@@ -159,7 +166,7 @@ export function setTileColor(project: Project, pageId: string, tileId: string, c
 }
 export const STATS: readonly Stat[] = ['min', 'max', 'avg']
 /** Min/Max/Ø gibt es für alle Messwerte, nicht für Zustände und Zeiten; beim Empfang wählt man es je Zeile */
-export function hasStats(value: string, view: ViewKind): boolean { const v = valueDef(value); return !!v && !v.states && !v.time && !['status', 'link'].includes(view) }
+export function hasStats(value: string, view: ViewKind): boolean { const v = valueDef(value); return !!v && !v.states && !v.time && !['status', 'link', 'button', 'list'].includes(view) }
 export function toggleStat(project: Project, pageId: string, tileId: string, stat: Stat): Project {
   const tile = project.pages.find((s) => s.id === pageId)?.tiles.find((t) => t.id === tileId)
   if (!tile || !hasStats(tile.value, tile.view)) return project
@@ -292,7 +299,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       const off = v && Array.isArray(t.off) ? PARTS.filter((x) => t.off!.includes(x)) : []
       const stats = v && Array.isArray(t.stats) && !v.states && !v.time ? STATS.filter((x) => t.stats!.includes(x)) : []
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
-      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(off.length ? { off } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
+      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(off.length ? { off } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}), ...(v.id === 'flights' && readCols(t.cols) ? { cols: readCols(t.cols)! } : {}) }] }
     }
     pages.push(page)
   }

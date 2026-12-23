@@ -29,6 +29,7 @@ export function zufallsprojekt(seed, K_ = K) {
     if (K_.hasColor(view) && ja(0.3)) p = K_.setTileColor(p, s, a.tileId, '#5cb8ff'); if (ja(0.2)) p = K_.setMark(p, s, a.tileId, false)
     for (const t of K_.tileParts(p, v.id, view)) if (ja(0.3)) p = K_.togglePart(p, s, a.tileId, t)
     if (view === 'link') for (const id of ['main', ...K_.partsOf(p, v.id, view).filter((x) => !x.startsWith('rssi'))]) if (ja(0.4)) p = K_.setRow(p, s, a.tileId, id, wahl([{ hide: true }, { name: 'Band' }, { color: '#ff00ff' }, { side: wahl(['none', 'min', 'max', 'avg']) }]))
+    if (view === 'list' && ja(0.6)) p = K_.setCols(p, s, a.tileId, Array.from({ length: 1 + Math.floor(r() * 10) }, () => { const c = wahl(['date', 'clock', ...werte.filter((x) => K_.colStats(x.id).length).map((x) => x.id)]); return { value: c, stat: wahl(K_.colStats(c)), ...(ja(0.2) ? { name: 'Eigener ß' } : {}) } }))
     if (K_.limitsOf(v, p.models) && ja(0.5)) { const [lo, hi] = K_.rangeOf(v, p.models), below = ja(0.5), at = (q) => Math.round((lo + (hi - lo) * q) * 100) / 100, st = (q) => ({ at: at(q), show: ja(0.8), sound: true, speech: true, vibration: false, ...(ja(0.3) ? { color: '#ffee00' } : {}) }); p = K_.setAlarm(p, { value: v.id, below, warns: [st(0.5), ...(ja(0.5) ? [st(0.4)] : [])], alarm: ja(0.7) ? st(below ? 0.2 : 0.8) : null }) }
     // Grösse ändern, soweit Platz ist
     const t = p.pages.find((x) => x.id === s).tiles.find((x) => x.id === a.tileId); for (let n = 0; n < 3; n++) p = K_.placeTile(p, s, a.tileId, { ...t, w: t.w + Math.floor(r() * 7) - 3, h: t.h + Math.floor(r() * 5) - 2 })
@@ -57,9 +58,12 @@ test('Funke und Vorschau zeichnen dasselbe', { skip: !LUA && 'Lua 5.4 fehlt' }, 
       const basis = { layout: datei, fonts: d.fonts, w, h, de, live, name: 'Mein Modell W' }
       faelle.push({ ...basis, seite: 0, phase, meldung }); soll.push([`${n} Leisten ${d.id}`, bausteine(K.drawBars(L, { title: 'Mein Modell W', language, colors, fields: K.headerOf(p), models: p.models, page: 1, pages: p.pages.length, phases: phasen, rule: regel, live: (id) => live[id]?.x ?? null, now: { phase, alarm: meldung && { text: meldung.t, level: 'warn', color: '#' + meldung.c.toString(16).padStart(6, '0') } } }))])
       p.pages.forEach((s, si) => s.tiles.forEach((t, ti) => {
-        const v = K.valueDef(t.value), b = K.boxOf(L, t), q = live[t.value]
-        faelle.push({ ...basis, seite: si + 1, kachel: ti + 1 })
-        soll.push([`${n} ${t.value} ${t.view} ${d.id} ${JSON.stringify(t)}`, [['box', b.x, b.y, b.w, b.h], ...bausteine(K.drawTile({ value: v, view: t.view, w: b.w - 6, h: b.h - 6, x: q?.x ?? null, models: p.models, rule: regel(t.value), language, cylinders: K.cylinderCount(p), cells: K.cellCount(p, v.id), slots: K.cellSlots(p, v.id), list: q?.liste ?? [], history: q?.verlauf ?? [], measured: q?.m ?? {}, fonts: L.fonts, colors, color: t.color, off: t.off, rows: t.rows, title: t.title, hideTitle: t.hideTitle, hideMark: t.hideMark || p.hideMarks, stats: t.stats,
+        const v = K.valueDef(t.value), b = K.boxOf(L, t), q = live[t.value], cols = K.flightCols(p, t.cols), flights = t.view === 'list' && n % 3 ? K.sampleFlights(p, cols, (n * 7) % 30).map((e) => ({ ...e, v: e.v.map((x, k) => (k === n % 7 ? null : typeof x === 'number' ? rund(x) : x)) })) : []
+        const liste = t.view === 'list' ? { fluege: flights.map((e) => ({ n: e.n, ...Object.fromEntries(cols.map((c, k) => [`${c.value}.${c.stat}`, e.v[k]])) })) } : undefined
+        const shown = flights.length ? { from: n % 4 ? 0 : Math.min(3, flights.length - 1), pick: flights[n % flights.length].n, running: n % 2 ? flights[0].n : undefined } : {}
+        if (liste) Object.assign(liste, { oben: shown.from ?? 0, wahl: flights.length ? (n % flights.length) + 1 : undefined, laeuft: shown.running ? 1 : undefined })
+        faelle.push({ ...basis, seite: si + 1, kachel: ti + 1, liste })
+        soll.push([`${n} ${t.value} ${t.view} ${d.id} ${JSON.stringify(t)}`, [['box', b.x, b.y, b.w, b.h], ...bausteine(K.drawTile({ value: v, view: t.view, w: b.w - 6, h: b.h - 6, x: q?.x ?? null, models: p.models, rule: regel(t.value), language, cylinders: K.cylinderCount(p), cells: K.cellCount(p, v.id), slots: K.cellSlots(p, v.id), list: q?.liste ?? [], history: q?.verlauf ?? [], measured: q?.m ?? {}, fonts: L.fonts, colors, color: t.color, off: t.off, cols: t.cols, flights, shown, back: si > 0, rows: t.rows, title: t.title, hideTitle: t.hideTitle, hideMark: t.hideMark || p.hideMarks, stats: t.stats,
           parts: K.partsOf(p, t.value, t.view).map((id) => ({ id, x: live[id]?.x ?? null, measured: live[id]?.m ?? {}, rule: regel(id) })) }))]])
       }))
     }
@@ -79,4 +83,8 @@ test('Messwerte und Alarme der Funke', { skip: !LUA && 'Lua 5.4 fehlt' }, () => 
 
 test('Turbine der Funke: Suche, Rahmen, Ausfall', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   assert.equal(execFileSync(LUA, [fileURLToPath(new URL('./lua/turbine.lua', import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url))], { encoding: 'utf8' }).trim(), 'gut')
+})
+
+test('Flüge der Funke: aufzeichnen, löschen, Verbrauch und Tank zurücksetzen', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  assert.equal(execFileSync(LUA, [fileURLToPath(new URL('./lua/fluege.lua', import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url))], { encoding: 'utf8' }).trim(), 'gut')
 })

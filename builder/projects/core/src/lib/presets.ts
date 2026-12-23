@@ -1,4 +1,5 @@
-import { searchValues } from './catalog'
+import { resetOf, searchValues } from './catalog'
+import { ONLY_TEXT } from './draw'
 import { VALUES } from './catalog.data'
 import { screenOf } from './screen'
 import { START_SIZE, findFree, minSize, startCell, withTile, type AddResult } from './project'
@@ -13,7 +14,7 @@ export const TOPICS = [
   { id: 'state', name: { de: 'Status', en: 'Status' } },
 ] as const satisfies readonly { readonly id: string; readonly name: LocalText }[]
 type Topic = (typeof TOPICS)[number]['id']
-export interface Preset { readonly topic: Topic; readonly view: ViewKind; readonly stats: readonly Stat[] }
+export interface Preset { readonly topic: Topic; readonly view: ViewKind; readonly stats: readonly Stat[]; readonly off?: Tile['off']; readonly hideTitle?: boolean }
 
 /** Fertige Kachel je Wert: Akkus, Tank, Zylinder und Empfang gezeichnet wie in den bestehenden Luas, Drehzahl, EGT und Empfang in % als Ring, Messwerte als Zahl mit dem
  *  Extremwert, der zählt (Spannung und Empfang: tiefster, Strom, Temperatur und Höhe: höchster) */
@@ -34,10 +35,21 @@ const ORDER = Object.keys(P)
 export function presetOf(id: string): Preset { const [topic, view, stat] = P[id] ?? ['state', 'number']; return { topic, view, stats: stat ? [stat] : [] } }
 /** Weitere fertige Kacheln desselben Werts */
 const MORE: Readonly<Record<string, readonly (readonly [ViewKind, Stat?])[]>> = {
-  batteryPct: [['segments'], ['ring']], packVoltage: [['cells', 'min']], pack2Voltage: [['cells', 'min']], fuelPct: [['ring']], cylinderMax: [['ring', 'max']], linkQuality: [['ring', 'min']], signalPct: [['link']],
+  batteryPct: [['segments'], ['ring']], packVoltage: [['cells', 'min']], pack2Voltage: [['cells', 'min']], fuelPct: [['ring']], cylinderMax: [['ring', 'max']], linkQuality: [['ring', 'min']], signalPct: [['link']], usedMah: [['button']], fuelMl: [['button']], flights: [['list']],
 }
 /** Alle fertigen Kacheln eines Werts, der Vorschlag zuerst */
 export function presetsOf(id: string): Preset[] { const p = presetOf(id); return [p, ...(MORE[id] ?? []).map(([view, stat]): Preset => ({ topic: p.topic, view, stats: stat ? [stat] : [] }))] }
+/** Knöpfe als eigene Kachel, ohne Zahl und Titel: Verbrauch auf 0, Tank voll */
+const BUTTONS = ['usedMah', 'fuelPct']
+export const BUTTON_TOPIC: LocalText = { de: 'Knöpfe', en: 'Buttons' }
+export function buttonPresets(values: readonly ValueDef[]): readonly { readonly value: string; readonly preset: Preset; readonly name: LocalText }[] {
+  return BUTTONS.filter((id) => values.some((v) => v.id === id)).map((value) => ({ value, name: ONLY_TEXT[resetOf(value)!], preset: { topic: presetOf(value).topic, view: 'button', stats: [], off: ['value'], hideTitle: true } }))
+}
+/** Suche nach Knöpfen: über ihre Beschriftung, das Wort «Knopf» oder den Wert dahinter */
+export function searchButtons(text: string): ReturnType<typeof buttonPresets> {
+  const s = text.trim().toLowerCase(), found = searchValues(text), hit = (t: LocalText) => t.de.toLowerCase().includes(s) || t.en.toLowerCase().includes(s)
+  return buttonPresets(VALUES).filter((b) => found.some((v) => v.id === b.value) || hit(b.name) || hit(BUTTON_TOPIC) || 'knopf zurücksetzen reset button'.includes(s))
+}
 export interface Shelf { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
 /** Werte nach Thema geordnet, das Wichtigste zuerst; leere Themen fallen weg */
 export function shelves(values: readonly ValueDef[]): Shelf[] {
@@ -51,8 +63,8 @@ export function searchShelves(text: string): Shelf[] {
 }
 /** Fertige Kachel einsetzen; wird es eng, in Mindestgrösse, sonst auf eine neue Seite */
 export function addPreset(project: Project, pageId: string, value: string, preset: Preset = presetOf(value)): AddResult {
-  const { view, stats } = preset, page = project.pages.find((s) => s.id === pageId) ?? project.pages[0], cell = startCell(project)
-  const look: Pick<Tile, 'value' | 'view' | 'stats'> = { value, view, ...(stats.length ? { stats } : {}) }, [mw, mh] = minSize(look, cell)
+  const { view, stats, off, hideTitle } = preset, page = project.pages.find((s) => s.id === pageId) ?? project.pages[0], cell = startCell(project)
+  const look: Pick<Tile, 'value' | 'view' | 'stats' | 'off' | 'hideTitle'> = { value, view, ...(stats.length ? { stats } : {}), ...(off ? { off } : {}), ...(hideTitle ? { hideTitle } : {}) }, [mw, mh] = minSize(look, cell)
   const big = START_SIZE[view], size = { w: Math.max(big[0], mw), h: Math.max(big[1], mh) }
   return withTile(project, page.id, { ...look, ...size }, findFree(page, view, cell, size, screenOf(project)) ?? findFree(page, view, cell, { w: mw, h: mh }, screenOf(project)))
 }

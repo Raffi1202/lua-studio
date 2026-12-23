@@ -398,7 +398,7 @@ test('Zellenzahl an der Kachel: automatisch hat Platz für 8S, sonst genau die g
 
 test('Teile der gezeichneten Anzeigen einzeln weglassen, Zylinderzahl und Tankgrösse an der Kachel', () => {
   const bild = (p, wert, view, t) => { const v = K.valueDef(wert); return K.drawTile({ value: v, view, w: 392, h: 230, x: K.sampleOf(p, v), models: p.models, language: 'de', off: t.off, color: t.color, cells: K.cellCount(p, wert), slots: K.cellSlots(p, wert), cylinders: K.cylinderCount(p), parts: K.partsOf(p, wert, view).map((id) => ({ id })) }) }, texte = (...a) => bild(...a).filter((i) => i.t === 'text').map((i) => i.text).join(' ')
-  for (const [m, wert, view, zeichen] of [['electric', 'packVoltage', 'cells', { total: /22,7 +V/, values: /3,80 3,/, diff: /Δ/ }], ['gas', 'cylinderMax', 'cylinders', { names: /Z1/, values: /\d+ +°C \D/, diff: /Diff/ }], ['jet', 'fuelPct', 'tank', { amount: /ml/ }]]) {
+  for (const [m, wert, view, zeichen] of [['electric', 'packVoltage', 'cells', { total: /22,7 +V/, values: /3,80 3,/, diff: /Δ/ }], ['gas', 'cylinderMax', 'cylinders', { names: /Z1/, values: /\d+ +°C \D/, diff: /Diff/ }], ['jet', 'fuelPct', 'tank', { amount: /ml/ }], ['electric', 'usedMah', 'button', { value: /mAh Auf 0/ }]]) {
     let p = K.toggleModel(K.newProject('x'), m); const r = K.addTile(p, p.pages[0].id, wert, view), t = (q) => q.pages.flatMap((s) => s.tiles)[0]; p = r.project; assert.ok(r.tileId); assert.deepEqual(K.tileParts(p, wert, view), Object.keys(zeichen))
     for (const [teil, muster] of Object.entries(zeichen)) { const q = K.togglePart(p, r.pageId, r.tileId, teil); if (muster.source !== zeichen.values?.source || view === 'cells') { assert.match(texte(p, wert, view, t(p)), muster); assert.doesNotMatch(texte(q, wert, view, t(q)), muster, teil) } else assert.ok(texte(q, wert, view, t(q)).length < texte(p, wert, view, t(p)).length)
       assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))), { project: q, dropped: 0 }); assert.deepEqual(K.togglePart(q, r.pageId, r.tileId, teil), p) }
@@ -407,7 +407,7 @@ test('Teile der gezeichneten Anzeigen einzeln weglassen, Zylinderzahl und Tankgr
     assert.ok(bild(p, wert, view, { ...t(p), color: '#123456' }).some((i) => i.fill === '#123456'), view)
   }
   // Min/Max/Ø wie bei jeder anderen Kachel, auch je Zeile des Empfangs
-  for (const v of K.VALUES) for (const view of K.viewsFor(v)) assert.equal(K.hasStats(v.id, view), !v.states && !v.time && view !== 'link', `${v.id} ${view}`)
+  for (const v of K.VALUES) for (const view of K.viewsFor(v)) assert.equal(K.hasStats(v.id, view), !v.states && !v.time && !['link', 'button', 'list'].includes(view), `${v.id} ${view}`)
   for (const s of ['min', 'max', 'avg']) assert.ok(K.linkRows(K.valueDef('linkQuality'), ['vfr24', 'rssi24'], 'de').every((x) => x.sides.includes(s)))
   let g = K.toggleModel(K.newProject('x'), 'gas'); assert.equal(K.cylinderCount(K.setCylinders(g, 4)), 4); assert.equal(K.cylinderCount(K.setCylinders(g, 99)), 5); g = K.setTank(g, 700); assert.equal(K.tankSize(g), 700); assert.equal(Math.round(K.sampleOf(g, K.valueDef('fuelMl'))), Math.round(7 * K.valueDef('fuelPct').sample)); assert.equal(K.tankSize(K.setTank(g, 0)), 0)
 })
@@ -480,4 +480,29 @@ test('Export: Paket für die Suite, gültiges Lua auch bei bösen Namen, feste D
     assert.equal(utf8(inhalt(`luabuild/layouts/${K.layoutId(p)}.lua`)), lua); assert.equal(inhalt('luabuild/audio/de/akku.wav').length, 3000); assert.equal(inhalt('luabuild/layouts/b.png').length, 1)
   } finally { rmSync(ordner, { recursive: true, force: true }) }
   assert.equal(K.packageName({ name: 'Mein/Flügel: ß?' }), 'Lua Builder - Mein Fluegel ss.zip'); assert.equal(K.packageName({ name: '???' }), 'Lua Builder - Layout.zip')
+})
+
+test('Knöpfe als eigene Kachel: nur der Knopf, ohne Zahl und Titel, je Modellart nur was dazu passt', () => {
+  const namen = (m) => K.buttonPresets(K.VALUES.filter((v) => v.models.includes(m))).map((b) => b.value)
+  assert.deepEqual(namen('electric'), ['usedMah']); assert.ok(namen('jet').includes('fuelPct'))
+  for (const [s, n] of [['knopf', 2], ['tank voll', 1], ['mAh auf', 1], ['reset', 2], ['gibtsnicht', 0], ['temperatur', 0]]) assert.equal(K.searchButtons(s).length, n, s)
+  for (const b of K.searchButtons('knopf')) {
+    let p = K.newProject('x'); const r = K.addPreset(p, p.pages[0].id, b.value, b.preset), t = r.project.pages[0].tiles[0]; p = r.project
+    assert.deepEqual([t.view, t.off, t.hideTitle], ['button', ['value'], true]); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 })
+    for (const d of K.DISPLAYS) for (const size of ['normal', 'compact']) if (d[size]) for (const language of ['de', 'en']) { const L = K.screenLayout(K.screenOf(K.setScreen(p, { size })), d[size], K.fontsOf(d.fonts)), b = K.boxOf(L, { ...t, w: 5, h: 2 }); assert.deepEqual(K.drawTile({ value: K.valueDef(b.value ?? t.value), view: 'button', w: b.w - 6, h: b.h - 6, x: 5, models: p.models, language, off: t.off, hideTitle: true, fonts: L.fonts }).filter((i) => i.t === 'text').map((i) => i.text.replace(/ +/g, ' ')), [K.ONLY_TEXT[K.resetOf(t.value)][language]], d.id + size) }
+    assert.match(K.layoutLua(p), /off=\{value=true\}|off\s*=\s*\{\s*value\s*=\s*true/)
+  }
+})
+
+test('Flüge-Seite: auf jedem Display mit der Vorgabe jeder Modellart nichts abgeschnitten, Knopf Zurück nur ab Seite 2', () => {
+  const fehlt = new Set()
+  for (const m of ['electric', 'heli', 'jet', 'gas', 'glider', 'dlg', 'free']) for (const size of ['normal', 'compact']) for (const d of K.DISPLAYS) for (const language of ['de', 'en']) for (const back of [true, false]) {
+    if (!d[size]) continue
+    let p = { ...K.newProject('x'), models: [m] }; p = K.setScreen(p, { size }); p = K.addTile(p, p.pages[0].id, 'flights', 'list').project
+    const L = K.screenLayout(K.screenOf(p), d[size], K.fontsOf(d.fonts)), b = K.boxOf(L, p.pages[0].tiles[0]); assert.ok(K.flightsWide(b.w - 6, b.h - 6), d.id + size)
+    const bild = K.drawTile({ value: K.valueDef('flights'), view: 'list', w: b.w - 6, h: b.h - 6, x: 12, models: p.models, language, fonts: L.fonts, back, shown: { pick: 11, running: 12 } }), text = bild.filter((i) => i.t === 'text')
+    for (const i of text) if (i.cut && !/^\d/.test(i.text)) fehlt.add(`${m} ${size} ${d.id} ${language} ${i.text} ${Math.round(i.max)}`)
+    assert.equal(text.some((i) => /ZURÜCK|BACK/.test(i.text)), back)
+  }
+  assert.deepEqual([...fehlt], [])
 })

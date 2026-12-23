@@ -474,9 +474,164 @@ end
 -- ===== Kachel =====
 local STAT = { min = "Min", max = "Max", avg = "Ø" }
 local NICHTS = {}
-local EIGEN = { number = true, ring = true, bar = true, curve = true, status = true }
+local EIGEN = { number = true, ring = true, bar = true, curve = true, status = true, button = true, list = true }
+local KNOPF1 = { mah = { "mAh auf 0", "Reset mAh" }, tank = { "Tank voll", "Tank full" } }   -- ohne Zahl
+local KNOPF = { mah = { "Auf 0", "Reset" }, tank = { "Tank voll", "Tank full" } }
+-- Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst (d.fluege), ab d.oben + 1
+local function gemerkt(F0)                          -- jede Breite nur einmal messen
+  local B = { {}, {}, {}, {}, {}, {}, {} }
+  return setmetatable({ b = function(x, i)
+    local b = B[i][x]
+    if b == nil then b = F0.b(x, i) B[i][x] = b end
+    return b
+  end }, { __index = F0 })
+end
+local function fluege(P, F0, L, t, d, w, h, grund, titelB, de)
+  local F = gemerkt(F0)
+  local C, rows, von, winzig = L.colors, d.fluege or NICHTS, d.oben or 0, F.em[1]
+  local nw = max(26, F.b("888", 1) * 1.5)
+  local cols, platzB = {}, max(1, floor((w - 26 - nw) / max(36, F.b("112000", 1) + 9)))   -- zu schmal: hintere Spalten fallen weg
+  for i = 1, min(#t.cols, platzB) do cols[i] = t.cols[i] end
+  local zellen = {}
+  for r = 1, min(18, math.ceil(h / 24), #rows - von) do
+    local e, z = rows[von + r], {}
+    for k, c in ipairs(cols) do
+      local x, v = e[c.id .. "." .. c.s], L.values[c.id]
+      z[k] = x == nil and KEIN or type(x) == "string" and x or v and wert(v, x, de) or KEIN
+    end
+    zellen[r] = z
+  end
+  local cw = (w - 26 - nw) / #cols
+  local size = min(20, max(winzig, h * 0.07))
+  for _, z in ipairs(zellen) do for _, c in ipairs(z) do size = min(size, fit(F, c, size, cw - 8)) end end
+  local klein, oben = max(winzig, size * 0.7), grund > 0 and grund + 4 or 6
+  local y1 = oben + klein * 0.6
+  local y2 = y1 + klein * 1.2
+  local strich = y2 + klein * 0.8
+  for k, c in ipairs(cols) do
+    local v, x = L.values[c.id], 14 + nw + cw * k
+    local a, b = c.s ~= "last" and STAT[c.s] or "", v and not v.t and einheit(v, de) or ""
+    local unten = a ~= "" and b ~= "" and a .. " " .. b or a .. b
+    text(P, F, x, y1, de and c.de or c.en, klein, C.label, 2, cw - 8)
+    if unten ~= "" then text(P, F, x, y2, unten, klein, C.label, 2, cw - 8) end
+  end
+  P.rect(12, strich, w - 22, 1, 0, C.track)
+  local rh = max(24, size * 1.9)
+  local platz = max(0, floor((h - strich - 4) / rh))
+  local n = min(#zellen, platz)
+  if #rows == 0 then text(P, F, w / 2, (strich + h) / 2, de and "Noch kein Flug" or "No flights yet", 16, C.label, 1, w - 24) end
+  local teil = fmt("%d-%d / %d", von + 1, von + n, #rows)
+  if grund > 0 and n < #rows and titelB + wide(F, teil, klein) + 40 < w then text(P, F, w - 12, grund - 4, teil, klein, C.label, 2, w / 2) end
+  for r = 1, n do
+    local y = strich + 2 + rh * (r - 0.5)
+    text(P, F, 14, y, fmt("%d", rows[von + r].n), size, C.label, 0, nw - 4)
+    for k, c in ipairs(zellen[r]) do text(P, F, 14 + nw + cw * k, y, c, size, C.text, 2, cw - 8) end
+    if r > 1 then P.rect(12, y - rh / 2, w - 22, 1, 0, C.track) end
+  end
+  d.lage = { y = strich + 2, rh = rh, n = platz }   -- für Antippen und Rollen
+end
+-- Flüge wie in den bestehenden Luas: links der gewählte Flug (d.wahl), rechts die Liste, unten die Knopfreihe.
+-- Gleich gerechnet in projects/core/src/lib/draw.ts (drawFlightPage)
+local function flugseite(P, F0, L, t, d, w, h, de)
+  local F, C, rows, von, lauf = gemerkt(F0), L.colors, d.fluege or NICHTS, d.oben or 0, d.laeuft
+  local kh = min(40, max(24, h * 0.105))
+  local ph, pw = h - kh - 6, (w - 6) / 2
+  local xl, s = pw + 6, min(1, ph / 346)
+  P.rect(0, 0, pw, ph, 6, C.tile) P.rect(xl, 0, pw, ph, 6, C.tile)
+  local sel = rows[1]
+  for i = 1, #rows do if rows[i] == d.wahl then sel = rows[i] end end
+  local gr, klein, ty, yk, yl = max(11, 17 * s), max(9, 12 * s), max(11, 18 * s), max(25, 42 * s), max(33, 51 * s)
+  -- Passt die Beschriftung auch klein nicht, die kurze nehmen
+  local function name(c, breite, lang)
+    lang = lang or (de and c.lde or c.len)
+    if F.b(lang, 1) <= breite then return lang end
+    local nur = c.s == "last" and (de and c.de or c.en)
+    if nur and F.b(nur, 1) <= breite then return nur end
+    local kurz = de and c.kde or c.ken
+    if F.b(kurz, 1) <= breite then return kurz end
+    return (kurz:gsub("^Min ", ""):gsub("^Max ", ""):gsub("^Ø ", ""))
+  end
+  local function zelle(e, c, ohne)
+    local x, v = e[c.id .. "." .. c.s], L.values[c.id]
+    if x == nil or type(x) == "string" then return x end
+    if not v then return nil end
+    return wert(v, x, de) .. ((v.t or ohne) and "" or " " .. einheit(v, de))
+  end
+  if sel then
+    text(P, F, 12, ty, fmt("%s %d%s", de and "FLUG" or "FLIGHT", sel.n, sel == lauf and (de and " - LÄUFT" or " - RUNNING") or ""), gr, C.text, 0, pw - 24)
+    local alle = {}
+    for _, c in ipairs(t.cols) do
+      local z = zelle(sel, c)
+      if z then alle[#alle + 1] = { c, z } end
+    end
+    local zeilen, oben, sb = min(5, max(4, (#alle + 1) // 2)), max(28, 36 * s), pw / 2 - 18
+    local zh = (ph - oben - 6) / zeilen
+    for k, a in ipairs(alle) do
+      local cx, cy = 12 + ((k - 1) % 2) * (pw / 2), oben + ((k - 1) // 2) * zh
+      if zh < 34 then
+        local z, vs, rest = a[2]
+        local function raum()
+          vs = fit(F, z, min(13, zh * 0.7), sb * 0.62)
+          rest = sb - min(sb * 0.62, wide(F, z, vs)) - 5
+        end
+        raum()                                       -- kein Platz für die kurze Beschriftung: der Wert gibt seine Einheit ab
+        if F.b(name(a[1], rest), 1) > rest then z = zelle(sel, a[1], true) raum() end
+        text(P, F, cx, cy + zh / 2, name(a[1], rest), klein, C.label, 0, rest)
+        text(P, F, cx + sb, cy + zh / 2, z, vs, C.text, 2, sb * 0.62)
+      else
+        text(P, F, cx, cy + zh * 0.2, name(a[1], sb), klein, C.label, 0, sb)
+        text(P, F, cx, cy + zh * 0.62, a[2], min(22, zh * 0.42), C.text, 0, sb)
+      end
+    end
+  else text(P, F, pw / 2, ph / 2, de and "Noch kein Flug" or "No flights yet", 16, C.label, 1, pw - 24) end
+  if not t.noTitle then text(P, F, xl + 12, ty, t.title or (de and "FLÜGE" or "FLIGHTS"), gr, C.text, 0, pw * 0.55) end
+  local ys = yl + 4
+  local platz = ph - 4 - ys
+  local n = min(6, max(1, floor(platz / max(24, 44 * s))))
+  local rh, da = platz / n, min(n, #rows - von)
+  text(P, F, xl + pw - 12, ty, n < #rows and fmt("%d-%d / %d", von + 1, von + da, #rows) or #rows .. (de and " gesamt" or " total"), klein, C.label, 2, pw * 0.3)
+  local m = min(3, #t.cols)
+  local cw = ((pw - 28) * 0.74) / m - 5
+  local function rechts(k) return xl + 14 + (pw - 28) * (0.26 + 0.74 * k / m) end
+  text(P, F, xl + 14, yk, de and "Nr" or "No", klein, C.label, 0, pw * 0.2)
+  -- Einheit nur, wenn sie in der ganzen Spalte Platz hat; sonst steht sie im Kopf. Alle Zeilen gleich gross
+  local size, ohne = min(17, rh * 0.5), {}
+  for k = 1, m do
+    for r = 1, da do if wide(F, zelle(rows[von + r], t.cols[k]) or KEIN, size) > cw then ohne[k] = true end end
+  end
+  for r = 1, da do for k = 1, m do size = min(size, fit(F, zelle(rows[von + r], t.cols[k], ohne[k]) or KEIN, size, cw)) end end
+  for k = 1, m do
+    local c = t.cols[k]
+    text(P, F, rechts(k), yk, ohne[k] and (de and c.kde or c.ken) or name(c, cw, c.s == "last" and (de and c.de or c.en) or nil), klein, C.label, 2, cw)
+  end
+  P.rect(xl + 10, yl, pw - 20, 1, 0, C.track)
+  for r = 1, da do
+    local e, y = rows[von + r], ys + rh * (r - 1)
+    local my = y + rh / 2
+    if e == lauf then
+      P.rect(xl + 6, y + 1, pw - 12, rh - 2, 6, C.value)
+      P.rect(xl + 8, y + 3, pw - 16, rh - 6, 4, e == sel and C.track or C.tile)
+    elseif e == sel then P.rect(xl + 6, y + 1, pw - 12, rh - 2, 6, C.track) end
+    text(P, F, xl + 14, my, fmt("%d%s", e.n, e == lauf and (de and " läuft" or " running") or ""), size, C.text, 0, (pw - 28) * 0.24)
+    for k = 1, m do text(P, F, rechts(k), my, zelle(e, t.cols[k], ohne[k]) or KEIN, size, C.text, 2, cw) end
+  end
+  local K, rand, tinte = {}, sel and C.warn or C.track, sel and C.text or C.label
+  if t.back then K[1] = { "zurueck", de and "< ZURÜCK" or "< BACK", C.label, C.text } end
+  K[#K + 1] = { "flug", de and (sel and fmt("FLUG %d LÖSCHEN", sel.n) or "FLUG LÖSCHEN") or (sel and fmt("DELETE FLIGHT %d", sel.n) or "DELETE FLIGHT"), rand, tinte }
+  K[#K + 1] = { "liste", de and "LISTE LÖSCHEN" or "CLEAR LIST", rand, tinte }
+  local kb, ky, knoepfe = (w - 6 * (#K - 1)) / #K, h - kh, {}
+  for i, k in ipairs(K) do
+    local x = (kb + 6) * (i - 1)
+    P.rect(x, ky, kb, kh, 8, k[3])
+    P.rect(x + 2, ky + 2, kb - 4, kh - 4, 6, C.background)
+    text(P, F, x + kb / 2, ky + kh / 2, k[2], min(15, kh * 0.45), k[4], 1, kb - 16)
+    if sel or k[1] == "zurueck" then knoepfe[#knoepfe + 1] = { art = k[1], x = x, y = ky, w = kb, h = kh } end
+  end
+  d.lage = { y = ys, rh = rh, n = n, x = xl, w = pw, knoepfe = knoepfe, sel = sel }
+end
 -- t: Kachel der Gestaltung; D(id) liefert { x, m = { min, max, avg }, regel, liste, verlauf } oder NICHTS
 function Z.kachel(P, F, L, t, w, hh, D, de)
+  if t.view == "list" and w >= 380 and hh >= 150 then return flugseite(P, F, L, t, D(t.value) or NICHTS, w, hh, de) end
   local C, v, d = L.colors, L.values[t.value], D(t.value) or NICHTS
   local x, art, aus, m = d.x, t.view, t.off or NICHTS, d.m or NICHTS
   local winzig, stats = F.em[1], t.stats or NICHTS
@@ -558,6 +713,25 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   local neben = (art == "number" or balken) and niedrig and titel > 0 and ende - grund - 3 < winzig * CAP
   if titel > 0 and not neben then titelMalen(false) end
 
+  if art == "list" then return fluege(P, F, L, t, d, w, h, titel > 0 and grund or 0, titel > 0 and wide(F, name, titel) or 0, de) end
+  if art == "button" and aus.value then            -- nur der Knopf: er füllt die Kachel
+    local y = titel > 0 and grund + 5 or 7
+    local bho = h - y - 7
+    P.rect(13, y, w - 21, bho, 6, C.track)
+    text(P, F, 13 + (w - 21) / 2, y + bho / 2, KNOPF1[t.reset][de and 1 or 2], min(30, bho * 0.5), C.text, 1, w - 27)
+    return
+  end
+  if art == "button" then
+    local hoch = h >= 78
+    local bb = hoch and w - 26 or min(w * 0.42, 110)
+    local bho = hoch and max(20, min(40, h * 0.3)) or h - 14
+    local bx, by, oben = w - 12 - bb, hoch and h - bho - 8 or 7, titel > 0 and grund + 4 or 3
+    local raum = (hoch and by or h) - oben - 4
+    text(P, F, hoch and w - 12 or 14, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, hoch and 2 or 0, hoch and w - 34 or bx - 22)
+    P.rect(bx, by, bb, bho, 6, C.track)
+    text(P, F, bx + bb / 2, by + bho / 2, KNOPF[t.reset][de and 1 or 2], min(24, bho * 0.6), C.text, 1, bb - 12)
+    return
+  end
   if art == "status" then
     local st
     for _, s in ipairs(v.st or NICHTS) do if s[1] == x then st = s end end

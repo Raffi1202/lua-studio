@@ -1,8 +1,9 @@
-import { footStats, forModels, linkRows, rangeOf, rowHidden, tileName, valueDef } from './catalog'
+import { footStats, forModels, linkRows, rangeOf, resetOf, rowHidden, tileName, valueDef } from './catalog'
 import { COLORS, readable } from './colors'
+import { LIST_COLS, colLabel, colShort, colName, flightCols, flightsWide, sampleFlights } from './flights'
 import { FONT, fit, textItem, textWidth, wide, type FontSet } from './fonts'
 import { drawBattery, drawCells, drawCylinders, drawLink, drawTank, type GaugeInput, type LinkRow } from './gauges'
-import type { AlarmRule, AlarmStep, Language, ModelType, Palette, Photo, Stat, Tile, ValueDef, ViewKind, TilePart } from './types'
+import type { AlarmRule, AlarmStep, FlightCol, FlightRow, Language, ModelType, Palette, Photo, Stat, Tile, ValueDef, ViewKind, TilePart } from './types'
 
 /** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
 export type DrawItem =
@@ -42,6 +43,7 @@ export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; 
   /** Nur im Simulator: Verlauf für die Kurve und gemessene Min/Max/Ø */
   readonly history?: readonly number[]; readonly measured?: Measured
   /** Gemessene Einzelwerte der Zellen oder Zylinder; fehlt die Angabe, gelten Beispiele */ readonly list?: readonly number[]
+  /** Spalten der Flugliste und ihre Flüge, ohne Angabe Beispiele */ readonly cols?: readonly FlightCol[]; readonly flights?: readonly FlightRow[]; /** Stand der Flugliste: erste Zeile, gewählter und laufender Flug (Nummer), Knopf «Zurück» */ readonly shown?: { readonly from?: number; readonly pick?: number; readonly running?: number }; readonly back?: boolean
   /** Schriften des Senders */ readonly fonts?: FontSet }
 
 const STAT_NAME: Readonly<Record<Stat, string>> = { min: 'Min', max: 'Max', avg: 'Ø' }
@@ -52,6 +54,7 @@ const statSample = (v: ValueDef, x: number, s: Stat) => { const y = x * { min: 0
 const LINK_PARTS = [{ id: 'vfr24' }, { id: 'rssi24' }]
 export function drawTile(i: DrawInput): DrawItem[] {
   const F = i.fonts ?? FONT, tiny = F[0].em
+  if (i.view === 'list' && flightsWide(i.w, i.h)) return drawFlightPage(F, i.colors ?? COLORS, i, i.w, i.h)
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
   const stats = footStats(i), has = (p: TilePart) => !i.off?.includes(p), multi = i.view === 'cells' || i.view === 'cylinders', diff = multi && has('diff') && (stats.length > 0 || i.h > 96)
   // In sehr niedrigen Kacheln bliebe neben Titel und Fuss nichts für die Zahl: dann geht die Zahl vor
@@ -59,7 +62,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
   const gone = (id: string) => i.view === 'link' && rowHidden(i.rows, (i.parts ?? LINK_PARTS).map((p) => p.id), id)
   const tint = (y: number | null, r?: AlarmRule) => (y === null ? null : levelColor(y, r, C)), stage = (y: number | null, r?: AlarmRule) => (y === null ? 'ok' : levelOf(y, r))
-  const hit = gone('main') ? null : tint(x, i.rule), drawn = !['number', 'ring', 'bar', 'curve', 'status'].includes(i.view), color = x === null ? C.label : hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
+  const hit = gone('main') ? null : tint(x, i.rule), drawn = !['number', 'ring', 'bar', 'curve', 'status', 'button', 'list'].includes(i.view), color = x === null ? C.label : hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
   // Anzeigen mit mehreren Werten: der Strich am Rand zeigt den schlimmsten
   const inner = ['cells', 'link'].includes(i.view) ? (i.parts ?? []).filter((p) => p.x !== undefined && !gone(p.id) && tint(p.x, p.rule)).sort((a, b) => Number(stage(b.x!, b.rule) === 'alarm') - Number(stage(a.x!, a.rule) === 'alarm'))[0] : undefined
   const edge = inner && (!hit || stage(x, i.rule) !== 'alarm') ? tint(inner.x!, inner.rule)! : mark
@@ -108,6 +111,21 @@ export function drawTile(i: DrawInput): DrawItem[] {
   // Sehr niedrig: Titel und Zahl nebeneinander
   const end = h - 4 - (bar ? bh + 3 : 0), line = plain && low && !!label && end - base - 3 < cap(tiny)
   if (label && !line) out.push(title('start'))
+  if (i.view === 'list') { out.push(...drawFlights(F, C, i, w, h, label ? base : 0, label ? wide(F, name, label) : 0)); return out }
+  if (i.view === 'button') {
+    // Knopf unter der Zahl, in niedrigen Kacheln rechts daneben. Antippen lässt sich die ganze Kachel.
+    // Nur der Knopf, ohne Zahl: er füllt die Kachel
+    if (!has('value')) {
+      const y = label ? base + 5 : 7, bh = h - y - 7
+      out.push({ t: 'rect', x: 13, y, w: w - 21, h: bh, r: 6, fill: C.track }, textItem(F, 13 + (w - 21) / 2, y + bh / 2, ONLY_TEXT[resetOf(v.id) ?? 'mah'][i.language], Math.min(30, bh * 0.5), C.text, 'middle', w - 27))
+      return out
+    }
+    const tall = h >= 78, bw = tall ? w - 26 : Math.min(w * 0.42, 110), bh = tall ? Math.max(20, Math.min(40, h * 0.3)) : h - 14, bx = w - 12 - bw, by = tall ? h - bh - 8 : 7
+    const act = RESET_TEXT[resetOf(v.id) ?? 'mah'][i.language], top = label ? base + 4 : 3, room = (tall ? by : h) - top - 4
+    out.push(textItem(F, tall ? w - 12 : 14, top + room / 2, big, Math.min(room * 0.86, 64), color, tall ? 'end' : 'start', tall ? w - 34 : bx - 22))
+    out.push({ t: 'rect', x: bx, y: by, w: bw, h: bh, r: 6, fill: C.track }, textItem(F, bx + bw / 2, by + bh / 2, act, Math.min(24, bh * 0.6), C.text, 'middle', bw - 12))
+    return out
+  }
   if (i.view === 'status') {
     const s0 = state?.name[i.language] ?? NO_VALUE
     out.push(textItem(F, w / 2, label ? (h + label + 4) / 2 : h / 2, s0, h * 0.34, state ? readable(state.color, C.tile) : C.label, 'middle', w - 30))
@@ -158,3 +176,79 @@ export function drawTile(i: DrawInput): DrawItem[] {
 }
 /** Wert mit Einheit; ohne Wert nur der Strich */
 function withUnit(before: string, d: ValueDef, y: number | null, language: Language): string { return y === null ? before + NO_VALUE : `${before}${formatValue(d, y, language)} ${unitText(d, language)}` }
+/** Beschriftung des Knopfs, wenn die Kachel keine Zahl zeigt: dann sagt er selbst, was er zurücksetzt */
+export const ONLY_TEXT = { mah: { de: 'mAh auf 0', en: 'Reset mAh' }, tank: { de: 'Tank voll', en: 'Tank full' } } as const
+/** Beschriftung des Knopfs */
+export const RESET_TEXT = { mah: { de: 'Auf 0', en: 'Reset' }, tank: { de: 'Tank voll', en: 'Tank full' } } as const
+/** Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst. Zeilen bleiben so hoch, dass man sie antippen kann. */
+/** Flüge wie in den bestehenden Luas: links der gewählte Flug, rechts die Liste, unten die Knopfreihe. Gleich gerechnet in lua/luabuild/zeichnen.lua */
+function drawFlightPage(F: FontSet, C: Palette, i: DrawInput, w: number, h: number): DrawItem[] {
+  const de = i.language === 'de', out: DrawItem[] = [], cols = flightCols({ models: i.models }, i.cols), rows = i.flights ?? sampleFlights({ models: i.models }, cols), from = i.shown?.from ?? 0, running = i.shown?.running
+  const rect = (x: number, y: number, b: number, hh: number, r: number, fill: string) => out.push({ t: 'rect', x, y, w: b, h: hh, r, fill }), text = (...a: Parameters<typeof textItem> extends [unknown, ...infer R] ? R : never) => out.push(textItem(F, ...a))
+  const gap = 6, kh = Math.min(40, Math.max(24, h * 0.105)), ph = h - kh - gap, pw = (w - gap) / 2, xl = pw + gap, s = Math.min(1, ph / 346)
+  rect(0, 0, pw, ph, 6, C.tile); rect(xl, 0, pw, ph, 6, C.tile)
+  const sel = rows.find((r) => r.n === i.shown?.pick) ?? rows[0], big = Math.max(11, 17 * s), small = Math.max(9, 12 * s), ty = Math.max(11, 18 * s), yk = Math.max(25, 42 * s), yl = Math.max(33, 51 * s)
+  const cell = (c: FlightCol, x: number | string | null | undefined, unit = true) => { if (x === null || x === undefined) return null; if (typeof x === 'string') return x; const v = valueDef(c.value); if (!v) return null; const d = forModels(v, i.models); return formatValue(d, x, i.language) + (d.time || !unit ? '' : ' ' + unitText(d, i.language)) }
+  // Passt die Beschriftung auch klein nicht, die kurze nehmen
+  const label = (c: FlightCol, max: number, long = colLabel(c, i.language)) => [long, ...(c.stat === 'last' ? [colName(c, i.language)] : []), colShort(c, i.language, i.models)].find((t) => textWidth(F, t, 0) <= max) ?? colShort(c, i.language, i.models).replace(/^(Min|Max|Ø) /, '')
+  if (sel) {
+    text(12, ty, `${de ? 'FLUG' : 'FLIGHT'} ${sel.n}${sel.n === running ? (de ? ' - LÄUFT' : ' - RUNNING') : ''}`, big, C.text, 'start', pw - 24)
+    // Ohne Sensor entfällt der Wert, der Rest rückt nach
+    const all = cols.flatMap((c, k) => { const t = cell(c, sel.v[k]); return t === null ? [] : [[c, t] as const] }), lines = Math.min(5, Math.max(4, Math.ceil(all.length / 2))), top = Math.max(28, 36 * s), zh = (ph - top - 6) / lines, sb = pw / 2 - 18
+    all.forEach(([c, t], k) => {
+      const cx = 12 + (k % 2) * (pw / 2), cy = top + Math.floor(k / 2) * zh
+      if (zh < 34) {
+        let vs = 0, rest = 0, u = t; const space = () => { vs = fit(F, u, Math.min(13, zh * 0.7), sb * 0.62); rest = sb - Math.min(sb * 0.62, wide(F, u, vs)) - 5 }
+        // Hat auch die kurze Beschriftung keinen Platz, gibt der Wert seine Einheit ab
+        space(); if (textWidth(F, label(c, rest), 0) > rest) { u = cell(c, sel.v[cols.indexOf(c)], false) ?? t; space() }
+        text(cx, cy + zh / 2, label(c, rest), small, C.label, 'start', rest); text(cx + sb, cy + zh / 2, u, vs, C.text, 'end', sb * 0.62)
+      }
+      else { text(cx, cy + zh * 0.2, label(c, sb), small, C.label, 'start', sb); text(cx, cy + zh * 0.62, t, Math.min(22, zh * 0.42), C.text, 'start', sb) }
+    })
+  } else text(pw / 2, ph / 2, de ? 'Noch kein Flug' : 'No flights yet', 16, C.label, 'middle', pw - 24)
+  if (!i.hideTitle) text(xl + 12, ty, i.title || (de ? 'FLÜGE' : 'FLIGHTS'), big, C.text, 'start', pw * 0.55)
+  const ys = yl + 4, room = ph - 4 - ys, n = Math.min(6, Math.max(1, Math.floor(room / Math.max(24, 44 * s)))), rh = room / n, some = Math.min(n, rows.length - from)
+  text(xl + pw - 12, ty, n < rows.length ? `${from + 1}-${from + some} / ${rows.length}` : `${rows.length} ${de ? 'gesamt' : 'total'}`, small, C.label, 'end', pw * 0.3)
+  const list = cols.slice(0, LIST_COLS), right = (k: number) => xl + 14 + (pw - 28) * (0.26 + (0.74 * (k + 1)) / list.length), cw = ((pw - 28) * 0.74) / list.length - 5
+  text(xl + 14, yk, de ? 'Nr' : 'No', small, C.label, 'start', pw * 0.2); 
+  // Einheit nur, wenn sie in der ganzen Spalte Platz hat; sonst steht sie im Kopf. Alle Zeilen gleich gross
+  let size = Math.min(17, rh * 0.5); const seen = rows.slice(from, from + some), units = list.map((c, k) => seen.every((e) => wide(F, cell(c, e.v[k]) ?? NO_VALUE, size) <= cw))
+  for (const e of seen) list.forEach((c, k) => { size = Math.min(size, fit(F, cell(c, e.v[k], units[k]) ?? NO_VALUE, size, cw)) })
+  list.forEach((c, k) => text(right(k), yk, units[k] ? label(c, cw, c.stat === 'last' ? colName(c, i.language) : undefined) : colShort(c, i.language, i.models), small, C.label, 'end', cw))
+  rect(xl + 10, yl, pw - 20, 1, 0, C.track)
+  for (let r = 0; r < some; r++) {
+    const e = rows[from + r], y = ys + rh * r, m = y + rh / 2
+    if (e.n === running) { rect(xl + 6, y + 1, pw - 12, rh - 2, 6, C.value); rect(xl + 8, y + 3, pw - 16, rh - 6, 4, e === sel ? C.track : C.tile) } else if (e === sel) rect(xl + 6, y + 1, pw - 12, rh - 2, 6, C.track)
+    text(xl + 14, m, `${e.n}${e.n === running ? (de ? ' läuft' : ' running') : ''}`, size, C.text, 'start', (pw - 28) * 0.24)
+    list.forEach((c, k) => text(right(k), m, cell(c, e.v[k], units[k]) ?? NO_VALUE, size, C.text, 'end', cw))
+  }
+  const has = rows.length > 0, keys: (readonly [string, string, string])[] = [...(i.back === false ? [] : [[de ? '< ZURÜCK' : '< BACK', C.label, C.text] as const]), [de ? `FLUG ${sel ? sel.n + ' ' : ''}LÖSCHEN` : `DELETE FLIGHT${sel ? ' ' + sel.n : ''}`, has ? C.warn : C.track, has ? C.text : C.label], [de ? 'LISTE LÖSCHEN' : 'CLEAR LIST', has ? C.warn : C.track, has ? C.text : C.label]]
+  const kb = (w - gap * (keys.length - 1)) / keys.length, ky = h - kh
+  keys.forEach(([t, edge, ink], k) => { const x = (kb + gap) * k; rect(x, ky, kb, kh, 8, edge); rect(x + 2, ky + 2, kb - 4, kh - 4, 6, C.background); text(x + kb / 2, ky + kh / 2, t, Math.min(15, kh * 0.45), ink, 'middle', kb - 16) })
+  return out
+}
+function drawFlights(F: FontSet, C: Palette, i: DrawInput, w: number, h: number, base: number, titleWidth: number): DrawItem[] {
+  const out: DrawItem[] = [], all = flightCols({ models: i.models }, i.cols), rows = i.flights ?? sampleFlights({ models: i.models }, all), tiny = F[0].em
+  // Zu schmal für alle Spalten: die hinteren fallen weg
+  const nw = Math.max(26, textWidth(F, '888', 0) * 1.5), cols = all.slice(0, Math.max(1, Math.floor((w - 26 - nw) / Math.max(36, textWidth(F, '112000', 0) + 9))))
+  const def = (c: FlightCol) => { const v = valueDef(c.value); return v && forModels(v, i.models) }
+  const from = i.shown?.from ?? 0, cells = rows.slice(from, from + Math.min(18, Math.ceil(h / 24))).map((r) => cols.map((c, k) => { const x = r.v[k], d = def(c); return x === null || x === undefined ? NO_VALUE : typeof x === 'string' ? x : d ? formatValue(d, x, i.language) : NO_VALUE }))
+  const cw = (w - 26 - nw) / cols.length
+  let size = Math.min(20, Math.max(tiny, h * 0.07)); for (const r of cells) for (const c of r) size = Math.min(size, fit(F, c, size, cw - 8))
+  const small = Math.max(tiny, size * 0.7), top = base ? base + 4 : 6, y1 = top + small * 0.6, y2 = y1 + small * 1.2, line = y2 + small * 0.8
+  cols.forEach((c, k) => {
+    const d = def(c), x = 14 + nw + cw * (k + 1), sub = [c.stat === 'last' ? '' : STAT_NAME[c.stat], d && !d.time ? unitText(d, i.language) : ''].filter(Boolean).join(' ')
+    out.push(textItem(F, x, y1, colName(c, i.language), small, C.label, 'end', cw - 8)); if (sub) out.push(textItem(F, x, y2, sub, small, C.label, 'end', cw - 8))
+  })
+  out.push({ t: 'rect', x: 12, y: line, w: w - 22, h: 1, r: 0, fill: C.track })
+  const rh = Math.max(24, size * 1.9), n = Math.min(cells.length, Math.max(0, Math.floor((h - line - 4) / rh)))
+  if (!rows.length) out.push(textItem(F, w / 2, (line + h) / 2, i.language === 'de' ? 'Noch kein Flug' : 'No flights yet', 16, C.label, 'middle', w - 24))
+  // Nicht alle auf einmal: rechts oben, welche zu sehen sind
+  const part = `${from + 1}-${from + n} / ${rows.length}`; if (base && n < rows.length && titleWidth + wide(F, part, small) + 40 < w) out.push(textItem(F, w - 12, base - 4, part, small, C.label, 'end', w / 2))
+  for (let r = 0; r < n; r++) {
+    const y = line + 2 + rh * (r + 0.5)
+    out.push(textItem(F, 14, y, String(rows[from + r].n), size, C.label, 'start', nw - 4)); cells[r].forEach((c, k) => out.push(textItem(F, 14 + nw + cw * (k + 1), y, c, size, C.text, 'end', cw - 8)))
+    if (r) out.push({ t: 'rect', x: 12, y: y - rh / 2, w: w - 22, h: 1, r: 0, fill: C.track })
+  }
+  return out
+}

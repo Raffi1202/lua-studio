@@ -119,7 +119,7 @@ function M.lies(w)
     w.turbDa = Z.turb == "1" or nil
     local a = tonumber(Z.auto or "")
     if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
-    for _, k in ipairs({ "fluege", "mahNull", "laeufe" }) do
+    for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz" }) do
       local x = tonumber(Z["d_" .. k] or "")
       if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
     end

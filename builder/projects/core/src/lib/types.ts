@@ -3,7 +3,7 @@ export interface LocalText { readonly de: string; readonly en: string }
 export type Language = 'de' | 'en'
 
 export type ModelType = 'electric' | 'heli' | 'jet' | 'glider' | 'dlg' | 'gas' | 'free'
-export type ViewKind = 'number' | 'ring' | 'bar' | 'curve' | 'status' | 'cylinders' | 'battery' | 'segments' | 'cells' | 'tank' | 'link' | 'photo'
+export type ViewKind = 'number' | 'ring' | 'bar' | 'curve' | 'status' | 'cylinders' | 'battery' | 'segments' | 'cells' | 'tank' | 'link' | 'photo' | 'button' | 'list'
 
 export interface ValueState { readonly value: number; readonly name: LocalText; readonly color: string }
 export interface ValueLimits { readonly below: boolean; readonly warn: number | null; readonly alarm: number | null; readonly vibration: boolean }
@@ -76,8 +76,15 @@ export interface Tile extends Area {
   readonly rows?: Readonly<Record<string, RowLook>>
   /** Weggelassene Teile einer gezeichneten Anzeige (siehe tileParts) */
   readonly off?: readonly TilePart[]
+  /** Flugliste: gewählte Spalten; ohne Angabe die Vorgabe der Modellart */
+  readonly cols?: readonly FlightCol[]
 }
-export type TilePart = 'total' | 'values' | 'diff' | 'names' | 'amount'
+export type FlightStat = 'last' | Stat
+/** Spalte der Flugliste: Wert am Ende des Flugs oder sein tiefster, höchster, mittlerer; dazu «date» und «clock» */
+export interface FlightCol { readonly value: string; readonly stat: FlightStat; /** Eigener Titel */ readonly name?: string }
+/** Ein Flug mit den Werten in der Reihenfolge der Spalten */
+export interface FlightRow { readonly n: number; readonly v: readonly (number | string | null)[] }
+export type TilePart = 'total' | 'values' | 'diff' | 'names' | 'amount' | 'value'
 export type RowSide = 'none' | Stat | 'rssi'
 /** Zeile der Empfangsanzeige; ohne Angabe wie vorgegeben */
 export interface RowLook { readonly hide?: boolean; readonly name?: string; readonly color?: string; /** klein rechts */ readonly side?: RowSide }
