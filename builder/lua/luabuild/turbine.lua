@@ -170,7 +170,7 @@ function M.rahmen(w, now)
         end
         merken(t, a, p, now, ok)
         local k = a * 64 + (p or 63)
-        local q = ok and t.sensoren and t.sensoren[k]
+        local q = ok and t.sensoren and (t.sensoren[k] or (t.diag[a * 64 + 0x1B] == nil and t.sensoren[a * 64 + 0x1B]))
         if q then                                  -- höchstens einmal je Sekunde in den Ethos-Sensor schreiben
           t.tSchreib = t.tSchreib or {}
           if now - (t.tSchreib[k] or -9) >= 1 then

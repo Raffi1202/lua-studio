@@ -1,6 +1,7 @@
 -- Lua Builder: Turbinen-Sensoren anlegen, übernommen aus Jet 0.13. Ethos legt die AppIDs von Xicoy (0x4400–0x4406) und JetCat
--- (0x5000–0x53FF) beim Suchen nicht an, weil sie nicht in FrSkys S.Port-Liste stehen. Angelegt wird nur, was gerade
--- wirklich ankommt (w.tu.diag, mit echter Physical ID) und im Modell noch fehlt. Die Werte schreibt turbine.lua danach selbst hinein.
+-- (0x5000–0x53FF) beim Suchen nicht an, weil sie nicht in FrSkys S.Port-Liste stehen. Sendet die ECU, wird angelegt, was
+-- wirklich ankommt (w.tu.diag, mit echter Physical ID) und im Modell noch fehlt. Sendet sie nicht, der ganze Satz der gewählten Marke
+-- (w.anMarke: 1 Xicoy, 2 JetCat) auf 0x1B. Die Werte schreibt turbine.lua danach selbst hinein.
 -- w.anlegen: "scan" = nur vorhandene Sensoren suchen, "los" = anlegen. Läuft in Schritten über mehrere wakeup-Aufrufe.
 -- Rückgabe: nil = läuft noch, sonst Text (oder false) und Zahl der angelegten Sensoren.
 local JE_LESEN, JE_AUFRUF = 20, 3
@@ -41,6 +42,22 @@ local function plan(w, J)
     if e[6] > neu then neu = e[6] end
     if marke(e[4]) and e[5] > (stark[e[4]] or 0) then stark[e[4]] = e[5] end
   end
+  local satz = not w.tu.rahmen and (w.anMarke == 1 and XICOY or w.anMarke == 2 and JETCAT)
+  if satz then
+    local liste, n = {}, 0
+    for a, d in pairs(satz) do
+      if satz == JETCAT then a = a + 0x5000 end
+      if d[5] then
+        n = n + 1
+        if not J.hat[a] then
+          liste[#liste + 1] = { a = a, p = 0x1B, k = a * 64 + 0x1B, name = ((satz == XICOY and "Xicoy " or "JetCat ") .. d[w.de and 1 or 2]):sub(1, 15),
+            einheit = d[3] and _ENV[d[3]], stellen = d[4], feld = d[5] }
+        end
+      end
+    end
+    table.sort(liste, function(x, y) return x.a < y.a end)
+    return liste, n
+  end
   local q, anz, menge = {}, { 0, 0 }, { 0, 0 }
   for k, e in pairs(D) do
     local h = marke(e[4])
@@ -57,7 +74,8 @@ local function plan(w, J)
     local a, p = D[k][4], D[k][1]
     if marke(a) == herst then
       gesehen = gesehen + 1
-      if not J.da[k] then
+      -- ohne ECU auf 0x1B angelegt und die ECU sendet von anderswo: turbine.lua schreibt in jenen Sensor
+      if not J.da[k] and (D[a * 64 + 0x1B] or not J.da[a * 64 + 0x1B]) then
         local d, vor, nr = XICOY[a], "Xicoy ", 1
         if not d then
           nr = (a - 0x5000) // 0x100 + 1
@@ -90,7 +108,7 @@ end
 return function(w)
   local J, de = w.anJob, w.de
   if J == nil then
-    J = { i = 0, da = {}, sensoren = {}, l = {}, neu = {}, n = 0 }
+    J = { i = 0, da = {}, hat = {}, sensoren = {}, l = {}, neu = {}, n = 0 }
     if system.getSources and CATEGORY_TELEMETRY_SENSOR then
       local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
       if ok and type(l) == "table" then J.l = l end
@@ -105,7 +123,7 @@ return function(w)
       if type(a) == "number" then
         a = floor(a)
         local k = a * 64 + (type(p) == "number" and floor(p) % 32 or 63)
-        J.da[k] = true
+        J.da[k], J.hat[a] = true, true
         if marke(a) then J.sensoren[k] = J.l[i] end
       end
     end
@@ -114,7 +132,7 @@ return function(w)
   end
   if J.liste == nil then
     for k, q in pairs(w.tu.sensoren or {}) do      -- eben erst angelegte stehen noch nicht in der Liste
-      if J.da[k] == nil and rufe(q, "name") ~= nil and rufe(q, "name") ~= "---" then J.da[k], J.sensoren[k] = true, q end
+      if J.da[k] == nil and rufe(q, "name") ~= nil and rufe(q, "name") ~= "---" then J.da[k], J.sensoren[k], J.hat[k // 64] = true, q, true end
     end
     w.tu.sensoren = J.sensoren
     if w.anlegen == "scan" then return false end

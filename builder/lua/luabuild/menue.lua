@@ -34,6 +34,26 @@ return function(w, F, liste, a)
     a.layout(liste[v] and liste[v][1] or "")
   end)
   form.addButton(form.addLine(t("Sensoren suchen", "Find sensors")), nil, { text = t("Suchen", "Search"), press = a.suchen })
+  -- Xicoy und JetCat findet die Sensorsuche von Ethos nicht: hier anlegen, sie stehen danach im Modell. Geht auch ohne laufende ECU.
+  if w.tu then
+    form.addButton(form.addLine(t("Turbinen-Sensoren", "Turbine sensors")), nil, { text = t("Anlegen", "Create"), press = function()
+      local h, ja = w.tu.rahmen or w.TURB.hersteller(w), t("Anlegen", "Create")
+      local text = t("Die fehlenden Sensoren werden im Modell gespeichert. Danach das Menü schliessen.", "The missing sensors are stored in the model. Close the menu afterwards.")
+      if h == 1 or h == 2 then
+        local n = w.TURB.NAMEN[h]
+        return frage(t(n .. "-Sensoren anlegen?", "Create " .. n .. " sensors?"), text, ja, function() a.anlegen(3 - h) end)
+      end
+      local zu = { label = t("Abbrechen", "Cancel"), action = function() return true end }
+      if h == 3 or h == 4 then
+        zu.label = "OK"
+        pcall(form.openDialog, { title = w.TURB.NAMEN[h], message = t("Diese Sensoren findet Ethos selbst: Modell, Telemetrie, Sensoren suchen. Danach hier «Suchen».",
+          "Ethos finds these itself: Model, Telemetry, Discover sensors. Then «Search» here."), buttons = { zu } })
+        return
+      end
+      local function knopf(i) return { label = w.TURB.NAMEN[i], action = function() a.anlegen(3 - i) return true end } end
+      pcall(form.openDialog, { title = t("Welche Turbine?", "Which turbine?"), message = text, buttons = { knopf(1), knopf(2), zu } })
+    end })
+  end
   form.addButton(form.addLine(t("Verbrauch, Flugzeit, Min/Max", "Used, flight time, min/max")), nil, { text = t("Auf 0", "To 0"), press = function()
     frage(t("Auf 0 setzen?", "Set to 0?"), t("Verbrauch, Flugzeit und Min/Max beginnen neu.", "Used capacity, flight time and min/max start over."), t("Auf 0", "To 0"), a.auf0)
   end })
@@ -66,14 +86,6 @@ return function(w, F, liste, a)
     for i, n in ipairs(V) do wahl[#wahl + 1] = { n .. " (VSpeak)", 4 + i } end
     wahl[#wahl + 1] = { t("von Hand", "manual"), 12 }
     form.addChoiceField(form.addLine(t("Hersteller", "Manufacturer"), tp), nil, wahl, function() return c.hersteller or 0 end, function(v) c.hersteller = v a.fertig() end)
-    form.addButton(form.addLine(t("Sensoren anlegen", "Create sensors"), tp), nil, { text = t("Anlegen", "Create"), press = function()
-      if not w.tu.rahmen then
-        if form.openDialog then pcall(form.openDialog, { title = t("Keine Werte der ECU", "No ECU values"),
-          message = t("ECU einschalten, Menü schliessen und kurz warten.", "Switch the ECU on, close the menu and wait a moment."), buttons = { { label = "OK", action = function() return true end } } }) end
-        return
-      end
-      frage(t("Turbinen-Sensoren anlegen?", "Create turbine sensors?"), t("Angelegt wird, was die ECU sendet und noch fehlt. Dazu das Menü schliessen.", "Creates what the ECU sends and is still missing. Close the menu afterwards."), t("Anlegen", "Create"), a.anlegen)
-    end })
     local function zahl(n, feld, hi, stufe, einheit)
       local f = form.addNumberField(form.addLine(n, tp), nil, 0, hi, function() return c[feld] or 0 end, function(v) c[feld] = v a.fertig() end)
       if f then pcall(f.step, f, stufe) if einheit then pcall(f.suffix, f, einheit) end pcall(f.default, f, 0) end

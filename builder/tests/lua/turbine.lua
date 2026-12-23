@@ -72,6 +72,16 @@ w = neu(JET) t = 0
 local function jc(a, p, v) QUEUE[#QUEUE + 1] = { a = a, p = p, v = v } end
 jc(0x500C, 0x1B, 580) jc(0x500D, 0x1B, 98000) jc(0x5004, 0x1B, 13) jc(0x510D, 0x0D, 97000) jc(0x510C, 0x0D, 640) jc(0x5104, 0x0D, 13) W.lesen(w, 1, 0.2) gleich(w.D.turbineRpm.x, 98000, "Turbine 1") gleich(w.D.egt.x, 640, "höchste EGT")
 jc(0x5104, 0x0D, 4294967287) W.lesen(w, 1.2, 0.2) gleich(w.D.turbineState.x, 4, "Fehler T2") gleich(w.D.turbineState.text, "T2 Übertemperatur", "Text T2")
+-- Sensoren anlegen ohne ECU: ganzer Xicoy-Satz auf 0x1B, kein zweites Mal; sendet die ECU von 0x0B, kommen die Werte in diese Sensoren
+local AN, angelegt = dofile(ordner .. "/anlegen.lua"), {}
+model = { createSensor = function() local s, r = {}, {} for _, f in ipairs({ "name", "appId", "physId", "module", "unit", "protocolUnit", "decimals", "protocolDecimals", "minimum", "maximum", "rawValue" }) do
+  s[f] = function(_, v) if v ~= nil then r[f] = v end return r[f] end end angelegt[#angelegt + 1] = s return s end }
+local function los(w, marke) w.anlegen, w.anJob, w.anMarke = "los", nil, marke for _ = 1, 100 do local x, n = AN(w) if x ~= nil then return x, n end end error("Anlegen hört nicht auf") end
+LISTE = {} w = neu(JET, { tank = 2000 }) local x, n = los(w, 1) gleich(n, 7, "Xicoy ohne ECU") gleich(name(w, "tEgt"), "Xicoy EGT", "gleich zugeordnet") gleich(x, "7 Sensoren angelegt", "Text")
+LISTE = angelegt x, n = los(w, 1) gleich(n, nil, "kein zweites Mal") gleich(#angelegt, 7, "keine Doppelten")
+t = 0 lauf(5, 7) gleich(name(w, "tEgt"), "Xicoy EGT", "bleibt") gleich(w.cfg.tEgt:rawValue(), 610, "Wert von 0x0B im Sensor") los(w, 1) gleich(#angelegt, 7, "auch mit ECU keine Doppelten")
+LISTE, angelegt = {}, {} w = neu(JET) x, n = los(w, 2) gleich(n, 11, "JetCat ohne ECU")
+
 -- Speicher: Format 1 (20 Sensoren, ohne Turbine) wird gelesen, danach als Format 2 geschrieben und gleich wieder gelesen
 local SP, lager, folge = dofile(ordner .. "/speicher.lua"), {}, {}
 io.open = function() return nil end

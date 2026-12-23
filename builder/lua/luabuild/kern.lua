@@ -486,7 +486,7 @@ function K.menue(w)
       dreckig(w)
     end,
     suchen = function() w.suche, w.suchJob = "menue", nil end,
-    anlegen = function() w.anlegen, w.anJob = "los", nil end,
+    anlegen = function(marke) w.anlegen, w.anJob, w.anMarke = "los", nil, marke end,
     auf0 = function()
       w.dauer.mahNull = w.mahHoch and floor(w.mahHoch + 0.5) or 0
       WERTE.neu(w)
