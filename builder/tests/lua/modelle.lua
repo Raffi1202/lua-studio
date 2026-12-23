@@ -81,8 +81,8 @@ elseif fall == "heli" then
   w = H.start() H.lauf({ w }, 20, function(_, i) if i % 10 == 0 then H.sende(0x5125, 0x10, 5) H.sende(0x5122, 0x10, 1) end end)
   gleich(x("governor"), 5, "Governor") gleich(x("armed"), 1, "scharf") gleich(x("pidProfile"), 2, "PID") gleich(x("rateProfile"), 1, "Raten") H.lauf({ w }, 6) gleich(x("governor"), nil, "nach 5 s still") fehlerlos()
 end
--- Ethos bricht paint, event und configure nach 20'000 Befehlen ab; wakeup hat nur eine Zeitgrenze. Beide bleiben im Betrieb darunter
--- (das einmalige Laden der Gestaltung zählt nicht mit).
+-- Ethos bricht paint, event und configure nach 20'000 Befehlen ab; wakeup hat nur eine Zeitgrenze.
+-- Darum baut wecke das Bild fertig auf (volle Seite: einmal bis 30'000), im Betrieb bleibt auch wecke klein.
 local function befehle(f, ...) local n = 0 debug.sethook(function() n = n + 100 end, "", 100) f(...) debug.sethook() return n end
 -- Volle Ausrüstung: ein Flug, danach hat jede Kachel einmal einen Wert gezeigt
 if fall == "alles" then
@@ -102,14 +102,19 @@ if fall == "alles" then
     H.q("T1", 0x0400, 8, UNIT_CELSIUS, 100), H.q("T2", 0x0400, 9, UNIT_CELSIUS, 110), H.q("T3", 0x0400, 10, UNIT_CELSIUS, 120), H.q("T4", 0x0400, 11, UNIT_CELSIUS, 130), H.q("T5", 0x0400, 12, UNIT_CELSIUS, 140), H.q("Kanal", 0x0B90, 13, UNIT_AMPERE, 2),
     H.q("Impulse", 0x5102, 13, 0, 0), H.q("Druck", 0x5180, 13, 0, 3), H.q("ECU", 0x0900, 13, UNIT_VOLT, 7.4), H.q("PID Profile", 0x5130, 16, nil, 2), H.q("Rate Profile", 0x5131, 16, nil, 1) }
   local imp = H.liste[#H.liste - 4]
-  local K, hoch = H.kern(), 0
-  local wecke = K.wecke K.wecke = function(z) local neu, n = z.L == nil, befehle(wecke, z) if not neu then hoch = math.max(hoch, n) end end
+  local K, n, viel, malen = H.kern(), 0, 0, 0
+  local wecke = K.wecke
+  K.wecke = function(z)
+    n = n + 1 if befehle(wecke, z) > 15000 then viel = viel + 1 end
+    if n % 7 == 0 then malen = math.max(malen, befehle(K.zeichne, z)) end
+  end
   w = H.start({ gas = gas, swMotor = sw }) an(sw, false) H.lauf({ w }, 25)
   local function sende(_, i) if i % 10 == 0 then H.sende(0x5125, 16, 5) H.sende(0x5122, 16, 1) for a, v in pairs({ [0x500D] = 90000, [0x500C] = 600, [0x5004] = 13, [0x500E] = 760, [0x5010] = 60, [0x5005] = 1200, [0x5006] = 200, [0x5007] = 100, [0x5001] = 200, [0x5002] = 20, [0x500A] = 5000 }) do H.sende(a, 0x1B, v) end end if i % 20 == 0 then imp.x = imp.x + 10 end end
   local h0 = 0 vs.x = 5 H.lauf({ w }, 40, function(t, i) alt.x = h0 + 5 * t sende(t, i) end) h0 = 200 vs.x = -2 an(sw, true) H.lauf({ w }, 10, function(t, i) alt.x = h0 - 2 * t sende(t, i) end) vs.x = 2 H.lauf({ w }, 20, function(t, i) alt.x = 180 + 2 * t sende(t, i) end) an(sw, false) H.lauf({ w }, 30, function(t, i) sende(t, i) end)
   local menue = befehle(H.menue, w)
-  assert(hoch < 18000 and menue < 15000, "Befehle: wecke " .. hoch .. ", Menü " .. menue)
-  if os.getenv("ZAHLEN") then io.stderr:write("wecke ", hoch, ", Menü ", menue, "\n") end
+  assert(malen > 0 and malen < 15000 and menue < 15000, "Befehle: malen " .. malen .. ", Menü " .. menue)
+  assert(viel <= 5, "wecke zu oft über 15000 Befehle: " .. viel .. " von " .. n)
+  if os.getenv("ZAHLEN") then io.stderr:write("malen ", malen, ", Menü ", menue, ", wecke über 15000: ", viel, "\n") end
   local nie = {}
   for id in pairs(alle) do if not kam[id] then nie[#nie + 1] = id end end
   table.sort(nie) assert(#nie == 0, "nie ein Wert: " .. table.concat(nie, " ")) fehlerlos()
