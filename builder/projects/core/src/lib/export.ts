@@ -1,0 +1,104 @@
+import { chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
+import { colorNumber, colorsOf } from './colors'
+import { plain } from './fonts'
+import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
+import { photoOf } from './photo'
+import { phasesOf } from './phase-bar'
+import { alarmRule, alarmValues } from './project'
+import { barSpan, screenOf } from './screen'
+import type { AlarmRule, AlarmStep, Project, Tile, ValueDef } from './types'
+
+/*
+ * Export auf die Funke. Das Lua selbst ist für alle Projekte gleich (Ordner `luabuild`), dazu kommt je Projekt eine
+ * Datendatei mit der Gestaltung. Alles, was der Builder schon weiss, steht fertig ausgerechnet darin.
+ */
+export const RADIO_FOLDER = 'luabuild'
+export const LAYOUT_FORMAT = 1
+/** Werte, die das Lua auf der Funke heute liefert; die übrigen zeigen dort «--» */
+export const RADIO_VALUES: readonly string[] = ['batteryPct', 'battery2Pct', 'cellVoltage', 'cell2Voltage', 'cellDifference', 'packVoltage', 'pack2Voltage', 'current', 'power', 'energy', 'usedMah', 'usedPct', 'rpm', 'escTemp', 'altitude', 'vario', 'speed', 'flightTime', 'flights', 'throttle', 'motorState', 'signalDb', 'signalPct', 'linkQuality', 'rssi24', 'rssi900', 'vfr24', 'vfr900', 'rxVfr', 'bec', 'rxBattery', 'rxBattery2', 'activeReceiver', 'radioVoltage']
+/** Werte des Projekts, für die es auf der Funke noch keine Daten gibt */
+export function missingOnRadio(project: Project): readonly ValueDef[] { return usedValues(project).filter((id) => !RADIO_VALUES.includes(id)).map((id) => valueDef(id)!) }
+
+const partsFor = (p: Project, t: Tile) => partsOf(p, t.value, t.view)
+function usedValues(p: Project): string[] {
+  const ids = [...p.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsFor(p, t)])), ...headerOf(p).flatMap((f) => (f ? [f.source] : [])), ...alarmValues(p)]
+  return [...new Set(ids)].filter((id) => valueDef(id))
+}
+type Data = string | number | boolean | null | undefined | readonly Data[] | { readonly [key: string]: Data }
+const rgb = (c: string) => ({ rgb: colorNumber(c) }) as unknown as Data
+const ruleData = (r: AlarmRule): Data => { const step = (s: AlarmStep): Data => ({ at: s.at, show: s.show || undefined, color: s.color && rgb(s.color), sound: s.sound || undefined, speech: s.speech || undefined, vib: s.vibration || undefined }); return { below: r.below || undefined, warns: r.warns.map(step), alarm: r.alarm ? step(r.alarm) : undefined } }
+
+/** Bild, das der Export passend zuschneidet: Fläche der Kachel, ob ganz sichtbar und ob abgedunkelt */
+export interface PhotoJob { readonly file: string; readonly photo: string; readonly tile: Tile }
+export function photoJobs(project: Project): readonly PhotoJob[] {
+  return project.pages.flatMap((s) => s.tiles).filter((t) => photoOf(project, t)).map((tile, i) => ({ file: `${layoutId(project)}-${i + 1}.png`, photo: tile.photo!, tile }))
+}
+/** Dateiname der Gestaltung: aus dem Namen, dazu ein Stück der Kennung, damit gleiche Namen sich nicht überschreiben */
+export function layoutId(project: Pick<Project, 'id' | 'name'>): string {
+  const name = project.name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20)
+  let h = 0; for (const c of project.id) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return `${name || 'layout'}-${h.toString(36).slice(-4).padStart(4, '0')}`
+}
+
+export function layoutData(p: Project): Data {
+  const s = screenOf(p), C = colorsOf(p), jobs = photoJobs(p), used = usedValues(p), ask = equipmentQuestions(p), answer = (id: string) => { const q = ask.find((x) => x.id === id); return q ? Number(equipmentValue(q, p.equipment[id])) : undefined }
+  const value = (id: string): Data => {
+    const v = forModels(valueDef(id)!, p.models), [lo, hi] = rangeOf(v, p.models)
+    return { de: plain(v.name.de), en: plain(v.name.en), u: v.unit || undefined, ue: v.unit === 'U/min' ? 'rpm' : undefined, d: v.decimals || undefined, lo, hi, t: v.time || undefined, tx: v.system === 'MAIN_VOLTAGE' || undefined, st: v.states?.map((x) => [x.value, plain(x.name.de), plain(x.name.en), rgb(x.color)]) }
+  }
+  const tile = (t: Tile): Data => {
+    const box = { x: t.x, y: t.y, w: t.w, h: t.h, view: t.view }, job = jobs.findIndex((j) => j.tile === t), img = job < 0 ? undefined : jobs[job].file
+    if (t.view === 'photo') return { ...box, img }
+    const v = valueDef(t.value)!, name = tileName(v, t.view), parts = partsFor(p, t), gone = (id: string) => t.view === 'link' && rowHidden(t.rows, parts, id), hidden = parts.filter(gone), off = t.off?.length ? Object.fromEntries(t.off.map((x) => [x, true])) : undefined, stats = footStats(t)
+    const rows = t.view !== 'link' ? undefined : linkRows(v, parts, 'de').filter((r) => !gone(r.id)).map((r): Data => {
+      const own = t.rows?.[r.id], rssi = r.id.replace('vfr', 'rssi'), color = own?.color, name = own?.name ? { name: plain(own.name) } : { de: r.name, en: linkRows(v, parts, 'en').find((x) => x.id === r.id)!.name }
+      return { id: r.id, ...name, side: own?.side ?? r.sides[0], rssi: r.id !== 'main' && parts.includes(rssi) && rssi !== r.id ? rssi : undefined, color: color && rgb(color) }
+    })
+    return { ...box, value: t.value, ...(t.title ? { title: plain(t.title) } : { de: plain(name.de), en: plain(name.en) }), noTitle: t.hideTitle, noMark: t.hideMark || p.hideMarks || undefined, stats: stats.length ? stats : undefined, color: t.color && rgb(t.color), off, img,
+      parts: parts.length ? parts : undefined, rows, mainGone: gone('main') || undefined, gone: hidden.length ? Object.fromEntries(hidden.map((x) => [x, true])) : undefined, slots: t.view === 'cells' ? cellSlots(p, v.id) : undefined, cylinders: t.view === 'cylinders' ? cylinderCount(p) : undefined }
+  }
+  const rules = used.flatMap((id) => { const r = alarmRule(p, id); return r ? [[id, ruleData(r)] as const] : [] })
+  return {
+    format: LAYOUT_FORMAT, id: layoutId(p), name: plain(p.name) || 'Layout',
+    screen: { top: s.top, alarm: { ...barSpan(s, 'alarm') }, phase: s.phase && { x: s.phase.x, y: s.phase.y, w: s.phase.w, h: s.phase.h, text: s.phase.text } },
+    colors: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, rgb(c)])),
+    header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(f.source)) || undefined } : false)),
+    phases: phasesOf(p, 'de').flatMap((x, i): Data[] => { const c = x.color && rgb(x.color), en = phasesOf(p, 'en')[i].name; return [[x.name, c || false], ...(en === x.name ? [] : [[en, c || false]])] }),
+    equipment: { type: answer('batteryType'), cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity: answer('capacity'), batteries: answer('batteries') },
+    values: Object.fromEntries(used.map((id) => [id, value(id)])), rules: Object.fromEntries(rules), alarms: alarmValues(p).filter((id) => { const r = alarmRule(p, id); return !!r && (r.warns.length > 0 || !!r.alarm) }),
+    pages: p.pages.map((x) => ({ name: plain(x.name), tiles: x.tiles.map(tile) })),
+  }
+}
+
+function utf8(s: string): Uint8Array {
+  const out: number[] = []
+  for (const c of s) {
+    const n = c.codePointAt(0)!, u = n >= 0xd800 && n < 0xe000 ? 63 : n
+    if (u < 0x80) out.push(u); else if (u < 0x800) out.push(0xc0 | (u >> 6), 0x80 | (u & 63)); else if (u < 0x10000) out.push(0xe0 | (u >> 12), 0x80 | ((u >> 6) & 63), 0x80 | (u & 63)); else out.push(0xf0 | (u >> 18), 0x80 | ((u >> 12) & 63), 0x80 | ((u >> 6) & 63), 0x80 | (u & 63))
+  }
+  return Uint8Array.from(out)
+}
+/** Text für Lua: nur druckbare Zeichen bleiben, alles andere wird als Zahl geschrieben. So kann kein Name den Code verändern. */
+function text(s: string): string { return '"' + [...utf8(s)].map((b) => (b >= 32 && b < 127 && b !== 34 && b !== 92 ? String.fromCharCode(b) : `\\${String(b).padStart(3, '0')}`)).join('') + '"' }
+function lua(x: Data, inner: string): string {
+  if (x === true || x === false) return String(x)
+  if (typeof x === 'number') return Number.isFinite(x) ? String(x) : '0'
+  if (typeof x === 'string') return text(x)
+  if (x === null || x === undefined) return 'nil'
+  if (Array.isArray(x)) return `{${x.map((y) => lua(y as Data, '')).join(',')}}`
+  const o = x as { readonly [key: string]: Data }
+  if (typeof o['rgb'] === 'number') return '0x' + o['rgb'].toString(16).padStart(6, '0')
+  return `{${Object.entries(o).filter(([, y]) => y !== undefined && y !== null).map(([k, y]) => `${inner}${/^[a-z][a-zA-Z0-9]*$/.test(k) && !WORDS.has(k) ? k : `[${text(k)}]`}=${lua(y, '')}`).join(',')}}`
+}
+const WORDS = new Set(['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'goto', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while'])
+export function layoutLua(project: Project): string {
+  const name = plain(project.name).replace(/[^\x20-\x7eÄÖÜäöüßéèàç]/g, '?')
+  return `-- Lua Builder: ${name || 'Layout'}\nreturn ${lua(layoutData(project), '\n')}\n`
+}
+/** Eine Datei auf der Funke; `path` ab dem Ordner «scripts» */
+export interface RadioFile { readonly path: string; readonly data: Uint8Array }
+/** Alles, was auf die Funke kommt: das Lua, die Gestaltungen und ihre Bilder */
+export function radioFiles(runtime: readonly RadioFile[], projects: readonly { readonly project: Project; readonly photos: readonly RadioFile[] }[]): readonly RadioFile[] {
+  const at = (n: string) => `${RADIO_FOLDER}/${n}`
+  return [...runtime.map((f) => ({ path: at(f.path), data: f.data })), ...projects.flatMap(({ project, photos }) => [{ path: at(`layouts/${layoutId(project)}.lua`), data: utf8(layoutLua(project)) }, ...photos.map((f) => ({ path: at(`layouts/${f.path}`), data: f.data }))])]
+}

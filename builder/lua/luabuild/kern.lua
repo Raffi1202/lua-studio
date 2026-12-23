@@ -1,0 +1,458 @@
+-- Lua Builder: Kern des Widgets. Lädt das Layout, lässt Werte und Alarme rechnen und zeichnet. Gerechnet wird nur im wakeup:
+-- Jede Kachel, deren Inhalt sich geändert hat, wird dort in eine Liste fertiger Striche übersetzt. paint spielt die Listen nur ab,
+-- darum bleibt es weit unter der Befehlsgrenze von Ethos (20'000 je Aufruf).
+local K = {}
+local floor, max, min, abs = math.floor, math.max, math.min, math.abs
+local Z, WERTE, ALARM
+local TEST = nil  -- TESTHAKEN: der Simulator-Ablauf ersetzt genau diese Zeile
+
+local DT = 0.2          -- s: Werte lesen
+local ZEIT_BILD = 0.012 -- s: so lange darf ein wakeup an Kacheln rechnen, der Rest folgt im nächsten
+local SLOP = 14         -- Pixel: ab hier gilt eine Bewegung als Wisch
+
+local function lade(datei)
+  local f, e = loadfile(datei)
+  if not f then error(e, 0) end
+  return f()
+end
+
+-- ===== Stift: aus Massen werden fertige Aufrufe mit ganzen Pixeln =====
+local FARBE = {}
+local function farbe(c)
+  local f = FARBE[c]
+  if f == nil then
+    f = lcd.RGB(c >> 16, (c >> 8) & 255, c & 255)
+    FARBE[c] = f
+  end
+  return f
+end
+local function stift(F, ox, oy, bilder)
+  local L, P = {}, {}
+  local function r(x) return floor(x + 0.5) end
+  function P.rect(x, y, w, h, rad, c)
+    local x1, y1 = r(ox + x), r(oy + y)
+    local b, hh = r(ox + x + w) - x1, r(oy + y + h) - y1
+    if b < 1 or hh < 1 then return end
+    rad = min(floor(rad), b // 2, hh // 2)
+    if rad >= 3 then L[#L + 1] = { 2, x1, y1, b, hh, farbe(c), rad } else L[#L + 1] = { 1, x1, y1, b, hh, farbe(c) } end
+  end
+  function P.text(x, y, t, i, c, seite, b)
+    L[#L + 1] = { 3, r(ox + x - b * seite / 2), r(oy + y - F.base[i]), t, F.f[i], farbe(c) }
+  end
+  function P.bogen(x, y, rad, von, bis, c, breite)
+    local a, e = math.deg(von) + 90, math.deg(bis) + 90
+    local cx, cy, ri, ra = r(ox + x), r(oy + y), r(rad - breite / 2), r(rad + breite / 2)
+    if a < 360 then L[#L + 1] = { 4, cx, cy, ri, ra, farbe(c), a, min(e, 360) } end
+    if e > 360 then L[#L + 1] = { 4, cx, cy, ri, ra, farbe(c), max(a - 360, 0), e - 360 } end
+  end
+  function P.linie(p, c)
+    local q = { 5, farbe(c) }
+    for i = 1, #p, 2 do q[i + 2], q[i + 3] = r(ox + p[i]), r(oy + p[i + 1]) end
+    L[#L + 1] = q
+  end
+  function P.bild(x, y, w, h, name)
+    local b = bilder[name]
+    if b then L[#L + 1] = { 6, r(ox + x), r(oy + y), r(ox + x + w) - r(ox + x), r(oy + y + h) - r(oy + y), b } end
+  end
+  return P, L
+end
+local function abspielen(L)
+  local color, rect, font, text, kreis = lcd.color, lcd.drawFilledRectangle, lcd.font, lcd.drawText, lcd.drawFilledCircle
+  for i = 1, #L do
+    local o = L[i]
+    local a = o[1]
+    if a == 1 then
+      color(o[6])
+      rect(o[2], o[3], o[4], o[5])
+    elseif a == 3 then
+      font(o[5])
+      color(o[6])
+      text(o[2], o[3], o[4])
+    elseif a == 2 then
+      local x, y, b, h, r = o[2], o[3], o[4], o[5], o[7]
+      color(o[6])
+      rect(x + r, y, b - 2 * r, h)
+      rect(x, y + r, b, h - 2 * r)
+      local x2, y2 = x + b - r - 1, y + h - r - 1
+      kreis(x + r, y + r, r) kreis(x2, y + r, r) kreis(x + r, y2, r) kreis(x2, y2, r)
+    elseif a == 4 then
+      color(o[6])
+      lcd.drawAnnulusSector(o[2], o[3], o[4], o[5], o[7], o[8])
+    elseif a == 5 then
+      local linie = lcd.drawLine
+      color(o[2])
+      for k = 3, #o - 3, 2 do
+        linie(o[k], o[k + 1], o[k + 2], o[k + 3])
+        linie(o[k], o[k + 1] + 1, o[k + 2], o[k + 3] + 1)
+      end
+    elseif a == 6 then lcd.drawBitmap(o[2], o[3], o[6], o[4], o[5]) end
+  end
+end
+
+-- ===== Layout laden =====
+local function dateien()
+  local ok, l = pcall(system.listFiles, "layouts")
+  local r = {}
+  if ok and type(l) == "table" then
+    for _, n in ipairs(l) do if type(n) == "string" and n:find("^[%w%-]+%.lua$") then r[#r + 1] = n:sub(1, -5) end end
+  end
+  table.sort(r)
+  return r
+end
+-- Name aus der ersten Zeile der Datei
+local function nameVon(id)
+  local ok, f = pcall(io.open, "layouts/" .. id .. ".lua", "r")
+  if not (ok and f) then return id end
+  local ok2, s = pcall(f.read, f, 120)
+  pcall(f.close, f)
+  return ok2 and type(s) == "string" and s:match("^%-%- Lua Builder: ([^\r\n]+)") or id
+end
+local function laden(w)
+  local l = dateien()
+  local id = nil
+  for _, n in ipairs(l) do if n == w.layout then id = n end end
+  if not id and w.layout ~= "" then                -- umbenannt im Builder: dieselbe Kennung am Ende
+    for _, n in ipairs(l) do if n:sub(-5) == w.layout:sub(-5) then id = n end end
+  end
+  if not id and w.layout == "" and #l == 1 then id = l[1] end
+  if not id then
+    w.leer = #l == 0 and "keins" or w.layout ~= "" and "fehlt" or "waehlen"
+    return
+  end
+  local ok, L = pcall(lade, "layouts/" .. id .. ".lua")
+  if not ok or type(L) ~= "table" or type(L.pages) ~= "table" then
+    w.leer = "kaputt"
+    print("Lua Builder: Fehler: Layout " .. id .. ": " .. tostring(L))
+    return
+  end
+  if L.format ~= 1 then w.leer = "zuNeu" return end
+  w.L, w.leer, w.D, w.meld, w.bilder, w.bildListe = L, nil, {}, {}, {}, {}
+  for wid, v in pairs(L.values) do w.D[wid] = { m = {}, n = 0, summe = 0, regel = L.rules[wid], v = v } end
+  for _, s in ipairs(L.pages) do
+    for _, t in ipairs(s.tiles) do
+      if t.view == "curve" and w.D[t.value] then w.D[t.value].verlauf = {} end
+      if t.img then w.bildListe[#w.bildListe + 1] = t.img end
+    end
+  end
+  w.A = WERTE.ausruestung(w)
+  w.seite = min(w.seite or 1, #L.pages)
+end
+
+-- ===== Bild: welche Kachel hat sich geändert? =====
+local function schluessel(w, t)
+  if t.view == "photo" then return w.bilder[t.img] and "b" or "" end
+  local z, n = {}, 0
+  local function dazu(id)
+    local d = w.D[id]
+    if not d then return end
+    n = n + 1
+    z[n] = Z.wert(d.v, d.x, w.de)
+    n = n + 1
+    z[n] = tostring(Z.lageFarbe(d.x, d.regel, w.L.colors))
+    if t.stats or t.view == "link" then
+      z[n + 1], z[n + 2], z[n + 3] = Z.wert(d.v, d.m.min, w.de), Z.wert(d.v, d.m.max, w.de), Z.wert(d.v, d.m.avg, w.de)
+      n = n + 3
+    end
+    if (t.view == "ring" or t.view == "bar" or t.view == "tank") and d.x then n = n + 1 z[n] = floor((d.x - d.v.lo) / (d.v.hi - d.v.lo) * 200) end
+    if t.view == "curve" then n = n + 1 z[n] = w.verlaufS or 0 end
+    if t.view == "cells" and d.liste then for _, u in ipairs(d.liste) do n = n + 1 z[n] = floor(u * 100 + 0.5) end end
+    if d.dbm then n = n + 1 z[n] = "m" end
+  end
+  dazu(t.value)
+  if t.parts then for _, id in ipairs(t.parts) do dazu(id) end end
+  if t.img then n = n + 1 z[n] = w.bilder[t.img] and "b" or "" end
+  return table.concat(z, "|")
+end
+local function leistenSchluessel(w, S)
+  local z = { S.name, S.uhr, S.seite, S.phase or "-", S.meldung and S.meldung.t or "", S.meldung and S.meldung.c or "" }
+  for i = 1, 4 do
+    local f = w.L.header[i]
+    local d = f and w.D[f.s]
+    if d then
+      z[#z + 1] = Z.wert(d.v, d.x, w.de) .. "/" .. tostring(Z.lageFarbe(d.x, d.regel, w.L.colors))
+      if f.bar and d.x then z[#z + 1] = floor((d.x - d.v.lo) / (d.v.hi - d.v.lo) * 100) end
+    end
+  end
+  return table.concat(z, "|")
+end
+local function uhrzeit()
+  local ok, t = pcall(os.date, "%H:%M")
+  return ok and type(t) == "string" and t or "--:--"
+end
+
+-- Ein Durchgang: geänderte Teile neu rechnen, am Ende alles auf einmal austauschen
+local function malen(w, now)
+  local L, l = w.L, w.l
+  local J = w.job
+  if J == nil then
+    local seite = L.pages[w.seite]
+    local S = { name = w.modell or "", uhr = w.uhr or "", seite = w.seite, seiten = #L.pages, de = w.de, phase = w.phase, meldung = w.meldung,
+      x = function(id) return w.D[id] and w.D[id].x end, regel = function(id) return L.rules[id] end }
+    local alt = w.bild
+    if alt and (alt.seite ~= w.seite or alt.l ~= l or alt.L ~= L or alt.de ~= w.de) then alt = nil end
+    J = { seite = w.seite, l = l, L = L, de = w.de, i = 0, n = #seite.tiles, k = {}, t = {}, offen = {}, S = S }
+    for i = 0, J.n do
+      local k = i == 0 and leistenSchluessel(w, S) or schluessel(w, seite.tiles[i])
+      J.k[i] = k
+      if alt and alt.k[i] == k then J.t[i] = alt.t[i] else J.offen[#J.offen + 1] = i end
+    end
+    if #J.offen == 0 then return end
+    w.job = J
+  end
+  repeat
+    J.i = J.i + 1
+    local i = J.offen[J.i]
+    if i == 0 then
+      local P, liste = stift(w.F, 0, 0, w.bilder)
+      Z.leisten(P, w.F, L, l, J.S)
+      J.t[0] = liste
+    else
+      local t = L.pages[J.seite].tiles[i]
+      local x, y, b, h = Z.box(l, t)
+      local P, liste = stift(w.F, x + 3, y + 3, w.bilder)
+      if t.view == "photo" then if t.img then P.bild(0, 0, b - 6, h - 6, t.img) end
+      else Z.kachel(P, w.F, L, t, b - 6, h - 6, function(id) return w.D[id] end, w.de) end
+      J.t[i] = liste
+    end
+  until J.i >= #J.offen or os.clock() - now > ZEIT_BILD
+  if J.i >= #J.offen then
+    w.bild, w.job = J, nil
+    J.S, J.offen = nil, nil
+    lcd.invalidate()
+  end
+end
+
+-- ===== Leben des Widgets =====
+local GELOESCHT = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
+  "rxvfr", "zellen2", "bec2", "rxNr" }
+local function dreckig(w)
+  w.dateiOffen = true
+  if model and model.dirty then pcall(model.dirty) end
+end
+-- In Ethos gelöschter Sensor (Name «---», keine AppID): das Feld wird leer. Fehlt nur das Signal, bleibt es. Je Runde ein Feld.
+local function geloeschtPruefen(w)
+  w.iGel = (w.iGel or 0) % #GELOESCHT + 1
+  local f, c = GELOESCHT[w.iGel], w.cfg
+  local q = c[f]
+  if q == nil or type(q.name) ~= "function" then return end
+  local okN, n = pcall(q.name, q)
+  local okA, id = true, nil
+  if type(q.appId) == "function" then okA, id = pcall(q.appId, q) end
+  if okN and n == "---" and okA and id == nil then
+    c[f] = nil
+    if f == "rssi" then w.rssiAuto = w.rssiAuto & ~1
+    elseif f == "rssi2" then w.rssiAuto = w.rssiAuto & ~2
+    elseif (f == "vfr" or f == "rxvfr") and c.rssi ~= nil and c.vfr == nil and c.rxvfr == nil then w.rssiAuto = w.rssiAuto | 1
+    elseif f == "vfr2" and c.rssi2 ~= nil then w.rssiAuto = w.rssiAuto | 2 end
+    dreckig(w)
+  end
+end
+
+function K.neu()
+  Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
+  local w = { cfg = { teiler = 1 }, dauer = {}, layout = "", rssiAuto = 0, D = {}, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {},
+    seite = 1, bilder = {}, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
+  local function quelle(kat, m)
+    if kat == nil or m == nil then return nil end
+    local ok, q = pcall(system.getSource, { category = kat, member = m })
+    return ok and q or nil
+  end
+  w.qTele = quelle(CATEGORY_SYSTEM_EVENT, SYSTEM_EVENT_TELEMETRY_ACTIVE)
+  w.qSender = quelle(CATEGORY_SYSTEM, MAIN_VOLTAGE)
+  w.qPhase = quelle(CATEGORY_FLIGHT, FLIGHT_CURRENT_MODE or CURRENT_FLIGHT_MODE)
+  local ok, sp = pcall(system.getLocale)
+  w.de = ok and type(sp) == "string" and sp:sub(1, 2):lower() == "de"
+  return w
+end
+
+local function rest(w, now)                        -- alle 2 s: Name, Uhr, Flugphase wechselt öfter und steht in lesen
+  local ok, n = pcall(model.name)
+  w.modell = ok and type(n) == "string" and n ~= "" and n or nil
+  if TEST and TEST.modell then w.modell = TEST.modell end
+  w.uhr = TEST and TEST.uhr or uhrzeit()
+end
+local function speichern(w, now)
+  local a = w.alt or w
+  local text = w.alt and w.alt.text or nil
+  if not w.alt then w.dateiOffen = false end
+  local ok, F = pcall(lade, "speicher.lua")
+  if ok and w.pfad == nil then w.pfad = F.pfad() end
+  local gut = ok and F.datei(text or F.text(w), a.pfad)
+  w.alt = nil
+  if gut then
+    if w.fehler == "Datei schreiben" then w.fehler = nil end
+  elseif a == w then w.dateiOffen, w.fehler = true, "Datei schreiben" end
+  w.tDatei = now + (gut and 2 or 10)
+end
+
+function K.wecke(w)
+  local now = os.clock()
+  if w.tL == nil then w.tL, w.tR = now - DT, now - DT end
+  if w.L == nil then
+    if now >= (w.tLade or 0) then
+      w.tLade = now + 2
+      local vor = w.leer
+      laden(w)
+      collectgarbage()
+      if w.leer ~= vor then lcd.invalidate() end
+    end
+    return
+  end
+  if w.bildListe then                              -- Bilder einzeln laden
+    local n = table.remove(w.bildListe)
+    if n == nil then w.bildListe = nil
+    elseif w.bilder[n] == nil then
+      local ok, b = pcall(lcd.loadBitmap, "layouts/" .. n)
+      w.bilder[n] = ok and b or false
+      if not w.bilder[n] then print("Lua Builder: Fehler: Bild " .. n .. " fehlt") end
+    end
+    return
+  end
+  if now - w.tL >= DT then
+    w.tL = now
+    local dt = max(0, now - w.tR)
+    w.tR = now
+    w.zeitU = (w.zeitU or now) + min(dt, 1)        -- Uhr für Entprellungen: eine Lücke zählt höchstens 1 s
+    if now - (w.tRest or -10) >= 2 then w.tRest = now rest(w, now) end
+    w.phase = nil
+    if w.L.screen.phase and w.qPhase then
+      local ok, t = pcall(w.qPhase.stringValue, w.qPhase)
+      if ok and type(t) == "string" and t ~= "" then w.phase = t end
+    end
+    if TEST and TEST.phase then w.phase = TEST.phase end
+    WERTE.lesen(w, w.zeitU, dt)
+    if TEST and TEST.werte then TEST.werte(w, w.zeitU) end
+    ALARM.alle(w, w.zeitU, Z)
+    geloeschtPruefen(w)
+    if TEST and TEST.nach then TEST.nach(w, now) end
+    if w.autoOffen and w.tele and w.suche == nil and now >= (w.tAuto or 0) then
+      w.tAuto, w.nAuto, w.suche = now + 5, (w.nAuto or 0) + 1, "auto"
+    end
+    return
+  end
+  if (w.alt or w.dateiOffen) and now >= (w.tDatei or 0) then return speichern(w, now) end
+  if w.suche then                                  -- Sensorsuche in Schritten
+    w.SUCHE = w.SUCHE or lade("suche.lua")
+    local ok, n = pcall(w.SUCHE, w)
+    if ok and n == nil then return end
+    local auto = w.suche == "auto"
+    w.suche, w.suchJob, w.SUCHE = nil, nil, nil
+    collectgarbage()
+    if ok then
+      print("Lua Builder: Suche fertig, " .. tostring(n) .. " Sensoren neu zugewiesen")
+      if n > 0 or not auto then dreckig(w) end
+      if auto and (n > 0 or w.nAuto >= 10) then w.autoOffen = false end
+    else
+      w.autoOffen = false
+      w.fehler = "Suche: " .. tostring(n)
+      print("Lua Builder: Fehler in der Sensorsuche: " .. tostring(n))
+    end
+    return
+  end
+  if lcd.isVisible and not lcd.isVisible() then return end
+  local W, H = lcd.getWindowSize()
+  if type(W) ~= "number" or W < 1 or H < 1 then return end
+  if w.l == nil or w.l.w ~= W or w.l.h ~= H then
+    w.F = w.F or Z.schriften()
+    w.l, w.job = Z.fenster(w.L.screen, W, H), nil
+  end
+  malen(w, now)
+end
+
+local TEXTE = { keins = { "Kein Layout auf der Funke", "No layout on the radio" }, fehlt = { "Das gewählte Layout fehlt", "The chosen layout is missing" },
+  waehlen = { "Layout im Widget-Menü wählen", "Choose a layout in the widget menu" }, kaputt = { "Layout nicht lesbar", "Layout not readable" },
+  zuNeu = { "Layout ist neuer als dieses Lua", "Layout is newer than this Lua" } }
+function K.zeichne(w)
+  local B = w.bild
+  local W, H = lcd.getWindowSize()
+  lcd.color(farbe(B and B.L.colors.background or 0x0f151b))
+  lcd.drawFilledRectangle(0, 0, W, H)
+  if not B then
+    local t = w.leer and TEXTE[w.leer]
+    if t then
+      lcd.font(FONT_S)
+      lcd.color(farbe(0xffffff))
+      lcd.drawText(W // 2, H // 2 - 10, w.de and t[1] or t[2], CENTERED)
+    end
+    return
+  end
+  for i = 0, B.n do abspielen(B.t[i]) end
+end
+
+-- Wisch nach links/rechts und Drehrad blättern. Bei nur einer Seite bleibt beides bei Ethos.
+function K.ereignis(w, kat, wert, x, y)
+  local n = w.L and #w.L.pages or 1
+  if n < 2 then return false end
+  local function blaettern(k)
+    w.seite = max(1, min(n, w.seite + k))
+    w.job = nil
+  end
+  if kat == EVT_KEY and (wert == KEY_ROTARY_RIGHT or wert == KEY_ROTARY_LEFT) then
+    blaettern(wert == KEY_ROTARY_RIGHT and 1 or -1)
+    return true
+  end
+  if kat ~= EVT_TOUCH or type(x) ~= "number" or type(y) ~= "number" then return false end
+  local t = w.touch
+  if wert == TOUCH_START then w.touch = { x = x, y = y } return false end
+  if wert == TOUCH_MOVE and t then
+    local dx, dy = x - t.x, y - t.y
+    if not t.mein and not t.ethos and abs(dx) > SLOP and abs(dx) > abs(dy) then
+      if (dx < 0 and w.seite < n) or (dx > 0 and w.seite > 1) then t.mein = true else t.ethos = true end
+    end
+    t.dx = dx
+    return t.mein == true
+  end
+  if wert == TOUCH_END and t then
+    w.touch = nil
+    if t.mein and abs(t.dx or 0) >= 50 then blaettern(t.dx < 0 and 1 or -1) end
+    return t.mein == true
+  end
+  return false
+end
+
+function K.menue(w)
+  local F, liste = lade("speicher.lua"), {}
+  for i, id in ipairs(dateien()) do if i <= 30 then liste[i] = { id, nameVon(id) } end end
+  lade("menue.lua")(w, F, liste, {
+    fertig = function()
+      if w.L then w.A = WERTE.ausruestung(w) end
+      dreckig(w)
+    end,
+    suchen = function() w.suche, w.suchJob = "menue", nil end,
+    auf0 = function()
+      w.dauer.mahNull = w.mahHoch and floor(w.mahHoch + 0.5) or 0
+      WERTE.neu(w)
+      dreckig(w)
+    end,
+    layout = function(id)
+      w.layout, w.L, w.leer, w.bild, w.job, w.tLade, w.seite = id, nil, nil, nil, nil, 0, 1
+      dreckig(w)
+    end,
+    hand = function(f)
+      local bit = (f == "rssi" or f == "vfr" or f == "rxvfr") and 1 or (f == "rssi2" or f == "vfr2") and 2 or 0
+      w.autoOffen, w.rssiAuto = false, w.rssiAuto & ~bit
+    end,
+  })
+end
+
+function K.lies(w)
+  local F = lade("speicher.lua")
+  if w.pfad and w.dateiOffen then w.alt = { pfad = w.pfad, text = F.text(w) } end   -- noch nicht Gesichertes des vorigen Modells
+  local vor = w.pfad
+  if w.alt and w.alt.pfad == F.pfad() then speichern(w, os.clock()) end
+  local da = F.lies(w)
+  w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = false, not da, 0, 0
+  w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
+  w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil
+  if vor ~= w.pfad then
+    w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
+    WERTE.neu(w)
+  end
+end
+function K.schreibe(w)
+  local F = lade("speicher.lua")
+  if w.dateiOffen or w.alt then speichern(w, os.clock()) end
+  F.schreibe(w)
+end
+
+return K

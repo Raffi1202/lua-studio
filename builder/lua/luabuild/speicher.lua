@@ -1,0 +1,166 @@
+-- Lua Builder: Einstellungen. Die Sensoren stehen im Widget-Speicher von Ethos (feste Reihenfolge, unabhängig vom Layout),
+-- alles andere in daten/<Modell>.txt: Layout, Zahlen, Schalter, Zähler. Aufbau wie in den anderen Luas (Speicher-Aufbau Linie).
+local M = {}
+local FORMAT = 1
+-- Reihenfolge der Sensoren im Speicher. Neue kommen ans Ende, dann FORMAT erhöhen und die alte Anzahl hier behalten.
+M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
+  "rxvfr", "zellen2", "bec2", "rxNr" }
+local ANZAHL = { [1] = 20 }
+M.KANAL = { "swMotor", "gas" }
+-- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
+M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 } }
+
+local function istQuelle(v)
+  local t = type(v)
+  if not (t == "userdata" or (t == "table" and type(v.value) == "function")) then return false end
+  if CATEGORY_NONE then
+    local ok, k = pcall(v.category, v)
+    if ok and k == CATEGORY_NONE then return false end
+  end
+  return true
+end
+M.istQuelle = istQuelle
+function M.istTelemetrie(v)
+  if not istQuelle(v) then return false end
+  if CATEGORY_TELEMETRY_SENSOR == nil then return true end
+  local ok, k = pcall(v.category, v)
+  return ok and k == CATEGORY_TELEMETRY_SENSOR
+end
+local function ganz(x)
+  if type(x) == "number" and x == x and x > -1e9 and x < 1e9 and x == math.floor(x) then return math.floor(x) end
+  return nil
+end
+-- Schalter und Kanäle als Text «Kategorie,Nummer,Optionen», ein Telemetriesensor als «n:Name»
+local function quelleText(v)
+  if not istQuelle(v) then return "" end
+  local okc, k = pcall(v.category, v)
+  k = okc and ganz(k) or nil
+  if k == nil then return "" end
+  if CATEGORY_TELEMETRY_SENSOR and k == CATEGORY_TELEMETRY_SENSOR then
+    local okn, n = pcall(v.name, v)
+    return (okn and type(n) == "string" and n ~= "" and n ~= "---" and not n:find("[\r\n]")) and "n:" .. n or ""
+  end
+  local okm, m = pcall(v.member, v)
+  m = okm and ganz(m) or nil
+  if m == nil then return "" end
+  local oko, o = pcall(v.options, v)
+  return k .. "," .. m .. "," .. (oko and ganz(o) or 0)
+end
+local function quelleAus(s)
+  if s == "" or not system.getSource then return nil end
+  local ok, q
+  local name = s:match("^n:(.+)$")
+  if name then ok, q = pcall(system.getSource, name)
+  else
+    local k, m, o = s:match("^(%-?%d+),(%-?%d+),(%-?%d+)$")
+    if not k then return nil end
+    ok, q = pcall(system.getSource, { category = tonumber(k), member = tonumber(m), options = tonumber(o) })
+  end
+  if not (ok and istQuelle(q)) then return nil end
+  local okn, n = pcall(q.name, q)
+  if not okn or type(n) ~= "string" or n == "" or n == "---" then return nil end
+  return q
+end
+
+function M.pfad()
+  local ok, p = pcall(model.path)
+  if not ok or type(p) ~= "string" or p == "" then
+    local ok2, n = pcall(model.name)
+    p = (ok2 and type(n) == "string" and n ~= "") and n or "modell"
+  end
+  return "daten/" .. p:gsub("%.bin$", ""):gsub("[^%w%-]", "_") .. ".txt"
+end
+local function liesDatei(pfad)
+  local ok, f = pcall(io.open, pfad, "r")
+  if not ok or not f then return nil end
+  local t = {}
+  for i = 1, 16 do
+    local ok2, s = pcall(f.read, f, 512)
+    if not ok2 or type(s) ~= "string" or s == "" then break end
+    t[i] = s
+  end
+  pcall(f.close, f)
+  return table.concat(t)
+end
+
+-- Rückgabe true, wenn schon etwas gespeichert war (sonst sucht das Lua die Sensoren selbst)
+function M.lies(w)
+  local c, da = { teiler = 1 }, false
+  w.cfg, w.dauer, w.layout, w.rssiAuto = c, {}, "", 0
+  if storage and storage.read then
+    local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
+    local n = ANZAHL[hol("fmt") or 0]
+    if n then
+      local q = {}
+      for i = 1, n do q[i] = hol("q" .. i) end
+      if hol("ende") == 4711 then
+        da = true
+        for i = 1, n do c[M.SENS[i]] = istQuelle(q[i]) and q[i] or nil end
+      end
+    end
+  end
+  w.pfad = M.pfad()
+  local text = liesDatei(w.pfad) or liesDatei(w.pfad .. ".neu")
+  if text then
+    da = true
+    local Z = {}
+    for k, v in text:gmatch("([%w_]+)=([^\r\n]*)") do Z[k] = v end
+    for _, f in ipairs(M.ZAHLEN) do
+      local x = tonumber(Z[f[1]] or "")
+      if x and x >= f[2] and x <= f[3] then c[f[1]] = math.floor(x) end
+    end
+    for _, k in ipairs(M.KANAL) do c[k] = quelleAus(Z["q_" .. k] or "") end
+    c.gasInv = Z.gasInv == "1"
+    w.layout = Z.layout or ""
+    local a = tonumber(Z.auto or "")
+    if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
+    for _, k in ipairs({ "fluege", "mahNull" }) do
+      local x = tonumber(Z["d_" .. k] or "")
+      if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
+    end
+  end
+  return da
+end
+function M.schreibe(w)
+  if not (storage and storage.write) then return end
+  pcall(storage.write, "fmt", FORMAT)
+  for i, k in ipairs(M.SENS) do
+    local v = w.cfg[k]
+    pcall(storage.write, "q" .. i, istQuelle(v) and v or 0)
+  end
+  pcall(storage.write, "ende", 4711)
+end
+function M.text(w)
+  local c, z = w.cfg, { "# Lua Builder: Einstellungen dieses Modells", "layout=" .. (w.layout or ""):gsub("[\r\n]", "") }
+  for _, f in ipairs(M.ZAHLEN) do z[#z + 1] = f[1] .. "=" .. string.format("%d", math.floor(c[f[1]] or f[2])) end
+  z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
+  z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
+  for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
+  for k, x in pairs(w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
+  return table.concat(z, "\n") .. "\n"
+end
+local function da(p)
+  local ok, f = pcall(io.open, p, "r")
+  if not (ok and f) then return false end
+  pcall(f.close, f)
+  return true
+end
+-- Sicher schreiben: erst <Datei>.neu, zurücklesen, dann das Original ersetzen (os.rename überschreibt am X18RS nicht)
+function M.datei(text, ziel)
+  if os and os.mkdir then pcall(os.mkdir, "daten") end
+  local neu = ziel .. ".neu"
+  if not da(ziel) and da(neu) then
+    pcall(os.rename, neu, ziel)
+    if not da(ziel) then return false end
+  end
+  local ok, f = pcall(io.open, neu, "w")
+  if not ok or not f then return false end
+  local okw, r = pcall(f.write, f, text)
+  pcall(f.close, f)
+  if not (okw and r) or liesDatei(neu) ~= text then pcall(os.remove, neu) return false end
+  if da(ziel) then pcall(os.remove, ziel) end
+  pcall(os.rename, neu, ziel)
+  return da(ziel) and not da(neu)
+end
+
+return M

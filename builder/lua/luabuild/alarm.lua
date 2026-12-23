@@ -1,0 +1,132 @@
+-- Lua Builder: Alarme. Je Wert zählt nur die schwerste erreichte Grenze. Sie kommt nach 1 s und geht nach 3 s, damit sie
+-- an der Grenze nicht flattert. Ein kurzer Aussetzer (bis 3 s) ändert nichts. Der Motorschalter schaltet nie einen Alarm stumm.
+local M = {}
+local AN_S, AUS_S, LUECKE_S = 1.0, 3.0, 3.0
+local ABSTAND_S = 3.0     -- s zwischen zwei Ansagen
+local WIEDER_S = 10       -- s: ein Alarm meldet sich so oft wieder; Warnungen einmal
+local WECHSEL_S = 3       -- s: mehrere gleich schwere Meldungen wechseln sich in der Alarmleiste ab
+local floor, min, max = math.floor, math.min, math.max
+
+-- Sprachdatei je Wert: { Datei, gilt nur bei «unter» (true) oder «über» (false), nil = beide }
+local WAV = { batteryPct = { "akku" }, battery2Pct = { "akku2" }, cellVoltage = { "zelle_tief", true }, cell2Voltage = { "zelle2_tief", true },
+  cellDifference = { "zellen_ungleich", false }, escTemp = { "regler_heiss", false }, current = { "strom_hoch", false }, usedPct = { "kapazitaet" },
+  usedMah = { "verbraucht" }, bec = { "bec_tief", true }, rxBattery = { "bec_tief", true }, rxBattery2 = { "bec2_tief", true }, altitude = { "hoehe" },
+  flightTime = { "flugzeit" }, signalDb = { "empfang" }, signalPct = { "empfang" }, linkQuality = { "empfang" }, rxVfr = { "empfang" },
+  rssi24 = { "empfang_24" }, vfr24 = { "empfang_24" }, rssi900 = { "empfang_900" }, vfr900 = { "empfang_900" } }
+local EINHEIT = { V = "UNIT_VOLT", A = "UNIT_AMPERE", W = "UNIT_WATT", mAh = "UNIT_MILLIAMPERE_HOUR", ["%"] = "UNIT_PERCENT", ["°C"] = "UNIT_CELSIUS",
+  m = "UNIT_METER", ["m/s"] = "UNIT_METER_PER_SECOND", ["km/h"] = "UNIT_KILOMETER_PER_HOUR", dB = "UNIT_DB", ["U/min"] = "UNIT_RPM" }
+
+-- erreichte Stufe: 0 = keine, 1 … n = Warnungen, n + 1 = Alarm
+local function stufe(r, x)
+  local function jenseits(s) if r.below then return x < s.at end return x > s.at end
+  if r.alarm and jenseits(r.alarm) then return #r.warns + 1 end
+  for i = #r.warns, 1, -1 do if jenseits(r.warns[i]) then return i end end
+  return 0
+end
+M.stufe = stufe
+local function schritt(r, s) return r.warns[s] or r.alarm end
+
+-- Eine Regel führen; Rückgabe true, wenn eine höhere Stufe neu gilt
+function M.fuehre(m, r, x, now)
+  if x == nil then
+    m.fehlt = m.fehlt or now
+    if now - m.fehlt >= LUECKE_S then m.s, m.auf, m.ab, m.k, m.h = 0, nil, nil, nil, nil end
+    return false
+  end
+  if m.fehlt then                                  -- die Lücke zählt nicht für die Entprellung
+    local p = now - m.fehlt
+    if m.auf then m.auf = m.auf + p end
+    if m.ab then m.ab = m.ab + p end
+    m.fehlt = nil
+  end
+  local ziel = stufe(r, x)
+  m.x = x
+  if ziel > m.s then
+    m.ab, m.h = nil, nil
+    m.auf, m.k = m.auf or now, min(m.k or ziel, ziel)
+    if now - m.auf >= AN_S then
+      m.s, m.auf, m.k, m.tAns = m.k, nil, nil, nil
+      return true
+    end
+  elseif ziel < m.s then
+    m.auf, m.k = nil, nil
+    m.ab, m.h = m.ab or now, max(m.h or ziel, ziel)
+    if now - m.ab >= AUS_S then m.s, m.ab, m.h = m.h, nil, nil end
+  else m.auf, m.ab, m.k, m.h = nil, nil, nil, nil end
+  return false
+end
+
+local function ton(schwer) if system.playTone then pcall(system.playTone, schwer and 2200 or 1200, schwer and 180 or 120, schwer and 60 or 0) end end
+local DA = {}
+local function sage(w, name)
+  if not (name and system.playFile) then return false end
+  local p = "audio/" .. (w.de and "de" or "en") .. "/" .. name .. ".wav"
+  if DA[p] == nil then
+    local ok, f = pcall(io.open, p, "r")
+    DA[p] = (ok and f ~= nil) or false
+    if DA[p] then pcall(f.close, f) end
+  end
+  if DA[p] then pcall(system.playFile, p) end
+  return DA[p]
+end
+local function zahlSagen(v, x)
+  if not system.playNumber or x == nil then return end
+  if v.t then
+    local s = max(0, floor(x + 0.5))
+    if s >= 60 then pcall(system.playNumber, s // 60, UNIT_MINUTE or 0, 0) end
+    pcall(system.playNumber, s % 60, UNIT_SECOND or 0, 0)
+    return
+  end
+  local f = 10 ^ (v.d or 0)
+  pcall(system.playNumber, floor(x * f + 0.5) / f, _ENV[EINHEIT[v.u] or ""] or 0, v.d or 0)
+end
+
+local function melde(w, m, now)
+  local r, v = w.L.rules[m.id], w.L.values[m.id]
+  local s, schwer = schritt(r, m.s), m.s > #r.warns
+  m.tAns, m.neu = now, false
+  if not (s.sound or s.speech or s.vib) then return false end
+  local a = WAV[m.id]
+  local datei = a and (a[2] == nil or a[2] == (r.below == true)) and a[1] or nil
+  if s.sound then ton(schwer) end
+  if s.speech then
+    if not sage(w, datei) and not s.sound then ton(schwer) end   -- ohne Sprachdatei: Ton und Zahl
+    zahlSagen(v, m.x)
+  end
+  if s.vib and system.playHaptic then pcall(system.playHaptic, schwer and "- . -" or ".") end
+  return true
+end
+
+-- alle Regeln prüfen, höchstens eine Ansage, Text für die Alarmleiste in w.meldung = { t, c }
+function M.alle(w, now, zeichnen)
+  local L, C = w.L, w.L.colors
+  local hoechst, gleiche, wahl = 0, {}, nil
+  for _, id in ipairs(L.alarms) do
+    local d, r = w.D[id], L.rules[id]
+    local m = w.meld[id]
+    if m == nil then m = { id = id, s = 0 } w.meld[id] = m end
+    local x = d.x
+    if id == "cellVoltage" then x = d.alarm end
+    if M.fuehre(m, r, x, now) then m.neu = true end
+    if m.s > 0 then
+      local schwer = m.s > #r.warns
+      local rang = schwer and 100 or m.s
+      if rang > hoechst then hoechst, gleiche = rang, {} end
+      if rang == hoechst then gleiche[#gleiche + 1] = m end
+      local faellig = m.ab == nil and m.fehlt == nil and (m.neu or (schwer and now - (m.tAns or -100) >= WIEDER_S))
+      if faellig and (wahl == nil or rang > wahl.rang or (rang == wahl.rang and (m.tAns or -1) < (wahl.tAns or -1))) then
+        m.rang = rang
+        wahl = m
+      end
+    else m.neu = false end
+  end
+  if wahl and now - (w.tAnsage or -100) >= ABSTAND_S and melde(w, wahl, now) then w.tAnsage = now end
+  if #gleiche == 0 then w.meldung = nil return end
+  local m = gleiche[floor(now / WECHSEL_S) % #gleiche + 1]
+  local r, v = L.rules[m.id], L.values[m.id]
+  local e = v.t and "" or zeichnen.einheit(v, w.de)
+  local s = schritt(r, m.s)
+  w.meldung = { t = (w.de and v.de or v.en) .. "  " .. zeichnen.wert(v, m.x, w.de) .. (e ~= "" and " " .. e or ""), c = s.color or (m.s > #r.warns and C.alarm or C.warn) }
+end
+
+return M

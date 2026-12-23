@@ -13,7 +13,7 @@ export const HEADER: readonly (HeaderField | null)[] = [{ source: 'name' }, null
 const HEADER_900: readonly (HeaderField | null)[] = [{ source: 'name' }, null, null, { source: 'vfr900' }]
 export function headerOf(p: Partial<Pick<Project, 'header' | 'equipment'>> | null | undefined): readonly (HeaderField | null)[] { return p?.header ?? (p?.equipment?.['band'] === '900' ? HEADER_900 : HEADER) }
 /** Kurze Titel, wenn der Platz knapp wird (wie in den heutigen Luas) */
-const SHORT: Readonly<Record<string, string>> = { vfr24: 'VFR', vfr900: 'VFR', rxVfr: 'VFR', rssi24: 'RSSI', rssi900: 'RSSI', signalDb: 'RSSI', linkQuality: 'LQ', rxBattery: 'RX', rxBattery2: 'RX2', radioVoltage: 'TX', batteryPct: 'AKKU', packVoltage: 'AKKU' }
+export const HEADER_SHORT: Readonly<Record<string, string>> = { vfr24: 'VFR', vfr900: 'VFR', rxVfr: 'VFR', rssi24: 'RSSI', rssi900: 'RSSI', signalDb: 'RSSI', linkQuality: 'LQ', rxBattery: 'RX', rxBattery2: 'RX2', radioVoltage: 'TX', batteryPct: 'AKKU', packVoltage: 'AKKU' }
 const isExtra = (id: string) => HEADER_EXTRAS.some((e) => e.id === id)
 /** Ein Balken braucht einen Bereich; Zustände und Zeiten gibt es nur als Text */
 export function canBar(source: string): boolean { const v = valueDef(source); return !!v && !v.states && !v.time && Object.keys(v.ranges).length > 0 }
@@ -45,6 +45,8 @@ export interface HeaderInput {
 }
 interface Part { readonly label: string; readonly text: string; readonly fill: string; readonly share?: number; readonly cap?: boolean }
 const BATTERY = /battery|cell\d?voltage|pack|radio/i
+/** Balken mit Pluspol */
+export function isBatteryValue(id: string): boolean { return BATTERY.test(id) }
 
 export function drawHeader(i: HeaderInput): DrawItem[] {
   const C = i.colors, big = i.h * 0.45, edge = Math.min(14, i.h * 0.32), gap = i.h * 0.4, room = i.w - 2 * edge, F = i.fonts ?? FONT, barW = i.h * 1.9
@@ -59,7 +61,7 @@ export function drawHeader(i: HeaderInput): DrawItem[] {
   let lb = levelFor(F, '0', big), ls = Math.min(lb, levelFor(F, '0', big * 0.72)), bw = barW
   const width = (p: Part) => (p.label ? textWidth(F, p.label, ls) + gap * 0.5 : 0) + (p.share === undefined ? textWidth(F, p.text, lb) : bw)
   const total = () => parts.reduce((n, p) => n + (p ? width(p) + gap : 0), -gap)
-  if (total() > room) i.fields.forEach((f, j) => { const p = parts[j], s = f && !f.title && SHORT[f.source]; if (p?.label && s && s.length < p.label.length) parts[j] = { ...p, label: s } })
+  if (total() > room) i.fields.forEach((f, j) => { const p = parts[j], s = f && !f.title && HEADER_SHORT[f.source]; if (p?.label && s && s.length < p.label.length) parts[j] = { ...p, label: s } })
   const n = i.fields.findIndex((f) => f?.source === 'name'), whole = n >= 0 ? parts[n]!.text : ''
   const cut = () => { if (n < 0 || total() <= room) return; let t = whole; const p = parts[n]!; do { t = t.slice(0, -1); parts[n] = { ...p, text: t.trimEnd() + '..' } } while (t.length > 4 && total() > room) }
   cut()

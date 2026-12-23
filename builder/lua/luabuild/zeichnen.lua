@@ -1,0 +1,640 @@
+-- Lua Builder: Zeichenteil. Dieselben Masse und Regeln wie die Vorschau im Builder (projects/core: draw.ts, gauges.ts,
+-- header.ts, screen.ts, fonts.ts); tests/gleichheit.test.mjs vergleicht beide Zeile für Zeile. Gerechnet wird im wakeup,
+-- das Ergebnis geht an den Stift P, der daraus eine Liste für paint macht. Farben sind Zahlen 0xRRGGBB.
+local Z = {}
+local floor, max, min, pi = math.floor, math.max, math.min, math.pi
+local fmt = string.format
+
+-- ===== Farben =====
+local function hell(c)
+  local function k(x)
+    x = x / 255
+    if x <= 0.03928 then return x / 12.92 end
+    return ((x + 0.055) / 1.055) ^ 2.4
+  end
+  return 0.2126 * k(c >> 16) + 0.7152 * k((c >> 8) & 255) + 0.0722 * k(c & 255)
+end
+local function kontrast(a, b)
+  local x, y = hell(a), hell(b)
+  return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+end
+-- Farbe, die auf der Kachel lesbar ist, Schritt für Schritt heller oder dunkler
+local LESBAR = {}
+local function lesbar(c, grund)
+  local s = c * 16777216 + grund
+  if LESBAR[s] then return LESBAR[s] end
+  local ziel = hell(grund) > 0.18 and 0 or 255
+  local e = ziel > 0 and 0xffffff or 0
+  for k = 0, 10 do
+    local function m(x) return floor(x + (ziel - x) * k / 10 + 0.5) end
+    local f = (m(c >> 16) << 16) | (m((c >> 8) & 255) << 8) | m(c & 255)
+    if kontrast(f, grund) >= 3.5 then e = f break end
+  end
+  LESBAR[s] = e
+  return e
+end
+local function schriftAuf(c) return kontrast(c, 0) >= kontrast(c, 0xffffff) and 0 or 0xffffff end
+Z.lesbar, Z.schriftAuf = lesbar, schriftAuf
+
+-- ===== Schriften =====
+-- Höhe der Grossbuchstaben und Grundlinie je Zeilenhöhe, gemessen auf Ethos 26.2.0; unbekannte Höhen werden geschätzt
+local MASSE = {
+  { 15, 9, 11, 18, 12, 14, 25, 15, 19, 27, 18, 21, 33, 23, 27, 41, 28, 33, 53, 37, 45 },   -- X18RS
+  { 13, 8, 9, 15, 9, 11, 18, 11, 14, 26, 16, 20, 27, 18, 21, 37, 25, 29, 49, 34, 38 },    -- X20
+  { 14, 8, 10, 17, 11, 13, 20, 13, 15, 25, 15, 19, 28, 17, 22, 37, 25, 29, 47, 32, 37 },  -- X14
+  { 13, 7, 9, 14, 8, 10, 17, 10, 13, 18, 11, 14, 20, 13, 15, 27, 18, 21, 37, 25, 29 },    -- X18
+}
+local CAP = 0.711
+-- F: n Stufen; F.f Schrift, F.cap, F.base, F.em; F.b(text, stufe) Breite in Pixeln
+function Z.schriften()
+  local kand = { FONT_XXS, FONT_XS, FONT_S, FONT_STD, FONT_L, FONT_XL, FONT_XXL }
+  local h = {}
+  for i = 1, 7 do
+    lcd.font(kand[i])
+    local _, y = lcd.getTextSize("0")
+    h[i] = y
+  end
+  local passend
+  for _, m in ipairs(MASSE) do
+    local gleich = true
+    for i = 1, 7 do if m[i * 3 - 2] ~= h[i] then gleich = false end end
+    if gleich then passend = m end
+  end
+  local F = { n = 7, f = kand, cap = {}, base = {}, em = {} }
+  for i = 1, 7 do
+    F.cap[i] = passend and passend[i * 3 - 1] or floor(h[i] * 0.68 + 0.5)
+    F.base[i] = passend and passend[i * 3] or floor(h[i] * 0.81 + 0.5)
+    F.em[i] = F.cap[i] / CAP
+  end
+  function F.b(text, i)
+    lcd.font(kand[i])
+    local b = lcd.getTextSize(text)
+    return b
+  end
+  return F
+end
+local function stufe(F, text, size, breite)
+  local i = 1
+  for k = 2, F.n do if F.cap[k] <= size * CAP * 1.06 + 0.4 then i = k end end
+  if breite then while i > 1 and F.b(text, i) > breite do i = i - 1 end end
+  return i
+end
+local function fit(F, text, size, breite) return F.em[stufe(F, text, size, breite)] end
+local function wide(F, text, size) return F.b(text, stufe(F, text, size)) end
+local function ohneLetztes(t) return t:match("^(.*)[^\128-\191][\128-\191]*$") or "" end
+local function ohneRand(t) return (t:gsub("%s+$", "")) end
+local function laenge(t) local _, n = t:gsub("[^\128-\191]", "") return n end
+local function clip(F, t, i, breite)
+  if F.b(t, i) <= breite then return t end
+  if t:find("^%-?%d") then return (t:gsub(" %S+$", "")) end
+  t = ohneRand(t)
+  while laenge(t) > 1 and F.b(t .. "..", i) > breite do t = ohneRand(ohneLetztes(t)) end
+  return t .. ".."
+end
+-- Text mit der Mitte der Grossbuchstaben bei y; seite: 0 links, 1 Mitte, 2 rechts
+local function text(P, F, x, y, t, size, farbe, seite, breite)
+  local i = stufe(F, t, size, breite)
+  t = clip(F, t, i, breite)
+  P.text(x, y + F.cap[i] / 2, t, i, farbe, seite, F.b(t, i))
+end
+
+-- ===== Aufteilung des Fensters =====
+local SPALTEN, ZEILEN = 24, 12
+local function kante(l, r)
+  if r <= l.first then return l.alarm.y - 3 end
+  return l.oben + (r - l.first - 1) * l.zh
+end
+function Z.box(l, a)
+  local y = kante(l, a.y)
+  return a.x * l.zb, y, a.w * l.zb, kante(l, a.y + a.h) - y
+end
+function Z.fenster(s, w, h)
+  local kompakt = h < w * 0.5
+  local w0, h0 = kompakt and 784 or 800, kompakt and 316 or 480
+  local f = min(w / w0, h / h0)
+  local function px(x) return floor(x * f) end
+  local gap = kompakt and max(2, px(5 + 0.5 / f)) or max(3, px(6 + 0.5 / f))
+  local kopf = px(kompakt and 36 or 44)
+  local y, hoch = kompakt and kopf + gap or px(50), px(kompakt and 20 or 26)
+  local first = -1 - (s.top or 0)
+  local zeilen = ZEILEN - 1 - first
+  local function quer(x, n)
+    local links = x > 0 and x * w / SPALTEN + gap / 2 or gap
+    local e = x + n
+    return links, (e < SPALTEN and e * w / SPALTEN - gap / 2 or w - gap) - links
+  end
+  local l = { w = w, h = h, f = f, kompakt = kompakt, kopf = kopf, first = first, oben = y + hoch + gap - 3 }
+  l.zb, l.zh = w / SPALTEN, (h - l.oben) / zeilen
+  local ax, aw = quer(s.alarm.x, s.alarm.w)
+  l.alarm = { x = ax, y = y, w = aw, h = hoch }
+  if s.phase then
+    local px2, pw = quer(s.phase.x, s.phase.w)
+    local _, by, _, bh = Z.box(l, s.phase)
+    l.phase = { x = px2, y = by + 3, w = pw, h = bh - 6, text = s.phase.text or 1 }
+  end
+  return l
+end
+
+-- ===== Werte =====
+local KEIN = "--"
+Z.KEIN = KEIN
+local function komma(t, de) if de then return (t:gsub("%.", ",")) end return t end
+local function einheit(v, de) if not de and v.ue then return v.ue end return v.u or "" end
+local function wert(v, x, de)
+  if x == nil then return KEIN end
+  if v.t then
+    local s = max(0, floor(x + 0.5))
+    return fmt("%d:%02d", s // 60, s % 60)
+  end
+  return komma(fmt("%." .. (v.d or 0) .. "f", x), de)
+end
+local function mitEinheit(vor, v, x, de)
+  if x == nil then return vor .. KEIN end
+  return vor .. wert(v, x, de) .. " " .. einheit(v, de)
+end
+Z.wert, Z.einheit = wert, einheit
+local function erreicht(x, r, s)
+  if not s then return false end
+  if r.below then return x < s.at end
+  return x > s.at
+end
+local function lage(x, r)
+  if x == nil or not r then return 0 end
+  if erreicht(x, r, r.alarm) then return 2 end
+  for _, s in ipairs(r.warns) do if erreicht(x, r, s) then return 1 end end
+  return 0
+end
+local function lageFarbe(x, r, C)
+  if x == nil or not r then return nil end
+  if r.alarm and r.alarm.show and erreicht(x, r, r.alarm) then return r.alarm.color or C.alarm end
+  for i = #r.warns, 1, -1 do
+    local s = r.warns[i]
+    if s.show and erreicht(x, r, s) then return s.color or C.warn end
+  end
+  return nil
+end
+Z.lage, Z.lageFarbe, Z.erreicht = lage, lageFarbe, erreicht
+local function begrenzt(x) return min(1, max(0, x)) end
+local function anteil(v, x) if x == nil then return 0 end return begrenzt((x - v.lo) / (v.hi - v.lo)) end
+
+-- ===== Kopfleiste =====
+-- S: Zustand { name, uhr, seite, seiten, x(id), regel(id), de }
+local function kopfTeil(f, L, S)
+  local C, de = L.colors, S.de
+  local function titel(a, b) if f.noTitle then return "" end return f.title or (de and a or b) end
+  if f.s == "name" then return { l = "", t = S.name, c = C.text } end
+  if f.s == "clock" then return { l = "", t = S.uhr, c = C.text } end
+  if f.s == "page" then return { l = titel("Seite", "Page"), t = S.seite .. "/" .. S.seiten, c = C.text } end
+  local v = L.values[f.s]
+  if not v then return nil end
+  local x = S.x(f.s)
+  local treffer, teil = lageFarbe(x, S.regel(f.s), C), anteil(v, x)
+  local c = x == nil and C.label or treffer or (v.tx and teil <= 0.25 and C.alarm) or (f.bar and C.ok) or C.text
+  local t
+  if v.st then
+    t = KEIN
+    for _, s in ipairs(v.st) do if s[1] == x then t = de and s[2] or s[3] end end
+  else
+    local e = (v.t or x == nil) and "" or einheit(v, de)
+    t = wert(v, x, de) .. (e ~= "" and " " .. e or "")
+  end
+  return { l = titel(v.de, v.en), kurz = not f.title and f.short or nil, t = t, c = c, teil = f.bar and teil or nil, pol = f.cap }
+end
+local function kopfMalen(P, F, C, H, p, x, w, lb, ls, bw, rechts)
+  local y, e = H / 2, x + w
+  if p.l ~= "" then text(P, F, x, y, clip(F, p.l, ls, w), F.em[ls], C.label, 0, max(w, 1)) end
+  if not p.teil then
+    local r = p.l ~= "" or rechts
+    text(P, F, r and e or x, y, clip(F, p.t, lb, w + 0.01), F.em[lb], p.c, r and 2 or 0, max(w + 0.01, 1))
+    return
+  end
+  local h, b, l = H * 0.46, bw - (p.pol and 4 or 0), e - bw
+  P.rect(l, y - h / 2, b, h, 3, C.label)
+  P.rect(l + 1.5, y - h / 2 + 1.5, b - 3, h - 3, 2, C.track)
+  if p.teil > 0 then P.rect(l + 1.5, y - h / 2 + 1.5, (b - 3) * p.teil, h - 3, 2, p.c) end
+  if p.pol then P.rect(l + b, y - h / 5, 4, h / 2.5, 1, C.label) end
+end
+local function kopf(P, F, L, l, S)
+  local C, H, W = L.colors, l.kopf, l.w
+  local rand, gap, bw = min(14, H * 0.32), H * 0.4, H * 1.9
+  local raum = W - 2 * rand
+  local lb = stufe(F, "0", H * 0.45)
+  local ls = min(lb, stufe(F, "0", H * 0.45 * 0.72))
+  local T, n = {}, nil
+  for j = 1, 4 do
+    local f = L.header[j]
+    if f then
+      T[j] = kopfTeil(f, L, S)
+      if f.s == "name" and not n then n = j end
+    end
+  end
+  local function breit(p) return (p.l ~= "" and F.b(p.l, ls) + gap * 0.5 or 0) + (p.teil and bw or F.b(p.t, lb)) end
+  local function summe()
+    local s = -gap
+    for j = 1, 4 do if T[j] then s = s + breit(T[j]) + gap end end
+    return s
+  end
+  if summe() > raum then
+    for j = 1, 4 do
+      local p = T[j]
+      if p and p.l ~= "" and p.kurz and laenge(p.kurz) < laenge(p.l) then p.l = p.kurz end
+    end
+  end
+  local ganz = n and T[n].t or ""
+  local function kuerzen()
+    if not n or summe() <= raum then return end
+    local t = ganz
+    repeat
+      t = ohneLetztes(t)
+      T[n].t = ohneRand(t) .. ".."
+    until laenge(t) <= 4 or summe() <= raum
+  end
+  kuerzen()
+  while summe() > raum and lb > 1 do
+    lb = lb - 1
+    ls = min(ls, lb)
+    if n then T[n].t = ganz end
+    kuerzen()
+  end
+  for j = 1, 4 do if T[j] and T[j].l ~= "" and summe() > raum then T[j].l = "" end end
+  local k = min(1, raum / max(1, summe()))
+  bw = bw * k
+  local b = {}
+  for j = 1, 4 do local p = T[j] b[j] = p and breit(p) * (p.teil and 1 or k) or 0 end
+  local g = gap * k
+  local x4 = W - rand - b[4]
+  local x3 = T[4] and x4 - g - b[3] or W - rand - b[3]
+  local von = T[1] and rand + b[1] + g or rand
+  local bis = T[3] and x3 - g or T[4] and x4 - g or W - rand
+  local x = { rand, min(bis - b[2], max(von, W / 2 - b[2] / 2)), x3, x4 }
+  for j = 1, 4 do if T[j] then kopfMalen(P, F, C, H, T[j], x[j], b[j], lb, ls, bw, j >= 3) end end
+end
+
+-- Kopf-, Alarm- und Flugphasenleiste. S.meldung = { t, c }, S.phase = Name
+function Z.leisten(P, F, L, l, S)
+  local C, f = L.colors, l.f
+  P.rect(0, 0, l.w, l.kopf, 0, C.tile)
+  kopf(P, F, L, l, S)
+  local a = l.alarm
+  local function drin(b, t, size, c) text(P, F, b.x + b.w / 2, b.y + b.h / 2, t, size, c, 1, b.w - 24 * f) end
+  if S.meldung then
+    P.rect(a.x, a.y, a.w, a.h, 4, S.meldung.c)
+    drin(a, S.meldung.t, min(a.h, (l.h < l.w * 0.5 and 20 or 26) * f * 1.25) * 0.72, schriftAuf(S.meldung.c))
+  end
+  local b = l.phase
+  if b then
+    local grund, name = C.ok, S.phase or KEIN
+    local gleich = name:lower()
+    for _, p in ipairs(L.phases) do if p[1]:lower() == gleich then grund = p[2] or C.ok break end end
+    P.rect(b.x, b.y, b.w, b.h, 8 * f, grund)
+    drin(b, name, min((l.h < l.w * 0.5 and 18.5 or 27) * f * b.text, b.h * 0.8), schriftAuf(grund))
+  end
+end
+
+-- ===== Gezeichnete Anzeigen =====
+local function kasten(P, x, y, w, h, r, c) P.rect(x, y, max(0, w), max(0, h), r, c) end
+local function rahmen(P, x, y, w, h, C, r)
+  kasten(P, x, y, w, h, r or 5, C.label)
+  kasten(P, x + 2, y + 2, w - 4, h - 4, (r or 5) - 2, C.track)
+end
+
+local function akku(P, F, g, segmente)
+  local w, h, C, voll, ink = g.w, g.h, g.C, g.voll, g.ink
+  local x, y = 14, g.top > 0 and g.top + 5 or 6
+  local W, H = w - 26, h - y - 8
+  local liegt = W > 1.35 * H
+  local pol = max(3, min(7, min(W, H) * 0.09))
+  local function koerper(bx, by, bw, bh)
+    if liegt then kasten(P, bx + bw - 1, by + bh * 0.28, pol + 1, bh * 0.44, 2, C.label)
+    else kasten(P, bx + bw * 0.28, by - pol, bw * 0.44, pol + 1, 2, C.label) end
+    rahmen(P, bx, by, bw, bh, C)
+    local iw, ih = bw - 8, bh - 8
+    if not segmente then
+      if g.teil > 0 then
+        if liegt then kasten(P, bx + 4, by + 4, iw * g.teil, ih, 2, g.farbe)
+        else kasten(P, bx + 4, by + 4 + ih * (1 - g.teil), iw, ih * g.teil, 2, g.farbe) end
+      end
+      return
+    end
+    local an, s = math.ceil(g.teil * 5 - 0.01), ((liegt and iw or ih) - 12) / 5
+    for k = 0, an - 1 do
+      if liegt then kasten(P, bx + 4 + k * (s + 3), by + 4, s, ih, 2, g.farbe)
+      else kasten(P, bx + 4, by + 4 + ih - (k + 1) * s - k * 3, iw, s, 2, g.farbe) end
+    end
+  end
+  if not liegt then
+    local bw = min(H * 0.5, W * 0.4)
+    local will = min(56, H * 0.36)
+    local s, unten = fit(F, voll, will, W - bw - 14), fit(F, voll, min(40, H * 0.26), W)
+    if unten > s or F.b(voll, 1) > W - bw - 14 then
+      local bh = max(4, H - pol - unten - 2)
+      local b = min(W * 0.7, max(12, bh * 0.6))
+      koerper(x + (W - b) / 2, y + pol, b, bh)
+      text(P, F, x + W / 2, y + H - unten * 0.4, voll, min(40, H * 0.26), ink, 1, W)
+      return
+    end
+    koerper(x, y + pol, bw, H - pol)
+    text(P, F, x + bw + 10 + (W - bw - 10) / 2, y + H / 2, voll, will, ink, 1, W - bw - 14)
+  elseif H < 56 then
+    local bw = W * 0.46
+    koerper(x, y, bw, H)
+    text(P, F, w - 12, y + H / 2, voll, min(56, H * 0.95), ink, 2, W - bw - pol - 10)
+  else
+    local bh = min(64, H * 0.5)
+    koerper(x, y + H - bh, W - pol, bh)
+    text(P, F, w - 12, y + (H - bh - 4) / 2, voll, min(60, (H - bh - 6) / 0.8), ink, 2, W - 8)
+  end
+end
+
+local function zellen(P, F, g, liste, plaetze, gestapelt, aus)
+  local w, h, C = g.w, g.h, g.C
+  local n = max(1, #liste, plaetze or 0)
+  local ganz = not aus.total
+  local size = gestapelt and min(26, h * 0.2) or min(34, max(g.top + 4, min(40, h * 0.24)) * 0.95)
+  local mx = (gestapelt or g.top == 0) and w - 24 or w * 0.36
+  local gross = fit(F, g.voll, size, mx)
+  local kopfH = not ganz and g.top + 2 or gestapelt and g.top + gross * 0.75 + 6 or max(g.top + 4, gross * 0.75 + 8)
+  if ganz then text(P, F, w - 12, kopfH - 4 - gross * 0.355, g.voll, size, C.text, 2, mx) end
+  local y0 = kopfH + 4
+  local H = max(8, h - y0 - 6)
+  local reihen = n > 7 and H > 80 and (w - 24) / n < 30 and 2 or 1
+  local je = math.ceil(n / reihen)
+  local schritt, rh = (w - 24) / je, H / reihen
+  local tx = (not aus.values and F.b("4,44", 1) <= schritt - 2 and rh > 34) and fit(F, "4,44", 15, schritt - 2) or 0
+  local bw, bh = min(44, schritt * 0.62), rh - (tx > 0 and tx + 3 or 4)
+  for i = 0, n - 1 do
+    local c = liste[i + 1]
+    local cx, y = 12 + schritt * (i % je + 0.5), y0 + i // je * rh
+    kasten(P, cx - bw / 2, y, bw, bh, 2, C.track)
+    if c then
+      kasten(P, cx - bw / 2 + 2, y + 2 + (bh - 4) * (1 - c.teil), bw - 4, (bh - 4) * c.teil, 1, c.farbe)
+      if tx > 0 then text(P, F, cx, y + bh + 3 + tx * 0.4, komma(fmt("%.2f", c.u), g.de), 15, C.text, 1, schritt - 2) end
+    end
+  end
+end
+
+local function tank(P, F, g, marken, menge)
+  local w, h, C = g.w, g.h, g.C
+  local x, y = 16, g.top > 0 and g.top + 6 or 7
+  local H = h - y - 8
+  local tw = min(70, (w - 26) * 0.3, max(30, H * 0.5))
+  local ih = H - 8
+  rahmen(P, x, y, tw, H, C)
+  if g.teil > 0 then kasten(P, x + 4, y + 4 + ih * (1 - g.teil), tw - 8, ih * g.teil, 2, g.farbe) end
+  for _, m in ipairs(marken) do
+    if m.teil > 0 and m.teil < 1 then
+      local k = x - 4
+      while k < x + tw + 4 do
+        kasten(P, k, y + 4 + ih * (1 - m.teil), min(4, x + tw + 4 - k), 2, 0, m.farbe)
+        k = k + 7
+      end
+    end
+  end
+  local lx = x + tw + 12
+  local lw = w - lx - 10
+  local will = min(44, H * 0.4)
+  local s = fit(F, g.voll, will, lw)
+  local will2 = max(10, min(18, s * 0.55))
+  local s2 = menge and fit(F, menge, will2, lw) or 0
+  local beide = menge and F.b(menge, 1) <= lw and H > s + s2 + 6
+  local mitte = y + H / 2 - (beide and s2 * 0.6 or 0)
+  text(P, F, lx, mitte, g.voll, will, g.ink, 0, lw)
+  if beide then text(P, F, lx, mitte + s * 0.36 + s2 * 0.9, menge, will2, C.text, 0, lw) end
+end
+
+local function zylinder(P, F, g, liste, aus)
+  local w, h, C, n = g.w, g.h, g.C, #liste
+  local y0 = g.top > 0 and g.top + 4 or 5
+  local H = h - y0
+  local schritt, k = (w - 16) / n, min(1.1, max(0.4, H / 260))
+  local name = (not aus.names and H > 84) and fit(F, "Z8", min(15, H * 0.075), schritt) or 0
+  local will, mit, texte = min(28, H * 0.14), true, {}
+  for i, c in ipairs(liste) do
+    texte[i] = c.x == nil and KEIN or fmt("%d", floor(c.x + 0.5)) .. " °C"
+    if wide(F, texte[i], will) > schritt - 6 then mit = false end
+  end
+  local size = 0
+  if not mit then for i = 1, n do texte[i] = texte[i]:gsub(" °C", "°") end end
+  if not aus.values then
+    size = 999
+    for i = 1, n do size = min(size, fit(F, texte[i], will, schritt - 4)) end
+  end
+  local kerze, deckel = 9 * k, 8 * k
+  local by = y0 + name + (name > 0 and 3 or 0) + kerze + deckel
+  local bh, bw = h - size - 8 - by, min(62 * k * 1.1, schritt * 0.52)
+  local ueber, rippe = min(9 * k, (schritt - bw) / 2 - 1), max(1, 3 * k)
+  for i, c in ipairs(liste) do
+    local cx = 9 + schritt * (i - 0.5)
+    local l = cx - bw / 2
+    if name > 0 then text(P, F, cx, y0 + name * 0.4, "Z" .. i, name, C.label, 1, schritt) end
+    kasten(P, cx - 4 * k, by - deckel - kerze, 8 * k, kerze + 1, 0, C.label)
+    kasten(P, cx - bw * 0.42, by - deckel, bw * 0.84, deckel - 1, 3 * k, C.label)
+    for j = 1, 8 do kasten(P, l - ueber, by + bh * j / 9 - rippe / 2, bw + 2 * ueber, rippe, 0, C.label) end
+    rahmen(P, l, by, bw, bh, C, 4)
+    kasten(P, l + 3, by + 3 + (bh - 6) * (1 - c.teil), bw - 6, (bh - 6) * c.teil, 1, c.farbe)
+    if c.max then kasten(P, l - 3 * k, by + 3 + (bh - 6) * (1 - c.max) - 1, bw + 6 * k, 2, 0, C.text) end
+    if size > 0 then text(P, F, cx, by + bh + 4 + size * 0.4, texte[i], size, c.ink, 1, schritt - 4) end
+  end
+end
+
+local function empfang(P, F, g, zeilen)
+  local w, h, C, n = g.w, g.h, g.C, #zeilen
+  if n == 0 then return end
+  local y0 = g.top > 0 and g.top + 6 or 6
+  local rh = min(38, (h - y0 - 6) / n)
+  local start = y0 + (h - y0 - 6 - rh * n) / 2
+  local s, v, e = 999, 999, F.em[1]
+  for _, r in ipairs(zeilen) do
+    s = min(s, fit(F, r.name, min(14, rh * 0.52), w * 0.3))
+    v = min(v, fit(F, r.text, min(18, rh * 0.62), w * 0.3))
+  end
+  local nw, vw, ew = 0, 0, 0
+  for _, r in ipairs(zeilen) do
+    nw, vw = max(nw, wide(F, r.name, s)), max(vw, wide(F, r.text, v))
+    if w > 330 and r.extra then ew = max(ew, wide(F, r.extra, e)) end
+  end
+  nw, vw, ew = min(w * 0.3, nw), min(w * 0.34, vw), min(w * 0.3, ew)
+  local bx, ende = 14 + nw + 8, w - 12 - (ew > 0 and ew + 12 or 0)
+  local bw, bh = ende - vw - 8 - bx, max(5, min(14, rh * 0.42))
+  for i, r in ipairs(zeilen) do
+    local m = start + rh * (i - 0.5)
+    text(P, F, 14, m, r.name, s, C.label, 0, nw)
+    text(P, F, ende, m, r.text, v, C.text, 2, vw)
+    if bw > 8 then
+      kasten(P, bx, m - bh / 2, bw, bh, 3, C.track)
+      if r.teil > 0 then kasten(P, bx + 2, m - bh / 2 + 2, (bw - 4) * r.teil, bh - 4, 2, r.farbe) end
+    end
+    if ew > 0 and r.extra then text(P, F, w - 12, m, r.extra, e, C.label, 2, ew) end
+  end
+end
+
+-- ===== Kachel =====
+local STAT = { min = "Min", max = "Max", avg = "Ø" }
+local NICHTS = {}
+local EIGEN = { number = true, ring = true, bar = true, curve = true, status = true }
+-- t: Kachel der Gestaltung; D(id) liefert { x, m = { min, max, avg }, regel, liste, verlauf } oder NICHTS
+function Z.kachel(P, F, L, t, w, hh, D, de)
+  local C, v, d = L.colors, L.values[t.value], D(t.value) or NICHTS
+  local x, art, aus, m = d.x, t.view, t.off or NICHTS, d.m or NICHTS
+  local winzig, stats = F.em[1], t.stats or NICHTS
+  local mehr = art == "cells" or art == "cylinders"
+  local diff = mehr and not aus.diff and (#stats > 0 or hh > 96)
+  local eng = not mehr and hh < (t.noTitle and 30 or 38)
+  local fuss = (not eng and (#stats > 0 or diff)) and min(18, max(winzig, hh * (mehr and 0.1 or 0.15))) or 0
+  local h = hh - fuss
+  local treffer = (not t.mainGone and lageFarbe(x, d.regel, C)) or nil
+  local gezeichnet = not EIGEN[art]
+  local farbe = x == nil and C.label or treffer or t.color or (gezeichnet and C.ok or C.value)
+  -- Anzeigen mit mehreren Werten: der Strich am Rand zeigt den schlimmsten
+  local rand, innen, innenLage = treffer or C.ok, nil, 0
+  if art == "cells" or art == "link" then
+    for _, id in ipairs(t.parts or NICHTS) do
+      local p = D(id) or NICHTS
+      if not (t.gone and t.gone[id]) then
+        local f, s = lageFarbe(p.x, p.regel, C), lage(p.x, p.regel)
+        if f and (not innen or (s == 2 and innenLage ~= 2)) then innen, innenLage = f, s end
+      end
+    end
+  end
+  if innen and (not treffer or lage(x, d.regel) ~= 2) then rand = innen end
+  local teil = anteil(v, x)
+  local niedrig = h < (art == "bar" and 64 or 44)
+  local name = t.title or (de and t.de or t.en)
+  local titel = t.noTitle and 0 or fit(F, name, niedrig and h * 0.25 or min(17, max(11, h * 0.17)))
+  P.rect(0, 0, w, hh, 6, C.tile)
+  if t.img then P.bild(0, 0, w, hh, t.img) end
+  local zahl, einh = wert(v, x, de), (v.t or x == nil) and "" or einheit(v, de)
+  local voll = einh ~= "" and zahl .. " " .. einh or zahl
+  local gross = F.b(voll, 1) > (w - 34) * ((art == "curve" and titel > 0) and 0.5 or 1) and zahl or voll
+  local schmal = art == "cells" and titel > 0 and F.b(name, 1) > w * 0.62 - 26
+  local kopfH = titel > 0 and titel or 14
+  local wertS = art == "curve" and fit(F, gross, kopfH * 1.15, min((w - 34) / 2, max((w - 34) * 0.35, w - 40 - (titel > 0 and F.b(name, 1) or 0)))) or 0
+  local raum0 = art == "curve" and w - 32 - wide(F, gross, wertS) or (art == "cells" and not schmal) and w * 0.62 - 26 or w - 24
+  local grund = titel + (niedrig and 2 or 6)
+  local function titelMalen(mitte) text(P, F, mitte and w / 2 or 14, grund - titel * CAP / 2, name, titel, C.label, mitte and 1 or 0, raum0) end
+
+  -- Einzelwerte der Zellen und Zylinder
+  local liste = mehr and d.liste or NICHTS
+  if fuss > 0 then
+    local zeile = {}
+    if diff and #liste > 0 then
+      local a, b = liste[1], liste[1]
+      for i = 2, #liste do a, b = min(a, liste[i]), max(b, liste[i]) end
+      zeile[1] = art == "cells" and "Δ " .. komma(fmt("%.2f", b - a), de) .. " V" or fmt("Diff %d °C", floor(b - a + 0.5))
+    end
+    for _, s in ipairs(stats) do zeile[#zeile + 1] = STAT[s] .. " " .. wert(v, m[s], de) end
+    while #zeile > 1 and F.b(table.concat(zeile, "  "), 1) > w - 24 do zeile[#zeile] = nil end
+    local alles = table.concat(zeile, "  ")
+    if alles ~= "" then
+      local size = fuss * 0.86
+      text(P, F, w / 2 + 3, hh - 6 - fit(F, alles, size, w - 24) * CAP / 2, alles, size, C.label, 1, w - 24)
+    end
+  end
+
+  if art == "ring" then
+    local r = max(4, min((w / 2 - 10) / 1.1, (h - titel - 20) / 1.92))
+    local cy, a0, a1 = titel + 14 + r * 1.1, pi * 0.75, pi * 2.25
+    if not t.noMark then P.rect(10, 3, w - 20, 4, 2, rand) end
+    if titel > 0 then titelMalen(true) end
+    P.bogen(w / 2, cy, r, a0, a1, C.track, r * 0.2)
+    if teil > 0.01 then P.bogen(w / 2, cy, r, a0, a0 + (a1 - a0) * teil, farbe, r * 0.2) end
+    local s = fit(F, zahl, r * 0.62, r * 1.45)
+    text(P, F, w / 2, cy, zahl, r * 0.62, x == nil and C.label or C.text, 1, r * 1.45)
+    if einh ~= "" then
+      local us = fit(F, einh, max(10, r * 0.2)) * CAP
+      if s * (zahl:find(",", 1, true) and 0.55 or 0.4) < r * 0.72 - us and F.b(einh, 1) <= r then
+        text(P, F, w / 2, cy + r * 0.72 - us / 2, einh, max(10, r * 0.2), C.label, 1, r)
+      end
+    end
+    return
+  end
+  if not t.noMark then P.rect(4, 5, 4, max(0, hh - 10), 2, rand) end
+  local balken = art == "bar"
+  local bh = not balken and 0 or niedrig and max(4, h * 0.14) or max(10, h * 0.2)
+  local ende = h - 4 - (balken and bh + 3 or 0)
+  local neben = (art == "number" or balken) and niedrig and titel > 0 and ende - grund - 3 < winzig * CAP
+  if titel > 0 and not neben then titelMalen(false) end
+
+  if art == "status" then
+    local st
+    for _, s in ipairs(v.st or NICHTS) do if s[1] == x then st = s end end
+    text(P, F, w / 2, titel > 0 and (h + titel + 4) / 2 or h / 2, st and (de and st[2] or st[3]) or KEIN, h * 0.34, st and lesbar(st[4], C.tile) or C.label, 1, w - 30)
+  elseif art == "curve" then
+    local H = d.verlauf or NICHTS
+    if #H > 1 then
+      local oben = kopfH + 16
+      local unten = max(oben + 4, h - 12)
+      local lo, hi = H[1], H[1]
+      for i = 2, #H do lo, hi = min(lo, H[i]), max(hi, H[i]) end
+      local pkt = {}
+      for k = 0, 40 do
+        local y = hi > lo and (H[floor(k / 40 * (#H - 1) + 0.5) + 1] - lo) / (hi - lo) or 0.5
+        pkt[k * 2 + 1], pkt[k * 2 + 2] = 16 + (w - 30) * k / 40, unten - (unten - oben) * y
+      end
+      P.linie(pkt, farbe, 2)
+    end
+    text(P, F, w - 12, kopfH + 8 - wertS * CAP / 2, gross, kopfH * 1.15, farbe, 2, max(wide(F, gross, wertS), 1))
+  elseif gezeichnet then
+    local g = { w = w, h = h, top = titel > 0 and grund or 0, teil = teil, voll = voll, farbe = farbe, ink = x == nil and C.label or lesbar(farbe, C.tile), C = C, de = de }
+    local function eigen(y, r) return lageFarbe(y, r, C) or t.color or C.ok end
+    if art == "battery" or art == "segments" then akku(P, F, g, art == "segments")
+    elseif art == "tank" then
+      local marken, r = {}, d.regel
+      if r and r.below then
+        for _, s in ipairs(r.warns) do marken[#marken + 1] = { teil = (s.at - v.lo) / (v.hi - v.lo), farbe = s.color or C.warn } end
+        if #marken == 0 and r.alarm then marken[1] = { teil = (r.alarm.at - v.lo) / (v.hi - v.lo), farbe = r.alarm.color or C.alarm } end
+      end
+      local ml = t.parts and t.parts[1]
+      local mx = ml and (D(ml) or NICHTS).x
+      tank(P, F, g, marken, (mx and not aus.amount) and wert(L.values[ml], mx, de) .. " " .. L.values[ml].u or nil)
+    elseif art == "cells" then
+      local r, Q = d.regel, {}
+      if t.parts then r = (D(t.parts[1]) or NICHTS).regel end
+      for i, y in ipairs(liste) do Q[i] = { u = y, teil = begrenzt((y - 3) / 1.2), farbe = eigen(y, r) } end
+      zellen(P, F, g, Q, t.slots, schmal, aus)
+    elseif art == "cylinders" then
+      local Q, zeigMax = {}, false
+      for _, s in ipairs(stats) do if s == "max" then zeigMax = true end end
+      for i = 1, #liste > 0 and #liste or t.cylinders or 2 do
+        local y = liste[i]
+        local c = y == nil and C.label or eigen(y, d.regel)
+        Q[i] = { x = y, teil = anteil(v, y), max = (zeigMax and m.max and x ~= nil) and anteil(v, m.max - (i - 1) * 4) or nil, farbe = c, ink = lesbar(c, C.tile) }
+      end
+      zylinder(P, F, g, Q, aus)
+    else
+      local Q = {}
+      for i, r in ipairs(t.rows or NICHTS) do
+        local q, rv = r.id == "main" and d or D(r.id) or NICHTS, r.id == "main" and v or L.values[r.id]
+        local y, extra = q.x, nil
+        if r.side == "rssi" then
+          if r.rssi then extra = mitEinheit("RSSI ", L.values[r.rssi], (D(r.rssi) or NICHTS).x, de) end
+        elseif r.side ~= "none" then extra = STAT[r.side] .. " " .. wert(rv, (q.m or NICHTS)[r.side], de) end
+        Q[i] = { name = r.name or (de and r.de or r.en), teil = y == nil and 0 or r.id == "main" and teil or begrenzt(y / 100),
+          text = mitEinheit("", rv, y, de), farbe = lageFarbe(y, q.regel, C) or r.color or C.ok, extra = extra }
+      end
+      empfang(P, F, g, Q)
+    end
+  elseif neben then
+    local mitte, size = (3 + ende) / 2, (ende - 3) / CAP
+    local nw = wide(F, gross, fit(F, gross, size, w * 0.55))
+    text(P, F, 14, mitte, name, titel, C.label, 0, w - 34 - nw)
+    text(P, F, w - 12, mitte, gross, size, farbe, 2, w * 0.55)
+  elseif niedrig then
+    local tief = gross:find("[,gjpqy]") and 0.2 or 0
+    local oben, spiel = titel > 0 and grund + 3 or 3, balken and 2 or fuss > 0 and fuss * 0.37 - 3 or 3.5
+    local will = min(64, (ende - oben) / 0.74, (ende - oben + spiel) / (0.74 + tief))
+    local s = fit(F, gross, will, w - 34)
+    text(P, F, w - 12, max(oben + s * CAP / 2, ende - max(0, s * tief - spiel) - s * CAP / 2), gross, will, farbe, 2, w - 34)
+  else
+    local oben = titel > 0 and grund + 4 or 3
+    local raum = h - oben - (balken and bh + 12 or fuss > 0 and max(0, 7 - fuss * 0.37) or 4)
+    text(P, F, w - 12, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, 2, w - 34)
+  end
+  if balken then
+    local y, r = h - bh - (niedrig and 3 or 9), niedrig and 2 or 3
+    P.rect(14, y, w - 26, bh, r, C.track)
+    if teil > 0 then P.rect(14, y, (w - 26) * teil, bh, r, farbe) end
+  end
+end
+
+return Z

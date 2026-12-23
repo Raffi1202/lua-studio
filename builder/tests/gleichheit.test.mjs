@@ -1,0 +1,74 @@
+// Die Vorschau und das Lua auf der Funke müssen dasselbe zeichnen: zufällige Projekte, jedes Display, beide Sprachen, auch ohne Werte
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import * as K from '../dist/core/fesm2022/lua-builder-core.mjs'
+
+const LUA = [process.env.LUA, '/opt/homebrew/opt/lua@5.4/bin/lua', '/usr/bin/lua5.4', '/usr/local/bin/lua'].find((p) => p && existsSync(p))
+const zufall = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32 }
+const farbe = (c) => (c[0] === '#' ? parseInt(c.slice(1), 16) : c.match(/\d+/g).map(Number).reduce((a, b) => a * 256 + b, 0))
+const lua = (x) => (x === null || x === undefined ? 'nil' : typeof x === 'string' ? `"${[...Buffer.from(x)].map((b) => '\\' + String(b).padStart(3, '0')).join('')}"` : Array.isArray(x) ? `{${x.map(lua).join(',')}}` : typeof x === 'object' ? `{${Object.entries(x).filter(([, y]) => y !== null && y !== undefined).map(([k, y]) => `[${lua(k)}]=${lua(y)}`).join(',')}}` : String(x))
+
+export function zufallsprojekt(seed, K_ = K) {
+  const r = zufall(seed), wahl = (l) => l[Math.floor(r() * l.length)], ja = (p) => r() < p
+  let p = K_.newProject('Test ' + 'Äöm W2'.slice(0, Math.floor(r() * 7))); p = { ...p, models: ja(0.3) ? [wahl(['heli', 'jet', 'glider', 'gas'])] : ['electric'], equipment: { band: wahl(['24', '900', '24+900']), externalModule: wahl(['yes', 'no']), cells: wahl([0, 1, 3, 6, 8, 12]), cylinders: wahl(['1', '2', '5']) } }
+  if (ja(0.5)) p = K_.setScreen(p, { size: 'compact' }); if (ja(0.5)) p = K_.showPhase(p, true)
+  if (ja(0.3)) p = K_.setBarSpan(p, 'alarm', { x: Math.floor(r() * 12), w: 12 }); if (ja(0.3)) p = K_.setPhaseText(p, wahl([0.5, 1.5, 2]))
+  if (ja(0.5)) p = { ...p, colors: wahl(K_.COLOR_SETS).colors }
+  const werte = K_.VALUES
+  p = { ...p, header: [0, 1, 2, 3].map(() => (ja(0.2) ? null : { source: wahl(['name', 'clock', 'page', ...werte.map((v) => v.id)]), ...(ja(0.3) ? { title: 'Eigen' } : {}), ...(ja(0.2) ? { hideTitle: true } : {}) })).map((f) => f && (K_.canBar(f.source) && ja(0.4) ? { ...f, bar: true } : f)) }
+  let s = p.pages[0].id
+  for (let i = 0; i < 9; i++) {
+    const v = wahl(werte), view = wahl(K_.viewsFor(v)), a = K_.addTile(p, s, v.id, view); p = a.project; s = a.pageId
+    if (ja(0.3)) p = K_.setTitle(p, s, a.tileId, false); if (ja(0.2)) p = K_.setTitleText(p, s, a.tileId, 'Mein Titel ß')
+    for (const m of K_.STATS) if (K_.hasStats(v.id, view) && ja(0.4)) p = K_.toggleStat(p, s, a.tileId, m)
+    if (K_.hasColor(view) && ja(0.3)) p = K_.setTileColor(p, s, a.tileId, '#5cb8ff'); if (ja(0.2)) p = K_.setMark(p, s, a.tileId, false)
+    for (const t of K_.tileParts(p, v.id, view)) if (ja(0.3)) p = K_.togglePart(p, s, a.tileId, t)
+    if (view === 'link') for (const id of ['main', ...K_.partsOf(p, v.id, view).filter((x) => !x.startsWith('rssi'))]) if (ja(0.4)) p = K_.setRow(p, s, a.tileId, id, wahl([{ hide: true }, { name: 'Band' }, { color: '#ff00ff' }, { side: wahl(['none', 'min', 'max', 'avg']) }]))
+    if (K_.limitsOf(v, p.models) && ja(0.5)) { const [lo, hi] = K_.rangeOf(v, p.models), below = ja(0.5), at = (q) => Math.round((lo + (hi - lo) * q) * 100) / 100, st = (q) => ({ at: at(q), show: ja(0.8), sound: true, speech: true, vibration: false, ...(ja(0.3) ? { color: '#ffee00' } : {}) }); p = K_.setAlarm(p, { value: v.id, below, warns: [st(0.5), ...(ja(0.5) ? [st(0.4)] : [])], alarm: ja(0.7) ? st(below ? 0.2 : 0.8) : null }) }
+    // Grösse ändern, soweit Platz ist
+    const t = p.pages.find((x) => x.id === s).tiles.find((x) => x.id === a.tileId); for (let n = 0; n < 3; n++) p = K_.placeTile(p, s, a.tileId, { ...t, w: t.w + Math.floor(r() * 7) - 3, h: t.h + Math.floor(r() * 5) - 2 })
+  }
+  return K_.readProject(JSON.parse(JSON.stringify(p))).project
+}
+function bausteine(items) {
+  return items.flatMap((i) => (i.t === 'rect' ? (i.opacity ? [] : [['rect', i.x, i.y, i.w, i.h, i.r, farbe(i.fill)]]) : i.t === 'text' ? [['text', i.x, i.y, i.text, i.font, farbe(i.fill), { start: 0, middle: 1, end: 2 }[i.anchor], i.width]] : i.t === 'arc' ? [['arc', i.x, i.y, i.r, i.from, i.to, farbe(i.stroke), i.width]] : i.t === 'line' ? [['line', i.points.flat(), farbe(i.stroke), i.width]] : []))
+}
+const gleich = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 0.01 : Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => gleich(x, b[i])) : a === b)
+
+test('Funke und Vorschau zeichnen dasselbe', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  const ordner = mkdtempSync(join(tmpdir(), 'lb-')), zahl = Number(process.env.FAELLE ?? 60)
+  try {
+    writeFileSync(join(ordner, 'schrift.lua'), 'return ' + lua(Object.fromEntries(['X18RS', 'X20RS', 'X14', 'X18'].map((n) => [n, K.fontsOf(n).map((f) => ({ h: f.h, w: Object.fromEntries([...K.FONT_CHARS].map((c, i) => [c, f.w[i]])) }))]))))
+    const faelle = [], soll = []
+    for (let n = 1; n <= zahl; n++) {
+      const p = zufallsprojekt(n * 7919), r = zufall(n), datei = `l${n}.lua`; writeFileSync(join(ordner, datei), K.layoutLua(p))
+      const d = K.DISPLAYS.filter((x) => x[p.screen?.size ?? 'normal'])[n % 4 === 3 && p.screen?.size === 'compact' ? 0 : n % (p.screen?.size === 'compact' ? 4 : 5)], [w, h] = d[p.screen?.size ?? 'normal'], L = K.screenLayout(K.screenOf(p), [w, h], K.fontsOf(d.fonts)), de = r() < 0.5, language = de ? 'de' : 'en'
+      const rund = (x) => Math.round(x * 1000) / 1000 + 0.0001234, live = {}
+      const ids = new Set([...p.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...K.partsOf(p, t.value, t.view)])), ...K.headerOf(p).flatMap((f) => (f ? [f.source] : []))])
+      for (const id of ids) { const v0 = K.valueDef(id); if (!v0 || r() < 0.12) continue
+        const v = K.forModels(v0, p.models), [lo, hi] = K.rangeOf(v, p.models), x = v.states ? v.states[Math.floor(r() * v.states.length)].value : rund(lo + (hi - lo) * (r() * 1.2 - 0.1)), m = r() < 0.2 ? {} : { min: rund(lo), max: rund(hi), avg: rund((lo + hi) / 2) }
+        live[id] = { x, m, liste: /^cylinder/.test(id) ? Array.from({ length: Number(p.equipment.cylinders ?? 2) }, () => rund(80 + r() * 100)) : /voltage/i.test(id) ? Array.from({ length: Math.floor(r() * 9) }, () => rund(3.2 + r())) : [], verlauf: Array.from({ length: Math.floor(r() * 45) }, () => rund(lo + (hi - lo) * r())) } }
+      const colors = K.colorsOf(p), regel = (id) => K.alarmRule(p, id), phasen = K.phasesOf(p, language), meldung = r() < 0.6 ? { t: 'Zelle  3,31 V', c: farbe(r() < 0.5 ? colors.warn : colors.alarm) } : null, phase = phasen[Math.floor(r() * phasen.length)].name
+      const basis = { layout: datei, fonts: d.fonts, w, h, de, live, name: 'Mein Modell W' }
+      faelle.push({ ...basis, seite: 0, phase, meldung }); soll.push([`${n} Leisten ${d.id}`, bausteine(K.drawBars(L, { title: 'Mein Modell W', language, colors, fields: K.headerOf(p), models: p.models, page: 1, pages: p.pages.length, phases: phasen, rule: regel, live: (id) => live[id]?.x ?? null, now: { phase, alarm: meldung && { text: meldung.t, level: 'warn', color: '#' + meldung.c.toString(16).padStart(6, '0') } } }))])
+      p.pages.forEach((s, si) => s.tiles.forEach((t, ti) => {
+        const v = K.valueDef(t.value), b = K.boxOf(L, t), q = live[t.value]
+        faelle.push({ ...basis, seite: si + 1, kachel: ti + 1 })
+        soll.push([`${n} ${t.value} ${t.view} ${d.id} ${JSON.stringify(t)}`, [['box', b.x, b.y, b.w, b.h], ...bausteine(K.drawTile({ value: v, view: t.view, w: b.w - 6, h: b.h - 6, x: q?.x ?? null, models: p.models, rule: regel(t.value), language, cylinders: K.cylinderCount(p), cells: K.cellCount(p, v.id), slots: K.cellSlots(p, v.id), list: q?.liste ?? [], history: q?.verlauf ?? [], measured: q?.m ?? {}, fonts: L.fonts, colors, color: t.color, off: t.off, rows: t.rows, title: t.title, hideTitle: t.hideTitle, hideMark: t.hideMark || p.hideMarks, stats: t.stats,
+          parts: K.partsOf(p, t.value, t.view).map((id) => ({ id, x: live[id]?.x ?? null, measured: live[id]?.m ?? {}, rule: regel(id) })) }))]])
+      }))
+    }
+    writeFileSync(join(ordner, 'faelle.lua'), 'return {\n' + faelle.map((f) => lua(f)).join(',\n') + '\n}')
+    execFileSync(LUA, [fileURLToPath(new URL('./lua/gleichheit.lua', import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url)), ordner], { stdio: ['ignore', 'inherit', 'inherit'] })
+    const ist = readFileSync(join(ordner, 'lua.jsonl'), 'utf8').trim().split('\n').map((z) => JSON.parse(z))
+    assert.equal(ist.length, soll.length); let fehler = 0; const zeigen = []
+    soll.forEach(([wo, s], i) => { if (gleich(s, ist[i])) return; fehler++; const k = s.findIndex((x, j) => !gleich(x, ist[i][j])); if (zeigen.length < 12) zeigen.push(`${wo}\n   soll ${JSON.stringify(s[k])?.slice(0, 300)}\n   ist  ${JSON.stringify(ist[i][k])?.slice(0, 300)}  (${s.length}/${ist[i].length})`) })
+    assert.equal(fehler, 0, `${fehler} von ${soll.length} verschieden:\n` + zeigen.join('\n'))
+    assert.ok(soll.length > zahl * 5)
+  } finally { rmSync(ordner, { recursive: true, force: true }) }
+})

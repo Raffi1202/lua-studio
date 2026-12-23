@@ -14,6 +14,8 @@ export const COLOR_SETS: readonly ColorSet[] = [
   { id: 'light', name: { de: 'Hell', en: 'Light' }, colors: { background: '#c9d1da', tile: '#ffffff', value: '#0b4fb3', text: '#111820', label: '#46525f', track: '#d5dce4', ok: '#3b8a0a', warn: '#b85c00', alarm: '#c8141b' } },
 ]
 const rgb = (c: string): number[] => (c[0] === '#' ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : (c.match(/\d+/g) ?? []).map(Number))
+/** 0xRRGGBB */
+export function colorNumber(c: string): number { const [r, g, b] = rgb(c); return r * 65536 + g * 256 + b }
 const light = (c: number[]) => { const [r, g, b] = c.map((x) => (x / 255 <= 0.03928 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
 /** Kontrast zweier Farben von 1 (gleich) bis 21 (Schwarz auf Weiss) */
 export function contrast(a: string, b: string): number { const x = light(rgb(a)), y = light(rgb(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
