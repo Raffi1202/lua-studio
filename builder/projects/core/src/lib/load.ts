@@ -4,7 +4,7 @@ import type { Page, Project, ViewKind, Screen } from './types'
 /** Ethos bricht ein Lua nach so vielen Befehlen je Zeichenaufruf ab. */
 export const INSTRUCTION_LIMIT = 20000
 /** Schätzwerte, abgeleitet aus der Last der heutigen Luas (volle Seite rund 9'200 Befehle). Werden durch Messungen ersetzt. */
-export const COST: Readonly<Record<'page' | ViewKind, number>> = { page: 2500, number: 450, status: 450, bar: 550, ring: 800, curve: 1100, cylinders: 1600 }
+export const COST: Readonly<Record<'page' | ViewKind, number>> = { page: 2500, number: 450, status: 450, bar: 550, ring: 800, curve: 1100, cylinders: 1600, photo: 150 }
 const TITLE_COST = 60, STAT_COST = 90, BAR_COST = 200
 export const LOAD_LEVELS = { orange: 50, red: 70 } as const
 

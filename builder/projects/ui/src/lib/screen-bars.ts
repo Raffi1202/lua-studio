@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { drawBars, type BarsNow, type Palette, type ScreenLayout } from '@lua-builder/core'
+import { alarmRule, drawBars, headerOf, type BarsNow, type Palette, type Project, type ScreenLayout } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 
 /** Kopfleiste und wahlweise Alarm- und Flugphasenleiste, liegt hinter den Kacheln über das ganze Display */
@@ -16,7 +16,15 @@ export class ScreenBars {
   private readonly state = inject(BuilderState)
   readonly layout = input.required<ScreenLayout>()
   readonly title = input('')
+  /** Ohne Angabe die Kopfleiste des offenen Projekts */
+  readonly project = input<Partial<Pick<Project, 'header' | 'models' | 'pages'>>>()
+  readonly page = input(1)
+  readonly live = input<ReadonlyMap<string, { readonly x: number }>>()
   readonly now = input<BarsNow>()
   readonly colors = input.required<Palette>()
-  protected readonly items = computed(() => drawBars(this.layout(), this.title(), this.state.language(), this.colors(), this.now()))
+  protected readonly items = computed(() => {
+    const open = this.state.project(), p = this.project() ?? open, live = this.live()
+    return drawBars(this.layout(), { title: this.title(), language: this.state.language(), colors: this.colors(), now: this.now(), fields: headerOf(p), models: p?.models ?? [], page: this.page(), pages: p?.pages?.length ?? 1,
+      rule: this.project() || !open ? undefined : (v) => alarmRule(open, v), live: live && ((v) => live.get(v)?.x) })
+  })
 }

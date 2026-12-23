@@ -6,5 +6,7 @@ export class LocalStore implements ProjectStore {
   async save(id: string, text: string) { localStorage.setItem(PREFIX + id, text) }
   async loadSession() { return localStorage.getItem('lua-builder.session') }
   async saveSession(text: string) { localStorage.setItem('lua-builder.session', text) }
+  async loadTiles() { return localStorage.getItem('lua-builder.tiles') }
+  async saveTiles(text: string) { localStorage.setItem('lua-builder.tiles', text) }
   async remove(id: string) { localStorage.removeItem(PREFIX + id) }
 }

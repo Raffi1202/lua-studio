@@ -3,7 +3,7 @@ export interface LocalText { readonly de: string; readonly en: string }
 export type Language = 'de' | 'en'
 
 export type ModelType = 'electric' | 'heli' | 'jet' | 'glider' | 'dlg' | 'gas' | 'free'
-export type ViewKind = 'number' | 'ring' | 'bar' | 'curve' | 'status' | 'cylinders'
+export type ViewKind = 'number' | 'ring' | 'bar' | 'curve' | 'status' | 'cylinders' | 'photo'
 
 export interface ValueState { readonly value: number; readonly name: LocalText; readonly color: string }
 export interface ValueLimits { readonly below: boolean; readonly warn: number | null; readonly alarm: number | null; readonly vibration: boolean }
@@ -24,6 +24,8 @@ export interface ValueDef {
   readonly time?: boolean
   /** Fester Ethos-Sensor, wenn es keinen Namen in einem heutigen Lua gibt */
   readonly sensor?: { readonly appId: number; readonly subId: number }
+  /** Wert des Senders selbst, Name der Ethos-Konstante in CATEGORY_SYSTEM */
+  readonly system?: string
   /** Abweichungen einzelner Modellarten; aufgelöst mit `forModels` */
   readonly variants?: Readonly<Record<string, { readonly states?: readonly ValueState[]; readonly decimals?: number }>>
 }
@@ -59,7 +61,21 @@ export interface Tile extends Area {
   readonly id: string
   readonly value: string
   readonly view: ViewKind
+  /** Eigener Titel statt des Namens des Werts */
+  readonly title?: string
+  /** Kennung eines Bilds im Projekt: bei view «photo» der Inhalt, sonst der Hintergrund der Kachel */
+  readonly photo?: string
+  /** Bild ganz zeigen statt die Kachel zu füllen */
+  readonly whole?: boolean
+  /** Hintergrundbild nicht abdunkeln */
+  readonly clear?: boolean
 }
+/** Selbst gestaltete Kachel, in allen Projekten verfügbar */
+export interface OwnTile { readonly id: string; readonly name: string; readonly look: Omit<Tile, 'id' | 'x' | 'y'>; readonly photo?: Photo }
+/** Bild im Projekt, schon auf Displaygrösse verkleinert (JPEG, mit Durchsicht PNG) */
+export interface Photo { readonly id: string; readonly name: string; readonly w: number; readonly h: number; readonly data: string }
+/** Platz in der Kopfleiste: Messwert oder «name», «clock», «page» */
+export interface HeaderField { readonly source: string; readonly bar?: boolean; readonly hideTitle?: boolean }
 export interface TemplateTile extends Area { readonly value: string; readonly view: string }
 export interface PageTemplate { readonly id: string; readonly model: string; readonly name: LocalText; readonly tiles: readonly TemplateTile[] }
 
@@ -107,10 +123,14 @@ export interface Project {
   readonly alarms: readonly AlarmRule[]
   /** Fehlt die Angabe: Vollbild mit Alarmleiste */
   readonly screen?: Screen
+  /** Kopfleiste: links, Mitte, rechts, rechts aussen. Fehlt die Angabe: Modellname und VFR */
+  readonly header?: readonly (HeaderField | null)[]
+  readonly photos?: readonly Photo[]
   /** Fehlt die Angabe, gelten die Standardfarben */
   readonly colors?: Palette
   /** Zwischenstände, der neueste zuerst */
   readonly saves?: readonly ProjectSave[]
 }
-export type ProjectState = Omit<Project, 'saves'>
+/** Fotos stehen nur einmal am Projekt, nicht in jedem Zwischenstand */
+export type ProjectState = Omit<Project, 'saves' | 'photos'>
 export interface ProjectSave { readonly id: string; readonly at: number; readonly state: ProjectState }

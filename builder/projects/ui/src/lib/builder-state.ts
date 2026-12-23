@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateService } from '@ngx-translate/core'
 import { map, startWith } from 'rxjs'
-import { heaviestPage, newProject, pageLoad, readProject, screenLayout, screenOf, type Language, type LocalText, type Project } from '@lua-builder/core'
+import { heaviestPage, newProject, pageLoad, readOwnTiles, readProject, screenLayout, screenOf, type Language, type LocalText, type OwnTile, type Project } from '@lua-builder/core'
 import { LUA_BUILDER_STORE } from './providers'
 
 export const STEPS = ['model', 'equipment', 'template', 'build', 'alarms', 'radio'] as const
@@ -24,6 +24,11 @@ export class BuilderState {
   readonly saveError = signal(false)
   readonly dropped = signal(0)
   readonly unreadable = signal(0)
+
+  /** Eigene Kacheln für alle Projekte; null, wenn die Ablage das nicht kann */
+  readonly ownTiles = signal<readonly OwnTile[] | null>(null)
+  /** Speichert zuerst; schlägt das fehl, bleibt die Liste wie sie war */
+  async setOwnTiles(list: readonly OwnTile[]): Promise<boolean> { try { await this.store.saveTiles!(JSON.stringify(list)); this.ownTiles.set(list); return true } catch { return false } }
 
   readonly project = computed(() => this.projects().find((p) => p.id === this.openId()) ?? null)
   readonly page = computed(() => { const p = this.project(); return p ? p.pages.find((s) => s.id === this.pageId()) ?? p.pages[0] : null })
@@ -58,6 +63,7 @@ export class BuilderState {
       this.dropped.set(dropped)
       this.unreadable.set(list.length - projects.length)
     } catch { this.saveError.set(true) }
+    if (this.store.loadTiles && this.store.saveTiles) try { this.ownTiles.set(readOwnTiles(JSON.parse((await this.store.loadTiles()) ?? '[]'))) } catch { this.ownTiles.set([]) }
     await this.resume()
     this.ready.set(true)
   }

@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, output, signal, viewChild } from '@angular/core'
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, output, signal } from '@angular/core'
+import { CdkTrapFocus } from '@angular/cdk/a11y'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { DISPLAYS, GRID, SIM_PHASES, alarmRule, colorsOf, drawTile, formatValue, forModels, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type SimAlarm, type Stat } from '@lua-builder/core'
+import { DISPLAYS, GRID, SIM_PHASES, alarmRule, colorsOf, drawTile, formatValue, forModels, headerOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type SimAlarm, type Stat } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ScreenBars } from './screen-bars'
 import { TileView, type LiveValue } from './tile-view'
@@ -13,19 +14,19 @@ const TINY = 9
 
 /** Das fertige Lua zum Anschauen: laufende Beispielwerte, blättern, Alarme und Flugphasen, alle Displaygrössen */
 @Component({
-  selector: 'lb-simulator', imports: [TileView, ScreenBars, TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'lb-simulator', imports: [TileView, ScreenBars, TranslatePipe, MatButtonModule, CdkTrapFocus], changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'closed.emit()', '(document:keydown)': 'key($event)' },
   styles: [CARD_STYLES, `
-    :host { position: fixed; inset: 0; z-index: 900; overflow: auto; background: rgba(15, 22, 36, .82); display: grid; place-items: start center; padding: 24px; box-sizing: border-box; }
+    :host { position: fixed; inset: 0; z-index: 900; overflow: auto; background: rgba(15, 22, 36, .82); display: grid; grid-template-columns: minmax(0, 1fr); place-items: start center; padding: 24px; box-sizing: border-box; }
     .box { background: var(--fs-bg-app, #f4f7fa); border-radius: 10px; padding: 16px; width: min(1000px, 100%); box-sizing: border-box; outline: none; } .top, .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .top { margin-bottom: 12px; } .top h2 { margin: 0; } .push { margin-left: auto; } .bar { margin-top: 10px; font-size: 14px; }
     .hold { overflow: auto; } .display { position: relative; margin: 0 auto; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 8px #20262e; margin-block: 8px; } .area { position: absolute; left: 0; right: 0; } .area lb-tile { position: absolute; padding: 3px; box-sizing: border-box; }
     .sel { width: auto; } .hint { margin: 10px 0 0; } .warn { color: var(--fs-warning-fg, #C97700); font-size: 14px; margin: 10px 0 0; } .fine { color: var(--fs-success-fg, #0E8040); font-size: 14px; margin: 10px 0 0; } .chip { padding: 8px 12px; } label { display: flex; align-items: center; gap: 6px; } .chip:disabled { opacity: .45; cursor: default; }`],
-  template: `<div class="box" #box role="dialog" aria-modal="true" tabindex="-1" [attr.aria-label]="'LuaBuilder.Sim.Title' | translate">
+  template: `<div class="box" cdkTrapFocus cdkTrapFocusAutoCapture role="dialog" aria-modal="true" [attr.aria-label]="'LuaBuilder.Sim.Title' | translate">
     <div class="top"><h2>{{ 'LuaBuilder.Sim.Title' | translate }}: {{ project().name }}</h2><button mat-flat-button type="button" class="push" (click)="closed.emit()">{{ 'LuaBuilder.Sim.Close' | translate }}</button></div>
     <div class="hold"><div class="display" [style.width]="real() ? layout().w + 'px' : 'calc(100% - 16px)'" [style.aspect-ratio]="layout().w / layout().h" [style.background-color]="colors().background">
-      <lb-screen-bars [layout]="layout()" [title]="project().name" [colors]="colors()" [now]="now()" />
+      <lb-screen-bars [layout]="layout()" [title]="project().name" [colors]="colors()" [now]="now()" [page]="index() + 1" [live]="live()" />
       <div class="area" [style.top.%]="layout().area.y / layout().h * 100" [style.height.%]="layout().area.h / layout().h * 100">@for (t of page().tiles; track t.id) {
-        <lb-tile [value]="t.value" [view]="t.view" [w]="t.w * layout().cell.w - 6" [h]="t.h * layout().cell.h - 6" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [live]="live().get(t.value)"
+        <lb-tile [value]="t.value" [view]="t.view" [w]="t.w * layout().cell.w - 6" [h]="t.h * layout().cell.h - 6" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [live]="live().get(t.value)"
           [style.left.%]="t.x / grid.columns * 100" [style.top.%]="t.y / grid.rows * 100" [style.width.%]="t.w / grid.columns * 100" [style.height.%]="t.h / grid.rows * 100" /> }</div>
     </div></div>
     <div class="bar"><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Prev' | translate" [disabled]="project().pages.length < 2" (click)="turn(-1)">◀</button><b>{{ 'LuaBuilder.Build.Page' | translate }} {{ index() + 1 }} / {{ project().pages.length }}</b><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Next' | translate" [disabled]="project().pages.length < 2" (click)="turn(1)">▶</button>
@@ -35,14 +36,14 @@ const TINY = 9
         @if (kinds(); as k) { <span>{{ 'LuaBuilder.Sim.Also' | translate }}: @for (x of k; track x; let last = $last) { {{ 'LuaBuilder.' + x | translate }}{{ last ? '' : ', ' }} }</span> } } @else { <span>{{ 'LuaBuilder.Sim.NoAlarms' | translate }}</span> }
       <label class="push">{{ 'LuaBuilder.Sim.Display' | translate }} <select class="sel" (change)="displayId.set($any($event.target).value)">@for (d of displays(); track d.id) { <option [value]="d.id" [selected]="d.id === display().id">{{ size(d.id) }} · {{ d.radios }}</option> }</select></label>
       <label><input type="checkbox" [checked]="real()" (change)="real.set($any($event.target).checked)" /> {{ 'LuaBuilder.Sim.Real' | translate }}</label></div>
-    @if (tiny().length) { <p class="warn" role="status">{{ 'LuaBuilder.Sim.Tiny' | translate: { count: tiny().length, names: tiny().join(', ') } }}</p> } @else { <p class="fine">{{ 'LuaBuilder.Sim.Good' | translate }}</p> }
+    @if (tiny().length) { <p class="warn" role="status">{{ (tiny().length === 1 ? 'LuaBuilder.Sim.TinyOne' : 'LuaBuilder.Sim.Tiny') | translate: { count: tiny().length, names: tiny().join(', ') } }}</p> } @else { <p class="fine">{{ 'LuaBuilder.Sim.Good' | translate }}</p> }
     <p class="hint">{{ 'LuaBuilder.Sim.Hint' | translate }}</p></div>`,
 })
 export class Simulator {
   protected readonly state = inject(BuilderState)
   readonly closed = output<void>()
   protected readonly grid = GRID
-  private readonly box = viewChild.required<ElementRef<HTMLElement>>('box')
+  protected readonly photoOf = photoOf
   protected readonly project = computed(() => this.state.project()!)
   protected readonly screen = computed(() => screenOf(this.project()))
   protected readonly colors = computed(() => colorsOf(this.project()))
@@ -57,7 +58,7 @@ export class Simulator {
   protected readonly display = computed(() => this.displays().find((d) => d.id === this.displayId()) ?? this.displays()[0])
   protected readonly layout = computed(() => screenLayout(this.screen(), this.display()[this.screen().size]))
   protected readonly alarms = computed(() => simAlarms(this.project()))
-  private readonly values = computed(() => [...new Set([...this.project().pages.flatMap((s) => s.tiles.map((t) => t.value)), ...this.alarms().map((a) => a.value)])])
+  private readonly values = computed(() => [...new Set([...this.project().pages.flatMap((s) => s.tiles.map((t) => t.value)), ...this.alarms().map((a) => a.value), ...headerOf(this.project()).flatMap((f) => (f ? [f.source] : []))])])
   private time = 0
   private readonly sums = new Map<string, { min: number; max: number; sum: number; n: number }>()
   private readonly past = new Map<string, number[]>()
@@ -76,14 +77,13 @@ export class Simulator {
   /** Kacheln der Seite, deren Schrift auf dem gewählten Display zu klein würde */
   protected readonly tiny = computed(() => {
     const p = this.project(), c = this.layout().cell, l = this.state.language()
-    return this.page().tiles.flatMap((t) => { const v = valueDef(t.value); return v && drawTile({ value: v, view: t.view, w: t.w * c.w - 6, h: t.h * c.h - 6, x: v.sample, models: p.models, language: l, hideTitle: t.hideTitle, stats: t.stats }).some((i) => i.t === 'text' && (i.size < TINY || i.y > t.h * c.h - 6 || i.y < i.size * 0.7)) ? [v.name[l]] : [] })
+    return this.page().tiles.flatMap((t) => { const v = valueDef(t.value); return v && drawTile({ value: v, view: t.view, w: t.w * c.w - 6, h: t.h * c.h - 6, x: v.sample, models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats }).some((i) => i.t === 'text' && (i.size < TINY || i.y > t.h * c.h - 6 || i.y < i.size * 0.7)) ? [t.title || v.name[l]] : [] })
   })
 
   constructor() {
     this.tick()
     const timer = setInterval(() => { if (this.running()) this.tick() }, STEP * 1000)
     inject(DestroyRef).onDestroy(() => clearInterval(timer))
-    afterNextRender(() => this.box().nativeElement.focus())
   }
   private tick(): void {
     this.time += STEP

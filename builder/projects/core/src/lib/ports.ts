@@ -18,6 +18,9 @@ export interface ProjectStore {
   /** Wo zuletzt gearbeitet wurde (Projekt, Schritt, Seite); darf fehlen */
   loadSession?(): Promise<string | null>
   saveSession?(text: string): Promise<void>
+  /** Eigene Kacheln für alle Projekte; fehlen die beiden, gibt es die Gruppe «Meine» nicht */
+  loadTiles?(): Promise<string | null>
+  saveTiles?(text: string): Promise<void>
 }
 /** Eigener Ordner auf der Funke, getrennt von Lua-Studio (dort «/scripts/studio») */
 export const RADIO_FOLDER = '/scripts/luabuilder'

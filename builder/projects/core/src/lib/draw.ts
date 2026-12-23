@@ -1,11 +1,12 @@
 import { forModels, rangeOf } from './catalog'
 import { COLORS, readable } from './colors'
-import type { AlarmRule, Language, ModelType, Palette, Stat, ValueDef, ViewKind } from './types'
+import type { AlarmRule, Language, ModelType, Palette, Photo, Stat, ValueDef, ViewKind } from './types'
 
 /** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
 export type DrawItem =
-  | { readonly t: 'rect'; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly r: number; readonly fill: string }
+  | { readonly t: 'rect'; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly r: number; readonly fill: string; readonly opacity?: number }
   | { readonly t: 'path'; readonly d: string; readonly stroke: string; readonly width: number }
+  | { readonly t: 'image'; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly data: string; readonly whole: boolean }
   | { readonly t: 'text'; readonly x: number; readonly y: number; readonly text: string; readonly size: number; readonly fill: string; readonly anchor: 'start' | 'middle' | 'end'; readonly max: number }
 
 /** Einheit in der Sprache der Oberfläche */
@@ -15,8 +16,8 @@ export function formatValue(v: ValueDef, x: number, language: Language): string 
   const s = x.toFixed(v.decimals)
   return language === 'de' ? s.replace('.', ',') : s
 }
-function level(x: number, rule?: AlarmRule): 'ok' | 'warn' | 'alarm' {
-  if (!rule || !rule.color) return 'ok'
+export function levelOf(x: number, rule?: AlarmRule): 'ok' | 'warn' | 'alarm' {
+  if (!rule) return 'ok'
   const over = (g: number | null) => g !== null && (rule.below ? x < g : x > g)
   return over(rule.alarm) ? 'alarm' : over(rule.warn) ? 'warn' : 'ok'
 }
@@ -28,6 +29,7 @@ const arc = (cx: number, cy: number, r: number, from: number, to: number) => {
 const fit = (text: string, size: number, width: number) => Math.min(size, width / Math.max(1, text.length * 0.56))
 
 export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
+  readonly title?: string; readonly photo?: Photo; readonly whole?: boolean; readonly clear?: boolean
   /** Nur im Simulator: Verlauf für die Kurve und gemessene Min/Max/Ø */
   readonly history?: readonly number[]; readonly measured?: Readonly<Record<Stat, number>> }
 
@@ -39,15 +41,18 @@ export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
   const stats = i.stats ?? [], foot = stats.length ? Math.min(18, Math.max(13, i.h * 0.15)) : 0
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
-  const st = level(x, i.rule), color = st === 'ok' ? i.color ?? C.value : C[st], mark = st === 'ok' ? C.ok : C[st]
+  const st = i.rule?.color === false ? 'ok' : levelOf(x, i.rule), color = st === 'ok' ? i.color ?? C.value : C[st], mark = st === 'ok' ? C.ok : C[st]
   const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), part = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
-  const name = v.name[i.language], label = i.hideTitle ? 0 : Math.min(17, Math.max(11, h * 0.17))
+  const low = h < 44, name = i.title || v.name[i.language], label = i.hideTitle ? 0 : low ? Math.max(8, h * 0.25) : Math.min(17, Math.max(11, h * 0.17))
   const out: DrawItem[] = [{ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile }]
+  // Hintergrundbild: abgedunkelt mit der Kachelfarbe, damit Zahl und Titel lesbar bleiben
+  if (i.photo) out.push({ t: 'image', x: 0, y: 0, w, h: i.h, data: i.photo.data, whole: !!i.whole })
+  if (i.photo && !i.clear) out.push({ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile, opacity: 0.55 })
   const number = formatValue(v, x, i.language), unit = v.time ? '' : unitText(v, i.language), full = unit ? `${number} ${unit}` : number
   // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte und nur so viel, dass der Titel lesbar bleibt
   const head = label || 14, valueSize = fit(full, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 34 - (label ? name.length * 0.56 * 9 : 0)))), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : w - 24
-  const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + 6, text: name, size: fit(name, label, room0), fill: C.label, anchor, max: room0 })
+  const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + (low ? 4 : 6), text: name, size: fit(name, label, room0), fill: C.label, anchor, max: room0 })
 
   if (foot) {
     const line = stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, i.measured?.[s] ?? statSample(v, x, s), i.language)}`).join(' · ')
@@ -73,7 +78,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   } else if (i.view === 'curve') {
     const top = head + 16, bottom = h - 12, n = 40
     const H = i.history, min = H ? Math.min(...H) : 0, max = H ? Math.max(...H) : 1
-    const wave = (k: number) => (H && H.length > 1 ? (max > min ? (H[Math.round((k / n) * (H.length - 1))] - min) / (max - min) : 0.5) : 0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))
+    const wave = (k: number) => (H ? (max > min ? (H[Math.round((k / n) * (H.length - 1))] - min) / (max - min) : 0.5) : 0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))
     const d = [...Array(n + 1).keys()].map((k) => `${k ? 'L' : 'M'} ${(16 + ((w - 30) * k) / n).toFixed(1)} ${(bottom - (bottom - top) * wave(k)).toFixed(1)}`).join(' ')
     out.push({ t: 'path', d, stroke: color, width: 2.5 }, { t: 'text', x: w - 12, y: head + 8, text: full, size: valueSize, fill: color, anchor: 'end', max: w / 2 })
   } else if (i.view === 'cylinders') {
@@ -84,7 +89,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
       out.push({ t: 'text', x: cx, y: h - 12, text: `${Math.round(x - k * 4)}°`, size: Math.min(18, b * 0.45), fill: C.text, anchor: 'middle', max: step })
     }
   } else {
-    const bar = i.view === 'bar', bh = bar ? Math.max(10, h * 0.2) : 0, top = label ? label + 10 : 3, room = h - top - (bar ? bh + 12 : foot ? 0 : 4)
+    const bar = i.view === 'bar', bh = bar ? Math.max(10, h * 0.2) : 0, top = label ? label + (low ? 6 : 10) : 3, room = h - top - (bar ? bh + 12 : foot ? 0 : 4)
     const s = fit(full, Math.min(room * 0.86, 64), w - 34)
     out.push({ t: 'text', x: w - 12, y: top + room / 2 + s * 0.36, text: full, size: s, fill: color, anchor: 'end', max: w - 28 })
     if (bar) out.push({ t: 'rect', x: 14, y: h - bh - 9, w: w - 26, h: bh, r: 3, fill: C.track }, { t: 'rect', x: 14, y: h - bh - 9, w: (w - 26) * part, h: bh, r: 3, fill: color })

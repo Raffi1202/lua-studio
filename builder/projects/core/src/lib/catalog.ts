@@ -52,12 +52,14 @@ export function templateById(id: string): PageTemplate | undefined { return TEMP
 
 /** Werte, die es nur mit einem zweiten Modul gibt */
 const SECOND_LINK: readonly string[] = ['signal2Db', 'rx2SignalPct']
+/** Werte, die es nur auf diesem Funkband gibt */
+const BAND: Readonly<Record<string, string>> = { rssi24: '24', vfr24: '24', rssi900: '900', vfr900: '900' }
 export interface LibraryGroup { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
 /** Kachel-Bibliothek: je Modellart eine Gruppe, die eigenen zuerst; Empfangswerte stehen in der Gruppe Receiver */
 export function libraryGroups(models: readonly ModelType[], equipment: Project['equipment'] = {}): LibraryGroup[] {
   const answer = (id: string) => String(equipmentValue(RECEIVER_EQUIPMENT.find((q) => q.id === id)!, equipment[id]))
   // «Aktiver Empfänger» braucht mehrere Empfänger, ein eigener zweiter Empfangswert ein zweites Modul
-  const offered = (v: ValueDef) => (v.id === 'activeReceiver' ? answer('receivers') !== '1' : SECOND_LINK.includes(v.id) ? answer('externalModule') === 'yes' : true)
+  const offered = (v: ValueDef) => (v.id === 'activeReceiver' ? answer('receivers') !== '1' : SECOND_LINK.includes(v.id) ? answer('externalModule') === 'yes' : BAND[v.id] ? answer('band').split('+').includes(BAND[v.id]) : true)
   const own = MODEL_TYPES.filter((m) => m.id !== 'free').map((m) => ({ id: m.id as string, name: m.name, values: VALUES.filter((v) => !v.receiver && v.models.includes(m.id)) }))
   const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver && offered(v)) }
   const first = own.filter((g) => models.includes(g.id as ModelType))

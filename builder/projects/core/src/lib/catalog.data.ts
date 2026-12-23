@@ -2952,6 +2952,34 @@ export const VALUES: readonly ValueDef[] = [
     "color": "rgb(59,130,246)"
    }
   ]
+ },
+ {
+  "id": "radioVoltage",
+  "name": {
+   "de": "Senderakku",
+   "en": "Radio battery"
+  },
+  "unit": "V",
+  "decimals": 1,
+  "sample": 7.9,
+  "models": [
+   "electric",
+   "heli",
+   "jet",
+   "glider",
+   "dlg",
+   "gas"
+  ],
+  "receiver": true,
+  "ranges": {
+   "electric": [
+    6.4,
+    8.4
+   ]
+  },
+  "limits": {},
+  "legacy": {},
+  "system": "MAIN_VOLTAGE"
  }
 ]
 

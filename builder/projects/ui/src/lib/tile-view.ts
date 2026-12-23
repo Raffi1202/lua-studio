@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { alarmRule, colorsOf, cylinderCount, drawTile, valueDef, type Palette, type Stat, type ViewKind } from '@lua-builder/core'
+import { alarmRule, colorsOf, cylinderCount, drawTile, valueDef, type DrawItem, type Palette, type Photo, type Stat, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 
 export interface LiveValue { readonly x: number; readonly history: readonly number[]; readonly measured: Readonly<Record<Stat, number>> }
@@ -10,7 +10,8 @@ export interface LiveValue { readonly x: number; readonly history: readonly numb
   template: `<svg [attr.viewBox]="'0 0 ' + w() + ' ' + h()" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     @for (i of items(); track $index) {
       @switch (i.t) {
-        @case ('rect') { <svg:rect [attr.x]="i.x" [attr.y]="i.y" [attr.width]="i.w" [attr.height]="i.h" [attr.rx]="i.r" [attr.fill]="i.fill" /> }
+        @case ('rect') { <svg:rect [attr.x]="i.x" [attr.y]="i.y" [attr.width]="i.w" [attr.height]="i.h" [attr.rx]="i.r" [attr.fill]="i.fill" [attr.fill-opacity]="i.opacity" /> }
+        @case ('image') { <svg:image [attr.x]="i.x" [attr.y]="i.y" [attr.width]="i.w" [attr.height]="i.h" [attr.href]="i.data" [attr.preserveAspectRatio]="i.whole ? 'xMidYMid meet' : 'xMidYMid slice'" /> }
         @case ('path') { <svg:path [attr.d]="i.d" fill="none" [attr.stroke]="i.stroke" [attr.stroke-width]="i.width" /> }
         @case ('text') { <svg:text [attr.x]="i.x" [attr.y]="i.y" [attr.fill]="i.fill" [attr.font-size]="i.size" [attr.text-anchor]="i.anchor">{{ i.text }}</svg:text> }
       }
@@ -29,11 +30,17 @@ export class TileView {
   /** Simulator: laufender Wert statt des Beispielwerts */
   readonly live = input<LiveValue>()
   readonly color = input<string>()
+  readonly photo = input<Photo>()
+  readonly whole = input(false)
+  readonly clear = input(false)
+  readonly title = input<string>()
   /** Ohne Angabe die Farben des offenen Projekts */
   readonly colors = input<Palette>()
-  protected readonly items = computed(() => {
+  protected readonly items = computed((): DrawItem[] => {
+    const photo = this.photo()
+    if (photo && this.view() === 'photo') return [{ t: 'image', x: 0, y: 0, w: this.w(), h: this.h(), data: photo.data, whole: this.whole() }]
     const v = valueDef(this.value()), p = this.state.project()
     if (!v) return []
-    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? v.sample, history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p) })
+    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? v.sample, history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p) })
   })
 }

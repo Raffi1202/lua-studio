@@ -166,7 +166,7 @@ test('Fenster und Leisten: Masse, keine Überschneidung, Kacheln bleiben, alte P
   for (const f of FENSTER) { const l = K.screenLayout(f), teile = [l.header, l.alarm, l.phase, l.area].filter(Boolean)
     assert.equal(!!l.alarm, f.alarmBar); assert.equal(!!l.phase, f.phaseBar)
     for (let i = 1; i < teile.length; i++) assert.ok(teile[i].y >= teile[i - 1].y + teile[i - 1].h, JSON.stringify(f)); assert.equal(l.area.y + l.area.h, l.h); assert.ok(l.cell.h > 16, `${JSON.stringify(f)} ${l.cell.h}`)
-    for (const i of K.drawBars(l, 'x'.repeat(60), 'de')) if (i.t === 'text') assert.ok(i.size >= 11 && i.y < l.area.y) }
+    for (const i of K.drawBars(l, KOPF('x'.repeat(60)))) if (i.t === 'text') assert.ok(i.size >= 9 && i.y < l.area.y) }
   for (const t of K.TEMPLATES) for (const f of FENSTER) { const p = K.setScreen(K.applyTemplate(K.newProject('x'), t.id), f); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }); assert.equal(K.tooSmall(p, p.pages[0]).length, 0, `${t.id} ${JSON.stringify(f)}`) }
   let p = K.setScreen(K.newProject('x'), { size: 'compact', phaseBar: true }); const s = p.pages[0].id
   const a = K.addTile(p, s, 'altitude', 'number'), k = a.project.pages[0].tiles[0]; assert.equal(K.placeTile(a.project, s, k.id, { ...k, h: 2 }), a.project)
@@ -181,5 +181,44 @@ test('Simulation: ohne Auslöser nie Alarm, mit Auslöser genau die gewählte St
       for (let s = 0; s < 60; s += 0.7) { const x = K.simValue(v, p, s); assert.ok(Number.isFinite(x), id); if (r) for (const g of [r.warn, r.alarm]) if (g !== null) assert.ok(r.below ? x >= g : x <= g, `${id} ${x} ${g}`) } }
     for (const a of K.simAlarms(p)) { const v = K.valueDef(a.value), r = K.alarmRule(p, a.value), x = K.simValue(v, p, 5, a), ueber = (g) => g !== null && (r.below ? x < g : x > g); assert.equal(ueber(r.alarm) ? 'alarm' : ueber(r.warn) ? 'warn' : '', a.level, `${t.id} ${a.value} ${x}`) } }
   for (const d of K.DISPLAYS) for (const f of FENSTER) if (d[f.size]) { const l = K.screenLayout(f, d[f.size]); assert.deepEqual([l.w, l.h], [...d[f.size]]); assert.ok(l.cell.h > 9 && l.area.y >= l.header.h)
-    for (const alarm of [null, { text: 'Empfängerakku 2  6,9 V', level: 'alarm' }]) for (const i of K.drawBars(l, 'Modell', 'de', K.COLORS, { alarm, phase: 'Start' })) assert.doesNotMatch(JSON.stringify(i), /NaN|undefined/) }
+    for (const alarm of [null, { text: 'Empfängerakku 2  6,9 V', level: 'alarm' }]) for (const i of K.drawBars(l, { ...KOPF('Modell'), now: { alarm, phase: 'Start' } })) assert.doesNotMatch(JSON.stringify(i), /NaN|undefined/) }
+})
+const KOPF = (title, fields = K.HEADER) => ({ title, language: 'de', colors: K.COLORS, fields, models: [], page: 1, pages: 4 })
+test('Simulation mit eigenen Grenzen: Ruhe ohne Auslöser, nur wirklich erreichbare Stufen', () => {
+  for (const v of K.VALUES) for (const m of v.models) { const p0 = K.toggleModel(K.newProject('x'), m), p1 = K.addTile(p0, p0.pages[0].id, v.id, K.viewsFor(v)[0]).project, r = K.alarmRule(p1, v.id); if (!r) continue
+    for (const [a, b] of [[0.6, 0.8], [1.2, 1.5], [1, 1], [0.8, 0.6], [1.5, 1.2], [null, 0.7], [0.7, null]]) { const p = K.setAlarm(p1, { ...r, warn: a === null ? null : v.sample * a, alarm: b === null ? null : v.sample * b }), q = K.alarmRule(p, v.id), wert = K.valueDef(v.id)
+      if (!v.time) for (let s = 0; s < 40; s += 0.7) assert.equal(K.levelOf(K.simValue(wert, p, s), q), 'ok', `${v.id} ${m} ${a} ${b}`)
+      for (const x of K.simAlarms(p)) assert.equal(K.levelOf(K.simValue(wert, p, 3, x), q), x.level) } }
+})
+test('Kopfleiste: alle Belegungen passen ins Display, Balken nur bei Messwerten, speichern', () => {
+  const alle = [...K.HEADER_EXTRAS.map((e) => e.id), ...K.VALUES.map((v) => v.id)]
+  for (const d of K.DISPLAYS) for (const size of ['normal', 'compact']) if (d[size]) { const l = K.screenLayout({ size, alarmBar: true, phaseBar: true }, d[size])
+    for (let n = 0; n < alle.length; n++) for (const bar of [false, true]) { const fields = [{ source: 'name' }, ...[0, 7, 19].map((k) => { const source = alle[(n + k) % alle.length]; return { source, ...(bar && K.canBar(source) ? { bar } : {}) } })]
+      for (const i of K.drawHeader({ ...KOPF('Mein sehr langer Modellname'), fields, w: l.w, h: l.header.h })) { assert.doesNotMatch(JSON.stringify(i), /NaN|undefined/); assert.ok(i.x >= 0 && i.x <= l.w && (i.w ?? 0) + i.x <= l.w && i.y >= 0 && i.y <= l.header.h, JSON.stringify(i)) } } }
+  let p = K.setHeader(K.newProject('x'), 3, { source: 'radioVoltage', bar: true }); assert.deepEqual(p.header, [{ source: 'name' }, null, null, { source: 'radioVoltage', bar: true }]); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 })
+  p = K.setHeader(p, 3, { source: 'clock' }); assert.deepEqual(p.header[3], { source: 'clock' }); assert.equal(K.setHeader(p, 1, { source: 'gibtsnicht' }), p); assert.deepEqual(K.setHeader(p, 0, null).header[0], null)
+  assert.ok(K.alarmValues(K.setHeader(K.toggleModel(K.newProject('x'), 'jet'), 1, { source: 'egt' })).includes('egt'))
+  const b = (x) => JSON.stringify(K.drawHeader({ ...KOPF('x', [null, null, null, { source: 'radioVoltage', bar: true }]), w: 800, h: 44, live: () => x })); assert.ok(b(8).includes(K.COLORS.ok)); assert.ok(b(6.6).includes(K.COLORS.alarm))
+})
+const FOTO = (id, data = 'data:image/png;base64,iVBORw0KGgo=') => ({ id, name: 'Bild ' + id, w: 400, h: 300, data })
+test('Fotos: Kachel und Hintergrund, Zwischenstände ohne Kopie, löschen, ungültige fallen weg', () => {
+  let p = K.addPhoto(K.newProject('x'), FOTO('f1')); const s = p.pages[0].id; const a = K.addTile(p, s, 'photo', 'photo', 'f1'), b = K.addTile(a.project, s, 'egt', 'number'); p = K.setTilePhoto(b.project, s, b.tileId, 'f1')
+  assert.equal(K.setTilePhoto(p, s, a.tileId, null).pages[0].tiles[0].photo, 'f1'); assert.equal(K.setTilePhoto(p, s, b.tileId, 'nein'), p); assert.deepEqual(K.setTilePhoto(K.setClear(p, s, b.tileId, true), s, b.tileId, null), b.project)
+  p = K.saveState(p, 1); assert.ok(!JSON.stringify(p.saves).includes('base64')); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 })
+  assert.deepEqual(K.restoreState(K.removeTile(p, s, a.tileId), p.saves[0].id, 2).photos, p.photos)
+  const w = K.removePhoto(p, 'f1'); assert.equal(w.photos, undefined); assert.equal(w.pages[0].tiles.length, 1); assert.equal(w.pages[0].tiles[0].photo, undefined); assert.equal(w.saves[0].state.pages[0].tiles.length, 1); assert.equal(K.readProject(JSON.parse(JSON.stringify(w))).dropped, 0)
+  for (const data of ['https://x.y/z.png', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,"><script>']) { assert.equal(K.addPhoto(w, FOTO('f2', data)), w); assert.equal(K.readPhotos([FOTO('f2', data)]).length, 0) }
+  assert.deepEqual(K.photoSize(4000, 3000), [800, 600]); assert.deepEqual(K.photoSize(300, 200), [300, 200]); assert.ok(Math.max(...K.photoSize(9000, 1000)) <= 1000); assert.equal(K.tooSmall(p, p.pages[0]).length, 0); assert.deepEqual(K.alarmValues(a.project), [])
+})
+test('Eigene Kacheln: speichern, lesen, in anderem Projekt einsetzen, Bild nur einmal', () => {
+  let p = K.addPhoto(K.newProject('x'), FOTO('f1')); const s = p.pages[0].id, a = K.addTile(p, s, 'egt', 'ring'); p = K.setTitleText(K.setTileColor(K.setTilePhoto(a.project, s, a.tileId, 'f1'), s, a.tileId, '#ff0000'), s, a.tileId, 'Heck')
+  const o = K.ownTile(p, p.pages[0].tiles[0], ' Mein EGT '); assert.equal(o.name, 'Mein EGT'); assert.deepEqual(K.readOwnTiles(JSON.parse(JSON.stringify([o, null, { id: 1 }, { ...o, look: { ...o.look, value: 'weg' } }]))), [o])
+  let q = K.newProject('y'); const z = q.pages[0].id; for (let i = 0; i < 9; i++) { const r = K.addOwnTile(q, z, o); q = r.project } assert.equal(q.photos.length, 1); assert.equal(q.pages.length, 2); assert.equal(q.pages[0].tiles.length, 8)
+  const t = q.pages[0].tiles[0]; assert.deepEqual([t.title, t.color, t.photo, t.w, t.h], ['Heck', '#ff0000', q.photos[0].id, 6, 6]); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))), { project: q, dropped: 0 })
+  assert.ok(JSON.stringify(K.drawTile({ value: K.valueDef('egt'), view: 'number', w: 190, h: 90, x: 600, models: [], language: 'de', title: 'Heck' })).includes('"Heck"')); assert.deepEqual(K.setTitleText(K.setTitleText(a.project, s, a.tileId, 'Q'), s, a.tileId, ' '), a.project)
+})
+test('Funkband steuert die Bibliothek; Grossjet-Vorlage stellt auf zwei Empfänger', () => {
+  const w = (band) => K.libraryGroups(['electric'], band ? { band } : {}).find((g) => g.id === 'receiver').values.map((v) => v.id)
+  assert.ok(w().includes('vfr24') && !w().includes('vfr900')); assert.ok(!w('900').includes('rssi24') && w('900').includes('rssi900')); assert.ok(w('24+900').includes('rssi24') && w('24+900').includes('rssi900'))
+  assert.equal(K.applyTemplate(K.newProject('x'), 'jet-large').equipment.receivers, '2'); assert.equal(K.applyTemplate({ ...K.newProject('x'), equipment: { receivers: '3' } }, 'jet-large').equipment.receivers, '3')
 })
