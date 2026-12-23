@@ -8,7 +8,10 @@ M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoeh
   "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",                                                                                 -- FORMAT 2: Turbine
   "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7",
   "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX" }   -- FORMAT 3: Verbrenner, Heli, dritter Akku, zweiter Empfänger
-local ANZAHL = { [1] = 20, [2] = 32, [3] = 54 }
+local ANZAHL = { [1] = 20, [2] = 32 }
+-- Ethos nimmt je Widget höchstens 51 Einträge an (gemessen 26.2.0, «Max size reached»). FORMAT 3 schreibt darum nur belegte Felder; m1 und m2
+-- sagen, welche (ein Bit je Feld, je 27). Mit fmt, m1, m2 und ende bleiben 47; was darüber liegt, findet die Suche wieder.
+local BITS, HOECHSTENS = 27, 47
 M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
 M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
@@ -93,10 +96,14 @@ function M.lies(w)
   w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa, w.leerF = c, {}, "", 0, nil, {}
   if storage and storage.read then
     local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
-    local n = ANZAHL[hol("fmt") or 0]
-    if n then
+    local fmt = hol("fmt") or 0
+    local n, m = ANZAHL[fmt], nil
+    if fmt == FORMAT then n, m = #M.SENS, { hol("m1"), hol("m2") } end
+    if n and (m == nil or type(m[1]) == "number" and type(m[2]) == "number") then
       local q = {}
-      for i = 1, n do q[i] = hol("q" .. i) end
+      for i = 1, n do
+        if m == nil or math.floor(m[(i - 1) // BITS + 1]) >> ((i - 1) % BITS) & 1 == 1 then q[i] = hol("q" .. i) end
+      end
       if hol("ende") == 4711 then
         for i = 1, n do
           c[M.SENS[i]] = istQuelle(q[i]) and q[i] or nil
@@ -131,11 +138,15 @@ function M.lies(w)
 end
 function M.schreibe(w)
   if not (storage and storage.write) then return end
-  pcall(storage.write, "fmt", FORMAT)
+  local m, l = { 0, 0 }, {}
   for i, k in ipairs(M.SENS) do
-    local v = w.cfg[k]
-    pcall(storage.write, "q" .. i, istQuelle(v) and v or 0)
+    if #l < HOECHSTENS and istQuelle(w.cfg[k]) then
+      local b = (i - 1) // BITS + 1
+      m[b], l[#l + 1] = m[b] | 1 << ((i - 1) % BITS), i
+    end
   end
+  pcall(storage.write, "fmt", FORMAT) pcall(storage.write, "m1", m[1]) pcall(storage.write, "m2", m[2])
+  for _, i in ipairs(l) do pcall(storage.write, "q" .. i, w.cfg[M.SENS[i]]) end
   pcall(storage.write, "ende", 4711)
 end
 function M.text(w)
