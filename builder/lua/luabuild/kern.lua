@@ -361,26 +361,65 @@ local function fehlendeSuchen(w, now)
 end
 local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» und «Tank voll» gelten für alle desselben Modells
 -- Zwei Widgets im selben Modell schreiben dieselbe Datei, zählen aber je nach Layout Verschiedenes. Darum gibt es je Modell einen
--- gemeinsamen Stand: Jedes Widget meldet nur, was es selbst geändert hat, und nur dieser Stand kommt in die Datei. In die Zähler eines
--- laufenden Widgets schreibt niemand hinein, sonst zählt es denselben Flug nochmals.
-local STAND = {}
+-- gemeinsamen Stand: Jedes Widget meldet nur, was es selbst geändert hat, und nur dieser Stand kommt in die Datei.
+-- Flüge, Starts und Läufe zählt das erste Widget, das sie erkennt (zaehle); die Zähler sind danach in allen Widgets gleich.
+local STAND, EREIGNIS = {}, {}                     -- EREIGNIS: Pfad -> so oft wurde je Zähler schon gezählt
+local OFFEN = {}                                   -- Pfad -> Text eines verlassenen Modells, der noch nicht auf der Karte ist
+local ZAEHLER, GEMEINSAM = { "fluege", "starts", "laeufe" }, { fluege = true, starts = true, laeufe = true, wurfBest = true }
 local function stand(w)
   local s = STAND[w.pfad] or {}
   STAND[w.pfad] = s
   local function melden(x)
     local g = x.gelesen or {}
     x.gelesen = g
-    for k, v in pairs(x.dauer) do if g[k] ~= v then s[k], g[k] = v, v end end
+    for k, v in pairs(x.dauer) do
+      if g[k] ~= v then
+        if GEMEINSAM[k] and v > (g[k] or 0) then s[k] = max(s[k] or 0, v) else s[k] = v end   -- kleiner nur durch Knopf oder Löschen
+        g[k] = v
+      end
+    end
     for k in pairs(g) do if x.dauer[k] == nil then s[k], g[k] = nil, nil end end
   end
   for x in pairs(ALLE) do if x ~= w and x.pfad == w.pfad then melden(x) end end
   melden(w)
+  for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then
+    for k in pairs(GEMEINSAM) do x.dauer[k], x.gelesen[k] = s[k], s[k] end
+  end end
   return s
+end
+-- Ein Widget hat einen Flug, Start oder Lauf erkannt. Hat ein anderes Widget des Modells denselben schon gezählt, bleibt es dabei:
+-- w.gez merkt sich je Zähler, bis zu welchem Ereignis dieses Widget mitgezählt hat.
+local function zaehle(w, k)
+  if w.pfad == nil then w.dauer[k] = (w.dauer[k] or 0) + 1 return end
+  local s, e = stand(w), EREIGNIS[w.pfad] or {}
+  EREIGNIS[w.pfad], w.gez = e, w.gez or {}
+  local n = e[k] or 0
+  if n > (w.gez[k] or 0) then w.gez[k] = n return end
+  e[k], w.gez[k] = n + 1, n + 1
+  w.dauer[k] = (s[k] or 0) + 1
+  stand(w)
+end
+-- Neu dabei oder neues Layout: alles Bisherige ist gezählt; einen Flug oder Lauf, der gerade läuft, zählt dieses Widget nicht nochmals
+local function einsteigen(w)
+  local e = EREIGNIS[w.pfad] or {}
+  w.gez = {}
+  for _, k in ipairs(ZAEHLER) do
+    local n = e[k] or 0
+    for x in pairs(ALLE) do
+      if x ~= w and x.pfad == w.pfad and (k == "fluege" and x.gezaehlt or k == "laeufe" and x.tu and x.tu.gezaehlt) then n = max(0, (e[k] or 0) - 1) end
+    end
+    w.gez[k] = n
+  end
+end
+-- Zähler und Merkwerte aus dem gemeinsamen Stand übernehmen
+local function uebernehmen(w, s)
+  w.dauer, w.gelesen = {}, {}
+  for k, v in pairs(s) do w.dauer[k], w.gelesen[k] = v, v end
 end
 function K.neu()
   Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
   local w = { cfg = { teiler = 1 }, dauer = {}, layout = "", rssiAuto = 0, D = {}, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {},
-    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, bilder = {}, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
+    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
   local function quelle(kat, m)
     if kat == nil or m == nil then return nil end
     local ok, q = pcall(system.getSource, { category = kat, member = m })
@@ -402,16 +441,19 @@ local function rest(w, now)                        -- alle 2 s: Name, Uhr, Flugp
   w.uhr = TEST and TEST.uhr or uhrzeit()
 end
 local function speichern(w, now)
-  local a = w.alt or w
-  local text = w.alt and w.alt.text or nil
-  if not w.alt then w.dateiOffen = false end
   local ok, F = pcall(lade, "speicher.lua")
+  local p, text = next(OFFEN)
+  if p and now >= (w.tOffen or 0) then             -- zuerst das verlassene Modell; geht es nicht, in 10 s nochmals
+    if ok and F.datei(text, p) then OFFEN[p] = nil else w.tOffen = now + 10 end
+    return
+  end
+  if not w.dateiOffen then return end
+  w.dateiOffen = false
   if ok and w.pfad == nil then w.pfad = F.pfad() end
-  local gut = ok and F.datei(text or F.text(w, stand(w)), a.pfad)
-  w.alt = nil
+  local gut = ok and F.datei(F.text(w, stand(w)), w.pfad)
   if gut then
     if w.fehler == "Datei schreiben" then w.fehler = nil end
-  elseif a == w then w.dateiOffen, w.fehler = true, "Datei schreiben" end
+  else w.dateiOffen, w.fehler = true, "Datei schreiben" end
   w.tDatei = now + (gut and 2 or 10)
 end
 
@@ -428,6 +470,7 @@ function K.wecke(w)
   local now = os.clock()
   if w.tL == nil then w.tL, w.tR = now - DT, now - DT end
   if w.L == nil then
+    if next(OFFEN) and now >= (w.tOffen or 0) then speichern(w, now) end   -- auch wenn dieses Modell kein Layout hat
     if w.pfad == nil then K.lies(w, true) end      -- frisch eingesetzt: Ethos ruft read nicht auf, die Zahlen und Zähler des Modells gelten trotzdem
     if now >= (w.tLade or 0) then
       w.tLade = now + 2
@@ -460,6 +503,7 @@ function K.wecke(w)
       if ok and type(t) == "string" and t ~= "" then w.phase = t end
     end
     if TEST and TEST.phase then w.phase = TEST.phase end
+    if w.pfad then stand(w) end
     WERTE.lesen(w, w.zeitU, dt)
     if TEST and TEST.werte then TEST.werte(w, w.zeitU) end
     ALARM.alle(w, w.zeitU, Z)
@@ -483,7 +527,7 @@ function K.wecke(w)
     if not w.autoOffen and not (w.tu and not w.turbDa) then fehlendeSuchen(w, now) end
     return
   end
-  if (w.alt or w.dateiOffen) and now >= (w.tDatei or 0) then return speichern(w, now) end
+  if w.dateiOffen and now >= (w.tDatei or 0) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
   if w.flRest then                                 -- Flüge des vorigen Modells oder Layouts
     local B = w.flRest
     if B == w.fl then w.flRest = nil
@@ -818,6 +862,10 @@ function K.menue(w)
     end,
     layout = function(id)
       w.layout, w.L, w.leer, w.bild, w.job, w.tLade, w.seite = id, nil, nil, nil, nil, 0, 1
+      if w.pfad then                               -- das neue Layout zählt vielleicht anderes: vom Stand des Modells aus
+        uebernehmen(w, stand(w))
+        if not w.gezaehlt then einsteigen(w) end
+      end
       dreckig(w)
     end,
     hand = function(f)
@@ -832,21 +880,20 @@ end
 
 function K.lies(w, neu)                          -- neu: Widget ohne eigenen Speicher
   local F = lade("speicher.lua")
-  if w.pfad then local s = stand(w) if w.dateiOffen then w.alt = { pfad = w.pfad, text = F.text(w, s) } end end   -- noch nicht Gesichertes des vorigen Modells
-  local vor = w.pfad
-  if w.alt and w.alt.pfad == F.pfad() then speichern(w, os.clock()) end
-  local da = F.lies(w, neu)
+  if w.pfad then local s = stand(w) if w.dateiOffen then OFFEN[w.pfad] = F.text(w, s) end end   -- noch nicht Gesichertes des vorigen Modells
+  local vor, ziel = w.pfad, F.pfad()
+  local text = OFFEN[ziel]                         -- hierher zurück, bevor es gesichert war
+  OFFEN[ziel] = nil
+  if text and F.datei(text, ziel) then text = nil end
+  local da = F.lies(w, neu, text)
   w.gelesen = {}
   local mit, lebt = nil, {}                      -- läuft schon ein Widget dieses Modells, ist sein Stand neuer als die Datei
   for x in pairs(ALLE) do if x.pfad then lebt[x.pfad] = true mit = mit or x ~= w and x.pfad == w.pfad and x or nil end end
-  for p in pairs(STAND) do if not lebt[p] then STAND[p] = nil end end
-  if mit then
-    local s = stand(mit)
-    w.dauer = {}
-    for k, v in pairs(s) do w.dauer[k] = v end
-  else STAND[w.pfad] = {} end
+  for p in pairs(STAND) do if not lebt[p] then STAND[p], EREIGNIS[p] = nil, nil end end
+  if mit then uebernehmen(w, stand(mit)) else STAND[w.pfad] = {} end
+  einsteigen(w)
   for k, v in pairs(w.dauer) do w.gelesen[k], STAND[w.pfad][k] = v, v end
-  w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = false, not da, 0, 0
+  w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = text ~= nil, not da, 0, 0
   w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
   w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil
   if w.fl and (w.fl.offen or w.fl.neu) and vor ~= w.pfad then w.flRest = w.fl end   -- gesichert wird im wakeup
@@ -863,7 +910,7 @@ end
 function K.schreibe(w)
   if w.pfad == nil then K.lies(w, true) end
   local F = lade("speicher.lua")
-  if w.dateiOffen or w.alt then speichern(w, os.clock()) end
+  for _ = 1, 2 do if w.dateiOffen then speichern(w, os.clock()) end end   -- zuerst kommt, was von einem verlassenen Modell noch offen ist
   local weg = F.schreibe(w)
   if weg and weg > 0 and w.L then
     print("Lua Builder: Speicher von Ethos voll, " .. weg .. " Sensoren nicht gespeichert")

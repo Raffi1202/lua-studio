@@ -121,7 +121,7 @@ function M.lauf(w, now)
   if B.sperre then return end                      -- der laufende Flug wurde gelöscht: bis zum nächsten nichts aufzeichnen
   local e = B.akt
   if e == nil then
-    local l, n = B.liste[#B.liste], w.dauer.fluege or 1
+    local l, n = B.liste[#B.liste], w.stand(w).fluege or 1
     if l and n <= l.n then n = l.n + 1 zaehler(B, n) end
     e = { n = n, ["date.last"] = datum("%d.%m."), ["clock.last"] = datum("%H:%M") }
     B.akt, B.ruht, B.neuS, B.liste[#B.liste + 1] = e, false, w.neuS, e
@@ -169,7 +169,7 @@ function M.loeschen(w, e)
       for k = i, #B.liste do B.liste[k].n = B.liste[k].n - 1 end
       if B.akt == e then B.akt, B.sperre = nil, true end
       if B.fort == e then B.fort = nil end
-      zaehler(B, math.max(0, (w.dauer.fluege or 0) - 1))
+      zaehler(B, math.max(0, (w.stand(w).fluege or 0) - 1))
       B.offen, B.rev = true, B.rev + 1
       return true
     end

@@ -56,7 +56,7 @@ export function cellLimits(project: Pick<Project, 'equipment' | 'models'>): read
 export function withEquipment(value: ValueDef, project: Fitted): ValueDef {
   const models = project?.models?.length ? project.models : null; if (!models) return value
   const id = value.id, every = <T>(x: T): Record<string, T> => Object.fromEntries(models.map((m) => [m, x])), own = models.find((m) => value.models.includes(m)) ?? models[0]
-  const limits = (from: ValueDef, l: readonly [number, number] | null) => Object.fromEntries(models.map((m) => { const b = limitsOf(from, [m]) ?? limitsOf(from, [own]); return [m, b && l ? { ...b, warn: cents(l[0]), alarm: cents(l[1]) } : b] }).filter(([, b]) => b)) as ValueDef['limits']
+  const limits = (from: ValueDef, l: readonly [number, number] | null) => Object.fromEntries(models.map((m) => { const b = (from.models.includes(m) ? limitsOf(from, [m]) : undefined) ?? limitsOf(from, [own]); return [m, b && l ? { ...b, warn: cents(l[0]), alarm: cents(l[1]) } : b] }).filter(([, b]) => b)) as ValueDef['limits']
   if (id === 'cellVoltage' || id === 'cell2Voltage') {
     const first = BY_ID.get('cellVoltage')!, type = cellType(project, id), [empty, full] = CELL[type - 1], l = cellLimit(project, id, type)
     // Der zweite Antriebsakku warnt wie der erste
@@ -95,6 +95,7 @@ export function equipmentGroups(project: Pick<Project, 'models' | 'equipment'>):
 }
 /** Gültige Antwort auf eine Frage: gespeicherter Wert, sonst die Vorgabe. Zahlen bleiben ganz und in den Grenzen. */
 export function equipmentValue(q: EquipmentQuestion, saved: unknown): string | number {
+  if (q.id === 'receivers' && String(saved) === '3') return '2'   // früher eigene Antwort, wirkte gleich
   if (q.options) return q.options.some((o) => o.value === String(saved)) ? String(saved) : q.initial
   const x = saved === undefined || saved === '' ? NaN : Number(saved)
   return Number.isFinite(x) ? Math.min(q.max ?? Infinity, Math.max(q.min ?? -Infinity, Math.round(x))) : q.initial

@@ -95,6 +95,10 @@ function funkeLayout(models, values, equipment = {}) {
   for (const v of values) { const r = K.addPreset(p, p.pages[p.pages.length - 1].id, v); p = r.project ?? r }
   return K.layoutLua(p)
 }
+function listenLayout() {
+  const p = K.addTile({ ...K.newProject('T'), models: ['electric'] }, null, 'flights', 'list').project
+  return K.layoutLua(['usedMah', 'current', 'flightTime'].reduce((q, v) => { const r = K.addPreset(q, q.pages.at(-1).id, v); return r.project ?? r }, p))
+}
 const funke = (name, ...mehr) => execFileSync(LUA, [fileURLToPath(new URL(`./lua/${name}.lua`, import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url)), ...mehr], { encoding: 'utf8' }).trim()
 test('Turbinen-Sensoren entstehen von selbst, fehlende Sensoren werden laufend gesucht', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   const jet = (e) => funkeLayout(['jet'], ['turbineRpm', 'egt', 'fuelPct', 'ecuBattery', 'turbineState'], e)
@@ -129,7 +133,7 @@ for (const [fall, m, values, ausr] of [
   ['neustart', ['glider'], ['flightTime', 'altitudeMax', 'engineTime'], { gliderKind: '2' }], ['vorlauf', ['glider'], ['flightTime', 'altitudeMax', 'current', 'energy'], { gliderKind: '2' }], ['schnell', ['electric'], ['altitudeMax', 'current', 'usedMah'], {}],
   ['anker', ['electric'], ['batteryPct', 'usedMah', 'energy', 'flightTime'], {}], ['gps', ['electric'], ['altitude'], {}], ['stumm', ['gas'], ['fuelPct', 'rpm'], { gasTank: 1000 }], ['stumm2', ['glider'], ['thermalGain', 'altitudeMax', 'flightTime'], {}],
   ['neuwidget', ['electric'], ['batteryPct', 'signalPct'], {}], ['zweilayouts', ['electric'], ['batteryPct', 'signalPct'], {}], ['leer', ['gas'], ['fuelPct', 'rpm'], { gasTank: 1000 }],
-  ['erstmenue', ['electric'], ['batteryPct', 'current', 'throttle'], {}], ['zweizaehler', ['gas'], ['fuelPct', 'fuelUsed', 'rpm'], { gasTank: 1000 }], ['zweitakt', ['electric'], ['usedMah', 'flights', 'current'], {}], ['akkumenue', ['electric'], ['cellVoltage', 'packVoltage', 'usedMah'], { capacity: 2200 }],
+  ['erstmenue', ['electric'], ['batteryPct', 'current', 'throttle'], {}], ['zweizaehler', ['gas'], ['fuelPct', 'fuelUsed', 'rpm'], { gasTank: 1000 }], ['zweitakt', ['electric'], ['usedMah', 'flights', 'current'], {}], ['zaehler', ['glider'], ['flightTime', 'flights', 'altitudeMax', 'engineTime'], { gliderKind: '2' }], ['wuerfe', ['dlg'], ['launches', 'launchBest', 'flightTime', 'flights'], {}], ['akkumenue', ['electric'], ['cellVoltage', 'packVoltage', 'usedMah'], { capacity: 2200 }],
   ['fotos', ['electric'], ['signalPct'], {}], ['boden', ['electric'], ['current', 'packVoltage', 'flightTime'], {}], ['tippen', ['electric'], ['signalPct'], {}]])
   test(`Prüfbefund bleibt behoben: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
     // Der Zähler «flights» gehört auch ohne Flugliste dazu
@@ -142,7 +146,7 @@ for (const [fall, m, values, ausr] of [
       p = { ...p, pages: p.pages.slice(1) }
     }
     if (fall === 'akkumenue') p = K.addTile(p, p.pages[0].id, 'cellVoltage', 'cells').project
-    assert.equal(funke('befunde', fall, K.layoutLua(p), ...(['zweizaehler', 'zweitakt'].includes(fall) ? [funkeLayout(['electric'], ['current', 'packVoltage'])] : [])), 'gut')
+    assert.equal(funke('befunde', fall, K.layoutLua(p), ...(['zweizaehler', 'zweitakt', 'wuerfe'].includes(fall) ? [funkeLayout(['electric'], ['current', 'packVoltage'])] : fall === 'zaehler' ? [listenLayout()] : [])), 'gut')
   })
 test('Widget-Menü: nur Zeilen, mit denen Layout und Modell etwas anfangen', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   const menue = (m, v, e) => funke('befunde', 'menue', funkeLayout(m, v, e)).split('|')

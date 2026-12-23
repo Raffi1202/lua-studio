@@ -92,7 +92,7 @@ local function liesDatei(pfad, laenge)               -- laenge: so viele Zeichen
 end
 
 -- Rückgabe true, wenn die Sensoren schon gesucht oder von Hand gesetzt sind (sonst sucht das Lua selbst)
-function M.lies(w, neu)
+function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, der noch nicht auf der Karte ist
   local c, da, eigen = { teiler = 1 }, false, nil
   w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa, w.leerF = c, {}, "", 0, nil, {}
   if storage and storage.read and not neu then
@@ -115,7 +115,7 @@ function M.lies(w, neu)
     end
   end
   w.pfad = M.pfad()
-  local text = liesDatei(w.pfad) or liesDatei(w.pfad .. ".neu")
+  local text = ersatz or liesDatei(w.pfad) or liesDatei(w.pfad .. ".neu")
   if text then
     local Z = {}
     for k, v in text:gmatch("([%w_]+)=([^\r\n]*)") do Z[k] = v end

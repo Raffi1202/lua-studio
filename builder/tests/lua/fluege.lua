@@ -16,7 +16,7 @@ local W, FL, SP, TU = dofile(ordner .. "/werte.lua"), dofile(ordner .. "/fluege.
 local function gleich(a, b, was) if type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1e-6 then return end assert(a == b, was .. ": " .. tostring(a) .. " statt " .. tostring(b)) end
 local function q(x) local s = { x = x } function s:name() return "S" end function s:value() return self.x end function s:category() return 3 end function s:state() return true end return s end
 local function neu(werte, cols, equipment)
-  local w = { cfg = {}, dauer = {}, D = {}, L = { equipment = equipment or {}, values = {}, rules = {}, alarms = {}, pages = { { tiles = { { view = "list", cols = cols } } } } },
+  local w = { zaehle = function(w, k) w.dauer[k] = (w.dauer[k] or 0) + 1 end, stand = function(w) return w.dauer end, cfg = {}, dauer = {}, D = {}, L = { equipment = equipment or {}, values = {}, rules = {}, alarms = {}, pages = { { tiles = { { view = "list", cols = cols } } } } },
     um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true, rssiAuto = 0, pfad = "daten/test.txt", zeit = 0 }
   for _, id in ipairs(werte) do w.L.values[id] = {} w.D[id] = { m = {}, n = 0, summe = 0, v = w.L.values[id] } end
   w.A = W.ausruestung(w)

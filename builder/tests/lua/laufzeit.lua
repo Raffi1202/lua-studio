@@ -12,7 +12,7 @@ local W, A, Z = dofile(ordner .. "/werte.lua"), dofile(ordner .. "/alarm.lua"), 
 local function neu(cfg, werte, regeln, equipment)
   local L = { equipment = equipment or {}, values = {}, rules = regeln or {}, alarms = {}, colors = { warn = 1, alarm = 2 } }
   for id in pairs(L.rules) do L.alarms[#L.alarms + 1] = id end
-  local w = { cfg = cfg, dauer = {}, D = {}, L = L, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true }
+  local w = { zaehle = function(w, k) w.dauer[k] = (w.dauer[k] or 0) + 1 end, stand = function(w) return w.dauer end, cfg = cfg, dauer = {}, D = {}, L = L, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true }
   for id, v in pairs(werte) do L.values[id] = v w.D[id] = { m = {}, n = 0, summe = 0, v = v } end
   w.A = W.ausruestung(w)
   return w

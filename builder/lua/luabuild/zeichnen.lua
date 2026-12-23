@@ -142,6 +142,12 @@ end
 local KEIN = "--"
 Z.KEIN = KEIN
 local function komma(t, de) if de then return (t:gsub("%.", ",")) end return t end
+-- Genau in der Mitte (1312,5) rundet Ethos zur geraden Zahl, der Builder von 0 weg: überall wie im Builder
+local function gerundet(x, d)
+  local g = 10 ^ d
+  if x * 8 % 1 == 0 and (x < 0 and -x or x) * g % 1 == 0.5 then x = x + (x < 0 and -0.01 or 0.01) / g end
+  return fmt("%." .. d .. "f", x)
+end
 local function einheit(v, de) if not de and v.ue then return v.ue end return v.u or "" end
 local function wert(v, x, de)
   if x == nil then return KEIN end
@@ -149,7 +155,7 @@ local function wert(v, x, de)
     local s = max(0, floor(x + 0.5))
     return fmt("%d:%02d", s // 60, s % 60)
   end
-  return komma(fmt("%." .. (v.d or 0) .. "f", x - (v.ab or 0)), de)   -- ab: dBm-Sensoren rechnen intern um 120 höher
+  return komma(gerundet(x - (v.ab or 0), v.d or 0), de)   -- ab: dBm-Sensoren rechnen intern um 120 höher
 end
 local function mitEinheit(vor, v, x, de)
   if x == nil then return vor .. KEIN end
@@ -371,7 +377,7 @@ local function zellen(P, F, g, liste, plaetze, gestapelt, aus)
     kasten(P, cx - bw / 2, y, bw, bh, 2, C.track)
     if c then
       kasten(P, cx - bw / 2 + 2, y + 2 + (bh - 4) * (1 - c.teil), bw - 4, (bh - 4) * c.teil, 1, c.farbe)
-      if tx > 0 then text(P, F, cx, y + bh + 3 + tx * 0.4, komma(fmt("%.2f", c.u), g.de), 15, C.text, 1, schritt - 2) end
+      if tx > 0 then text(P, F, cx, y + bh + 3 + tx * 0.4, komma(gerundet(c.u, 2), g.de), 15, C.text, 1, schritt - 2) end
     end
   end
 end
@@ -697,7 +703,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     local a, b
     for _, y in ipairs(diff and liste or NICHTS) do if y then a, b = min(a or y, y), max(b or y, y) end end
     if a then
-      zeile[1] = art == "cells" and "Δ " .. komma(fmt("%.2f", b - a), de) .. " V" or fmt("Diff %d °C", floor(b - a + 0.5))
+      zeile[1] = art == "cells" and "Δ " .. komma(gerundet(b - a, 2), de) .. " V" or fmt("Diff %d °C", floor(b - a + 0.5))
     end
     for _, s in ipairs(stats) do zeile[#zeile + 1] = STAT[s] .. " " .. wert(v, m[s], de) end
     local function schreib(von, bis, hoch)

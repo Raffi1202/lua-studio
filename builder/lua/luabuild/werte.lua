@@ -252,7 +252,8 @@ function M.anpassen(w)
   local typ, art, Z = c.akkuart or 0, e.cellType or e.type or 1, nil
   if typ > 0 and typ ~= art then
     Z = ZELLE[typ]
-    bereich("cellVoltage", Z[1], Z[2])
+    local b = typ == 1 and e.lipo or Z             -- LiPo: der Bereich der Modellart, wie im Builder
+    bereich("cellVoltage", b[1], b[2])
     for t in pairs(o.t) do t.scale = { Z[3], Z[4] } end
     if o.r then r.warns[1].at, r.alarm.at = r.types[typ][1], r.types[typ][2] end
   end
@@ -582,7 +583,8 @@ function M.lesen(w, now, dt)
     w.zeit = (w.zeit or 0) + dt
     if not w.gezaehlt and w.zeit >= (treibt == "dlg" and 1 or 30) then   -- beim Wurfgleiter zählt jeder Wurf
       w.gezaehlt = true
-      d.fluege, w.dateiOffen = (d.fluege or 0) + 1, true
+      w.zaehle(w, "fluege")
+      w.dateiOffen = true
       if treibt == "segler" then w.SEGL.sichern(w, now, w.zeit) end   -- damit er nach einem Neustart als gezählt gilt
     end
   end

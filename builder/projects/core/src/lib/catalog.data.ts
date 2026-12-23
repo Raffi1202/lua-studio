@@ -4076,15 +4076,8 @@ export const RECEIVER_EQUIPMENT: readonly EquipmentQuestion[] = [
    {
     "value": "2",
     "name": {
-     "de": "2",
-     "en": "2"
-    }
-   },
-   {
-    "value": "3",
-    "name": {
-     "de": "3",
-     "en": "3"
+     "de": "2 oder mehr",
+     "en": "2 or more"
     }
    }
   ],

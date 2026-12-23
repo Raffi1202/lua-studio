@@ -167,7 +167,7 @@ const equipment = {
 // Laut Ethos-Handbuch meldet je Band nur der gerade aktive Empfänger. Band, Anzahl und ein zweites Modul sind darum getrennte Fragen.
 const receiver = [
   { id: 'band', name: t('Funkband', 'Radio band'), kind: 'choice', initial: '24', options: opt([['24', '2,4 GHz', '2.4 GHz'], ['900', '900 MHz'], ['24+900', '2,4 GHz und 900 MHz', '2.4 GHz and 900 MHz']]), legacy: {} },
-  { id: 'receivers', name: t('Anzahl Empfänger', 'Number of receivers'), kind: 'choice', initial: '1', options: opt([['1', '1'], ['2', '2'], ['3', '3']]), legacy: {} },
+  { id: 'receivers', name: t('Anzahl Empfänger', 'Number of receivers'), kind: 'choice', initial: '1', options: opt([['1', '1'], ['2', '2 oder mehr', '2 or more']]), legacy: {} },
   { id: 'externalModule', name: t('Zusätzlich externes Modul mit eigenem Empfänger', 'Additional external module with its own receiver'), kind: 'choice', initial: 'no', options: opt([['no', 'nein', 'no'], ['yes', 'ja', 'yes']]), legacy: {} },
 ]
 

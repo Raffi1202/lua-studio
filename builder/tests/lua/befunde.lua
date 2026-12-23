@@ -149,6 +149,34 @@ elseif fall == "zweitakt" then                     -- zwei Widgets im selben Mod
   H.menue(a)("Verbrauch, Flugzeit, Min/Max").knopf.press() for _, k in ipairs(H.dialog.buttons) do if k.label == "Auf 0" then k.action() end end lauf({ a, b }, 8) gleich(a.D.usedMah.x, 0, "nach «Auf 0»")
   H.menue(a)("Strom").setze(nil) lauf({ a, b }, 5) b.dateiOffen = true lauf({ a, b }, 5) assert(H.dateien["daten/a.txt"]:find("leer=strom"), "geleertes Feld fehlt in der Datei") a, b = nil, nil
   H.aus() H.kern() a = H.start(c, true) a.layout = "lb-1" lauf({ a }, 8) gleich(a.D.usedMah.x, 0, "nach dem Neustart")
+elseif fall == "zaehler" then                      -- verschiedene Layouts im selben Modell: der Zähler sinkt nie, ein Flug zählt einmal, auch bei Einstieg, Layoutwechsel und Schreibfehler
+  local strom, v, mah = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0), H.q("Pack", 0x0210, 2, UNIT_VOLT, 12), H.q("Verbrauch", 0x0B60, 2, UNIT_MILLIAMPERE_HOUR, 0)
+  H.liste = { vfr, strom, v, mah, alt, vs } H.dateien["layouts/lb-2.lua"] = arg[4] math.randomseed(3)
+  local C = { strom = strom, uGes = v, mah = mah, vfr = vfr, hoehe = alt, vario = vs }
+  local function neu(l) local y = H.start(C, true) y.layout = l return y end
+  local function lauf(ws, s, je) local e, t0 = H.t + s, H.t while H.t < e do H.t, H.uhr = H.t + 0.05, H.uhr + 0.05 if je then je(H.t - t0) end for _, y in ipairs(ws) do if math.random() < 0.8 then H.K.wecke(y) end end end end
+  local function datei(k) return tonumber((H.dateien["daten/a.txt"] or ""):match("d_" .. k .. "=(%d+)")) end
+  -- Segler (jeder Start ein Flug) neben Elektro (ein Flug je Akku)
+  local a, b = neu("lb-1"), neu("lb-2") lauf({ a, b }, 10)
+  for n = 1, 6 do
+    local m = n % 3 == 1 and 35 or 12
+    strom.x, vs.x = 20, 5 lauf({ a, b }, m, function(z) alt.x = z * 5 end) strom.x, vs.x = 0, -2 local h = alt.x lauf({ a, b }, h / 2, function(z) alt.x = h - 2 * z end) alt.x, vs.x = 0, 0 lauf({ a, b }, 20)
+    gleich(datei("fluege"), n, "Datei nach Flug " .. n) gleich(a.dauer.fluege, n, "Segler") gleich(b.dauer.fluege, n, "Elektro")
+    if n % 3 == 0 then H.tele.x = 0 lauf({ a, b }, 35) H.tele.x = 1 lauf({ a, b }, 8) end
+  end
+  -- ein Widget mit Flugliste kommt mitten im Flug dazu
+  a, b = nil, nil H.aus() H.dateien["daten/a.txt"], H.dateien["daten/a-fluege.txt"] = nil, nil H.kern() a = neu("lb-1") a.cfg.hoehe, a.cfg.vario = nil, nil a.layout = "lb-2" lauf({ a }, 10) strom.x = 20 lauf({ a }, 45)
+  b = neu("lb-2") lauf({ a, b }, 60) strom.x = 0 lauf({ a, b }, 12) gleich(datei("fluege"), 1, "Einstieg im Flug") gleich(#b.fl.liste, 1, "Einträge")
+  -- Karte schreibt beim Modellwechsel nicht: nachholen, sobald sie wieder geht
+  local o, kaputt = io.open, true io.open = function(q, art) if kaputt and art == "w" then return nil end return o(q, art) end
+  H.tele.x = 0 lauf({ a, b }, 35) H.tele.x = 1 lauf({ a, b }, 8) strom.x = 20 lauf({ a, b }, 40) strom.x = 0 lauf({ a, b }, 5) H.modell = "b" H.K.lies(a) H.K.lies(b) lauf({ a, b }, 3) gleich(datei("fluege"), 1, "noch nicht geschrieben")
+  kaputt = false lauf({ a, b }, 25) io.open = o gleich(datei("fluege"), 2, "nachgeholt")
+elseif fall == "wuerfe" then                       -- zweites Widget wechselt im Menü auf das DLG-Layout: Starts und Bestwurf bleiben
+  H.dateien["layouts/lb-1.lua"] = arg[3]:gsub("^%-%- Lua Builder: [^\n]*", "-- Lua Builder: Wurf") H.dateien["layouts/lb-2.lua"] = arg[4] H.liste = { vfr, alt, vs } local C = { vfr = vfr, hoehe = alt, vario = vs }
+  local a, b = H.start(C, true), H.start(C, true) a.layout, b.layout = "lb-1", "lb-2" H.lauf({ a, b }, 10)
+  local function wurf(h) vs.x = 18 H.lauf({ a, b }, 3, function(z) alt.x = z * h / 3 end) vs.x = -2 H.lauf({ a, b }, 26, function(z) alt.x = h - h / 26 * z end) alt.x, vs.x = 0, 0 H.lauf({ a, b }, 12) end
+  for _ = 1, 4 do wurf(60) end local f = H.menue(b)("Layout") for _, l in ipairs(f.wahl) do if l[1] == "Wurf" then f.setze(l[2]) end end H.lauf({ a, b }, 10)
+  gleich(b.layout, "lb-1", "Layout") gleich(b.D.launches.x, 4, "Starts im zweiten Widget") nah(b.D.launchBest.x, 60, 2, "Bestwurf") wurf(40) gleich(a.D.launches.x, 5, "Starts") gleich(b.D.launches.x, 5, "Starts") nah(b.D.launchBest.x, 60, 2, "Bestwurf bleibt")
 elseif fall == "zweilayouts" then                  -- zwei Widgets im selben Modell: jedes behält sein Layout, die Angaben gelten für beide
   H.dateien["layouts/lb-2.lua"] = arg[3]:gsub("^%-%- Lua Builder: [^\n]*", "-- Lua Builder: Zwei") H.liste = { vfr }
   local a, b = H.start(), H.start() local function waehle(z, n) local f = H.menue(z)("Layout") for i, l in ipairs(f.wahl) do if l[1] == n then f.setze(l[2]) end end end

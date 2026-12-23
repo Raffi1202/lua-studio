@@ -648,7 +648,7 @@ test('ZIP trägt das Datum des Exports', () => {
 
 test('Akkuart im Widget-Menü: dieselben Grenzen, die der Builder mit dieser Akkuart setzt', () => {
   const frage = { electric: ['batteryType'], heli: ['heliBatteryType'], glider: ['gliderBatteryType', 'rxPack'] }
-  for (const models of [['electric'], ['heli'], ['glider'], ['electric', 'heli'], ['heli', 'electric'], ['glider', 'heli'], ['glider', 'electric'], ['gas', 'heli']]) for (const kind of models.includes('glider') ? ['1', '2'] : ['1']) {
+  for (const models of [['electric'], ['heli'], ['glider'], ['electric', 'heli'], ['heli', 'electric'], ['glider', 'heli'], ['glider', 'electric'], ['gas', 'heli'], ['jet', 'heli'], ['dlg', 'heli'], ['jet', 'electric'], ['dlg', 'glider']]) for (const kind of models.includes('glider') ? ['1', '2'] : ['1']) {
     const p0 = { ...K.newProject('T'), models, equipment: { gliderKind: kind } }, l = K.cellLimits(p0), first = models.find((m) => K.valueDef('cellVoltage').models.includes(m)), sail = first === 'glider' && kind === '1'
     for (let t = 1; t <= 5; t++) {
       const q = sail ? 'rxPack' : ['batteryType', 'heliBatteryType', 'gliderBatteryType'].find((x) => K.equipmentQuestions(p0).some((y) => y.id === x)); if (!q) continue
@@ -657,4 +657,9 @@ test('Akkuart im Widget-Menü: dieselben Grenzen, die der Builder mit dieser Akk
     }
   }
   assert.ok(!K.layoutLua(K.setAlarm({ ...K.newProject('T'), models: ['electric'] }, K.alarmRule({ ...K.newProject('T'), models: ['electric'] }, 'cellVoltage'))).includes('types='), 'eigene Grenzen bleiben')
+})
+
+test('Anzahl Empfänger: «3» aus älteren Projekten gilt als «2 oder mehr»', () => {
+  const q = K.equipmentQuestions({ models: ['electric'], equipment: {} }).find((x) => x.id === 'receivers')
+  assert.deepEqual(q.options.map((o) => o.value), ['1', '2']); assert.deepEqual([K.equipmentValue(q, '3'), K.equipmentValue(q, 3), K.equipmentValue(q, '2'), K.equipmentValue(q, undefined)], ['2', '2', '2', '1'])
 })

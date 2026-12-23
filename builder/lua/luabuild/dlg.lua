@@ -88,7 +88,8 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
     if f then if f.w then wurfEnde(w, f) end ende = f.landT gelandet(w, f, ende) end
     f, neu, sch = { t = 0, w = { peak = h, t = 0 }, ruhig = 0 }, true, 0
     t.f = f
-    d.starts, w.dateiOffen = (d.starts or 0) + 1, true
+    w.zaehle(w, "starts")
+    w.dateiOffen = true
     zeit = 0
     -- Die Zielzeit gilt ab dem Wurf und bleibt, bis sie geflogen ist; nach drei Treffern gibt es keine mehr
     if azAn and (t.treffer or 0) < 3 then

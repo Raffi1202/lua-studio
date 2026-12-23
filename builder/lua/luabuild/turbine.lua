@@ -286,7 +286,8 @@ function M.lesen(w, now, dt, s, setze)
     if art == 1 then rest = v.ml elseif art == 2 and tank then rest = max(0, tank - v.ml) end
   end
   if v.proz == nil and rest and tank and t.R[1].proz_t == nil and not w.aus.tProz then v.proz = max(0, min(100, rest / tank * 100)) end
-  if rest == nil and v.proz and tank and t.R[1].ml_t == nil and not w.aus.tMl then rest = v.proz * tank / 100 end
+  -- ml ohne Angabe, ob Rest oder Verbrauch (Xicoy, Swiwin): dann aus den %
+  if rest == nil and v.proz and tank and (t.R[1].ml_t == nil or art == nil) and not w.aus.tMl then rest = v.proz * tank / 100 end
   -- Fluss aus der Änderung der ml, wenn die ECU keinen sendet: Zeit zwischen zwei Wertwechseln, geglättet
   local x, fl = rest, t.fl
   if v.fluss == nil and x and t.g == 3 then
@@ -337,7 +338,7 @@ function M.lesen(w, now, dt, s, setze)
     t.tZaehl = now
     if not t.gezaehlt and g == 3 and t.zeit >= LAUF_S then
       t.gezaehlt, w.dateiOffen = true, true
-      w.dauer.laeufe = (w.dauer.laeufe or 0) + 1
+      w.zaehle(w, "laeufe")
     end
   elseif g == 1 or g == 4 then
     -- Fehler beim Start oder im Lauf: Ansage und rote Alarmleiste bis zum nächsten Start (wie Jet). Ein alter Fehlercode
