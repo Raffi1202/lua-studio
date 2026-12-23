@@ -140,6 +140,7 @@ for (const [fall, models, values, ausr] of [
     ['hybrid', mitListe(['electric', 'gas'], ['current', 'engineState', 'fuelPct', ...F], { gasTank: 1000 })], ['electricturbine', mitListe(['electric', 'jet'], ['current', 'turbineState', 'turbineRpm', ...F])],
     ['durchhybrid', mitListe(['electric', 'gas'], ['current', 'engineState', ...F], { gasTank: 1000 })], ['durchturbine', mitListe(['electric', 'jet'], ['current', 'turbineState', ...F])],
     ['rollhybrid', mitListe(['electric', 'gas'], ['current', 'engineState', ...F], { gasTank: 1000 })], ['rollturbine', mitListe(['electric', 'jet'], ['current', 'turbineState', ...F])],
+    ['ersthybrid', mitListe(['electric', 'gas'], ['current', 'engineState', ...F], { gasTank: 1000 })], ['erstturbine', mitListe(['electric', 'jet'], ['current', 'turbineState', ...F])],
     ['tausch', funkeLayout(['gas'], ['cylinder1', 'cylinder2', 'rpm', 'fuelPct'], { gasTank: 1000, cylinders: '2' })],
     ['segler', mitListe(['glider', 'jet'], ['altitude', 'turbineState', 'turbineRpm', ...F])], ['jet', funkeLayout(['jet'], ['turbineState', 'turbineRpm', 'throttle', ...F])]])
     test(`Sensoren kommen zurück, Flüge mit mehreren Antrieben: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('rueckkehr', a, fall, ...(b ? [b] : [])), 'gut') })

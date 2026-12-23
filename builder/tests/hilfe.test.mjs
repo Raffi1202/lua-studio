@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { HELP, VALUES, MODEL_TYPES, equipmentGroups, helpFor, searchHelp, tileHelp, viewsFor, newProject, presetsOf } from '../dist/core/fesm2022/lua-builder-core.mjs'
 
 const alle = HELP.flatMap((c) => c.entries), ids = alle.map((e) => e.id)
@@ -34,4 +35,14 @@ test('jede Zeile im Widget-Menü der Funke ist erklärt', () => {
   assert.ok(bereiche.length > 5, bereiche.length); for (const [, d, e] of bereiche) { assert.ok(titel('de').includes(d), d); assert.ok(titel('en').includes(e), e) }
   const namen = [...sens.matchAll(/= \{ "([^"]+)", "([^"]+)" \}/g)].map((m) => [m[1], m[2]])
   assert.ok(namen.length > 35, namen.length); for (const [d, e] of namen) { assert.ok(text.sensors.de.includes(d), d); assert.ok(text.sensors.en.includes(e), e) }
+})
+test('Bilder im Wiki: in beiden Sprachen da, jeder Rahmen erklärt und im Bild', () => {
+  const ordner = new URL('../projects/ui/hilfe/', import.meta.url), liste = JSON.parse(readFileSync(new URL('bilder.json', ordner), 'utf8'))
+  const quelle = stripTypeScriptTypes(readFileSync(new URL('../projects/ui/src/lib/help-pictures.ts', import.meta.url), 'utf8')).replace(/^export /gm, ''), bilder = new Function(quelle + '\nreturn HELP_FIGURES')()
+  const benutzt = new Set()
+  for (const [id, l] of Object.entries(bilder)) { assert.ok(ids.includes(id), id); for (const f of l) { const b = liste[f.picture]; assert.ok(b, f.picture); benutzt.add(f.picture)
+    for (const s of ['de', 'en']) { assert.equal(b[s].length, f.notes.length, f.picture); assert.ok(f.notes.every((n) => n[s].trim())); for (const [x, y, w, h] of b[s]) assert.ok(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 100 && y + h <= 100, `${f.picture} ${s}`)
+      const d = readFileSync(new URL(`${s}/${f.picture}.webp`, ordner)); assert.equal(d.toString('latin1', 8, 12), 'WEBP') } } }
+  assert.deepEqual([...benutzt].sort(), Object.keys(liste).sort())
+  for (const s of ['de', 'en']) assert.deepEqual(readdirSync(new URL(s + '/', ordner)).sort(), Object.keys(liste).map((n) => n + '.webp').sort())
 })

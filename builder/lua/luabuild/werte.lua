@@ -583,9 +583,11 @@ function M.lesen(w, now, dt)
   -- oder Verbrenner läuft oder das Modell abhebt; er zählt dann ab dem ersten Start. Rollen mit dem Elektromotor gehört noch zum alten.
   if kombi and tele then
     if not an then if (w.ruheT or 0) >= 10 then w.start = nil end   -- kurz vom Gas beim Rollen: der erste Start gilt weiter
-    elseif not w.anVor and w.ruhe and not w.start and (w.zeit or 0) > 0 and (w.gezaehlt or (w.ruheT or 0) >= 10) then w.start = { zeit = w.zeit, lz = w.gs and w.gs.lz, flug = w.gs and w.gs.flug, t = now } end
+    elseif not w.anVor and w.ruhe and not w.start then w.start = { zeit = w.zeit or 0, lz = w.gs and w.gs.lz, flug = w.gs and w.gs.flug, t = now } end
     local v = w.start
-    if v and (turbo or treibt == "gas" and w.gs.lauf or hoehe and hoehe - (w.hStart or hoehe) > 15) then
+    local los = v and (turbo or treibt == "gas" and w.gs.lauf or hoehe and hoehe - (w.hStart or hoehe) > 15)
+    if los and v.zeit == 0 then w.start = nil         -- der allererste Start: das Rollen davor gehört schon zu diesem Flug
+    elseif los then
       local z, tz, tg = (w.zeit or 0) - v.zeit, turbo and (w.tu.zeit or 0) - (w.tu.vorher or 0) or 0, turbo and w.tu.gezaehlt or nil
       local lz, fl = w.gs and w.gs.lz - v.lz, w.gs and w.gs.flug - v.flug
       neuerFlug(w, v.zeit)                         -- der alte Eintrag endet, wo er am Boden stand
@@ -594,7 +596,7 @@ function M.lesen(w, now, dt)
       if w.gs then w.gs.lz, w.gs.flug = lz, fl end
     end
     -- bis das feststeht, bleibt der Eintrag des vorigen Flugs stehen (fluege.lua)
-    w.vorstart = w.start ~= nil and w.gezaehlt and (hoehe ~= nil or now - w.start.t < 30) or nil
+    w.vorstart = w.start ~= nil and w.start.zeit > 0 and w.gezaehlt and (hoehe ~= nil or now - w.start.t < 30) or nil
   end
   local motorzeit
   if w.sg then

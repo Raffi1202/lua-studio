@@ -81,6 +81,15 @@ elseif fall == "rollhybrid" or fall == "rollturbine" then        -- Rollen mit G
   rollen() an(true) lauf(60, 100) an(false) lauf(20, -100) for i = 1, 40 do alt.x = i % 2 * 2 H.lauf(W, 1, je) end alt.x = 0 flug("Antrieb 2 nach Gaspausen", 3, 70, 60)
   strom(40) lauf(70, 100) flug("nach unruhiger Höhe", 4, 70, 0)
   neustart() lauf(20) strom(0) lauf(20, -100) lauf(40) strom(40) lauf(60, 80) flug("Boden nach Neustart in der Luft", 5, 60, 0)
+elseif fall == "ersthybrid" or fall == "erstturbine" then        -- langes Rollen mit Gaspause vor dem ersten Flug und nach einem Akkuwechsel ergibt keinen zweiten Flug
+  local an = fall == "ersthybrid" and motor or turbine
+  HAT = fall == "erstturbine"
+  if HAT then mit(escU, escI) else mit(escU, escI, mrpm, fluss) end
+  W = { H.start() } lauf(20)
+  strom(10) lauf(35) strom(0) lauf(3) strom(40) lauf(60, 100) strom(0) lauf(20, -100) lauf(40) flug("35 s Rollen, dann Flug", 1, 95, 0)
+  strom(10) lauf(20) strom(0) lauf(3) strom(10) lauf(20) strom(0) lauf(3) an(true) lauf(60, 100) an(false) lauf(20, -100) lauf(40) flug("zweimal Rollen, dann Antrieb 2", 2, 100, 60)
+  H.gleich(#W[1].fl.liste, 2, "Einträge") H.nah(W[1].fl.liste[1]["flightTime.last"], 95, 2, "Flug 1 bleibt")
+  H.tele.an = false lauf(60) H.tele.an = true lauf(30) strom(10) lauf(35) strom(0) lauf(3) strom(40) lauf(60, 100) strom(0) lauf(20, -100) lauf(40) H.gleich(x("flights"), 3, "nach Akkuwechsel Flüge") H.nah(x("flightTime"), 95, 2, "nach Akkuwechsel Flugzeit")
 elseif fall == "tausch" then                                     -- zwei Widgets, von Hand verkehrt herum zugewiesen: bleibt, auch wenn ein Sensor dazukommt
   local function t(p, v) return q("Temp1", 0x0400, p, UNIT_CELSIUS, v) end
   local a, b = t(8, 101), t(9, 102)

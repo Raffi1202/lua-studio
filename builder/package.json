@@ -10,7 +10,8 @@
   "scripts": {
     "daten": "node tools/katalog-erzeugen.mjs",
     "kern": "ng build core",
-    "oberflaeche": "ng build ui",
+    "hilfebilder": "node tools/hilfebilder-erzeugen.mjs",
+    "oberflaeche": "npm run hilfebilder && ng build ui",
     "laufzeit": "node tools/laufzeit-erzeugen.mjs",
     "programm": "npm run laufzeit && ng build app",
     "bauen": "npm run kern && npm run oberflaeche && npm run programm",

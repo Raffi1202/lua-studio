@@ -1,4 +1,4 @@
-# Baut den Lua Builder für Windows (EXE) und Mac (DMG) und legt sie als ZIP mit Anleitung bei diesem Lauf ab (Actions › Bauen › Lauf › Artifacts).
+# Baut den Lua Builder für Windows (EXE) und Mac (DMG) und legt sie als ZIP bei diesem Lauf ab (Actions › Bauen › Lauf › Artifacts).
 # Nur von Hand: Actions › Bauen › Run workflow. Es entsteht kein Release und kein Tag.
 name: Bauen
 
@@ -30,10 +30,10 @@ jobs:
       - run: npm run bauen
       - run: node --test tests/kern.test.mjs tests/hilfe.test.mjs tests/uebersetzung.test.mjs
       - run: node tools/programm-packen.mjs ${{ matrix.ziel }}
-      - name: ZIP mit Anleitung
+      - name: ZIP je System
         run: |
           mkdir -p ../ablage && v=$(node -p "require('./package.json').version")
-          packen() { cp "dist-programm/fertig/Lua-Builder-$v-$1" "anleitung/Lua Builder - Anleitung.pdf" ../ablage/ && (cd ../ablage && zippen "Lua Builder $v - $2.zip" "Lua-Builder-$v-$1" "Lua Builder - Anleitung.pdf" && rm "Lua-Builder-$v-$1" *.pdf); }
+          packen() { cp "dist-programm/fertig/Lua-Builder-$v-$1" ../ablage/ && (cd ../ablage && zippen "Lua Builder $v - $2.zip" "Lua-Builder-$v-$1" && rm "Lua-Builder-$v-$1"); }
           zippen() { if [ "$RUNNER_OS" = Windows ]; then 7z a -tzip "$@"; else zip -q "$@"; fi; }
           if [ "$RUNNER_OS" = Windows ]; then packen win-x64.exe Windows; else packen mac-arm64.dmg "Mac Apple-Chip"; packen mac-x64.dmg "Mac Intel"; fi
           ls -l ../ablage
