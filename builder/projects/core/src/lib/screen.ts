@@ -1,7 +1,7 @@
 import { contrast } from './colors'
 import type { DrawItem } from './draw'
 import { drawHeader, type HeaderInput } from './header'
-import type { Area, FlightPhase, LastBar, PhaseBar, Project, Screen, Span } from './types'
+import type { Area, FlightPhase, PhaseBar, Project, Screen, Span } from './types'
 
 /** Seitenraster: 24 × 12 Felder unter den Leisten. Darüber liegen weitere Zeilen mit negativer Nummer, zuoberst die der Alarmleiste. */
 export const GRID = { columns: 24, rows: 12 } as const
@@ -101,9 +101,8 @@ export function readScreen(data: unknown, tiles: readonly Area[] = []): Screen |
   const a = span(o['alarmSpan']), alarmSpan = a && a.w < GRID.columns ? { alarmSpan: a } : {}
   // Bis 23.12.2026 stand die Flugphasenleiste fest unter oder neben der Alarmleiste
   if (o['phaseBar'] === true) { const p = span(o['phaseSpan']) ?? FULL, beside = !!a && (a.x + a.w <= p.x || p.x + p.w <= a.x); return { size, ...alarmSpan, top: beside ? 1 : 2, phase: { ...p, y: -2, h: 2 } } }
-  const t = o['top'], need = Math.min(TOP_MAX, Math.max(0, ...tiles.map((x) => -1 - x.y))), top = whole(t) && (t as number) >= need && (t as number) <= TOP_MAX ? (t as number) : need, l = o['last'] as Partial<LastBar> | undefined, was = span(l)
-  const last = was && high(l!.h) && typeof l!.at === 'number' && l!.at >= 0 && l!.at <= 1 ? { last: { ...was, h: l!.h!, at: l!.at, ...(l!.free === true ? { free: true } : {}), ...letters(l!.text) } } : {}
+  const t = o['top'], need = Math.min(TOP_MAX, Math.max(0, ...tiles.map((x) => -1 - x.y))), top = whole(t) && (t as number) >= need && (t as number) <= TOP_MAX ? (t as number) : need
   const p = o['phase'] as Partial<PhaseBar> | undefined, at = span(p), s: Screen = { size, ...alarmSpan, ...(top ? { top } : {}) }
   const phase = at && whole(p!.y) && high(p!.h) && p!.y! >= firstRow(s) && p!.y! + p!.h! <= GRID.rows ? { ...at, y: p!.y!, h: p!.h!, ...letters(p!.text) } : null
-  return phase && ![barAreas(s)[0], ...tiles].some((x) => overlaps(phase, x)) ? { ...s, phase } : { ...s, ...last }
+  return phase && ![barAreas(s)[0], ...tiles].some((x) => overlaps(phase, x)) ? { ...s, phase } : s
 }

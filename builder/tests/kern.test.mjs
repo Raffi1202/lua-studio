@@ -274,10 +274,10 @@ test('Alarm- und Flugphasenleiste: Breite, Lage, gemeinsame Zeile', () => {
   assert.deepEqual(K.readScreen({ size: 'normal', phaseBar: true }), K.showPhase(K.newProject('x'), true).screen)
   assert.deepEqual(K.readScreen({ size: 'normal', phaseBar: true, alarmSpan: { x: 0, w: 12 }, phaseSpan: { x: 12, w: 12 } }), p.screen); assert.deepEqual(K.readScreen({ size: 'compact', phaseBar: false }), { size: 'compact' })
 })
-test('Flugphasenleiste: überall hin, höher, aus und wieder wie vorher', () => {
+test('Flugphasenleiste: überall hin, höher, entfernen und neu einsetzen', () => {
   for (const t of K.TEMPLATES) for (const size of ['normal', 'compact']) {
     const p0 = K.setScreen(K.applyTemplate(K.newProject('x'), t.id), { size }), p = K.showPhase(p0, true), hoch = L(p).phase.y; heil(p); const aus = K.showPhase(p, false); assert.deepEqual([aus.pages, aus.screen.top, aus.screen.phase], [p0.pages, undefined, undefined], t.id); assert.deepEqual(K.showPhase(aus, true), p); heil(aus)
-    const unten = K.placePhase(p, { ...p.screen.phase, y: 10 }); heil(unten); assert.ok(Math.abs(L(unten).phase.y + L(unten).phase.h + 3 - L(unten).h) < 1, 'ganz unten'); assert.deepEqual(K.showPhase(K.showPhase(unten, false), true), unten, 'aus und ein: wieder dort'); assert.deepEqual(K.showPhase(unten, false).pages, p0.pages)
+    const unten = K.placePhase(p, { ...p.screen.phase, y: 10 }); heil(unten); assert.ok(Math.abs(L(unten).phase.y + L(unten).phase.h + 3 - L(unten).h) < 1, 'ganz unten'); assert.deepEqual(K.showPhase(K.showPhase(unten, false), true), p, 'entfernt und neu eingesetzt: wie beim ersten Mal'); assert.deepEqual(K.showPhase(unten, false).pages, p0.pages)
     const oben = K.placePhase(unten, { ...unten.screen.phase, y: K.firstRow(unten.screen) }); heil(oben); assert.ok(Math.abs(L(oben).phase.y - hoch) < 1, 'wieder oben'); assert.deepEqual(oben, p)
     let m = p; for (let n = 0; n < 12; n++) { const x = K.movePhase(m, 1); if (x === m) break; assert.ok(L(x).phase.y > L(m).phase.y); heil(x); m = x } assert.deepEqual(m, unten, 'mit der Taste bis unten')
     for (const f of [p, unten]) for (const h of [1, 3, 6, 2]) { const g = K.setPhaseHeight(f, h); heil(g); assert.equal(g.screen.phase.h, h); assert.deepEqual(K.setPhaseHeight(g, 2), f, `${t.id} ${h}`) }
@@ -361,10 +361,10 @@ test('Beschädigte Leiste: die Kacheln gehen vor; Beispielwerte im Editor lösen
   for (const v of K.VALUES) for (const m of v.models) for (const [a, b] of [[0.2, 0.4], [1.5, 1.2], [1, 1]]) { let q = K.toggleModel(K.newProject('x'), m); const r = K.alarmRule(q, v.id); if (!r || v.states) continue; q = K.setAlarm(q, K.readRule({ value: v.id, below: r.below, warn: v.sample * a, alarm: v.sample * b })); assert.equal(K.levelOf(K.calmSample(q, v), K.alarmRule(q, v.id)), 'ok', `${v.id} ${m}`) }
 })
 
-test('Nachprüfung: Aus/Ein ohne neue Zeilen, Löschen schliesst Zeilen, Empfang nie leer, Zeilen bleiben beim Darstellungswechsel', () => {
-  // Leiste im freien Platz: aus und ein ergibt denselben Stand
-  let p = K.showPhase(K.newProject('x'), true); const wieder = (q) => { const aus = K.readProject(JSON.parse(JSON.stringify(K.showPhase(q, false)))).project; assert.deepEqual(K.showPhase(aus, true).screen, q.screen) }; wieder(p)
-  p = K.placePhase(p, { x: 0, y: 6, w: 24, h: 2 }); assert.equal(p.screen.top ?? 0, 0); wieder(p)
+test('Nachprüfung: Entfernen lässt keine Zeilen zurück, Löschen schliesst Zeilen, Empfang nie leer, Zeilen bleiben beim Darstellungswechsel', () => {
+  // Entfernen lässt nichts zurück
+  let p = K.showPhase(K.newProject('x'), true); assert.deepEqual(K.showPhase(p, false).screen, { size: 'normal' })
+  p = K.placePhase(p, { x: 0, y: 6, w: 24, h: 2 }); assert.equal(p.screen.top ?? 0, 0); assert.deepEqual(K.showPhase(p, false).screen, { size: 'normal' })
   // Kachel neben der Alarmleiste löschen: die zusätzliche Zeile verschwindet
   p = K.applyTemplate(K.newProject('x'), 'electric-sport'); const id = p.pages[0].id
   const extra = { ...p, screen: { ...K.screenOf(p), top: 2 }, pages: [...p.pages, { id: 's2', name: '', tiles: [{ id: 'k9', value: 'current', view: 'number', x: 0, y: -2, w: 8, h: 2 }] }] }

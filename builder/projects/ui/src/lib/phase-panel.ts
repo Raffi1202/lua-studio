@@ -1,0 +1,34 @@
+import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core'
+import { MatButtonModule } from '@angular/material/button'
+import { TranslatePipe } from '@ngx-translate/core'
+import { PHASES_MAX, PHASE_NAME, colorsOf, phasesOf, screenOf, setPhaseText, setPhases, type FlightPhase } from '@lua-builder/core'
+import { BuilderState } from './builder-state'
+import { CARD_STYLES } from './styles'
+
+/** Angaben zur angewählten Flugphasenleiste, aufgebaut wie bei jeder Kachel */
+@Component({
+  selector: 'lb-phase-panel', imports: [MatButtonModule, TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [CARD_STYLES, `:host { display: block; } .line { display: grid; grid-template-columns: 104px 1fr; gap: 8px; align-items: center; padding: 6px 0; font-size: 13px; } .line > span { color: var(--fs-text-secondary, #5A7292); } .row { display: flex; flex-wrap: wrap; gap: 6px; } .chip { padding: 7px 11px; font-size: 13px; } .hint { margin: 6px 0 0; } .top { display: flex; align-items: center; } h3 { border: 0; padding: 0; margin: 0 auto 0 0; } .line.tall { align-items: start; } .line.tall > span { padding-top: 8px; } .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 10px; margin-bottom: 8px; } .phase { display: flex; gap: 6px; align-items: center; min-width: 0; } .phase input[type=color] { width: 38px; height: 30px; padding: 2px; cursor: pointer; } .phase input[type=text] { flex: 1; min-width: 0; width: 100px; padding: 6px 8px; font-size: 13px; } .x { border: 0; background: none; font-size: 16px; cursor: pointer; color: inherit; padding: 4px 8px; }`],
+  template: `@if (bar(); as f) {
+      <div class="top"><h3>{{ 'LuaBuilder.View.phase' | translate }}</h3><button mat-stroked-button type="button" (click)="removed.emit()">{{ 'LuaBuilder.Build.Remove' | translate }}</button></div>
+      <div class="line" role="group" [attr.aria-label]="'LuaBuilder.View.Text' | translate"><span>{{ 'LuaBuilder.View.Text' | translate }}</span><div class="row">@for (t of texts; track t.x) { <button type="button" class="chip" [class.on]="(f.text ?? 1) === t.x" [attr.aria-pressed]="(f.text ?? 1) === t.x" (click)="text(t.x)">{{ 'LuaBuilder.View.' + t.name | translate }}</button> }</div></div>
+      <div class="line tall" role="group" [attr.aria-label]="'LuaBuilder.View.Phases' | translate"><span>{{ 'LuaBuilder.View.Phases' | translate }}</span><div><div class="list">
+        @for (p of phases(); track $index; let i = $index) { <div class="phase"><input type="color" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.Alarms.Color' | translate)" [value]="p.color ?? green()" (input)="phase(i, { color: $any($event.target).value })" /><input type="text" [attr.aria-label]="('LuaBuilder.View.PhaseName' | translate) + ' ' + (i + 1)" [attr.maxlength]="nameMax" [value]="p.name" (change)="rename(i, $event)" />@if (phases().length > 1) { <button type="button" class="x" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.View.DropPhase' | translate)" (click)="drop(i)">×</button> }</div> }</div>
+        @if (phases().length < phasesMax) { <button type="button" class="chip" (click)="add()">+ {{ 'LuaBuilder.View.AddPhase' | translate }}</button> }<p class="hint">{{ 'LuaBuilder.View.PhaseHint' | translate }}</p></div></div>
+    }`,
+})
+export class PhasePanel {
+  private readonly state = inject(BuilderState)
+  readonly removed = output<void>()
+  protected readonly bar = computed(() => screenOf(this.state.project()).phase)
+  protected readonly texts = [{ x: 0.7, name: 'Small' }, { x: 1, name: 'Middling' }, { x: 1.5, name: 'Large' }, { x: 2.2, name: 'Huge' }] as const
+  protected readonly nameMax = PHASE_NAME
+  protected readonly phasesMax = PHASES_MAX
+  protected readonly phases = computed(() => phasesOf(this.state.project(), this.state.language()))
+  protected readonly green = computed(() => colorsOf(this.state.project()).ok)
+  protected text(x: number): void { this.state.change((p) => setPhaseText(p, x)) }
+  protected phase(i: number, c: Partial<FlightPhase>): void { const list = this.phases(); this.state.change((p) => setPhases(p, list.map((x, k) => (k === i ? { ...x, ...c } : x)))) }
+  protected rename(i: number, e: Event): void { const el = e.target as HTMLInputElement, name = el.value.trim(), same = this.phases().some((x, k) => k !== i && x.name.trim().toLowerCase() === name.toLowerCase()); if (name && !same) this.phase(i, { name }); else el.value = this.phases()[i].name }
+  protected drop(i: number): void { const list = this.phases(); this.state.change((p) => setPhases(p, list.filter((_, k) => k !== i))) }
+  protected add(): void { const list = this.phases(), word = this.state.text({ de: 'Phase', en: 'Mode' }); let n = list.length + 1; while (list.some((x) => x.name.toLowerCase() === `${word} ${n}`.toLowerCase())) n++; this.state.change((p) => setPhases(p, [...list, { name: `${word} ${n}` }])) }
+}
