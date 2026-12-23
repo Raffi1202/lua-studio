@@ -43,7 +43,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Werte | Elektro-Antrieb, Zellen, Verbrauch, Empfang, Höhe, Vario, Flugzeit; Werte ohne Daten zeigen «--», der Export nennt sie |
 | Sensoren | werden beim ersten Start gesucht, im Widget-Menü änderbar |
 | Alarme | je Wert die schwerste erreichte Grenze; Warnung einmal, Alarm alle 10 s |
-| Seiten | wischen oder Drehrad |
+| Seiten | wischen, Drehrad oder PAGE (kurz vor, lang zurück; nach der letzten Seite weiter zum nächsten Bildschirm) |
 | Mehrere Projekte | jedes hat seine Datei; Auswahl im Widget-Menü unter «Layout» |
 | Auslastung | Befehle je Bild, gemessen; Grenze von Ethos 20'000 |
 

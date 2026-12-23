@@ -392,10 +392,12 @@ function K.zeichne(w)
   for i = 0, B.n do abspielen(B.t[i]) end
 end
 
--- Wisch nach links/rechts und Drehrad blättern. Bei nur einer Seite bleibt beides bei Ethos.
+-- Wisch nach links/rechts, Drehrad und PAGE blättern. Bei nur einer Seite bleibt alles bei Ethos.
 function K.ereignis(w, kat, wert, x, y)
   local n = w.L and #w.L.pages or 1
   if n < 2 then return false end
+  -- Neben einem leeren Bildschirm bekommt das Widget Tasten auch dann, wenn es nicht zu sehen ist
+  if kat == EVT_KEY and lcd.isVisible and not lcd.isVisible() then return false end
   local function blaettern(k)
     w.seite = max(1, min(n, w.seite + k))
     w.job = nil
@@ -403,6 +405,23 @@ function K.ereignis(w, kat, wert, x, y)
   if kat == EVT_KEY and (wert == KEY_ROTARY_RIGHT or wert == KEY_ROTARY_LEFT) then
     blaettern(wert == KEY_ROTARY_RIGHT and 1 or -1)
     return true
+  end
+  -- PAGE kurz: nächste Seite, lang: zurück. Am Rand geht die Taste an Ethos (nächster Bildschirm), damit niemand festhängt.
+  if kat == EVT_KEY and wert == KEY_PAGE_FIRST then w.pageLang = nil return false end
+  if kat == EVT_KEY and wert == KEY_PAGE_LONG then
+    w.pageLang = w.seite > 1 and "lua" or "ethos"
+    if w.pageLang == "ethos" then return false end
+    blaettern(-1)
+    return true
+  end
+  if kat == EVT_KEY and wert == KEY_PAGE_REPEAT then return w.pageLang == "lua" end
+  if kat == EVT_KEY and wert == KEY_PAGE_BREAK then
+    local lang = w.pageLang
+    w.pageLang = nil
+    if lang then return lang == "lua" end
+    if w.seite < n then blaettern(1) return true end
+    w.seite, w.job = 1, nil   -- beim Zurückkommen wieder vorne beginnen
+    return false
   end
   if kat ~= EVT_TOUCH or type(x) ~= "number" or type(y) ~= "number" then return false end
   local t = w.touch
