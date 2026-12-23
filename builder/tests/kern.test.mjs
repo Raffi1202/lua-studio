@@ -108,11 +108,11 @@ test('Vorgaben wie in den heutigen Luas: ausgeschaltete Grenzen, Vibration, Zust
   const motor = K.valueDef('motorState'); assert.equal(K.forModels(motor, ['electric']).states.length, 2); assert.equal(K.forModels(motor, ['glider']).states.at(-1).name.de, 'LÄUFT')
   assert.equal(K.forModels(K.valueDef('packVoltage'), ['gas']).decimals, 2)
 })
-test('Ausrüstung: nach Modellart gruppiert, Flugphase nur bei Bedarf, ungültige Antworten werden zur Vorgabe', () => {
+test('Ausrüstung: nach Modellart gruppiert, Zielzeit nur beim Poker, ungültige Antworten werden zur Vorgabe', () => {
   const ids = (p) => K.equipmentGroups(p).map((x) => x.id)
   assert.deepEqual(ids({ models: ['heli', 'electric'], equipment: {} }), ['electric', 'heli', 'receiver'])
-  const dlg = (e) => K.equipmentQuestions({ models: ['dlg'], equipment: e }).some((q) => q.id === 'launchPhase')
-  assert.equal(dlg({}), false); assert.equal(dlg({ launchEnd: '3' }), true)
+  const dlg = (e) => K.equipmentQuestions({ models: ['dlg'], equipment: e }).some((q) => q.id === 'pokerTarget')
+  assert.deepEqual(['1', '6', '7', '8', '9'].map((task) => dlg({ task })), [false, false, true, true, false]); assert.equal(dlg({}), false)
   const q = K.equipmentQuestions({ models: ['electric', 'jet'], equipment: {} }), f = (id) => q.find((x) => x.id === id)
   assert.equal(K.equipmentValue(f('cells'), 2.5), 3); assert.equal(K.equipmentValue(f('jetTank'), -5), 0); assert.equal(K.equipmentValue(f('turbine'), 'quatsch'), 'maker:0'); assert.equal(K.equipmentValue(f('capacity'), ''), 4500)
 })
@@ -550,4 +550,31 @@ test('Segler und DLG: Flugwerte zuoberst, ohne Motor keine Kacheln für Antrieb 
   assert.equal(K.shelves(g('glider'), 'glider')[0].id, 'flight'); assert.equal(K.shelves(g('dlg'), 'dlg')[0].id, 'flight'); assert.equal(K.shelves(g('electric'), 'electric')[0].id, 'battery')
   for (const id of motor) { assert.ok(!ids({}).includes(id), id); assert.ok(ids({ gliderKind: '2' }).includes(id), id) }
   assert.ok(ids({}).includes('releaseHeight')); assert.ok(!K.buttonPresets(g('glider')).some((b) => b.value === 'usedMah'))
+})
+
+test('Jede Ausrüstungsfrage bewirkt etwas: im Layout, in den angebotenen Kacheln oder in der Vorschau', () => {
+  for (const m of ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas']) {
+    let p = { ...K.newProject('x'), models: [m] }
+    for (const v of K.VALUES.filter((v) => v.models.includes(m))) p = K.addPreset(p, p.pages.at(-1).id, v.id).project
+    const look = (q) => K.layoutLua(q) + JSON.stringify(K.libraryGroups(q.models, q.equipment).map((g) => g.values.map((v) => v.id))) + JSON.stringify(q.pages.flatMap((s) => s.tiles.map((t) => K.partsOf(q, t.value, t.view))))
+    // Auch Fragen, die erst nach einer anderen Antwort erscheinen
+    const cases = new Map(K.equipmentQuestions(p).map((q) => [q.id, [q, {}]]))
+    for (const q of K.equipmentQuestions(p)) for (const o of q.options ?? []) for (const x of K.equipmentQuestions({ ...p, equipment: { [q.id]: o.value } })) if (!cases.has(x.id)) cases.set(x.id, [x, { [q.id]: o.value }])
+    for (const [id, [q, before]] of cases) { const base = { ...p, equipment: before }, a = look(base); assert.ok((q.options?.map((o) => o.value) ?? [q.min, q.max]).some((x) => look({ ...base, equipment: { ...before, [id]: x } }) !== a), `${m}: ${id} bewirkt nichts`) }
+  }
+})
+test('ECU-Akku: Grenzen, Bereich und Beispiel nach Akkuart und Zellen, eigene Grenzen gehen vor', () => {
+  const jet = (equipment, alarms = []) => ({ ...K.newProject('x'), models: ['jet'], equipment, alarms }), at = (p) => { const r = K.alarmRule(p, 'ecuBattery'); return [r.warns[0].at, r.alarm.at] }
+  assert.deepEqual(at(jet({})), [7.4, 7]); assert.deepEqual(at(jet({ ecuBatteryType: '2' })), [6.2, 6]); assert.deepEqual(at(jet({ ecuBatteryType: '4', ecuCells: 6 })), [6.9, 6.6]); assert.deepEqual(at(jet({ ecuCells: 3 })), [11.1, 10.5])
+  const own = K.setAlarm(jet({}), { ...K.alarmRule(jet({}), 'ecuBattery'), warns: [], alarm: K.newStep(jet({}), 'ecuBattery', 6.5) }); assert.equal(K.alarmRule({ ...own, equipment: { ecuCells: 3 } }, 'ecuBattery').alarm.at, 6.5)
+  for (const t of ['1', '2', '3', '4']) for (const n of [1, 2, 3, 6]) { const p = jet({ ecuBatteryType: t, ecuCells: n }), v = K.valueDef('ecuBattery'), [lo, hi] = K.rangeOf(K.withEcu(v, p), p.models), [warn, alarm] = at(p), x = K.calmSample(p, v); assert.ok(lo < alarm && alarm < warn && warn < x && x < hi, `${t} ${n}: ${lo} ${alarm} ${warn} ${x} ${hi}`) }
+  // Beim Verbrenner bleibt der Bereich, wie er ist
+  assert.deepEqual(K.rangeOf(K.withEcu(K.valueDef('ecuBattery'), { models: ['gas'], equipment: { ecuCells: 6 } }), ['gas']), [0, 17])
+})
+test('Entfernte Fragen: alte Projekte öffnen ohne Verlust, Ansage je Flugphase bleibt gespeichert', () => {
+  let p = { ...K.newProject('x'), models: ['dlg', 'jet', 'heli'], equipment: { turbines: '3', motorOffPosition: '2', launchPhase: 4, launchEnd: '3', phaseColor2: '3', phaseVoice1: '8' }, phases: [{ name: 'A', voice: 8 }, { name: 'B', voice: 99 }, { name: 'C', color: '#112233', voice: 3 }] }
+  p = K.addPreset(p, p.pages[0].id, 'launches').project
+  const r = K.readProject(JSON.parse(JSON.stringify(p))); assert.equal(r.dropped, 0); assert.equal(r.project.pages[0].tiles.length, 1); assert.ok(K.layoutLua(r.project).length > 100)
+  assert.deepEqual(r.project.phases, [{ name: 'A', voice: 8 }, { name: 'B' }, { name: 'C', color: '#112233', voice: 3 }])
+  assert.equal(K.phasesSpoken(p), true); assert.equal(K.phasesSpoken({ ...p, models: ['glider'] }), false)
 })

@@ -206,7 +206,7 @@ end
 function M.ausruestung(w)
   local e, c, V = w.L and w.L.equipment or {}, w.cfg, w.L and w.L.values or {}
   return { typ = (c.akkuart or 0) > 0 and c.akkuart or e.type or 1, zellen = (c.zellenzahl or 0) > 0 and c.zellenzahl or e.cells,
-    zellen2 = e.cells2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 or V.cell2Voltage ~= nil or V.pack2Voltage ~= nil or V.battery2Pct ~= nil }
+    typ2 = e.type2, zellen2 = e.cells2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 or V.cell2Voltage ~= nil or V.pack2Voltage ~= nil or V.battery2Pct ~= nil }
 end
 
 local STILL = { cellVoltage = 0.5, cell2Voltage = 0.5, packVoltage = 0.5, pack2Voltage = 0.5, bec = 0.5, rxBattery = 0.5, rxBattery2 = 0.5, ecuBattery = 0.5 }
@@ -294,7 +294,7 @@ function M.lesen(w, now, dt)
     if summe < 0.5 then nz2 = 0
     elseif A.eigen2 then
       zelle2, u2 = lo, summe
-      proz2 = zelleProzent(summe / (A.zellen2 or nz2), A.typ)
+      proz2 = zelleProzent(summe / (A.zellen2 or nz2), A.typ2 or A.typ)
     else
       for i = 1, nz2 do z[nz + i] = z2[i] end
       nz = nz + nz2

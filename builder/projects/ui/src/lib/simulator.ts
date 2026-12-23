@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, outpu
 import { CdkTrapFocus } from '@angular/cdk/a11y'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe, TranslateService } from '@ngx-translate/core'
-import { DISPLAYS, crowded, fontsOf, phasesOf, withPhases, placeOf, sampleOf, alarmRule, cellCount, cellSlots, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type SimAlarm, type Stat } from '@lua-builder/core'
+import { DISPLAYS, crowded, fontsOf, phasesOf, forProject, placeOf, sampleOf, alarmRule, cellCount, cellSlots, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type SimAlarm, type Stat } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ScreenBars } from './screen-bars'
 import { TileView, type LiveValue } from './tile-view'
@@ -79,10 +79,10 @@ export class Simulator {
   /** Kacheln der Seite, auf denen auf dem gewählten Display nicht alles Platz hat */
   protected readonly tiny = computed(() => {
     const p = this.project(), L = this.layout(), l = this.state.language(), named = (k: string) => this.translate.instant('LuaBuilder.' + k) as string
-    const drawn = (now: BarsNow) => drawBars(L, { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, page: this.index() + 1, pages: p.pages.length, now })
+    const drawn = (now: BarsNow) => drawBars(L, { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, equipment: p.equipment, page: this.index() + 1, pages: p.pages.length, now })
     const small = (now: BarsNow, bar?: { readonly y: number; readonly h: number }) => crowded(drawn(now).filter((i) => i.t === 'text' && (bar ? i.y > bar.y && i.y < bar.y + bar.h : i.y < L.header.h)), L.w, L.h)
     const bars = [...(small({}) ? [named('Header.Title')] : []), ...(this.alarms().some((a) => small({ alarm: { level: a.level, text: this.message(a, a.at) } }, L.alarm)) ? [named('View.alarm')] : []), ...(L.phase && phasesOf(p, l).some((x) => small({ phase: x.name }, L.phase)) ? [named('View.phase')] : [])]
-    return [...bars, ...this.page().tiles.flatMap((t) => { const def = valueDef(t.value), v = def && withPhases(def, p), b = placeOf(L, t); return v && crowded(drawTile({ fonts: L.fonts, value: v, view: t.view, w: b.w, h: b.h, x: sampleOf(p, v), models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, rows: t.rows, off: t.off, cells: cellCount(p, v.id), slots: cellSlots(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id, x: sampleOf(p, valueDef(id)!) })) }), b.w, b.h) ? [t.title || v.name[l]] : [] })]
+    return [...bars, ...this.page().tiles.flatMap((t) => { const def = valueDef(t.value), v = def && forProject(def, p), b = placeOf(L, t); return v && crowded(drawTile({ fonts: L.fonts, value: v, view: t.view, w: b.w, h: b.h, x: sampleOf(p, v), models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, rows: t.rows, off: t.off, cells: cellCount(p, v.id), slots: cellSlots(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id, x: sampleOf(p, valueDef(id)!) })) }), b.w, b.h) ? [t.title || v.name[l]] : [] })]
   })
 
   constructor() {
@@ -95,7 +95,7 @@ export class Simulator {
     const p = this.project(), out = new Map<string, LiveValue>()
     for (const id of this.values()) {
       const def = valueDef(id); if (!def) continue
-      const v = withPhases(def, p), x = id === 'flightPhase' ? (this.phase() % v.states!.length) + 1 : simValue(v, p, this.time, this.trigger()), s = this.sums.get(id) ?? { min: x, max: x, sum: 0, n: 0 }
+      const v = forProject(def, p), x = id === 'flightPhase' ? (this.phase() % v.states!.length) + 1 : simValue(v, p, this.time, this.trigger()), s = this.sums.get(id) ?? { min: x, max: x, sum: 0, n: 0 }
       const next = { min: Math.min(s.min, x), max: Math.max(s.max, x), sum: s.sum + x, n: s.n + 1 }, history = [...(this.past.get(id) ?? []), x].slice(-HISTORY)
       this.sums.set(id, next); this.past.set(id, history)
       out.set(id, { x, history, measured: { min: next.min, max: next.max, avg: next.sum / next.n } satisfies Record<Stat, number> })

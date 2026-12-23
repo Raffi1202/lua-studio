@@ -1,7 +1,8 @@
 import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, overlaps, phaseLetters, screenLayout, screenOf, type BarId } from './screen'
+import { equipmentQuestions, equipmentValue, withEcu } from './catalog'
 import { colorsOf } from './colors'
 import { SIM_PHASES } from './simulate'
-import type { Area, FlightPhase, Language, PhaseBar, Project, Screen, Span, ValueDef } from './types'
+import type { Area, FlightPhase, Language, LocalText, PhaseBar, Project, Screen, Span, ValueDef } from './types'
 
 /*
  * Die Flugphasenleiste liegt im selben Raster wie die Kacheln, auf allen Seiten gleich. Ist an der gewünschten Stelle
@@ -98,9 +99,15 @@ export function replaceTiles(project: Project, change: (p: Project) => Project):
 
 export const PHASES_MAX = 20, PHASE_NAME = 24
 /** Flugphasen mit ihren Farben; ohne eigene Liste die Beispiele */
-export function phasesOf(project: Pick<Project, 'phases'> | null | undefined, language: Language): readonly FlightPhase[] { return project?.phases ?? SIM_PHASES.map((p) => ({ name: p[language] })) }
+export function phasesOf(project: Partial<Pick<Project, 'phases'>> | null | undefined, language: Language): readonly FlightPhase[] { return project?.phases ?? SIM_PHASES.map((p) => ({ name: p[language] })) }
+/** Feste Ansagen der Flugphasen in der Reihenfolge ihrer Nummern (0 = nach dem Namen), dazu «aus» */
+export const PHASE_VOICES: readonly LocalText[] = [{ de: 'automatisch', en: 'automatic' }, { de: 'Start', en: 'Launch' }, { de: 'Zoom', en: 'Zoom' }, { de: 'Speed', en: 'Speed' }, { de: 'Thermik', en: 'Thermal' }, { de: 'Strecke', en: 'Cruise' }, { de: 'Landung', en: 'Landing' }, { de: 'Normal', en: 'Normal' }, { de: 'aus', en: 'off' }]
+/** Sagt das Lua die Flugphasen an? Gefragt wird beim Wurfgleiter. */
+export function phasesSpoken(project: Pick<Project, 'models' | 'equipment'> | null | undefined): boolean { const q = project && equipmentQuestions(project).find((x) => x.id === 'phaseCall'); return !!q && equipmentValue(q, project!.equipment['phaseCall']) === 'yes' }
+/** Wert, wie ihn dieses Projekt zeigt: eigene Flugphasen, ECU-Akku nach der Ausrüstung */
+export function forProject(value: ValueDef, project: Partial<Project> | null | undefined): ValueDef { return withEcu(withPhases(value, project), project) }
 /** Die Flugphase zeigt als Kachel die Phasen des Projekts in ihren Farben, wie die Leiste */
-export function withPhases(value: ValueDef, project: Pick<Project, 'phases' | 'colors'> | null | undefined): ValueDef {
+export function withPhases(value: ValueDef, project: Partial<Pick<Project, 'phases' | 'colors'>> | null | undefined): ValueDef {
   if (value.id !== 'flightPhase') return value
   const de = phasesOf(project, 'de'), en = phasesOf(project, 'en'), ok = colorsOf(project).ok
   return { ...value, sample: Math.min(value.sample, de.length), states: de.map((p, i) => ({ value: i + 1, name: { de: p.name, en: en[i].name }, color: p.color ?? ok })) }
@@ -108,6 +115,6 @@ export function withPhases(value: ValueDef, project: Pick<Project, 'phases' | 'c
 export function setPhases(project: Project, phases: readonly FlightPhase[]): Project { return { ...project, phases: phases.slice(0, PHASES_MAX) } }
 /** null-sichere Prüfung der gespeicherten Liste; ohne brauchbaren Eintrag gelten wieder die Beispiele */
 export function readPhases(data: unknown): FlightPhase[] | undefined {
-  const list = (Array.isArray(data) ? data : []).filter((p) => p && typeof p.name === 'string').slice(0, PHASES_MAX).map((p): FlightPhase => ({ name: p.name.slice(0, PHASE_NAME), ...(typeof p.color === 'string' && /^#[0-9a-f]{6}$/.test(p.color) ? { color: p.color } : {}) }))
+  const list = (Array.isArray(data) ? data : []).filter((p) => p && typeof p.name === 'string').slice(0, PHASES_MAX).map((p): FlightPhase => ({ name: p.name.slice(0, PHASE_NAME), ...(typeof p.color === 'string' && /^#[0-9a-f]{6}$/.test(p.color) ? { color: p.color } : {}), ...(Number.isInteger(p.voice) && p.voice > 0 && p.voice < PHASE_VOICES.length ? { voice: p.voice } : {}) }))
   return list.length ? list : undefined
 }

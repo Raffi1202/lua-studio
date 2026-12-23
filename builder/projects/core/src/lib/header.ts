@@ -1,4 +1,4 @@
-import { hasScale, forModels, rangeOf, valueDef } from './catalog'
+import { hasScale, forModels, rangeOf, valueDef, withEcu } from './catalog'
 import { NO_VALUE, formatValue, levelColor, unitText, type DrawItem } from './draw'
 import { FONT, clip, levelFor, textItem, textWidth, type FontSet } from './fonts'
 import type { AlarmRule, HeaderField, Language, LocalText, ModelType, Palette, Project, ValueDef } from './types'
@@ -36,7 +36,7 @@ export function readHeader(data: unknown): readonly (HeaderField | null)[] | und
 
 export interface HeaderInput {
   readonly w: number; readonly h: number; readonly title: string; readonly language: Language; readonly colors: Palette
-  readonly fields: readonly (HeaderField | null)[]; readonly models: readonly ModelType[]; readonly page: number; readonly pages: number
+  readonly fields: readonly (HeaderField | null)[]; readonly models: readonly ModelType[]; readonly equipment?: Project['equipment']; readonly page: number; readonly pages: number
   readonly rule?: (value: string) => AlarmRule | undefined
   /** Nur im Simulator: laufende Werte */
   readonly live?: (value: string) => number | null | undefined
@@ -55,7 +55,7 @@ export function drawHeader(i: HeaderInput): DrawItem[] {
     const e = HEADER_EXTRAS.find((x) => x.id === f.source), name = (n: LocalText) => (f.hideTitle ? '' : f.title?.trim() || n[i.language])
     if (f.source === 'name') return { label: '', text: i.title, fill: C.text }
     if (e) return { label: f.source === 'page' ? name(e.name) : '', text: f.source === 'page' ? `${i.page}/${i.pages}` : i.clock ?? '14:32', fill: C.text }
-    const d = valueDef(f.source); return d ? valuePart(forModels(d, i.models), f, i, name) : null
+    const d = valueDef(f.source); return d ? valuePart(withEcu(forModels(d, i.models), i), f, i, name) : null
   })
   // Reicht der Platz nicht: kurze Titel, dann der Modellname gekürzt, dann kleinere Schrift, dann ohne Titel, zuletzt alles schmaler
   let lb = levelFor(F, '0', big), ls = Math.min(lb, levelFor(F, '0', big * 0.72)), bw = barW

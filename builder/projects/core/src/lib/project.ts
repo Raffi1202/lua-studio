@@ -1,4 +1,4 @@
-import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton } from './catalog'
+import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEcu } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
@@ -225,9 +225,9 @@ export function alarmValues(project: Project): string[] {
   return [...new Set(ids)].filter((id) => { const v = valueDef(id); return !!v && !!limitsOf(v, project.models) })
 }
 /** Alarmregel eines Werts: die eigene, sonst die Voreinstellung aus dem heutigen Lua */
-export function alarmRule(project: Pick<Project, 'alarms' | 'models'>, value: string): AlarmRule | undefined {
+export function alarmRule(project: Pick<Project, 'alarms' | 'models'> & Partial<Pick<Project, 'equipment'>>, value: string): AlarmRule | undefined {
   const own = project.alarms.find((a) => a.value === value)
-  const v = valueDef(value), l = v && limitsOf(v, project.models)
+  const v = valueDef(value), l = v && limitsOf(withEcu(v, project), project.models)
   if (own && l) return own
   return l && readRule({ value, ...l })
 }

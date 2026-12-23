@@ -113,6 +113,44 @@ local function abschaltung(w, now)
   return { t = "Turbine  " .. tostring(a.text or (w.de and "Fehler" or "fault")), c = w.L.colors.alarm }
 end
 
+-- Ansagen des Wurfgleiters (aus DLG): Wechsel der Flugphase und Zielzeit beim Wurf. Sie bremsen keinen Alarm.
+local PHASEN = { { "phase_start", "start", "launch" }, { "phase_zoom", "zoom" }, { "phase_speed", "speed", "schnell" }, { "phase_thermik", "therm" },
+  { "phase_strecke", "strecke", "cruise", "reise" }, { "phase_landung", "land" }, { "phase_normal", "normal" } }
+local GESAGT = {}                                  -- mehrere Widgets desselben Modells: nur eines spricht
+local function einmal(w, was)
+  local k, t = tostring(w.pfad) .. was, os.clock()
+  if GESAGT[k] and t >= GESAGT[k] and t - GESAGT[k] < 1 then return false end
+  GESAGT[k] = t
+  return true
+end
+local function phaseSagen(w, name)
+  local klein, wahl, wav = name:lower(), 0, nil
+  for _, p in ipairs(w.L.phases) do if p[1]:lower() == klein then wahl = p[3] or 0 break end end
+  if wahl == 8 or not einmal(w, "p" .. klein) then return end
+  if PHASEN[wahl] then wav = PHASEN[wahl][1] end
+  for _, p in ipairs(wav and {} or PHASEN) do
+    for i = 2, #p do if klein:find(p[i], 1, true) then wav = p[1] break end end
+    if wav then break end
+  end
+  if wav then sage(w, wav) return end
+  local ok, n = pcall(w.qPhase.value, w.qPhase)    -- Name ohne feste Ansage: «Flugphase» und ihre Nummer, die erste heisst «Normal»
+  n = ok and type(n) == "number" and floor(n + 0.5) + 1 or nil
+  if n == 1 then sage(w, "phase_normal")
+  elseif n and sage(w, "flugphase") and system.playNumber then pcall(system.playNumber, n, 0, 0) end
+end
+function M.ansagen(w)
+  local t, e = w.dl, w.L.equipment.dlg
+  if t == nil or e == nil then return end
+  if t.sage then
+    if einmal(w, "ziel") and sage(w, "zielzeit") and system.playNumber then pcall(system.playNumber, t.sage, UNIT_SECOND or 0, 0) end
+    t.sage = nil
+  end
+  if w.phase then
+    if e.phases and t.phaseAlt and t.phaseAlt ~= w.phase then phaseSagen(w, w.phase) end
+    t.phaseAlt = w.phase
+  end
+end
+
 -- alle Regeln prüfen, höchstens eine Ansage, Text für die Alarmleiste in w.meldung = { t, c }
 function M.alle(w, now, zeichnen)
   local L, C = w.L, w.L.colors

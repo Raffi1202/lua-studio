@@ -20,6 +20,15 @@ export function forModels(value: ValueDef, models: readonly ModelType[]): ValueD
   return o ? { ...value, ...o } : value
 }
 
+/** ECU-Akku je Zelle, wie in Jet: Warnung, Alarm, leer, voll (LiPo, LiFe, Li-Ion, NiMH) */
+const ECU_CELL: readonly (readonly [number, number, number, number])[] = [[3.7, 3.5, 3.3, 4.2], [3.1, 3, 2.8, 3.6], [3.4, 3.2, 2.8, 4.2], [1.15, 1.1, 1, 1.4]]
+/** Der ECU-Akku der Turbine: Grenzen, Bereich und Beispiel nach Akkuart und Zellenzahl. Andere Werte bleiben, wie sie sind. */
+export function withEcu(value: ValueDef, project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined): ValueDef {
+  if (value.id !== 'ecuBattery' || project?.models?.find((m) => value.ranges[m]) !== 'jet') return value
+  const ask = (id: string) => Number(equipmentValue(EQUIPMENT.jet.find((q) => q.id === id)!, project.equipment?.[id])), n = ask('ecuCells'), [warn, alarm, empty, full] = ECU_CELL[ask('ecuBatteryType') - 1], volt = (x: number) => Math.round(x * n * 100) / 100
+  return { ...value, sample: Math.round((empty + (full - empty) * 0.56) * n * 10) / 10, ranges: { ...value.ranges, jet: [volt(empty), volt(full)] }, limits: { ...value.limits, jet: { ...value.limits['jet'], warn: volt(warn), alarm: volt(alarm) } } }
+}
+
 export interface EquipmentGroup { readonly id: string; readonly name: LocalText; readonly questions: readonly EquipmentQuestion[] }
 /** Dieselben Fragen nach Modellart gruppiert, zuletzt der Empfang */
 export function equipmentGroups(project: Pick<Project, 'models' | 'equipment'>): EquipmentGroup[] {
@@ -37,7 +46,7 @@ export function equipmentValue(q: EquipmentQuestion, saved: unknown): string | n
 /** Ausrüstungsfragen für die gewählten Modellarten, ohne die gerade nicht zutreffenden */
 export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'>): EquipmentQuestion[] {
   const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT]
-  return all.filter((q) => !q.when || String(project.equipment[q.when[0]] ?? all.find((x) => x.id === q.when![0])?.initial) === q.when[1])
+  return all.filter((q) => !q.when || q.when.slice(1).includes(String(project.equipment[q.when[0]] ?? all.find((x) => x.id === q.when![0])?.initial)))
 }
 
 /** Vorlagen der gewählten Modellarten; bei «Alles frei» alle */
@@ -63,6 +72,8 @@ export function searchValues(text: string): readonly ValueDef[] { const s = text
 export interface LibraryGroup { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
 /** Werte eines Seglers, die es nur mit Motor gibt */
 const MOTOR_ONLY: readonly string[] = ['batteryPct', 'packVoltage', 'current', 'usedMah', 'motorState', 'engineTime']
+/** Werte eines Verbrenners, die nur ein Steuergerät liefert */
+const ECU_ONLY: readonly string[] = ['ecuBattery', 'fuelPressure']
 /** Kachel-Bibliothek: je Modellart eine Gruppe, die eigenen zuerst; Empfangswerte stehen in der Gruppe Receiver */
 export function libraryGroups(models: readonly ModelType[], equipment: Project['equipment'] = {}): LibraryGroup[] {
   const answer = (id: string) => String(equipmentValue(RECEIVER_EQUIPMENT.find((q) => q.id === id)!, equipment[id]))
@@ -72,7 +83,9 @@ export function libraryGroups(models: readonly ModelType[], equipment: Project['
   const two = String(equipment['batteries'] ?? '1') !== '1', cylinders = cylinderCount({ equipment })
   // Segler ohne Motor: keine Kacheln für Antrieb und Antriebsakku
   const sailplane = String(equipmentValue(EQUIPMENT.glider.find((q) => q.id === 'gliderKind')!, equipment['gliderKind'])) === '1'
-  const fitted = (v: ValueDef, m: string) => (m === 'glider' && sailplane && MOTOR_ONLY.includes(v.id) ? false : m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)
+  // Vergaser: kein Steuergerät, also weder ECU-Akku noch Kraftstoffdruck
+  const carb = String(equipmentValue(EQUIPMENT.gas.find((q) => q.id === 'engineKind')!, equipment['engineKind'])) === 'carb'
+  const fitted = (v: ValueDef, m: string) => (m === 'gas' && carb && ECU_ONLY.includes(v.id) ? false : m === 'glider' && sailplane && MOTOR_ONLY.includes(v.id) ? false : m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)
   const own = MODEL_TYPES.filter((m) => m.id !== 'free').map((m) => ({ id: m.id as string, name: m.name, values: VALUES.filter((v) => !v.receiver && (v.models.includes(m.id) || v.id === 'flights') && fitted(v, m.id)) }))
   const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver && offered(v)) }
   const first = own.filter((g) => models.includes(g.id as ModelType))
@@ -128,7 +141,7 @@ export function derivedFrom(project: Partial<Pick<Project, 'equipment' | 'models
   return null
 }
 /** Beispielwert der Vorschau, passend zur Ausrüstung */
-export function sampleOf(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: ValueDef): number { const d = derivedFrom(project, value.id); return d ? BY_ID.get(d.from)!.sample * d.factor : value.sample }
+export function sampleOf(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: ValueDef): number { const d = derivedFrom(project, value.id); return d ? BY_ID.get(d.from)!.sample * d.factor : withEcu(value, project).sample }
 /** Weitere Werte, die eine Anzeige neben ihrem eigenen braucht */
 export function partsOf(project: Pick<Project, 'equipment' | 'models'> | null | undefined, value: string, view: ViewKind): readonly string[] {
   if (view === 'tank') return !project?.models.length || project.models.some((m) => m === 'free' || BY_ID.get('fuelMl')!.models.includes(m)) ? ['fuelMl'] : []

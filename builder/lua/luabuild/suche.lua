@@ -363,7 +363,8 @@ return function(w)
     local function nimm(feld, s) c[feld], s.vergeben, J.n = s.q, true, J.n + 1 end
     if w.gs then
       local l, zyl = {}, (w.L.equipment.gas or {}).cylinders or 5
-      local ecu = J.nach.adc3 or J.nach.adc4                             -- SportECU, Hornet: 0x0410 ist der Status, keine Temperatur
+      local carb = (w.L.equipment.gas or {}).carb                        -- Vergaser: kein Steuergerät
+      local ecu = not carb and (J.nach.adc3 or J.nach.adc4)                             -- SportECU, Hornet: 0x0410 ist der Status, keine Temperatur
       for k in pairs(ZYL) do
         if not (k == "temp2" and ecu) then for _, s in ipairs(J.nach[k] or {}) do if not s.vergeben then l[#l + 1] = s end end end
       end
@@ -379,7 +380,7 @@ return function(w)
         if c[feld] == nil and not J.sperre[feld] and l[n] then nimm(feld, l[n]) n = n + 1 end
       end
       for _, feld in ipairs(GFOLGE) do
-        for _, key in ipairs(c[feld] == nil and not J.sperre[feld] and GRANG[feld] or {}) do
+        for _, key in ipairs(c[feld] == nil and not J.sperre[feld] and not (carb and feld == "ecuV") and GRANG[feld] or {}) do
           local beste = nil
           for _, s in ipairs(J.nach[key] or {}) do if not s.vergeben and (beste == nil or vor(s, beste)) then beste = s end end
           if beste then nimm(feld, beste) break end

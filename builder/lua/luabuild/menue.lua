@@ -109,10 +109,15 @@ return function(w, F, liste, a)
   if ed and ed.land == 2 then E[#E + 1] = { t("Landung bei", "Landing at"), "swLand" } end
   if w.gs and w.D.ignition then E[#E + 1] = { t("Choke bei", "Choke at"), "swChoke" } end
   local tank = w.gs and not tp and zeigt(w, "impulse")
-  if #E > 0 or tank then
+  local poker = ed and ed.poker and w.D.workingTime ~= nil
+  if #E > 0 or tank or poker then
     p = form.addExpansionPanel(eg and t("Segler", "Glider") or ed and t("Wurfgleiter", "DLG") or t("Verbrenner", "Gas engine"))
     pcall(p.open, p, false)
     for _, x in ipairs(E) do schalter(p, x[1], x[2]) end
+    if poker then
+      local f = form.addNumberField(form.addLine(t("Poker Zielzeit (0 = wie im Builder)", "Poker target time (0 = as in Builder)"), p), nil, 0, 900, function() return c.pokerZiel or 0 end, function(v) c.pokerZiel = v a.fertig() end)
+      if f then pcall(f.step, f, 5) pcall(f.suffix, f, " s") pcall(f.default, f, 0) end
+    end
     if tank then
       local f = form.addNumberField(form.addLine(t("Tankgrösse (0 = wie im Builder)", "Tank size (0 = as in Builder)"), p), nil, 0, 50000, function() return c.tank or 0 end, function(v) c.tank = v a.fertig() end)
       if f then pcall(f.step, f, 50) pcall(f.suffix, f, " ml") pcall(f.default, f, 0) end

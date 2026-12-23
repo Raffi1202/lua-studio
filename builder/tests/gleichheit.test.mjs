@@ -107,3 +107,14 @@ for (const [fall, m, ausr] of [['segler', 'glider', {}], ['esegler', 'glider', {
 for (const [m, ausr] of [['electric', { batteries: '2' }], ['heli', {}], ['jet', {}], ['glider', { gliderKind: '2' }], ['dlg', {}], ['gas', { gasTank: 1000, cylinders: '5' }]])
   test(`Jede fertige Kachel bekommt auf der Funke einen Wert: ${m}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('modelle', funkeLayout([m], alleWerte(m), ausr), 'alles'), 'gut') })
 test('Sensorspeicher der Funke: höchstens 51 Einträge, alte Formate lesbar', { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('speicher'), 'gut') })
+
+test('Ausrüstungsfragen wirken auf der Funke: zweiter Akku, Vergaser, Flugphasen, Poker', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  const akku = (type) => funke('fragen', 'akku2', funkeLayout(['electric'], ['batteryPct', 'battery2Pct'], { batteries: '2', battery2Type: type })).split(' ').map(Number)
+  const [a, gleich] = akku('1'), [b, ion] = akku('4'); assert.equal(a, gleich); assert.equal(a, b); assert.ok(ion > a + 10, `${ion} ${a}`)
+  const gas = (engineKind) => funke('fragen', 'vergaser', funkeLayout(['gas'], ['cylinderMax', 'ecuBattery', 'rpm'], { engineKind }))
+  assert.equal(gas('ecu'), 'ecu eins'); assert.equal(gas('carb'), '- zwei')
+  const dlg = (equipment, phases) => { const p = { ...K.newProject('T'), models: ['dlg'], equipment, ...(phases ? { phases } : {}) }; return K.layoutLua(['flightTime', 'launches', 'launchHeight', 'workingTime'].reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project, p)) }
+  const phasen = [{ name: 'Speed' }, { name: 'Landung', voice: 2 }, { name: 'Start', voice: 8 }]
+  assert.equal(funke('fragen', 'phasen', dlg({}, phasen)), 'gut'); assert.equal(funke('fragen', 'phasen', dlg({ phaseCall: 'no' }, phasen), 'aus'), 'gut')
+  assert.equal(funke('fragen', 'poker', dlg({ task: '7', pokerTarget: 30, launchDetection: '2', landingDetection: '2' })), 'gut')
+})

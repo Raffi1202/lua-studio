@@ -425,6 +425,7 @@ function K.wecke(w)
     WERTE.lesen(w, w.zeitU, dt)
     if TEST and TEST.werte then TEST.werte(w, w.zeitU) end
     ALARM.alle(w, w.zeitU, Z)
+    ALARM.ansagen(w)
     zustaende(w)
     if w.hinweis then                              -- Ergebnis von «Sensoren anlegen», kurz in der Alarmleiste
       if now > w.hinweis.bis then w.hinweis = nil

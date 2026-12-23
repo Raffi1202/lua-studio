@@ -43,7 +43,7 @@ export interface EquipmentQuestion {
   readonly unit?: string
   /** Als Auswahlliste statt als Knöpfe zeigen */
   readonly compact?: boolean
-  /** Nur fragen, wenn eine andere Frage diesen Wert hat: [Frage, Wert] */
+  /** Nur fragen, wenn eine andere Frage einen dieser Werte hat: [Frage, Wert, …] */
   readonly when?: readonly string[]
   readonly legacy: Readonly<Record<string, string>>
 }
@@ -116,7 +116,8 @@ export interface Screen { readonly size: 'normal' | 'compact'; readonly alarmSpa
 /** Flugphasenleiste: liegt auf jeder Seite an derselben Stelle im Raster. `text`: Schriftgrösse, 1 = normal */
 export interface PhaseBar extends Area { readonly text?: number }
 /** Flugphase mit dem Namen wie auf der Funke; ohne eigene Farbe das Grün des ganzen Luas */
-export interface FlightPhase { readonly name: string; readonly color?: string }
+/** `voice`: Ansage beim Wechsel (PHASE_VOICES); ohne Angabe nach dem Namen */
+export interface FlightPhase { readonly name: string; readonly color?: string; readonly voice?: number }
 /** Lage einer Leiste in Rasterspalten; ohne Angabe über die ganze Breite */
 export interface Span { readonly x: number; readonly w: number }
 

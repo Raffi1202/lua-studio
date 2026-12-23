@@ -10,6 +10,12 @@ local WURF_MAX_S = { 6, 15, 15 } -- s: spätestens dann ist der Wurf zu Ende (vo
 local LUECKE_S, OHNE_S = 3, 60
 
 function M.neu() return {} end
+-- Poker (Aufgabe E): Zielzeit in s aus dem Widget-Menü, sonst vom Builder
+function M.poker(w)
+  local p = (w.L.equipment.dlg or {}).poker
+  return p and ((w.cfg.pokerZiel or 0) > 0 and w.cfg.pokerZiel or p) or nil
+end
+local function gelandet(t, f, zeit) if f.ziel and zeit and zeit >= f.ziel - 0.05 then t.treffer, t.ziel = (t.treffer or 0) + 1, nil end end
 
 -- Arbeitszeit starten oder beenden (Knopf). Aufgabe C hat keine, dort zählt die Zeit vorwärts.
 function M.arbeitszeit(w, now)
@@ -31,6 +37,9 @@ end
 function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
   local t, e, d = w.dl, w.L.equipment.dlg or {}, w.dauer
   local f, ende, neu = t.f, nil, nil
+  local azAn = t.az ~= nil and t.az.an
+  if azAn and not t.azVor then t.treffer, t.ziel = 0, nil end   -- neue Runde
+  t.azVor = azAn
   local sch = min(dt, 1)
   if f then                                        -- vorgemerkte Landung wieder löschen?
     f.t = f.t + dt
@@ -49,11 +58,16 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
   end
   t.sVor = sw.start
   if los then
-    if f then if f.w then wurfEnde(w, f) end ende = f.landT end
+    if f then if f.w then wurfEnde(w, f) end ende = f.landT gelandet(t, f, ende) end
     f, neu, sch = { t = 0, w = { peak = h, t = 0 }, ruhig = 0 }, true, 0
     t.f = f
     d.starts, w.dateiOffen = (d.starts or 0) + 1, true
     zeit = 0
+    -- Die Zielzeit gilt ab dem Wurf und bleibt, bis sie geflogen ist; nach drei Treffern gibt es keine mehr
+    if azAn and (t.treffer or 0) < 3 then
+      t.ziel = t.ziel or M.poker(w)
+      f.ziel, t.sage = t.ziel, t.ziel
+    end
   end
   if f then
     local ww = f.w
@@ -92,6 +106,7 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
     if zu then
       if f.w then wurfEnde(w, f) end
       t.f, ende = nil, zu
+      gelandet(t, f, zu)
     end
   end
   t.lVor = sw.land

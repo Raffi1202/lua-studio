@@ -25,7 +25,7 @@ export class ScreenBars {
   readonly colors = input.required<Palette>()
   protected readonly items = computed(() => {
     const open = this.state.project(), p = this.project() ?? open, live = this.live()
-    return drawBars(this.layout(), { title: this.title(), language: this.state.language(), colors: this.colors(), now: this.now(), shown: this.shown(), fields: headerOf(p), models: p?.models ?? [], page: this.page(), pages: p?.pages?.length ?? 1,
+    return drawBars(this.layout(), { title: this.title(), language: this.state.language(), colors: this.colors(), now: this.now(), shown: this.shown(), fields: headerOf(p), models: p?.models ?? [], equipment: p?.equipment, page: this.page(), pages: p?.pages?.length ?? 1,
       phases: phasesOf(p, this.state.language()), rule: p ? (v) => alarmRule(p, v) : undefined, live: (id) => { const v = valueDef(id); return live?.get(id)?.x ?? (v && calmSample(p, v)) } })
   })
 }
