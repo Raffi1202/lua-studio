@@ -81,6 +81,21 @@ elseif fall == "zwei" then                         -- zwei Widgets mit Flugliste
 elseif fall == "sd" then                           -- wie oft wird geschrieben?
   local n, r = 0, os.rename os.rename = function(...) n = n + 1 return r(...) end
   H.liste = { vfr, alt, vs } w = H.start() boden(20) flug(20, 120) flug(600, -40) assert(n >= 5 and n <= 16, "Schreibvorgänge im Flug: " .. n) flug(20, -80) boden(20) n = 0 boden(300) assert(n <= 1, "am Boden: " .. n)
+elseif fall == "neustart" then                     -- Neustart im Flug: gezählt wird genau einmal, Motorzeit und Höhe bleiben; die Höhe kommt erst 2 s nach der Telemetrie
+  local strom = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0) H.liste = { vfr, alt, vs, strom } w = H.start() boden(20) flug(15, 60) w = nil H.aus() w = H.start() steht(20) flug(100, 10)
+  gleich(x("flights"), 1, "kurz vor der Zählung") flug(20, -70) boden(15)
+  strom.x = 30 flug(30, 150) strom.x = 0 flug(40, -40) w = nil H.aus() w = H.start() steht(20) flug(12, -2)
+  gleich(x("flights"), 2, "zweiter Flug") nah(x("engineTime"), 30, 1, "Motorlaufzeit") nah(x("altitudeMax"), 150, 2, "höchste Höhe") flug(20, -108) boden(15)
+  strom.x = 30 flug(70, 200) w = nil H.aus() w = H.start() steht(15) alt.an = false H.lauf({ w }, 2) alt.an = true H.lauf({ w }, 40)
+  gleich(x("flights"), 3, "Höhe kommt später") nah(x("flightTime"), 126, 5, "Flugzeit geht weiter") strom.x = 0 flug(40, -200) boden(15)
+  local t = x("flightTime") strom.x = 30 H.lauf({ w }, 3) alt.an = false H.lauf({ w }, 2) alt.an = true H.lauf({ w }, 3) strom.x = 0 gleich(x("flightTime"), t, "Aussetzer beim Probelauf")
+elseif fall == "vorlauf" then                      -- Motorlauf am Boden: Min/Max gehören zum neuen Flug; Wh laufen im Menü weiter; schneller Akkuwechsel
+  local strom, v = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0), H.q("Pack", 0x0210, 2, UNIT_VOLT, 10) H.liste = { vfr, alt, vs, strom, v } w = H.start()
+  for i = 1, 2 do boden(20) strom.x = 60 H.lauf({ w }, 3) strom.x = 20 flug(60, 100) nah(w.D.current.m.max, 60, 0.1, "Stromspitze Flug " .. i)
+    local e = x("energy") steht(60) H.lauf({ w }, 1) nah(x("energy") - e, 3.39, 0.2, "Wh in der Pause") strom.x = 0 flug(40, -100) boden(15) end
+elseif fall == "schnell" then
+  local strom, mah = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0), H.q("Verbrauch", 0x0B60, 2, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { vfr, alt, vs, strom, mah } w = H.start({ mah = mah }) boden(20) strom.x = 20 mah.x = 900 flug(50, 100) flug(20, -100) strom.x = 0 boden(15)
+  nah(x("altitudeMax"), 100, 1, "Flug") mah.x = 0 boden(10) gleich(x("altitudeMax"), nil, "neuer Akku")
 elseif fall == "menue" then
   H.liste = { vfr } w = H.start() H.lauf({ w }, 20) H.menue(w) local l = {} for _, z in ipairs(H.zeilen) do l[#l + 1] = z.n end io.write(table.concat(l, "|")) return
 end

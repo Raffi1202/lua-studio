@@ -1,5 +1,5 @@
 import { colLabel, colName, colShort, flightCols } from './flights'
-import { isPlainButton, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
+import { savedAnswer, tankSize, isPlainButton, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
 import { colorNumber, colorsOf } from './colors'
 import { plain } from './fonts'
 import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
@@ -49,11 +49,11 @@ export function layoutId(project: Pick<Project, 'id'>): string {
 
 /** Arbeitszeit der F3K-Aufgaben in Sekunden, in der Reihenfolge der Ausrüstungsfrage; 0 = ohne (Aufgabe C) */
 const WORKING_TIMES = [420, 600, 600, 420, 0, 600, 600, 900, 600, 600, 600, 600, 600, 600, 600, 900, 600]
-const equipmentValueById = (p: Project, id: string) => { const q = equipmentQuestions(p).find((x) => x.id === id); return q && equipmentValue(q, p.equipment[id]) }
-function equipmentValueOf(p: Project, id: string): string | number | undefined { const q = p.models.includes('jet') ? equipmentQuestions(p).find((x) => x.id === id) : undefined; return q && equipmentValue(q, p.equipment[id]) }
+const equipmentValueById = (p: Project, id: string) => { const q = equipmentQuestions(p).find((x) => x.id === id); return q && equipmentValue(q, savedAnswer(p.equipment, id)) }
+function equipmentValueOf(p: Project, id: string): string | number | undefined { const q = p.models.includes('jet') ? equipmentQuestions(p).find((x) => x.id === id) : undefined; return q && equipmentValue(q, savedAnswer(p.equipment, id)) }
 
 export function layoutData(p: Project): Data {
-  const s = screenOf(p), C = colorsOf(p), jobs = photoJobs(p), used = usedValues(p), ask = equipmentQuestions(p), answer = (id: string) => { const q = ask.find((x) => x.id === id); return q ? Number(equipmentValue(q, p.equipment[id])) : undefined }
+  const s = screenOf(p), C = colorsOf(p), jobs = photoJobs(p), used = usedValues(p), ask = equipmentQuestions(p), answer = (id: string) => { const q = ask.find((x) => x.id === id); return q ? Number(equipmentValue(q, savedAnswer(p.equipment, id))) : undefined }
   const spoken = phasesSpoken(p)
   // «maker:2» = Hersteller, «vspeak:1» = ECU hinter dem VSpeak-Converter; 0 = automatisch
   const [kind, nr] = String(equipmentValueOf(p, 'turbine') ?? '').split(':'), turbine = nr ? { [kind]: Number(nr) } : undefined
@@ -83,7 +83,7 @@ export function layoutData(p: Project): Data {
     colors: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, rgb(c)])),
     header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(f.source)) || undefined } : false)),
     phases: phasesOf(p, 'de').flatMap((x, i): Data[] => { const c = x.color ? rgb(x.color) : false, en = phasesOf(p, 'en')[i].name, voice = spoken && x.voice ? [x.voice] : []; return [[x.name, c, ...voice], ...(en === x.name ? [] : [[en, c, ...voice]])] }),
-    equipment: { type: packType, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, batteries: answer('batteries'), type2: answer('battery2Type'), turbine, tank: answer('jetTank') || answer('gasTank') || undefined,
+    equipment: { type: packType, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, batteries: answer('batteries'), type2: answer('battery2Type'), turbine, tank: tankSize(p) || undefined,
       glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells } : undefined,
       dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: WORKING_TIMES[(answer('task') ?? 1) - 1], poker: answer('pokerTarget'), phases: spoken || undefined } : undefined,
       gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined },

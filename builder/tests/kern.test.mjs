@@ -110,7 +110,7 @@ test('Vorgaben wie in den heutigen Luas: ausgeschaltete Grenzen, Vibration, Zust
 })
 test('Ausrüstung: nach Modellart gruppiert, Zielzeit nur beim Poker, ungültige Antworten werden zur Vorgabe', () => {
   const ids = (p) => K.equipmentGroups(p).map((x) => x.id)
-  assert.deepEqual(ids({ models: ['heli', 'electric'], equipment: {} }), ['electric', 'heli', 'receiver'])
+  assert.deepEqual(ids({ models: ['heli', 'electric'], equipment: {} }), ['electric', 'receiver'])
   const dlg = (e) => K.equipmentQuestions({ models: ['dlg'], equipment: e }).some((q) => q.id === 'pokerTarget')
   assert.deepEqual(['1', '6', '7', '8', '9'].map((task) => dlg({ task })), [false, false, true, true, false]); assert.equal(dlg({}), false)
   const q = K.equipmentQuestions({ models: ['electric', 'jet'], equipment: {} }), f = (id) => q.find((x) => x.id === id)
@@ -585,4 +585,28 @@ test('Vorlagen für Segler passen zum Motor', () => {
   assert.ok(!werte(K.applyTemplate(p, 'glider-contest')).includes('engineTime')); assert.equal(K.applyTemplate(p, 'glider-contest').equipment.gliderKind, undefined)
   assert.ok(werte(K.applyTemplate({ ...p, equipment: { gliderKind: '2' } }, 'glider-contest')).includes('engineTime'))
   const e = K.applyTemplate(p, 'glider-electric'); assert.equal(e.equipment.gliderKind, '2'); assert.ok(werte(e).includes('engineTime'))
+})
+
+test('Einstellungen an der Kachel wirken bei jeder Modellart, auch wenn die Kachel zu einer anderen gehört', () => {
+  const arten = ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas', 'free'], paare = [[], ...arten.map((a) => [a]), ...arten.flatMap((a) => arten.filter((b) => a !== b && a !== 'free' && b !== 'free').map((b) => [a, b]))]
+  const slots = (p) => K.layoutData(p).pages[0].tiles[0]
+  for (const models of paare) for (const alt of [{}, { cells: 6, heliCells: 2, cells2: 5, jetTank: 900, gasTank: 800, cylinders: '1' }]) {
+    const leer = { ...K.newProject('x'), models, equipment: alt }, id = leer.pages[0].id, wer = `${models} ${JSON.stringify(alt)}`
+    for (const wert of ['packVoltage', 'pack2Voltage']) { let p = K.addTile(leer, id, wert, 'cells').project
+      for (const n of [3, 8, 14, 1]) { p = K.setCells(p, wert, n); assert.equal(K.chosenCells(p, wert), n, wer); assert.equal(K.cellSlots(p, wert), n, wer); assert.equal(K.cellCount(p, wert), n, wer); assert.equal(slots(p).slots, n, wer); assert.equal(K.layoutData(p).equipment[wert === 'packVoltage' ? 'cells' : 'cells2'], n, wer) }
+      p = K.setCells(p, wert, null); assert.equal(K.chosenCells(p, wert), null, wer); assert.equal(K.cellSlots(p, wert), 8, wer) }
+    let p = K.setCylinders(K.addTile(leer, id, 'cylinderMax', 'cylinders').project, 4); assert.equal(K.cylinderCount(p), 4, wer); assert.equal(slots(p).cylinders, 4, wer)
+    p = K.setTank(K.addTile(leer, id, 'fuelPct', 'tank').project, 1500); assert.equal(K.tankSize(p), 1500, wer); assert.equal(K.layoutData(p).equipment.tank, 1500, wer)
+  }
+})
+
+test('Antworten zu Akku und Tank bleiben beim Wechsel der Modellart und in alten gemischten Projekten', () => {
+  const E = (models, equipment) => { const p = K.readProject(JSON.parse(JSON.stringify({ ...K.newProject('x'), models, equipment }))).project, e = K.layoutData(p).equipment; return [e.type, e.cells, e.capacity, e.tank] }
+  const akku = { batteryType: '4', cells: 6, capacity: 5000 }
+  for (const m of [['electric'], ['heli'], ['electric', 'heli'], ['heli', 'electric']]) assert.deepEqual(E(m, akku), [4, 6, 5000, undefined], String(m))
+  for (const m of [['electric'], ['heli'], ['electric', 'heli'], ['heli', 'electric']]) assert.deepEqual(E(m, { heliBatteryType: '3', heliCells: 12, heliCapacity: 3000 }), [4, 12, 3000, undefined], String(m))
+  for (const m of [['jet', 'gas'], ['gas', 'jet']]) for (const t of ['gasTank', 'jetTank']) assert.equal(E(m, { [t]: 1000 })[3], 1000, `${m} ${t}`)
+  assert.equal(E(['glider', 'electric'], { gliderKind: '2', gliderCapacity: 2200 })[2], 2200)
+  let e = K.withAnswer({}, 'batteryType', '4'); assert.equal(e.heliBatteryType, '3'); e = K.withAnswer(e, 'batteryType', '3'); assert.equal(e.heliBatteryType, undefined); assert.equal(K.savedAnswer(e, 'heliBatteryType'), undefined)
+  e = K.withAnswer(e, 'heliBatteryType', '3'); assert.equal(e.batteryType, '4'); assert.deepEqual(K.withAnswer({}, 'band', '900'), { band: '900' })
 })

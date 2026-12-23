@@ -169,6 +169,7 @@ function M.neu(w)
   w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, nil, 0, nil, 0, nil
   w.neuS, w.anWeg = (w.neuS or 0) + 1, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
+  if w.sg and not w.L.equipment.glider then w.sg.letzt = w.sg.f end   -- ohne Segler gehört die höchste Höhe zum Akku
   if w.tu then w.tu.absch, w.tu.zeit, w.tu.gezaehlt, w.tu.tZaehl = nil, 0, nil, nil end
 end
 
@@ -224,6 +225,12 @@ local function setze(w, id, x)
   if m.max == nil or x > m.max then m.max = x end
   d.n, d.summe = d.n + 1, d.summe + x
   m.avg = d.summe / d.n
+  local v = w.sg and w.sg.vorM                     -- Segler, Motor läuft schon am Boden: gehört zum nächsten Flug
+  if v then
+    local e = v[id]
+    if e == nil then e = { x, x, 0, 0 } v[id] = e end
+    e[1], e[2], e[3], e[4] = min(e[1], x), max(e[2], x), e[3] + 1, e[4] + x
+  end
 end
 
 -- Anzeige und Ansage in dBm, wenn der Sensor dBm liefert (v.ab wird beim Schreiben der Zahl abgezogen)
@@ -242,12 +249,19 @@ local function neuerFlug(w, ende)
   M.ankerMit(w)
   w.wh = wh
 end
+-- Segler: was seit dem Anlassen am Boden gelaufen ist, gehört zum neuen Flug
+local function mitVorlauf(w, f)
+  w.zeit = f.vor or 0
+  if w.gs then w.gs.flug = f.sprit end
+  for id, e in pairs(f.vorM or {}) do
+    local d = w.D[id]
+    if d and e[3] > 0 then d.m.min, d.m.max, d.n, d.summe, d.m.avg = e[1], e[2], e[3], e[4], e[4] / e[3] end
+  end
+  f.vorM = nil
+end
 -- Lange ohne Telemetrie: ein angefangener Flug gilt als beendet
 local function abbruch(w)
-  if w.sg then
-    w.sg.f, w.sg.boden = nil, nil
-    if not w.L.equipment.glider then w.sg.letzt = nil end    -- ohne Segler gehört die höchste Höhe zum Akku
-  end
+  if w.sg then w.sg.f, w.sg.boden = nil, nil end
   if w.dl then w.dl.f = nil end
 end
 local function gpsHoehe(q)
@@ -382,7 +396,9 @@ function M.lesen(w, now, dt)
   if tele then w.prozJetzt = proz end
 
   local leistung = (uGes and strom) and uGes * max(0, strom) or nil
-  if leistung and dt > 0 and dt <= 5 then w.wh = (w.wh or 0) + leistung * dt / 3600 end
+  if leistung and dt > 0 and dt <= 5 then w.wh = (w.wh or 0) + leistung * dt / 3600
+  elseif leistung and dt <= PAUSE_S and strom >= 3 and w.leistVor then w.wh = (w.wh or 0) + (leistung + w.leistVor) / 2 * dt / 3600 end   -- das Lua stand still, der Motor lief
+  w.leistVor = leistung and strom >= 3 and leistung or nil
 
   -- Empfang: dBm (negativ, ELRS/Crossfire) läuft intern um 120 höher. Eine 0, bevor der Sensor je gesendet hat, zählt nicht, sobald ein
   -- anderer Empfangssensor schon Werte liefert.
@@ -447,12 +463,12 @@ function M.lesen(w, now, dt)
     local motor = nil                              -- nil = Segler ohne Motor
     if treibt == "gas" then motor = an
     elseif (eq.glider or {}).kind ~= 1 and (c.swMotor or c.gas or c.strom) then motor = an end
-    local fliegt, ende, neu, mot, fort, vor = w.SEGL.lesen(w, now, dt, hS, vario, motor, aktiv(c.swAus), w.zeit or 0, ab)
+    local fliegt, ende, neu, mot, fort = w.SEGL.lesen(w, now, dt, hS, vario, motor, aktiv(c.swAus), w.zeit or 0, ab)
     motorzeit = motor ~= nil and (mot or 0) or nil
     if eq.glider and not eq.dlg then
       w.motorAn = an
-      if neu then neuerFlug(w) w.zeit = vor end    -- vor: Motorlauf vor dem Abheben
-      if fort and not w.fl then w.zeit, w.gezaehlt = fort, fort >= 30 or nil end   -- mit Flugliste setzt sie den Flug fort
+      if neu then neuerFlug(w) mitVorlauf(w, neu) end
+      if fort and not w.fl then w.zeit, w.gezaehlt = fort, (d.sgT or 0) >= 30 or nil end   -- mit Flugliste setzt sie den Flug fort
       if ende then w.zeit = ende end
       an, treibt = fliegt, "segler"
     end
@@ -478,6 +494,7 @@ function M.lesen(w, now, dt)
     if not w.gezaehlt and w.zeit >= (treibt == "dlg" and 1 or 30) then   -- beim Wurfgleiter zählt jeder Wurf
       w.gezaehlt = true
       d.fluege, w.dateiOffen = (d.fluege or 0) + 1, true
+      if treibt == "segler" then w.SEGL.sichern(w, now, w.zeit) end   -- damit er nach einem Neustart als gezählt gilt
     end
   end
   w.anVor = an

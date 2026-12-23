@@ -51,7 +51,21 @@ const SAME: readonly (readonly string[])[] = [['batteryType', 'heliBatteryType']
 export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'>): EquipmentQuestion[] {
   const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT]
   const shown = all.filter((q) => !q.when || q.when.slice(1).includes(String(project.equipment[q.when[0]] ?? all.find((x) => x.id === q.when![0])?.initial)))
-  return shown.filter((q, i) => { const same = SAME.find((g) => g.includes(q.id)); return !same || !shown.slice(0, i).some((x) => same.includes(x.id)) })
+  return shown.filter((q) => { const same = SAME.find((g) => g.includes(q.id)); return !same || same.find((id) => shown.some((x) => x.id === id)) === q.id })
+}
+/** Akkuart: Heli zählt Li-Ion als 3, die übrigen als 4; LiFe und NiMH gibt es beim Heli nicht */
+const convert = (from: string, to: string, x: string | number | undefined): string | number | undefined => (from === to || x === undefined ? x : from === 'heliBatteryType' ? (String(x) === '3' ? '4' : x) : to === 'heliBatteryType' ? { 1: '1', 2: '2', 4: '3' }[String(x)] : x)
+/** Gespeicherte Antwort; fehlt sie, gilt die auf dieselbe Frage einer anderen Modellart */
+export function savedAnswer(equipment: Project['equipment'], id: string): string | number | undefined {
+  if (equipment[id] !== undefined) return equipment[id]
+  for (const other of SAME.find((g) => g.includes(id)) ?? []) { const x = convert(other, id, equipment[other]); if (x !== undefined) return x }
+  return undefined
+}
+/** Antwort eintragen, auch bei derselben Frage der anderen Modellarten: so bleibt sie, wenn die Modellart wechselt */
+export function withAnswer(equipment: Project['equipment'], id: string, value: string | number): Project['equipment'] {
+  const next: Record<string, string | number> = { ...equipment, [id]: value }
+  for (const other of SAME.find((g) => g.includes(id)) ?? []) { const x = convert(id, other, value); if (x === undefined) delete next[other]; else next[other] = x }
+  return next
 }
 
 /** Vorlagen der gewählten Modellarten; bei «Alles frei» alle */
@@ -107,10 +121,16 @@ const BATTERY: readonly string[] = ['batteryPct', 'battery2Pct', 'rxBatteryPct',
 const LINK: readonly string[] = ['linkQuality', 'signalPct']
 /** Werte mit Zellen-Anzeige und die Frage nach der Zellenzahl */
 const CELLS: Readonly<Record<string, readonly string[]>> = { packVoltage: ['cells', 'heliCells'], cellVoltage: ['cells', 'heliCells'], pack2Voltage: ['cells2'], cell2Voltage: ['cells2'] }
-/** Antwort auf eine Frage, die für die gewählten Modellarten gestellt wird; Antworten früherer Modellarten zählen nicht */
+/** Welche dieser Fragen gelten: die für die Modellart gestellten. Wird keine gestellt (die Kachel gehört zu einer anderen Modellart), gelten alle, damit die Einstellung an der Kachel trotzdem wirkt */
+function valid(p: Pick<Project, 'equipment' | 'models'>, ids: readonly string[]): readonly string[] {
+  if (!p.models.length || p.models.includes('free')) return ids
+  const asked = equipmentQuestions(p), own = ids.filter((id) => asked.some((q) => q.id === id))
+  return own.length ? own : ids
+}
+/** Antwort auf eine geltende Frage; Antworten früherer Modellarten zählen nicht, solange eine passende gestellt wird */
 function answered(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, ids: readonly string[]): number | null {
-  const p = { models: project?.models ?? [], equipment: project?.equipment ?? {} }, all = !p.models.length || p.models.includes('free')
-  for (const id of ids) if (all || equipmentQuestions(p).some((q) => q.id === id)) { const n = Number(p.equipment[id]); if (n > 0) return n }
+  const p = { models: project?.models ?? [], equipment: project?.equipment ?? {} }
+  for (const id of valid(p, ids)) { const n = Number(savedAnswer(p.equipment, id)); if (n > 0) return n }
   return null
 }
 /** Mehr Zellen misst ein FrSky-Sensor (FLVS ADV, MLVSS) nicht */
@@ -125,10 +145,10 @@ export function cellSlots(project: Partial<Pick<Project, 'equipment' | 'models'>
 export function setCells(project: Project, value: string, n: number | null): Project {
   return CELLS[value] ? answer(project, CELLS[value], n === null ? 0 : Math.min(CELLS_MAX, Math.max(1, Math.round(n)))) : project
 }
-/** Antwort bei jeder dieser Fragen eintragen, die für die Modellart gestellt wird; ohne feste Modellart bei allen */
+/** Antwort bei jeder geltenden Frage eintragen */
 function answer(project: Project, ids: readonly string[], value: string | number): Project {
-  const all = !project.models.length || project.models.includes('free'), asked = equipmentQuestions(project), equipment = { ...project.equipment }
-  for (const id of ids) if (all || asked.some((q) => q.id === id)) equipment[id] = value
+  let equipment = project.equipment
+  for (const id of valid(project, ids)) equipment = withAnswer(equipment, id, value)
   return { ...project, equipment }
 }
 export const CYLINDERS_MAX = 5, TANK_MAX = 50000

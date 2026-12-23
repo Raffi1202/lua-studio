@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, applyTemplate, equipmentGroups, equipmentValue, screenOf, templatesFor, toggleModel, type EquipmentQuestion, type ModelType, type Project, type Screen } from '@lua-builder/core'
+import { MODEL_TYPES, applyTemplate, equipmentGroups, equipmentValue, savedAnswer, withAnswer, screenOf, templatesFor, toggleModel, type EquipmentQuestion, type ModelType, type Project, type Screen } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { PagePreview } from './page-preview'
 import { CARD_STYLES } from './styles'
@@ -36,8 +36,8 @@ export class StepModel {
 export class StepEquipment {
   protected readonly state = inject(BuilderState)
   protected readonly groups = computed(() => { const p = this.state.project(); return p ? equipmentGroups(p) : [] })
-  protected value(q: EquipmentQuestion): string { return String(equipmentValue(q, this.state.project()?.equipment[q.id])) }
-  protected set(q: EquipmentQuestion, v: string | number): void { this.state.change((p) => ({ ...p, equipment: { ...p.equipment, [q.id]: v } })) }
+  protected value(q: EquipmentQuestion): string { return String(equipmentValue(q, savedAnswer(this.state.project()?.equipment ?? {}, q.id))) }
+  protected set(q: EquipmentQuestion, v: string | number): void { this.state.change((p) => ({ ...p, equipment: withAnswer(p.equipment, q.id, v) })) }
   protected number(q: EquipmentQuestion, e: Event): void {
     const el = e.target as HTMLInputElement, v = equipmentValue(q, el.value)
     el.value = String(v); this.set(q, v)
