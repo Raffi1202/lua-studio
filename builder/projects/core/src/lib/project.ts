@@ -210,7 +210,11 @@ export function toggleModel(project: Project, model: ModelType): Project {
 }
 /** Segler und Electric zusammen (FES, auch mit Turbine): der Segler hat einen Motor, solange nichts anderes angegeben ist */
 export function withDrive(project: Project): Project {
-  return project.models.includes('glider') && project.models.includes('electric') && project.equipment['gliderKind'] === undefined ? { ...project, equipment: { ...project.equipment, gliderKind: '2' } } : project
+  const both = project.models.includes('glider') && project.models.includes('electric')
+  if (both && project.equipment['gliderKind'] === undefined) return { ...project, equipment: { ...project.equipment, gliderKind: '2', gliderKindAuto: 'yes' } }
+  if (both || project.equipment['gliderKindAuto'] === undefined) return project
+  const { gliderKind: _, gliderKindAuto: __, ...equipment } = project.equipment // ohne Electric wieder offen; eine eigene Antwort bleibt
+  return { ...project, equipment }
 }
 /** Vorlage auf die erste Seite legen; null = leer starten. Weitere Seiten bleiben. */
 export function applyTemplate(project: Project, id: string | null): Project {

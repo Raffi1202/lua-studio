@@ -2276,8 +2276,8 @@ export const VALUES: readonly ValueDef[] = [
    {
     "value": 1,
     "name": {
-     "de": "aus",
-     "en": "off"
+     "de": "Aus",
+     "en": "Off"
     },
     "color": "rgb(150,164,190)"
    },
@@ -2285,15 +2285,15 @@ export const VALUES: readonly ValueDef[] = [
     "value": 2,
     "name": {
      "de": "Start",
-     "en": "start"
+     "en": "Start"
     },
     "color": "rgb(64,150,240)"
    },
    {
     "value": 3,
     "name": {
-     "de": "läuft",
-     "en": "running"
+     "de": "Läuft",
+     "en": "Running"
     },
     "color": "rgb(64,220,110)"
    },
@@ -2301,7 +2301,7 @@ export const VALUES: readonly ValueDef[] = [
     "value": 4,
     "name": {
      "de": "Fehler",
-     "en": "fault"
+     "en": "Fault"
     },
     "color": "rgb(239,60,60)"
    }

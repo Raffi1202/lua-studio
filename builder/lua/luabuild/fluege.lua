@@ -54,17 +54,18 @@ end
 local function uhr() local ok, t = pcall(os.time) return ok and type(t) == "number" and t or nil end
 -- Der Flugzähler gehört zum Modell: für alle Widgets gleich
 local function zaehler(B, n) for y in pairs(B.alle) do for w in pairs(y.alle or { [y] = true }) do if w.pfad == B.modell then w.dauer.fluege, w.dateiOffen = n, true end end end end
--- Für den Neustart im Flug steht beim Eintrag, solange der Motor läuft: Uhrzeit, Motorlaufzeit, Wh, mAh-Sensor, mAh vor «Auf 0», Turbinenzeit
+-- Für den Neustart im Flug steht beim Eintrag, solange der Motor läuft: Uhrzeit, Motorlaufzeit, Wh, mAh-Sensor, mAh vor «Auf 0», Laufzeit von Turbine oder Verbrenner und ob er lief
 local function merke(w, e)
-  local j = w.tu and w.tu.gezaehlt and w.tu.zeit or nil
-  if j and j ~= j then j = nil end
-  e.t, e.z, e.w, e.m, e.v, e.j = uhr(), w.zeit, w.wh, w.mahHoch, w.mahVor, j
+  local j, k = w.laufStand(w)
+  if j and (j ~= j or j <= 0) then j = nil end
+  if k ~= e.k and e.k then w.fl.merk = true end    -- an- oder abgestellt: gleich sichern
+  e.t, e.z, e.w, e.m, e.v, e.j, e.k = uhr(), w.zeit, w.wh, w.mahHoch, w.mahVor, j, k
 end
-local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j = nil, nil, nil, nil, nil, nil end   -- Motor aus oder Flug abgeschlossen
+local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j, e.k = nil, nil, nil, nil, nil, nil, nil end   -- Motor aus oder Flug abgeschlossen
 local function weiter(w, f, s)
   w.zeit, w.wh, w.mahVor, w.gezaehlt = (f.z or 0) + s, (w.wh or 0) + (f.w or 0) * ((f.z or 0) >= 10 and 1 + s / f.z or 1), f.v, true
   if w.gs then w.gs.flug = f["fuelUsed.last"] or 0 end
-  if w.tu and f.j then w.tu.zeit, w.tu.gezaehlt, w.tu.dreht, w.drehVor = f.j + s, true, true, true end
+  w.laufWeiter(w, f.j, f.k ~= 0, s)
 end
 
 local function datum(f)
@@ -73,6 +74,7 @@ local function datum(f)
 end
 -- Werte des laufenden Flugs nachführen; Rückgabe true, wenn sich etwas geändert hat
 local function fuellen(w, e)
+  if w.vorstart then return false end              -- der Antrieb läuft schon für den nächsten Flug (werte.lua)
   local neu = false
   for k, f in pairs(w.fl.felder) do
     local d = w.D[f[1]]

@@ -132,6 +132,15 @@ for (const [fall, models, values, ausr] of [
   if (process.env.PROBE) console.log(aus)
   assert.ok(aus.endsWith('gut'), aus)
 })
+{
+  const E = (v = []) => funkeLayout(['electric'], ['current', 'packVoltage', ...v]), F = ['engineTime', 'flightTime', 'flights']
+  const mitListe = (models, values, equipment = {}) => { let p = { ...K.newProject('T'), models, equipment }; for (const v of values) p = K.addPreset(p, p.pages.at(-1).id, v).project; return K.layoutLua({ ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.value === 'flights' ? { ...t, view: 'list', cols: [{ value: 'date', stat: 'last' }, { value: 'engineTime', stat: 'last' }] } : t)) })) }) }
+  for (const [fall, a, b] of [['spaet', E()], ['neustart', E()], ['zwei', E(), E(['usedMah'])],
+    ['teiler', funkeLayout(['heli'], ['rpm', 'governor']), funkeLayout(['heli', 'gas'], ['rpm', 'headSpeed', 'engineState'], { gasTank: 1000 })],
+    ['hybrid', mitListe(['electric', 'gas'], ['current', 'engineState', 'fuelPct', ...F], { gasTank: 1000 })], ['electricturbine', mitListe(['electric', 'jet'], ['current', 'turbineState', 'turbineRpm', ...F])],
+    ['segler', mitListe(['glider', 'jet'], ['altitude', 'turbineState', 'turbineRpm', ...F])], ['jet', funkeLayout(['jet'], ['turbineState', 'turbineRpm', 'throttle', ...F])]])
+    test(`Sensoren kommen zurück, Flüge mit mehreren Antrieben: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('rueckkehr', a, fall, ...(b ? [b] : [])), 'gut') })
+}
 test('Sensorspeicher der Funke: höchstens 51 Einträge, alte Formate lesbar', { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('speicher'), 'gut') })
 
 test('Ausrüstungsfragen wirken auf der Funke: zweiter Akku, Vergaser, Flugphasen, Poker', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {

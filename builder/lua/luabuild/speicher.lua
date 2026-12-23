@@ -19,7 +19,7 @@ local BITS, HOECHSTENS = 27, 42
 M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
 M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
-  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 } }
+  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 }, { "kopfT", 1, 30 } }
 
 local function istQuelle(v)
   local t = type(v)
@@ -98,6 +98,7 @@ end
 function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, der noch nicht auf der Karte ist
   local c, da, eigen = { teiler = 1 }, false, nil
   w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa, w.leerF = c, {}, "", 0, nil, {}
+  w.ersatz = {}                                    -- Feld -> true: vertritt nur den gemerkten Sensor, der noch fehlt (suche.lua)
   w.ids = {}                                       -- Feld -> Kennung des zuletzt zugewiesenen Sensors (kern.lua)
   if storage and storage.read and not neu then
     local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
@@ -134,9 +135,11 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
     w.turbDa = Z.turb == "1" or nil
     for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
     for _, f in ipairs(M.FELDER) do w.ids[f] = (Z["i_" .. f] or ""):match("^%-?%d+:%-?%d+:%-?%d+:%-?%d+$") end
+    for f in (Z.ers or ""):gmatch("%w+") do w.ersatz[f] = w.ids[f] and true or nil end
+    c.kopf = c.kopf or quelleAus(Z.q_kopf or "")     -- berechneter Sensor ohne Kennung
     local a = tonumber(Z.auto or "")
     if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
-    for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "azU", "azR", "azC", "azT", "azZ" }) do
+    for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "flL", "flA", "sgL", "sgA", "azU", "azR", "azC", "azT", "azZ" }) do
       local x = tonumber(Z["d_" .. k] or "")
       if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
     end
@@ -172,6 +175,11 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   if #l > 0 then z[#z + 1] = "leer=" .. table.concat(l, ",") end
   z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
   for _, f in ipairs(M.FELDER) do if w.ids and w.ids[f] then z[#z + 1] = "i_" .. f .. "=" .. w.ids[f] end end
+  l = {}
+  for f in pairs(w.ersatz or {}) do l[#l + 1] = f end
+  table.sort(l)
+  if #l > 0 then z[#z + 1] = "ers=" .. table.concat(l, ",") end
+  if c.kopf and not (w.ids and w.ids.kopf) then z[#z + 1] = "q_kopf=" .. quelleText(c.kopf) end
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
   for k, x in pairs(dauer or w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
   return table.concat(z, "\n") .. "\n"

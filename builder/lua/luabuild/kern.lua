@@ -312,12 +312,13 @@ local function kennung(q)
 end
 -- In Ethos gelöschter Sensor (Name «---», keine AppID): das Feld wird leer. Fehlt nur das Signal, bleibt es. Je Runde ein Feld.
 local function geloeschtPruefen(w)
+  if w.suchJob then return end                     -- die Suche merkt sich erst am Schluss, was nur Vertretung ist
   w.iGel = (w.iGel or 0) % #GELOESCHT + 1
   local f, c = GELOESCHT[w.iGel], w.cfg
   local q = c[f]
   if q == nil or type(q.name) ~= "function" then return end
   local ken = kennung(q)
-  if ken and w.idVor[f] ~= ken then                -- merken, welcher Sensor hier sitzt
+  if ken and w.idVor[f] ~= ken and not w.ersatz[f] then                -- merken, welcher Sensor hier sitzt
     w.idVor[f] = ken
     if w.ids[f] ~= ken then w.ids[f], w.dateiOffen = ken, true end
   end
@@ -325,7 +326,7 @@ local function geloeschtPruefen(w)
   local okA, id = true, nil
   if type(q.appId) == "function" then okA, id = pcall(q.appId, q) end
   if okN and n == "---" and okA and id == nil then
-    c[f] = nil
+    c[f], w.ersatz[f] = nil, nil
     w.nSens = nil                                  -- gleiche Sensoren neu gesucht: die Liste sieht aus wie vorher, trotzdem suchen
     w.tFehlt, w.geloescht = os.clock() + 8, true
     if w.tu and f:find("^t%u") then w.tu.anFertig, w.tu.anN, w.tu.anOhne, w.tu.tOhne = nil, nil, nil, nil end   -- Turbinen-Sensoren wieder anlegen
@@ -368,17 +369,26 @@ local function fehlendeSuchen(w, now)
   local leer = false
   for _, d in pairs(w.D) do if d.x == nil then leer = true break end end
   for _, f in ipairs(w.basis or {}) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer = true end end
-  for f in pairs(w.ids) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer = true break end end
+  local fehlt = w.geloescht or next(w.ersatz) ~= nil   -- ein bekannter Sensor ist noch nicht wieder da
+  for f in pairs(w.ids) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer, fehlt = true, true break end end
+  leer = leer or fehlt
   if not leer or not (system.getSources and CATEGORY_TELEMETRY_SENSOR) then return end
   local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
-  local n = ok and type(l) == "table" and #l or 0
+  l = ok and type(l) == "table" and l or {}
+  local n = #l
   for i = 1, n do                                  -- Prüfzahl über Namen und AppID: auch ein getauschter Sensor fällt auf
     local o1, a = pcall(l[i].appId, l[i])
     local o2, s = pcall(l[i].name, l[i])
     a, s = o1 and type(a) == "number" and floor(a) or 0, o2 and type(s) == "string" and s or ""
     n = (n * 33 + a + #s * 7 + (s:byte(1) or 0) + (s:byte(-1) or 0)) % 1000003
   end
-  if n > 0 and w.geloescht and n ~= w.nKand then w.nKand, w.tFehlt = n, now + 3 return end   -- Ethos sucht vielleicht noch
+  if fehlt and n ~= w.nSens and n ~= w.nKand then  -- sind alle gemerkten Sensoren schon da, gibt es nichts abzuwarten
+    local da = {}
+    for i = 1, #l do da[kennung(l[i]) or 0] = true end
+    fehlt = w.geloescht
+    for f, k in pairs(w.ids) do if not da[k] and (w.cfg[f] == nil or w.ersatz[f]) and not (w.leerF and w.leerF[f]) then fehlt = true break end end
+  end
+  if n > 0 and fehlt and n ~= w.nSens and n ~= w.nKand then w.nKand, w.tFehlt = n, now + 3 return end   -- Ethos sucht vielleicht noch
   if n > 0 and (n ~= w.nSens or w.sensL ~= w.L) then w.nSens, w.sensL, w.suche, w.geloescht, w.nKand = n, w.L, "fehlt", nil, nil end
 end
 local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» und «Tank voll» gelten für alle desselben Modells
@@ -441,7 +451,7 @@ end
 function K.neu()
   Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
   local w = { cfg = { teiler = 1 }, dauer = {}, layout = "", rssiAuto = 0, D = {}, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {},
-    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
+    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, kennung = kennung, laufStand = function(w) return WERTE.laufStand(w) end, laufWeiter = function(...) WERTE.laufWeiter(...) end, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
   local function quelle(kat, m)
     if kat == nil or m == nil then return nil end
     local ok, q = pcall(system.getSource, { category = kat, member = m })
@@ -895,7 +905,7 @@ function K.menue(w)
       w.autoOffen, w.rssiAuto = false, w.rssiAuto & ~bit
       for x in pairs(ALLE) do                      -- steht in der Modelldatei, gilt also für alle Widgets des Modells
         if x == w or x.pfad == w.pfad then x.leerF = x.leerF or {} x.leerF[f] = w.cfg[f] == nil or nil end
-        if w.cfg[f] == nil then w.ids[f] = nil end
+        if (x == w or x.pfad == w.pfad) and (x == w or x.cfg[f] == nil) then x.ids[f], x.idVor[f], x.ersatz[f] = nil, nil, nil end   -- wird gleich neu gemerkt
       end
     end,
   })
@@ -913,7 +923,7 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
   local mit, lebt = nil, {}                      -- läuft schon ein Widget dieses Modells, ist sein Stand neuer als die Datei
   for x in pairs(ALLE) do if x.pfad then lebt[x.pfad] = true mit = mit or x ~= w and x.pfad == w.pfad and x or nil end end
   for p in pairs(STAND) do if not lebt[p] then STAND[p], EREIGNIS[p] = nil, nil end end
-  if mit then w.ids = mit.ids end
+  if mit then w.ids, w.ersatz = {}, {} for f, k in pairs(mit.ids) do w.ids[f] = k end end   -- eigene Kopie: jedes Widget darf andere Sensoren haben
   if mit then uebernehmen(w, stand(mit)) else STAND[w.pfad] = {} end
   einsteigen(w)
   for k, v in pairs(w.dauer) do w.gelesen[k], STAND[w.pfad][k] = v, v end

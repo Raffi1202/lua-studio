@@ -54,7 +54,7 @@ end
 -- danach ein zweiter Start am Boden: neuer Flug; in der Luft neu angelassen bleibt es derselbe
 if fall == "electricturbine" or fall == "hybrid" then
   local an = fall == "hybrid" and motor or turbine
-  an(true) lauf(40, 100) ist({ flights = 2 }, "zweiter Flug") an(false) lauf(20, 0) an(true) lauf(35, 0) ist({ flights = 2, engineTime = { fall == "hybrid" and 75 or 35, 3 } }, "Neustart in der Luft")
+  an(true) lauf(40, 100) ist({ flights = 2 }, "zweiter Flug") an(false) lauf(20, 0) an(true) lauf(35, 0) ist({ flights = 2, engineTime = { 75, 3 } }, "Neustart in der Luft")
 end
 -- vorher ein Heli ohne Verbrenner: die Kopfdrehzahl stand im Feld «Drehzahl» und zieht um; Löschen und neu suchen ändert nichts mehr
 if fall == "benzinheli" then

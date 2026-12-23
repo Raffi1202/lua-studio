@@ -337,7 +337,7 @@ function M.lesen(w, now, dt, s, setze)
   if g == 2 or g == 3 then
     t.absch = nil
     if not t.dreht then                             -- Segler: in der Luft neu gestartet zählt zum selben Flug
-      if not t.imFlug then t.zeit = 0 end
+      if not t.imFlug then t.zeit, w.vorstart = 0, w.gezaehlt end   -- vorstart: der alte Eintrag der Flugliste bleibt stehen
       t.dreht, t.vorher, t.gezaehlt, t.tZaehl = true, t.zeit, nil, nil
     end
     if dt <= 1800 then t.zeit = t.zeit + dt end     -- auch wenn das Lua kurz stillstand (Menü)

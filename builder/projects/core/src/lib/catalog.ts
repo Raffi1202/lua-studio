@@ -123,6 +123,7 @@ export function savedAnswer(equipment: Project['equipment'], id: string): string
 /** Antwort eintragen, auch bei derselben Frage der anderen Modellarten: so bleibt sie, wenn die Modellart wechselt */
 export function withAnswer(equipment: Project['equipment'], id: string, value: string | number): Project['equipment'] {
   const next: Record<string, string | number> = { ...equipment, [id]: value }
+  if (id === 'gliderKind') delete next['gliderKindAuto'] // jetzt selbst gewählt (project.ts)
   for (const other of SAME.find((g) => g.includes(id)) ?? []) { const x = convert(id, other, value); if (x === undefined) delete next[other]; else next[other] = x }
   return next
 }

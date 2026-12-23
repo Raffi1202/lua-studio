@@ -21,7 +21,7 @@ local COLS = { { id = "date", s = "last" }, { id = "clock", s = "last" }, { id =
 local FLUG = { "flights", "flightTime", "usedMah", "usedPct", "current" }
 local function neu(pfad, werte, cols, equipment)
   local w = { zaehle = function(w, k) w.dauer[k] = (w.dauer[k] or 0) + 1 end, stand = function(w) return w.dauer end, cfg = {}, dauer = {}, D = {}, L = { equipment = equipment or { capacity = 2000 }, values = {}, rules = {}, alarms = {}, pages = { { tiles = cols and { { view = "list", cols = cols } } or {} } } },
-    um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true, rssiAuto = 0, pfad = pfad, zeit = 0 }
+    um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true, rssiAuto = 0, pfad = pfad, zeit = 0, laufStand = W.laufStand, laufWeiter = W.laufWeiter }
   for _, id in ipairs(werte) do w.L.values[id] = {} w.D[id] = { m = {}, n = 0, summe = 0, v = w.L.values[id] } end
   w.A = W.ausruestung(w)
   if cols then FL.oeffne(w) end

@@ -32,6 +32,7 @@ function M.sichern(w, now, zeit)
   t.tSich, t.merk = now, nil
   if ok and type(u) == "number" then
     d.sgT, d.sgU, d.sgH, d.sgM, w.dateiOffen = floor(zeit), floor(u) % 1000000, max(0, floor(f.hmax)), floor(f.mot), true
+    if w.tu then d.sgL, d.sgA = floor(w.tu.zeit or 0), w.tu.dreht and 1 or 0 end
   end
 end
 
@@ -133,7 +134,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
         ende = f.zeitB
         t.f, t.bewegt = nil, nil
         w.dauer.ak, w.dateiOffen = 0, true
-        w.dauer.sgT, w.dauer.sgU, w.dauer.sgH, w.dauer.sgM = nil, nil, nil, nil
+        w.dauer.sgT, w.dauer.sgU, w.dauer.sgH, w.dauer.sgM, w.dauer.sgL, w.dauer.sgA = nil, nil, nil, nil, nil, nil
         if t.th then t.th.an = false end
       end
     end

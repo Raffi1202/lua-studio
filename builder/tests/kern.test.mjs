@@ -663,3 +663,15 @@ test('Anzahl Empfänger: «3» aus älteren Projekten gilt als «2 oder mehr»',
   const q = K.equipmentQuestions({ models: ['electric'], equipment: {} }).find((x) => x.id === 'receivers')
   assert.deepEqual(q.options.map((o) => o.value), ['1', '2']); assert.deepEqual([K.equipmentValue(q, '3'), K.equipmentValue(q, 3), K.equipmentValue(q, '2'), K.equipmentValue(q, undefined)], ['2', '2', '2', '1'])
 })
+
+test('Segler mit Electric: der Motor geht mit Electric wieder weg, eine eigene Antwort bleibt', () => {
+  const start = { ...K.newProject('T'), models: ['glider'] }, mit = K.toggleModel(start, 'electric')
+  assert.equal(mit.equipment.gliderKind, '2'); assert.deepEqual(K.toggleModel(mit, 'electric').equipment, {})
+  assert.deepEqual(K.toggleModel(K.readProject(JSON.parse(JSON.stringify(mit))).project, 'electric').equipment, {})
+  const eigen = { ...mit, equipment: K.withAnswer(mit.equipment, 'gliderKind', '2') }; assert.deepEqual(K.toggleModel(eigen, 'electric').equipment, { gliderKind: '2' })
+})
+test('Der Katalog im Repo ist genau das, was «npm run daten» erzeugt', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { execFileSync } = await import('node:child_process')
+  const ziel = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lb-')), 'k.ts'), wurzel = path.join(import.meta.dirname, '..')
+  execFileSync(process.execPath, [path.join(wurzel, 'tools/katalog-erzeugen.mjs'), ziel]); assert.equal(fs.readFileSync(ziel, 'utf8'), fs.readFileSync(path.join(wurzel, 'projects/core/src/lib/catalog.data.ts'), 'utf8'))
+})

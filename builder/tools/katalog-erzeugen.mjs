@@ -130,6 +130,10 @@ Object.assign(values.find((v) => v.id === 'flightPhase'), { sample: 2, models: [
 values.splice(values.findLastIndex((v) => v.receiver) + 1, 0, { id: 'activeReceiver', name: { de: 'Aktiver Empfänger', en: 'Active receiver' }, unit: '', decimals: 0, sample: 0, models: Object.values(ART).filter((x, i, l) => l.indexOf(x) === i), receiver: true, ranges: {}, limits: {}, legacy: {}, sensor: { appId: 0xf101, subId: 1 }, states: [0, 1, 2].map((n) => ({ value: n, name: { de: `RX ${n + 1}`, en: `RX ${n + 1}` }, color: ['rgb(64,220,110)', 'rgb(92,184,255)', 'rgb(195,155,255)'][n] })) })
 // Neu im Lua Builder: Spannung des Senders. Der Bereich gilt für 2 Zellen; auf der Funke kommt er aus system.voltageRange()
 values.push({ id: 'radioVoltage', name: { de: 'Senderakku', en: 'Radio battery' }, unit: 'V', decimals: 1, sample: 7.9, models: Object.values(ART).filter((x, i, l) => l.indexOf(x) === i), receiver: true, ranges: { electric: [6.4, 8.4] }, limits: {}, legacy: {}, system: 'MAIN_VOLTAGE' })
+// Neu im Lua Builder: Kopfdrehzahl des Helis neben einem Verbrenner, dort gehört «Drehzahl» dem Motor
+values.splice(values.findIndex((v) => v.id === 'rpm') + 1, 0, { id: 'headSpeed', name: { de: 'Kopfdrehzahl', en: 'Head speed' }, unit: 'U/min', decimals: 0, sample: 1650, models: ['heli'], receiver: false, ranges: { heli: [0, 2400] }, limits: {}, legacy: {} })
+// Zustand der Turbine: gross geschrieben wie die Statustexte auf der Funke (status.lua)
+for (const x of values.find((v) => v.id === 'turbineState').states) for (const l of ['de', 'en']) x.name[l] = x.name[l][0].toUpperCase() + x.name[l].slice(1)
 const fehlt = Object.entries(L).flatMap(([l, d]) => d.werte.map((w) => l + ':' + w.s)).filter((x) => !benutzt.has(x))
 if (fehlt.length) throw new Error('Nicht zugeordnet: ' + fehlt.join(', '))
 
@@ -190,5 +194,5 @@ const templates = Object.entries(V).map(([k, l]) => {
 const aus = `// Automatisch erzeugt mit «npm run daten» (tools/katalog-erzeugen.mjs). Nicht von Hand ändern.\nimport type { EquipmentQuestion, ModelType, PageTemplate, ValueDef } from './types'\n\n` +
   `export const VALUES: readonly ValueDef[] = ${JSON.stringify(values, null, 1)}\n\nexport const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>> = ${JSON.stringify(equipment, null, 1)}\n\n` +
   `export const RECEIVER_EQUIPMENT: readonly EquipmentQuestion[] = ${JSON.stringify(receiver, null, 1)}\n\nexport const TEMPLATES: readonly PageTemplate[] = ${JSON.stringify(templates, null, 1)}\n`
-fs.writeFileSync(path.join(hier, '../projects/core/src/lib/catalog.data.ts'), aus)
+fs.writeFileSync(process.argv[2] ?? path.join(hier, '../projects/core/src/lib/catalog.data.ts'), aus)   // anderes Ziel: für den Test
 console.log(values.length, 'Werte', templates.length, 'Vorlagen', turbinen.length, 'Turbinen')

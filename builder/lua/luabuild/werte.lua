@@ -168,7 +168,7 @@ function M.neu(w)
   for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.verlauf = {}, 0, 0, nil, d.verlauf and {} or nil end
   w.mahVor = nil
   w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, nil, 0, nil, 0, nil
-  w.neuS, w.anWeg, w.leistVor = (w.neuS or 0) + 1, nil, nil
+  w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start = (w.neuS or 0) + 1, nil, nil, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
   if w.sg and not w.L.equipment.glider then w.sg.letzt = w.sg.f end   -- ohne Segler gehört die höchste Höhe zum Akku
   if w.tu then w.tu.absch, w.tu.zeit, w.tu.vorher, w.tu.gezaehlt, w.tu.tZaehl = nil, 0, 0, nil, nil end
@@ -326,6 +326,18 @@ end
 function M.whNach(wh, zeit, s) return wh + ((zeit or 0) >= 10 and wh / zeit * s or 0) end
 -- Ohne Flüge-Seite: der laufende Flug kommt jede Minute in die Modelldatei und geht nach einem Neustart im Flug weiter.
 -- Mit Flüge-Seite macht das fluege.lua, beim Segler segler.lua.
+-- Laufzeit von Turbine oder Verbrenner und ob er gerade läuft; nach einem Neustart im Flug geht sie dort weiter
+function M.laufStand(w)
+  if w.tu then return w.tu.zeit or 0, w.tu.dreht and 1 or 0 elseif w.gs then return w.gs.lz or 0, w.gs.lauf and 1 or 0 end
+end
+function M.laufWeiter(w, zeit, laeuft, s)
+  if zeit == nil then return end
+  if laeuft then zeit = zeit + s end
+  if w.tu then
+    w.tu.zeit, w.tu.vorher, w.tu.imFlug = zeit, 0, w.sg ~= nil
+    if laeuft then w.tu.gezaehlt, w.tu.dreht, w.drehVor = true, true, true end
+  elseif w.gs then w.gs.lz = zeit end
+end
 local function flugMerken(w, now, tele, an)
   local d = w.dauer
   if not w.fortDa and tele then                    -- läuft der Motor beim ersten Telemetriewert schon, ist es derselbe Flug
@@ -335,12 +347,14 @@ local function flugMerken(w, now, tele, an)
     if d.flU == nil or w.gezaehlt or seit == nil or seit > LUFT_S or now - w.tFort > 8 then w.fortDa = true if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
     elseif an then
       w.fortDa, w.zeit, w.wh, w.gezaehlt, w.tFlug0 = true, (w.zeit or 0) + (d.flT or 0) + seit, (w.wh or 0) + M.whNach((d.flW or 0) / 100, d.flT, seit), true, now
-      if w.tu then w.tu.zeit, w.tu.gezaehlt, w.tu.dreht, w.drehVor = w.zeit, true, true, true end
+      M.laufWeiter(w, d.flL or w.tu and w.zeit - seit or nil, d.flA ~= 0, seit)
     end
   end
   if not w.gezaehlt then return end
   if an and tele then
-    if w.tFlug0 == nil or now - w.tFlug0 >= 60 then
+    local lz, la = M.laufStand(w)
+    if w.tFlug0 == nil or now - w.tFlug0 >= 60 or la and la ~= d.flA then   -- auch sobald Turbine oder Verbrenner an- oder abstellt
+      if la then d.flL, d.flA = floor(lz), la end
       d.flT, d.flU, d.flW, w.tFlug0, w.dateiOffen = floor(w.zeit or 0), sekunden(), floor((w.wh or 0) * 100), now, true
     end
   elseif tele and d.flU then d.flU, w.tFlug0, w.dateiOffen = nil, nil, true end   -- Motor aus: abgeschlossen
@@ -376,7 +390,9 @@ function M.lesen(w, now, dt)
     return x
   end
   local uGes, strom, roh, prozS, rpm = s("uGes"), s("strom"), s("mah"), s("proz"), s("rpm")
+  local kopf = s("kopf")
   if rpm then rpm = rpm / max(1, c.teiler or 1) end
+  if kopf then kopf = kopf / max(1, c.kopfT or 1) end
   local strom3, rpm3 = halte(w, "strom", strom, now), halte(w, "rpm", rpm, now)
 
   -- Zellen: Zellensensor (tiefste Zelle, Differenz), sonst Gesamtspannung durch Zellenzahl. Eine unbekannte Zellenzahl wird
@@ -528,36 +544,54 @@ function M.lesen(w, now, dt)
     end
   end
   local an
-  -- Turbine ohne Strom, Gas und Schalter: geflogen wird, solange sie läuft; ein neuer Start ist ein neuer Flug
-  local nurTurbine = w.tu and c.swMotor == nil and c.gas == nil and c.strom == nil
-  -- Electric mit Turbine: ein Start am Boden, wenn auch der Motor stand, ist ein neuer Flug
-  if w.tu and not nurTurbine and w.L.equipment.electric and not w.L.equipment.glider and not w.L.equipment.dlg then
-    if w.tu.dreht and not w.drehVor and w.gezaehlt and not w.anVor and w.tu.amBoden then neuerFlug(w) end
+  local eq, treibt = w.L.equipment, nil            -- treibt: Segler, DLG und Verbrenner bestimmen selbst, wann geflogen wird
+  local frei = not eq.glider and not eq.dlg        -- sonst bestimmt der Segler den Flug
+  -- Jet und Turbinen-Heli: geflogen wird, solange die Turbine läuft, ein neuer Start ist ein neuer Flug. Strom, Gas und Schalter zählen
+  -- nur, solange die ECU noch keinen Zustand gemeldet hat.
+  local nurTurbine = w.tu and frei and not eq.electric and not eq.gas and (w.tu.g ~= nil or c.swMotor == nil and c.gas == nil and c.strom == nil)
+  -- zwei Antriebe: wann ein neuer Flug beginnt, steht unten bei «start»
+  local kombi = frei and (w.tu and (eq.electric or eq.gas) or eq.gas and eq.electric) and true or false
+  if w.tu then
+    if nurTurbine and w.tu.dreht and not w.drehVor and w.gezaehlt then M.neu(w) end
+    if w.tu.dreht ~= w.drehVor and w.sg then w.sg.merk = true end   -- An- und Abstellen gleich sichern
     w.drehVor = w.tu.dreht
-  end
-  if nurTurbine then
-    if w.tu.dreht and not w.drehVor and w.gezaehlt and not w.L.equipment.glider and not w.L.equipment.dlg then M.neu(w) end   -- sonst bestimmt der Segler den Flug
-    w.drehVor = w.tu.dreht
+    if kombi then w.tu.imFlug = true end           -- die Laufzeit beginnt hier nur mit dem neuen Flug von vorn
   end
   local function ab(id, x) setze(w, id, x) end
   local hoehe, speed, vario = s("hoehe"), s("speed"), s("vario")
   local turbo = w.tu ~= nil and w.tu.dreht == true
-  local eq, treibt = w.L.equipment, nil            -- treibt: Segler, DLG und Verbrenner bestimmen selbst, wann geflogen wird
-  if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 or (nurTurbine and turbo) or false end
+  if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 end
   local anE = an                                   -- der Elektromotor allein, für «Motor»; neben Turbine oder Verbrenner zählt nur sein Strom
   if (w.tu or eq.gas and eq.electric) and strom3 then anE = strom3 >= 3 end
-  if turbo and motorAus == nil then an = true end  -- FES und Turbine: geflogen wird, solange einer von beiden läuft
+  if nurTurbine then an = turbo elseif turbo then an = true end   -- FES und Turbine: geflogen wird, solange einer von beiden läuft
   local gps = hoehe and gpsHoehe(c.hoehe)          -- GPS: Höhe über Meer, vor dem ersten Fix eine glatte 0
   if hoehe and tele and w.hStart == nil and not (gps and hoehe == 0) then w.hStart = hoehe end
   local hS = gps and hoehe - (w.hStart or hoehe) or hoehe
   if w.gs then
-    local lauf, start = w.GAS.lesen(w, now, dt, rpm or c.rpm == nil and s("kopf") or nil, motorAus, aktiv(c.swChoke), s, ab)
+    local lauf, start = w.GAS.lesen(w, now, dt, rpm or c.rpm == nil and kopf or nil, motorAus, aktiv(c.swChoke), s, ab)
     if eq.gas and lauf ~= nil then
       -- Hybrid: geflogen wird auch, wenn nur der Elektromotor läuft; springt der Verbrenner dann an, bleibt es derselbe Flug
       local mitE = eq.electric and strom3 and strom3 >= 3
-      if start and not eq.glider and not eq.dlg and not (eq.electric and (mitE or w.anVor or w.boden == false)) then neuerFlug(w) end
-      an, treibt = lauf or mitE or false, "gas"   -- sonst bestimmt der Segler den Flug
+      if start and frei and not kombi then neuerFlug(w) end
+      an, treibt = lauf or mitE or turbo, "gas"
     end
+  end
+  -- Zwei Antriebe: Springt am Boden einer an, während beide standen, beginnt vielleicht ein neuer Flug. Sicher ist es, sobald Turbine
+  -- oder Verbrenner läuft oder das Modell abhebt; er zählt dann ab dem ersten Start. Rollen mit dem Elektromotor gehört noch zum alten.
+  if kombi and tele then
+    if not an then w.start = nil
+    elseif not w.anVor and w.ruhe and (w.zeit or 0) > 0 then w.start = { zeit = w.zeit, lz = w.gs and w.gs.lz, flug = w.gs and w.gs.flug, t = now } end
+    local v = w.start
+    if v and (turbo or treibt == "gas" and w.gs.lauf or hoehe and hoehe - (w.hStart or hoehe) > 15) then
+      local z, tz, tg = (w.zeit or 0) - v.zeit, turbo and (w.tu.zeit or 0) - (w.tu.vorher or 0) or 0, turbo and w.tu.gezaehlt or nil
+      local lz, fl = w.gs and w.gs.lz - v.lz, w.gs and w.gs.flug - v.flug
+      neuerFlug(w)
+      w.zeit = z
+      if w.tu then w.tu.zeit, w.tu.gezaehlt = tz, tg end
+      if w.gs then w.gs.lz, w.gs.flug = lz, fl end
+    end
+    -- bis das feststeht, bleibt der Eintrag des vorigen Flugs stehen (fluege.lua)
+    w.vorstart = w.start ~= nil and w.gezaehlt and now - w.start.t < 30 or nil
   end
   local motorzeit
   if w.sg then
@@ -570,12 +604,17 @@ function M.lesen(w, now, dt)
     if eq.glider and not eq.dlg then
       if treibt == "gas" and not eq.electric then w.motorAn = an else w.motorAn = anE end
       if neu then
-        local lauf, zaehlt = turbo and w.tu.zeit or 0, turbo and w.tu.gezaehlt   -- am Boden angelassen: die Turbine läuft schon eine Weile
+        local lauf, zaehlt = turbo and (w.tu.zeit or 0) - (w.tu.vorher or 0) or 0, turbo and w.tu.gezaehlt   -- am Boden angelassen: die Turbine läuft schon eine Weile
         neuerFlug(w) mitVorlauf(w, neu)
         if w.tu then w.tu.zeit, w.tu.gezaehlt, w.tu.imFlug = lauf, zaehlt, nil end
       end
       if w.tu then w.tu.imFlug = w.sg.f ~= nil and (w.tu.imFlug or turbo) end   -- turbine.lua: weitere Läufe im selben Flug zählen dazu
-      if fort and not w.fl then w.zeit, w.gezaehlt = fort, (d.sgT or 0) >= 30 or nil end   -- mit Flugliste setzt sie den Flug fort
+      if fort and not w.fl then                    -- mit Flugliste setzt sie den Flug fort
+        w.zeit, w.gezaehlt = fort, (d.sgT or 0) >= 30 or nil
+        if w.tu then M.laufWeiter(w, d.sgL, d.sgA == 1, fort - (d.sgT or 0)) w.tu.imFlug = true end
+      end
+      -- wieder angelassen, aber noch nicht abgehoben: der Eintrag des vorigen Flugs bleibt stehen (fluege.lua)
+      if w.tu then w.vorstart = w.sg.f == nil and w.gezaehlt and (w.vorstart or turbo or anE) or nil end
       if ende then w.zeit = ende end
       an, treibt = fliegt, "segler"
     end
@@ -620,13 +659,13 @@ function M.lesen(w, now, dt)
     local f = treibt == "segler" and w.sg.f or treibt == "dlg" and w.dl.f or nil
     if treibt == "segler" or treibt == "dlg" then w.boden = f == nil or f.unten == true
     else w.boden = not (an or (w.tu and w.tu.dreht) or (hoehe and hoehe - (w.hStart or hoehe) > 15)) end
-    if w.tu and not w.tu.dreht then w.tu.amBoden = w.boden end   -- Stand vor dem Anlassen
+    if an or not (w.tu and w.tu.dreht) then w.ruhe = w.boden end   -- am Boden, und kein Antrieb lief; die Turbine meldet sich eine Runde früher
   end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)
   setze(w, "packVoltage", uGes) setze(w, "pack2Voltage", u2)
   setze(w, "current", strom) setze(w, "power", leistung) setze(w, "energy", (leistung or (w.wh or 0) > 0) and w.wh or nil)
-  setze(w, "usedMah", mah) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "headSpeed", s("kopf") or not w.gs and rpm or nil) setze(w, "escTemp", s("temp"))
+  setze(w, "usedMah", mah) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "headSpeed", kopf or not w.gs and rpm or nil) setze(w, "escTemp", s("temp"))
   setze(w, "altitude", gps and hS or hoehe) setze(w, "vario", vario) setze(w, "speed", speed)
   setze(w, "flightTime", w.zeit or 0) setze(w, "flights", d.fluege or 0)
   local mot, st = an, D_st(w, "motorState")

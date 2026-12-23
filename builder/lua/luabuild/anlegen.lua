@@ -103,7 +103,7 @@ local function zuordnen(w, neu)
       local a, n = rufe(q, "appId"), rufe(q, "name")
       frei = a == e.a or (a == nil and n == "---")
     end
-    if frei then c[f] = e.q end
+    if frei then c[f], w.ersatz[f] = e.q, nil end
   end
 end
 

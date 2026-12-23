@@ -144,6 +144,7 @@ return function(w, F, liste, a)
   if akku then nummer(t("Zellenzahl (0 = wie im Builder)", "Cell count (0 = as in Builder)"), "zellenzahl", 0, 14, nil, " S", 0)
   nummer(t("Kapazität (0 = wie im Builder)", "Capacity (0 = as in Builder)"), "kapaz", 0, 50000, 100, " mAh", 0) end
   if dreh then nummer(t("Drehzahl teilen durch", "Divide RPM by"), "teiler", 1, 30, nil, nil, 1) end
+  if w.gs and D.headSpeed then nummer(t("Kopfdrehzahl teilen durch", "Divide head speed by"), "kopfT", 1, 30, nil, nil, 1) end
   if not motor then return end
   form.addSourceField(form.addLine(t("Motor aus bei", "Motor off at"), p), nil, function() return c.swMotor end, function(v) c.swMotor = F.istQuelle(v) and v or nil a.fertig() end)
   form.addSourceField(form.addLine(t("Gaskanal", "Throttle channel"), p), nil, function() return c.gas end, function(v) c.gas = F.istQuelle(v) and v or nil a.fertig() end)

@@ -15,7 +15,7 @@ local function q(name, a, p, u, x) local s = { x = x or 1 }
 local W, T, SU = dofile(ordner .. "/werte.lua"), dofile(ordner .. "/turbine.lua"), dofile(ordner .. "/suche.lua")
 local function neu(werte, equipment)
   local L = { equipment = equipment or {}, values = {}, rules = {}, alarms = {}, colors = {} }
-  local w = { zaehle = function(w, k) w.dauer[k] = (w.dauer[k] or 0) + 1 end, stand = function(w) return w.dauer end, cfg = {}, dauer = {}, D = {}, L = L, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true, rssiAuto = 0 }
+  local w = { zaehle = function(w, k) w.dauer[k] = (w.dauer[k] or 0) + 1 end, stand = function(w) return w.dauer end, cfg = {}, dauer = {}, D = {}, L = L, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true, rssiAuto = 0, ids = {}, idVor = {}, ersatz = {}, kennung = function(q) return q:appId() .. ":" .. (q:physId() or -1) .. ":0:-1" end }
   for _, id in ipairs(werte) do L.values[id] = {} w.D[id] = { m = {}, n = 0, summe = 0, v = L.values[id] } end
   w.A = W.ausruestung(w)
   if T.braucht(L) then w.TURB, w.tu = T, T.neu() end

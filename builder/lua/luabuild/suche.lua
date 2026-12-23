@@ -136,6 +136,7 @@ end
 -- Start: Sensorliste holen, kennung.lua laden und indizieren (eine Liste von Einträgen je Bereich)
 local function start(w)
   local J = { schritt = "lesen", i = 0, S = {}, nach = {}, n = 0, regel = 0, modus = w.suche, sperre = gesperrte(w, w.suche) }
+  for f in pairs(w.ersatz) do J.sperre[f] = false end
   w.suchHinweis = {}
   if system.getSources and CATEGORY_TELEMETRY_SENSOR then
     local ok, liste = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
@@ -193,6 +194,14 @@ local function setze(J, c, feld, s, w)
   -- Merker (Entscheid 10.12.2026): die Suche hat RSSI eingetragen; kommt später VFR, nimmt das Lua VFR (kern.lua)
   if feld == "rssi" then J.auto = (J.auto or 0) | 1 elseif feld == "rssi2" then J.auto = (J.auto or 0) | 2 end
   return true
+end
+
+-- Felder, in denen jetzt ein anderer Sensor sitzt als der gemerkte: nur Vertretung, die gemerkte Kennung bleibt (kern.lua)
+local function vertreten(w, J)
+  for _, f in ipairs(J.alle or {}) do
+    local q, k = w.cfg[f], w.ids[f]
+    w.ersatz[f] = q ~= nil and k ~= nil and w.kennung(q) ~= k or nil
+  end
 end
 
 return function(w)
@@ -277,6 +286,11 @@ return function(w)
     end
     local alle = {}
     for _, l in ipairs({ FOLGE, w.tu and TFOLGE or {}, w.gs and GALLE or {}, w.he and { "pid", "rate", "kopf" } or {} }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
+    J.alle = alle
+    -- Ist ein gemerkter Sensor zurück, den gerade ein anderer vertritt, werden alle Vertretungen neu verteilt
+    local zurueck = false
+    for f in pairs(w.ersatz) do for _, s in ipairs(not zurueck and J.modus ~= "turb" and J.S or {}) do if w.kennung(s.q) == w.ids[f] then zurueck = true break end end end
+    for f in pairs(zurueck and w.ersatz or {}) do c[f] = nil end
     for _, feld in ipairs(#J.S > 0 and alle or {}) do      -- ohne Sensorliste nichts leeren
       local q = c[feld]
       local kat = q ~= nil and rufe(q, "category") or nil
@@ -296,7 +310,7 @@ return function(w)
     for _, feld in ipairs(alle) do
       local ken = c[feld] == nil and not (w.leerF and w.leerF[feld]) and w.ids and w.ids[feld]
       for _, s in ipairs(ken and J.S or {}) do
-        if not s.vergeben and type(s.id) == "number" and ken == string.format("%d:%d:%d:%d", s.id, s.phys or -1, s.teil or -1, rufe(s.q, "band") or -1) then
+        if not s.vergeben and ken == w.kennung(s.q) then
           c[feld], s.vergeben, s.turb, J.n = s.q, true, feld:find("^t%u") ~= nil, J.n + 1
           if feld == "rssi" then J.auto = (J.auto or 0) | 1 elseif feld == "rssi2" then J.auto = (J.auto or 0) | 2 end
           break
@@ -353,7 +367,7 @@ return function(w)
         end
       end
     end
-    if J.modus == "turb" then w.suchJob = nil return J.n end             -- nur die Turbine kam dazu: der Rest bleibt
+    if J.modus == "turb" then w.suchJob = nil vertreten(w, J) return J.n end             -- nur die Turbine kam dazu: der Rest bleibt
     local function nimm(feld, s) c[feld], s.vergeben, J.n = s.q, true, J.n + 1 end
     if w.gs then
       local l, zyl = {}, (w.L.equipment.gas or {}).cylinders or 5
@@ -389,7 +403,12 @@ return function(w)
       -- Der Verbrenner kam später dazu: bisher stand die Kopfdrehzahl im Feld «Drehzahl». Sie zieht um, der Motor bekommt seine eigene.
       for _, k in ipairs(GRANG.rpm) do for _, x in ipairs(mot == nil and J.nach[k] or {}) do if not x.vergeben then mot = x break end end end
       for _, x in ipairs(mot and c.rpm ~= nil and J.S or {}) do
-        if x.q == c.rpm and (x.key == "rpm" or hat(x.name, HNAMEN[1][2])) then c.kopf, c.rpm, mot.vergeben, J.n = x.q, mot.q, true, J.n + 2 break end
+        if x.q == c.rpm and (x.key == "rpm" or hat(x.name, HNAMEN[1][2])) then
+          c.kopf, c.rpm, mot.vergeben, J.n = x.q, mot.q, true, J.n + 2
+          w.ids.rpm, w.ids.kopf, w.idVor.rpm, w.idVor.kopf, w.ersatz.rpm, w.ersatz.kopf = nil, nil, nil, nil, nil, nil   -- wird gleich neu gemerkt
+          c.kopfT, c.teiler = c.teiler, 1          -- der Teiler gehört zur Kopfdrehzahl
+          break
+        end
       end
     end
     if kopf and c.kopf == nil and not J.sperre.kopf then
@@ -464,6 +483,7 @@ return function(w)
     if J.regel <= 2 * #REGELN then return nil end
   end
   w.suchJob = nil
+  vertreten(w, J)
   if J.auto then w.rssiAuto, w.dateiOffen = (w.rssiAuto or 0) | J.auto, true end   -- Merker in der Datei (FORMAT 5)
   return J.n
 end
