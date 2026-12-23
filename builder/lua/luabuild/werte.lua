@@ -8,6 +8,7 @@ local LUECKE_S = 3.0     -- s: kurzer Aussetzer
 local LUFT_S = 180        -- s: so lange darf der Empfang in der Luft fehlen, ohne dass ein neuer Flug beginnt
 local SEGELN_S = 1800     -- s: dasselbe bei Segler und DLG
 local PAUSE_S = 1800      -- s: stand das Lua im Flug so lange still (Menü), zählt die Zeit trotzdem
+local SPRUNG_MAH = 200    -- mAh: mehr auf einmal ist ein Ausreisser oder eine lange Lücke
 local AKKU_WEG_S = 30    -- s: so lange ohne Telemetrie gilt als Akkuwechsel
 local GROSS = 1e7
 local BEREICH = { uGes = { 0, 200 }, strom = { -20, 2000 }, mah = { 0, 500000 }, proz = { 0, 100 }, rpm = { 0, 500000 },
@@ -167,10 +168,26 @@ function M.neu(w)
   for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.verlauf = {}, 0, 0, nil, d.verlauf and {} or nil end
   w.mahVor = nil
   w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, nil, 0, nil, 0, nil
-  w.neuS, w.anWeg = (w.neuS or 0) + 1, nil
+  w.neuS, w.anWeg, w.leistVor = (w.neuS or 0) + 1, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
   if w.sg and not w.L.equipment.glider then w.sg.letzt = w.sg.f end   -- ohne Segler gehört die höchste Höhe zum Akku
   if w.tu then w.tu.absch, w.tu.zeit, w.tu.gezaehlt, w.tu.tZaehl = nil, 0, nil, nil end
+end
+local function sekunden()
+  local ok, u = pcall(os.time)
+  return ok and type(u) == "number" and floor(u) % 1000000 or nil
+end
+-- Der Startwert für Akku % kommt in die Modelldatei: startet die Funke im Flug neu, geht die Rechnung dort weiter
+local function ankerMerken(w)
+  local a, d = w.anker, w.dauer
+  if a and a[2] and not w.ankerAlt then d.ankP, d.ankM, w.dateiOffen = floor(a[1] * 10 + 0.5), max(0, floor((d.mahNull or 0) + a[2] + 0.5)), true end
+end
+local function ankerHolen(w, roh)
+  local d = w.dauer
+  if w.anker or not (d.ankP and d.ankM) or w.ankGelesen then return end
+  w.ankGelesen = true
+  -- nur wenn der Zähler seither weitergelaufen ist: ein neuer Akku beginnt bei 0. In Ruhe wird ohnehin neu gemessen.
+  if roh >= d.ankM + 10 then w.anker, w.ankerAlt = { min(100, d.ankP / 10), d.ankM - (d.mahNull or 0) }, true end
 end
 
 -- Akku % nach «Auf 0»: vom bisherigen Stand weiter, bis die Ruhespannung neu gemessen ist (sonst stünden plötzlich 100 % da)
@@ -197,6 +214,7 @@ function einzeln(w, was)
     if w.dl then w.dl.wurf = nil end
     return true
   end
+  if w.tSprung and w.mahRoh then w.mahHoch, w.tSprung = w.mahRoh, nil end   -- ein Sprung wird eben geprüft: der Knopf meint den neuen Stand
   if w.mahHoch == nil then return false end
   if w.gezaehlt then w.mahVor = (w.mahVor or 0) + max(0, w.mahHoch - (w.dauer.mahNull or 0)) end   -- nur im laufenden Flug
   w.dauer.mahNull = floor(w.mahHoch + 0.5)
@@ -268,6 +286,29 @@ local function gpsHoehe(q)
   if q == nil or type(q.appId) ~= "function" then return false end
   local ok, a = pcall(q.appId, q)
   return ok and type(a) == "number" and a >= 0x0820 and a <= 0x082F
+end
+-- Wh seit dem letzten Sichern: mit der mittleren Leistung des Flugs weitergerechnet
+function M.whNach(wh, zeit, s) return wh + ((zeit or 0) >= 10 and wh / zeit * s or 0) end
+-- Ohne Flüge-Seite: der laufende Flug kommt jede Minute in die Modelldatei und geht nach einem Neustart im Flug weiter.
+-- Mit Flüge-Seite macht das fluege.lua, beim Segler segler.lua.
+local function flugMerken(w, now, tele, an)
+  local d = w.dauer
+  if not w.fortDa and tele then                    -- läuft der Motor beim ersten Telemetriewert schon, ist es derselbe Flug
+    w.tFort = w.tFort or now
+    local u = d.flU and sekunden()
+    local seit = u and (u - d.flU) % 1000000
+    if d.flU == nil or w.gezaehlt or seit == nil or seit > LUFT_S or now - w.tFort > 8 then w.fortDa = true if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
+    elseif an then
+      w.fortDa, w.zeit, w.wh, w.gezaehlt, w.tFlug0 = true, (w.zeit or 0) + (d.flT or 0) + seit, (w.wh or 0) + M.whNach((d.flW or 0) / 100, d.flT, seit), true, now
+      if w.tu then w.tu.zeit, w.tu.gezaehlt, w.tu.dreht, w.drehVor = w.zeit, true, true, true end
+    end
+  end
+  if not w.gezaehlt then return end
+  if an and tele then
+    if w.tFlug0 == nil or now - w.tFlug0 >= 60 then
+      d.flT, d.flU, d.flW, w.tFlug0, w.dateiOffen = floor(w.zeit or 0), sekunden(), floor((w.wh or 0) * 100), now, true
+    end
+  elseif tele and d.flU then d.flU, w.tFlug0, w.dateiOffen = nil, nil, true end   -- Motor aus: abgeschlossen
 end
 local VFR_F = { vfr = true, vfr2 = true, rxvfr = true, rssi = false, rssi2 = false }
 local function D_st(w, id) local v = w.L.values[id] return v and v.st end
@@ -352,6 +393,10 @@ function M.lesen(w, now, dt)
   zelleA = zelleA or zelle
 
   -- Verbrauch ab dem Nullpunkt; beginnt der Sensor selbst von vorn (2 s am Stück geglaubt), ist es ein neuer Akku
+  if roh and w.mahHoch and roh > w.mahHoch + SPRUNG_MAH then   -- Sprung nach oben: erst nach 2 s am Stück geglaubt
+    w.tSprung, w.mahRoh = w.tSprung or now, roh
+    if now - w.tSprung < 2 then roh = w.mahHoch end
+  elseif roh then w.tSprung = nil end
   if roh then
     local hoch = w.mahHoch or ((d.mahNull or 0) > 0 and d.mahNull or nil)
     if hoch and roh < hoch - 5 then
@@ -374,14 +419,16 @@ function M.lesen(w, now, dt)
   elseif aus.proz then proz = nil
   elseif mittel and mittel > 0.5 then
     local ruhe = (strom3 == nil or strom3 < 2) and (rpm3 == nil or rpm3 < 300) and (strom3 ~= nil or rpm3 ~= nil or not (aus.strom or aus.rpm))
+    if roh then ankerHolen(w, roh) end
     local ak = w.anker
     if ak and ak[2] == nil then
       if not ruhe then ak[2] = 0 elseif mah then ak[2] = mah end
+      ankerMerken(w)
     end
     if not ruhe then w.tRuhe = nil
     elseif w.anker == nil or w.ankerAlt then
       w.tRuhe = w.tRuhe or now
-      if now - w.tRuhe >= 2 then w.anker, w.ankerAlt = { zelleProzent(mittel, A.typ), mah }, nil end
+      if now - w.tRuhe >= 2 then w.anker, w.ankerAlt = { zelleProzent(mittel, A.typ), mah }, nil ankerMerken(w) end
     end
     if A.kapaz > 0 and mah3 then
       if mah == nil then proz = nil
@@ -396,9 +443,12 @@ function M.lesen(w, now, dt)
   if tele then w.prozJetzt = proz end
 
   local leistung = (uGes and strom) and uGes * max(0, strom) or nil
-  if leistung and dt > 0 and dt <= 5 then w.wh = (w.wh or 0) + leistung * dt / 3600
-  elseif leistung and dt <= PAUSE_S and strom >= 3 and w.leistVor then w.wh = (w.wh or 0) + (leistung + w.leistVor) / 2 * dt / 3600 end   -- das Lua stand still, der Motor lief
-  w.leistVor = leistung and strom >= 3 and leistung or nil
+  if leistung then
+    local s = dt + (w.leistVor and w.leistAus or 0)   -- leistAus: so lange fehlte der Wert (Empfangslücke)
+    if s > 0 and s <= 5 then w.wh = (w.wh or 0) + leistung * s / 3600
+    elseif s <= PAUSE_S and strom >= 3 and w.leistVor then w.wh = (w.wh or 0) + (leistung + w.leistVor) / 2 * s / 3600 end   -- vorher und nachher lief der Motor
+    w.leistVor, w.leistAus = strom >= 3 and leistung or nil, 0
+  else w.leistAus = (w.leistAus or 0) + dt end
 
   -- Empfang: dBm (negativ, ELRS/Crossfire) läuft intern um 120 höher. Eine 0, bevor der Sensor je gesendet hat, zählt nicht, sobald ein
   -- anderer Empfangssensor schon Werte liefert.
@@ -449,8 +499,9 @@ function M.lesen(w, now, dt)
   local hoehe, speed, vario = s("hoehe"), s("speed"), s("vario")
   local eq, treibt = w.L.equipment, nil            -- treibt: Segler, DLG und Verbrenner bestimmen selbst, wann geflogen wird
   if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 or (nurTurbine and w.tu.dreht) or false end
-  if hoehe and tele and w.hStart == nil then w.hStart = hoehe end
-  local hS = hoehe and gpsHoehe(c.hoehe) and hoehe - (w.hStart or hoehe) or hoehe   -- GPS: Höhe über Meer
+  local gps = hoehe and gpsHoehe(c.hoehe)          -- GPS: Höhe über Meer, vor dem ersten Fix eine glatte 0
+  if hoehe and tele and w.hStart == nil and not (gps and hoehe == 0) then w.hStart = hoehe end
+  local hS = gps and hoehe - (w.hStart or hoehe) or hoehe
   if w.gs then
     local lauf, start = w.GAS.lesen(w, now, dt, rpm, motorAus, aktiv(c.swChoke), s, ab)
     if eq.gas and lauf ~= nil then
@@ -497,6 +548,7 @@ function M.lesen(w, now, dt)
       if treibt == "segler" then w.SEGL.sichern(w, now, w.zeit) end   -- damit er nach einem Neustart als gezählt gilt
     end
   end
+  if not w.fl and treibt ~= "segler" and treibt ~= "dlg" then flugMerken(w, now, tele, an) end
   w.anVor = an
 
   if w.tu then                                      -- Turbine (turbine.lua): eigene Rahmen und Sensorfelder
@@ -507,17 +559,17 @@ function M.lesen(w, now, dt)
   end
   -- Zuletzt am Boden? In der Luft heisst: Motor an oder mehr als 15 m über dem Start
   if tele then
-    if hoehe and w.hStart == nil then w.hStart = hoehe end
+    if hoehe and w.hStart == nil and not gps then w.hStart = hoehe end
     local f = treibt == "segler" and w.sg.f or treibt == "dlg" and w.dl.f or nil
     if treibt == "segler" or treibt == "dlg" then w.boden = f == nil or f.unten == true
-    else w.boden = not (an or (w.tu and w.tu.dreht) or (hoehe and hoehe - w.hStart > 15)) end
+    else w.boden = not (an or (w.tu and w.tu.dreht) or (hoehe and hoehe - (w.hStart or hoehe) > 15)) end
   end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)
   setze(w, "packVoltage", uGes) setze(w, "pack2Voltage", u2)
   setze(w, "current", strom) setze(w, "power", leistung) setze(w, "energy", (leistung or (w.wh or 0) > 0) and w.wh or nil)
   setze(w, "usedMah", mah) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "escTemp", s("temp"))
-  setze(w, "altitude", hoehe) setze(w, "vario", vario) setze(w, "speed", speed)
+  setze(w, "altitude", gps and hS or hoehe) setze(w, "vario", vario) setze(w, "speed", speed)
   setze(w, "flightTime", w.zeit or 0) setze(w, "flights", d.fluege or 0)
   local mot, st = an, D_st(w, "motorState")
   if treibt == "segler" then mot = w.motorAn end
@@ -571,7 +623,12 @@ function M.lesen(w, now, dt)
   if D.packVoltage then D.packVoltage.alarm = uGes and uGes >= 1 and uGes or false end   -- Akku noch nicht angesteckt
   if D.pack2Voltage then D.pack2Voltage.alarm = u2 and u2 >= 1 and u2 or false end
   -- Flugzeit und Energie bleiben nach der Landung stehen; ohne Telemetrie meldet sich dann nichts mehr
-  for _, id in ipairs({ "flightTime", "energy" }) do if D[id] then D[id].alarm = tele and D[id].x or false end end
+  for _, id in ipairs({ "flightTime", "energy", "fuelMl", "fuelPct", "fuelUsed", "timeLeft" }) do if D[id] then D[id].alarm = tele and D[id].x or false end end
+  -- Werte, die nach der Landung stehen bleiben, melden sich nur im Flug
+  local fliegt = tele and (w.sg and w.sg.f or w.dl and w.dl.f)
+  for _, id in ipairs({ "thermalGain", "thermalTime", "phaseTime", "altitudeMax", "releaseHeight", "launchHeight", "launchBest" }) do
+    if D[id] then D[id].alarm = fliegt and D[id].x or false end
+  end
   -- Verlauf der Kurven: alle 3 s ein Punkt, 40 Punkte
   if now - (w.tVerlauf or -10) >= 3 then
     w.tVerlauf = now

@@ -126,7 +126,8 @@ for (const [fall, m, values, ausr] of [
   ['mix', ['glider', 'gas'], ['engineTime', 'flightTime', 'altitudeMax'], {}], ['profile', ['heli', 'gas'], ['pidProfile', 'rpm'], {}],
   ['wechsel', ['electric'], ['altitudeMax', 'current', 'flightTime'], {}], ['probelauf', ['glider'], ['altitudeMax', 'engineTime', 'flightTime'], { gliderKind: '2' }], ['fluss', ['gas'], ['fuelUsed', 'rpm'], { gasTank: 1000 }],
   ['pause', ['dlg'], ['flightTime', 'workingTime'], { task: '7', pokerTarget: 30, launchDetection: '2', landingDetection: '2' }], ['zwei', ['glider'], ['flightTime', 'altitudeMax'], {}], ['sd', ['glider'], ['flightTime', 'altitudeMax'], {}],
-  ['neustart', ['glider'], ['flightTime', 'altitudeMax', 'engineTime'], { gliderKind: '2' }], ['vorlauf', ['glider'], ['flightTime', 'altitudeMax', 'current', 'energy'], { gliderKind: '2' }], ['schnell', ['electric'], ['altitudeMax', 'current', 'usedMah'], {}]])
+  ['neustart', ['glider'], ['flightTime', 'altitudeMax', 'engineTime'], { gliderKind: '2' }], ['vorlauf', ['glider'], ['flightTime', 'altitudeMax', 'current', 'energy'], { gliderKind: '2' }], ['schnell', ['electric'], ['altitudeMax', 'current', 'usedMah'], {}],
+  ['anker', ['electric'], ['batteryPct', 'usedMah', 'energy', 'flightTime'], {}], ['gps', ['electric'], ['altitude'], {}], ['stumm', ['gas'], ['fuelPct', 'rpm'], { gasTank: 1000 }], ['stumm2', ['glider'], ['thermalGain', 'altitudeMax', 'flightTime'], {}]])
   test(`Prüfbefund bleibt behoben: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
     // Der Zähler «flights» gehört auch ohne Flugliste dazu
     let p = { ...K.newProject('T'), models: m, equipment: ausr }

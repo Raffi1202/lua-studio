@@ -594,6 +594,7 @@ local function tun(w, e)
       if ok then dreckig(w) hinweis(w, "Tank voll", "Tank full", true)
       elseif grund == "ecu" then hinweis(w, "Zuerst die ECU zurücksetzen", "Reset the ECU first")
       elseif grund == "marke" then hinweis(w, "Hersteller im Widget-Menü wählen", "Choose the brand in the widget menu")
+      elseif grund == "art" then hinweis(w, "«Kraftstoff ml ist» im Widget-Menü wählen", "Set “Fuel ml is” in the widget menu")
       elseif grund == "groesse" then hinweis(w, "Tankgrösse im Widget-Menü eingeben", "Enter the tank size in the widget menu")
       else hinweis(w, "Kein Kraftstoffwert", "No fuel value") end
     end)

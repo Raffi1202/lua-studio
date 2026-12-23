@@ -223,7 +223,7 @@ function M.voll(w)
   local t, d = w.tu, w.dauer
   if t.rohMl == nil and t.rohPz == nil then return false end
   local art = kraftArt(w)
-  if art == nil and t.rohPz == nil then return false, "marke" end
+  if art == nil and t.rohPz == nil then return false, M.hersteller(w) and "art" or "marke" end
   if t.rohPz == nil and (w.cfg.tank or 0) <= 0 and (w.L.equipment.tank or 0) <= 0 then return false, "groesse" end   -- voll ist unbekannt
   local p = M.stand(w)
   if p and p <= 10 then return false, "ecu" end

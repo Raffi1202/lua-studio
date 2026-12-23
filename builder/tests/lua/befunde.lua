@@ -96,6 +96,22 @@ elseif fall == "vorlauf" then                      -- Motorlauf am Boden: Min/Ma
 elseif fall == "schnell" then
   local strom, mah = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0), H.q("Verbrauch", 0x0B60, 2, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { vfr, alt, vs, strom, mah } w = H.start({ mah = mah }) boden(20) strom.x = 20 mah.x = 900 flug(50, 100) flug(20, -100) strom.x = 0 boden(15)
   nah(x("altitudeMax"), 100, 1, "Flug") mah.x = 0 boden(10) gleich(x("altitudeMax"), nil, "neuer Akku")
+elseif fall == "anker" then                        -- halb voller Akku, Neustart im Flug: Akku %, Flugzeit und Wh gehen weiter; Lücke und Ausreisser stören nicht
+  local strom, v, mah = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0), H.q("Pack", 0x0210, 2, UNIT_VOLT, 11.4), H.q("Verbrauch", 0x0B60, 2, UNIT_MILLIAMPERE_HOUR, 0)
+  local cfg = { mah = mah, strom = strom, uGes = v, zellenzahl = 3, kapaz = 1000 } H.liste = { vfr, strom, v, mah } w = H.start(cfg) H.lauf({ w }, 12)
+  local function motor(s) strom.x = 18 local m0 = mah.x H.lauf({ w }, s, function(t) mah.x = m0 + t * 5 end) end
+  motor(65) local p, e = x("batteryPct"), x("energy") nah(p, 17.5, 1, "vor dem Neustart")
+  w = nil H.aus() w = H.start(cfg) steht(10) mah.x = mah.x + 50 H.lauf({ w }, 5) nah(x("batteryPct"), p - 5, 1, "nach dem Neustart") nah(x("flightTime"), 80, 3, "Flugzeit") gleich(x("flights"), 1, "derselbe Flug") assert(x("energy") > e * 0.8, "Wh beginnen neu")
+  local z, m = x("flightTime"), mah.x mah.x = 60000 H.lauf({ w }, 0.5) mah.x = m H.lauf({ w }, 5) nah(x("flightTime"), z + 5.5, 0.5, "Ausreisser") nah(w.D.usedMah.m.max, m, 6, "Höchstwert ohne Ausreisser")
+  e = x("energy") H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 20) H.tele.an, H.tele.x = true, 1 H.lauf({ w }, 1) nah(x("energy") - e, 18 * 11.4 * 21 / 3600, 0.15, "Wh in der Empfangslücke")
+  strom.x = 0 H.lauf({ w }, 10) w = nil H.aus() strom.x, v.x, mah.x = 0, 12.6, 0 w = H.start(cfg) H.lauf({ w }, 6) nah(x("batteryPct"), 100, 1, "neuer Akku") strom.x = 18 H.lauf({ w }, 40) gleich(x("flights"), 2, "zweiter Flug") nah(x("flightTime"), 40, 1, "beginnt neu")
+elseif fall == "gps" then                          -- GPS-Höhe zählt ab dem Start, die 0 vor dem ersten Fix nicht
+  local g = H.q("GPS Alt", 0x0820, 0, UNIT_METER, 0) H.liste = { vfr, g } w = H.start({ hoehe = g }) H.lauf({ w }, 5) g.x = 520 H.lauf({ w }, 5) nah(x("altitude"), 0, 0.1, "am Boden") g.x = 600 H.lauf({ w }, 5) nah(x("altitude"), 80, 0.1, "über dem Start")
+elseif fall == "stumm" then                        -- Tank bleibt stehen, meldet sich ohne Modell aber nicht
+  local rpm, fl = H.q("RPM", 0x0500, 4, UNIT_RPM, 5000), H.q("Fluss", 0x0D30, 5, 0, 600) H.liste = { vfr, rpm, fl } w = H.start({ fluss = fl }) H.lauf({ w }, 80) assert(w.D.fuelPct.alarm, "im Betrieb wacht der Alarm") rpm.x = 0 H.lauf({ w }, 5)
+  H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 5) assert(x("fuelPct"), "Anzeige bleibt") gleich(w.D.fuelPct.alarm, false, "ohne Modell") w = nil H.aus() w = H.start({ fluss = fl }) H.lauf({ w }, 5) gleich(w.D.fuelPct.alarm, false, "nach dem Einschalten")
+elseif fall == "stumm2" then
+  H.liste = { vfr, alt, vs } w = H.start() boden(20) flug(20, 80) flug(20, -10) flug(40, 90) assert(w.D.thermalGain.alarm, "im Flug") flug(40, -160) boden(15) assert(x("thermalGain"), "Anzeige bleibt") gleich(w.D.thermalGain.alarm, false, "gelandet") gleich(w.D.altitudeMax.alarm, false, "höchste Höhe")
 elseif fall == "menue" then
   H.liste = { vfr } w = H.start() H.lauf({ w }, 20) H.menue(w) local l = {} for _, z in ipairs(H.zeilen) do l[#l + 1] = z.n end io.write(table.concat(l, "|")) return
 end
