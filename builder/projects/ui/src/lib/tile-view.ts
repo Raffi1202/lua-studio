@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { alarmRule, colorsOf, cellCount, cellSlots, cylinderCount, drawTile, partsOf, calmSample, valueDef, type DrawItem, type Palette, type Photo, type ProjectState, type Stat, type Tile, type ViewKind } from '@lua-builder/core'
+import { FONT, textItem, type FontSet, alarmRule, colorsOf, cellCount, cellSlots, cylinderCount, drawTile, partsOf, calmSample, valueDef, type DrawItem, type Palette, type Photo, type ProjectState, type Stat, type Tile, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
+import { arcPath, linePath } from './paths'
 
 export interface LiveValue { readonly x: number; readonly history: readonly number[]; readonly measured: Readonly<Record<Stat, number>> }
 
@@ -12,12 +13,13 @@ export interface LiveValue { readonly x: number; readonly history: readonly numb
       @switch (i.t) {
         @case ('rect') { <svg:rect [attr.x]="i.x" [attr.y]="i.y" [attr.width]="i.w" [attr.height]="i.h" [attr.rx]="i.r" [attr.fill]="i.fill" [attr.fill-opacity]="i.opacity" /> }
         @case ('image') { <svg:image style="clip-path: inset(0 round 6px)" [attr.x]="i.x" [attr.y]="i.y" [attr.width]="i.w" [attr.height]="i.h" [attr.href]="i.data" [attr.preserveAspectRatio]="i.whole ? 'xMidYMid meet' : 'xMidYMid slice'" /> }
-        @case ('path') { <svg:path [attr.d]="i.d" fill="none" [attr.stroke]="i.stroke" [attr.stroke-width]="i.width" /> }
-        @case ('text') { <svg:text [attr.x]="i.x" [attr.y]="i.y" [attr.fill]="i.fill" [attr.font-size]="i.size" [attr.text-anchor]="i.anchor">{{ i.text }}</svg:text> }
+        @case ('arc') { <svg:path [attr.d]="arcPath(i)" fill="none" [attr.stroke]="i.stroke" [attr.stroke-width]="i.width" /> }
+        @case ('line') { <svg:path [attr.d]="linePath(i)" fill="none" [attr.stroke]="i.stroke" [attr.stroke-width]="i.width" /> }
+        @case ('text') { <svg:text [attr.x]="i.x" [attr.y]="i.y" [attr.fill]="i.fill" [attr.font-size]="i.size" [attr.text-anchor]="i.anchor" [attr.textLength]="i.width || null" lengthAdjust="spacingAndGlyphs">{{ i.text }}</svg:text> }
       }
     }
   </svg>`,
-  styles: `svg { display: block; width: 100%; height: 100%; font-family: 'Roboto Condensed', Roboto, 'Arial Narrow', sans-serif; }`,
+  styles: `svg { display: block; width: 100%; height: 100%; font-family: Roboto, Arial, sans-serif; }`,
 })
 export class TileView {
   private readonly state = inject(BuilderState)
@@ -45,16 +47,19 @@ export class TileView {
   readonly off = input<Tile['off']>()
   /** Im Editor zeigt eine leere Kachel, dass ein Bild hineinkommt */
   readonly hintText = input('')
+  readonly fonts = input<FontSet>(FONT)
+  protected readonly arcPath = arcPath
+  protected readonly linePath = linePath
   private blank(): DrawItem[] {
-    const C = this.colors() ?? colorsOf(this.state.project()), w = this.w(), h = this.h(), s = Math.min(16, h * 0.2, w / Math.max(1, this.hintText().length * 0.6)), box: DrawItem = { t: 'rect', x: 0, y: 0, w, h, r: 6, fill: C.tile }
-    return this.hintText() ? [box, { t: 'path', d: `M ${w / 2 - s} ${h * 0.4} h ${2 * s} M ${w / 2} ${h * 0.4 - s} v ${2 * s}`, stroke: C.label, width: 2.5 }, { t: 'text', x: w / 2, y: h * 0.4 + 2.4 * s, text: this.hintText(), size: s, fill: C.label, anchor: 'middle', max: w }] : [box]
+    const C = this.colors() ?? colorsOf(this.state.project()), w = this.w(), h = this.h(), s = Math.min(16, h * 0.2), box: DrawItem = { t: 'rect', x: 0, y: 0, w, h, r: 6, fill: C.tile }
+    return this.hintText() ? [box, { t: 'line', points: [[w / 2 - s, h * 0.4], [w / 2 + s, h * 0.4]], stroke: C.label, width: 2.5 }, { t: 'line', points: [[w / 2, h * 0.4 - s], [w / 2, h * 0.4 + s]], stroke: C.label, width: 2.5 }, textItem(this.fonts(), w / 2, h * 0.4 + 2.1 * s, this.hintText(), s, C.label, 'middle', w - 8)] : [box]
   }
   protected readonly items = computed((): DrawItem[] => {
     const photo = this.photo()
     if (this.view() === 'photo') return !photo ? this.blank() : [{ t: 'image', x: 0, y: 0, w: this.w(), h: this.h(), data: photo.data, whole: this.whole() }]
     const v = valueDef(this.value()), p = this.project() ?? this.state.project()
     if (!v) return []
-    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? calmSample(p, v), history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), hideMark: this.hideMark(), rows: this.rows(), off: this.off(), title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p), cells: cellCount(p, v.id), slots: cellSlots(p, v.id),
+    return drawTile({ fonts: this.fonts(), value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? calmSample(p, v), history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), hideMark: this.hideMark(), rows: this.rows(), off: this.off(), title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p), cells: cellCount(p, v.id), slots: cellSlots(p, v.id),
       parts: partsOf(p, v.id, this.view()).map((id) => ({ id, x: this.others()?.get(id)?.x ?? calmSample(p, valueDef(id)!), measured: this.others()?.get(id)?.measured, rule: p ? alarmRule(p, id) : undefined })) })
   })
 }

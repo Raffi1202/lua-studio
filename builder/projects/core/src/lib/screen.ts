@@ -1,5 +1,6 @@
 import { contrast } from './colors'
 import type { DrawItem } from './draw'
+import { FONT, textItem, type FontSet } from './fonts'
 import { drawHeader, type HeaderInput } from './header'
 import type { Area, FlightPhase, PhaseBar, Project, Screen, Span } from './types'
 
@@ -38,16 +39,18 @@ export interface ScreenLayout {
   readonly first: number
   readonly rows: number
   readonly cell: { readonly w: number; readonly h: number }
+  /** Schriften des Senders */
+  readonly fonts: FontSet
 }
 /** `size`: Fenster eines anderen Senders in Pixeln; die Leisten werden wie in den heutigen Luas mitverkleinert */
-export function screenLayout(s: Screen, size?: readonly [number, number]): ScreenLayout {
+export function screenLayout(s: Screen, size?: readonly [number, number], fonts: FontSet = FONT): ScreenLayout {
   const compact = s.size === 'compact', w0 = compact ? 784 : 800, h0 = compact ? 316 : 480, [w, h] = size ?? [w0, h0]
   const f = Math.min(w / w0, h / h0), px = (x: number) => Math.floor(x * f), gap = compact ? Math.max(2, px(5 + 0.5 / f)) : Math.max(3, px(6 + 0.5 / f))
   const header = { y: 0, h: px(compact ? 36 : 44) }, y = compact ? header.h + gap : px(50), tall = px(compact ? 20 : 26), first = firstRow(s), rows = GRID.rows - 1 - first
   const across = ({ x, w: n }: Span) => { const left = x ? (x * w) / GRID.columns + gap / 2 : gap, end = x + n; return { x: left, w: (end < GRID.columns ? (end * w) / GRID.columns - gap / 2 : w - gap) - left } }
   // Jede Kachel hat 3 Pixel Rand; oben ist er schon im Abstand der Alarmleiste enthalten
   const top = y + tall + gap - 3, area = { y: top, h: h - top }
-  const l = { w, h, scale: f, header, alarm: { ...across(barSpan(s, 'alarm')), y, h: tall }, area, first, rows, cell: { w: w / GRID.columns, h: area.h / rows } }
+  const l = { fonts, w, h, scale: f, header, alarm: { ...across(barSpan(s, 'alarm')), y, h: tall }, area, first, rows, cell: { w: w / GRID.columns, h: area.h / rows } }
   if (!s.phase) return l
   const b = boxOf(l, s.phase); return { ...l, phase: { ...across(s.phase), y: b.y + 3, h: b.h - 6, text: s.phase.text ?? 1 } }
 }
@@ -75,20 +78,20 @@ export const inkOn = (back: string) => (contrast(back, '#000000') >= contrast(ba
 /** Kopf-, Alarm- und Flugphasenleiste */
 export function drawBars(l: ScreenLayout, i: BarsInput): DrawItem[] {
   const { colors, now } = i, de = i.language === 'de', out: DrawItem[] = []
-  const text = (s: Strip, x: number, value: string, size: number, fill: string, anchor: 'start' | 'middle' | 'end', max = l.w * 0.6): DrawItem => ({ t: 'text', x, y: s.y + s.h / 2 + size * 0.36, text: value, size, fill, anchor, max })
+  const text = (s: Strip, x: number, value: string, size: number, fill: string, max: number): DrawItem => textItem(l.fonts, x, s.y + s.h / 2, value, size, fill, 'middle', max)
   const alert = now?.alarm, fill = alert ? alert.color ?? colors[alert.level] : colors.tile, on = contrast(fill, '#ffffff') > contrast(fill, '#000000') ? '#ffffff' : '#000000'
-  const fitted = (t: string, size: number, room: number) => Math.min(size, room / Math.max(1, t.length * 0.56)), mid = (b: Bar) => b.x + b.w / 2
+  const mid = (b: Bar) => b.x + b.w / 2
   // Schrift wie bei der normalen Höhe, auch wenn die Leiste neben der Flugphase höher ist
   const room = (b: Bar) => b.w - 24 * l.scale, letters = Math.min(l.alarm.h, (l.h < l.w * 0.5 ? 20 : 26) * l.scale * 1.25)
-  out.push({ t: 'rect', x: 0, y: 0, w: l.w, h: l.header.h, r: 0, fill: colors.tile }, ...drawHeader({ ...i, w: l.w, h: l.header.h }))
-  if (alert) out.push({ t: 'rect', ...l.alarm, r: 4, fill }, text(l.alarm, mid(l.alarm), alert.text, fitted(alert.text, Math.max(9, letters * 0.72), room(l.alarm)), on, 'middle', room(l.alarm)))
+  out.push({ t: 'rect', x: 0, y: 0, w: l.w, h: l.header.h, r: 0, fill: colors.tile }, ...drawHeader({ ...i, w: l.w, h: l.header.h, fonts: l.fonts }))
+  if (alert) out.push({ t: 'rect', ...l.alarm, r: 4, fill }, text(l.alarm, mid(l.alarm), alert.text, letters * 0.72, on, room(l.alarm)))
   else if (now) { /* im Flug leer, solange nichts zu melden ist */ }
-  else out.push({ t: 'rect', ...l.alarm, r: 4, fill: colors.tile }, { t: 'rect', ...l.alarm, w: 5, r: 2, fill: colors.alarm }, text(l.alarm, mid(l.alarm), de ? 'Alarmleiste' : 'Alarm bar', letters * 0.62, colors.label, 'middle'))
+  else out.push({ t: 'rect', ...l.alarm, r: 4, fill: colors.tile }, { t: 'rect', ...l.alarm, w: 5, r: 2, fill: colors.alarm }, text(l.alarm, mid(l.alarm), de ? 'Alarmleiste' : 'Alarm bar', letters * 0.62, colors.label, room(l.alarm)))
   if (l.phase) {
     const b = l.phase, name = now?.phase ?? (i.phases?.[i.shown ?? 1] ?? i.phases?.[1] ?? i.phases?.[0])?.name ?? (de ? 'Thermik' : 'Thermal')
     const same = (x: string) => x.trim().toLowerCase(), back = i.phases?.find((x) => same(x.name) === same(name))?.color ?? colors.ok, ink = inkOn(back)
     const size = Math.min(phaseLetters(l) * b.text, b.h * PHASE_FILL)
-    out.push({ t: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, r: 8 * l.scale, fill: back }, text(b, mid(b), name, fitted(name, size, room(b)), ink, 'middle', room(b)))
+    out.push({ t: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, r: 8 * l.scale, fill: back }, text(b, mid(b), name, size, ink, room(b)))
   }
   return out
 }

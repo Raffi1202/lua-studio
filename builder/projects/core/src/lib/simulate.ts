@@ -4,12 +4,13 @@ import { alarmRule, alarmValues } from './project'
 import type { AlarmRule, LocalText, Project, ValueDef } from './types'
 
 /** Displays der Sender mit Ethos: Vollbild und, soweit bekannt, das kompakte Fenster */
-export interface Display { readonly id: string; readonly radios: string; readonly normal: readonly [number, number]; readonly compact?: readonly [number, number] }
+export interface Display { readonly id: string; /** Sender, dessen Schriften gelten */ readonly fonts: string; readonly radios: string; readonly normal: readonly [number, number]; readonly compact?: readonly [number, number] }
 export const DISPLAYS: readonly Display[] = [
-  { id: '800x480', radios: 'X18RS, X20', normal: [800, 480], compact: [784, 316] },
-  { id: '640x360', radios: 'Twin X14', normal: [640, 360], compact: [630, 258] },
-  { id: '480x320', radios: 'X18, Twin X Lite', normal: [480, 320], compact: [472, 210] },
-  { id: '480x272', radios: 'X10, X12S', normal: [480, 272] },
+  { id: '800x480', fonts: 'X18RS', radios: 'X18RS', normal: [800, 480], compact: [784, 316] },
+  { id: '800x480-x20', fonts: 'X20RS', radios: 'X20', normal: [800, 480], compact: [784, 316] },
+  { id: '640x360', fonts: 'X14', radios: 'Twin X14', normal: [640, 360], compact: [630, 258] },
+  { id: '480x320', fonts: 'X18', radios: 'X18, Twin X Lite', normal: [480, 320], compact: [472, 210] },
+  { id: '480x272', fonts: 'X18', radios: 'X10, X12S', normal: [480, 272] },
 ]
 export const SIM_PHASES: readonly LocalText[] = [{ de: 'Start', en: 'Launch' }, { de: 'Thermik', en: 'Thermal' }, { de: 'Speed', en: 'Speed' }, { de: 'Landung', en: 'Landing' }]
 

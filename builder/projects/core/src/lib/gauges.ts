@@ -1,8 +1,10 @@
 import type { DrawItem } from './draw'
+import { fit, textItem, textWidth, wide, type FontSet } from './fonts'
 import type { Language, Palette, TilePart } from './types'
 
 /** Gemeinsame Angaben für die gezeichneten Anzeigen (Akku, Zellen, Tank, Zylinder, Empfang) nach dem Muster der bestehenden Luas */
 export interface GaugeInput {
+  readonly F: FontSet
   readonly w: number
   readonly h: number
   /** Unterkante des Titels, 0 ohne Titel */
@@ -18,9 +20,7 @@ export interface GaugeInput {
 /** Zeile der Empfangsanzeige */
 export interface LinkRow { readonly name: string; readonly part: number; readonly text: string; readonly color: string; readonly extra?: string }
 
-const fit = (text: string, size: number, width: number) => Math.max(1, Math.min(size, width / Math.max(1, text.length * 0.56)))
 const rect = (x: number, y: number, w: number, h: number, fill: string, r = 0): DrawItem => ({ t: 'rect', x, y, w: Math.max(0, w), h: Math.max(0, h), r, fill })
-const label = (x: number, y: number, text: string, size: number, fill: string, anchor: 'start' | 'middle' | 'end', max: number): DrawItem => ({ t: 'text', x, y, text, size, fill, anchor, max })
 /** Rahmen in Grau, innen leer */
 const frame = (x: number, y: number, w: number, h: number, C: Palette, r = 5): DrawItem[] => [rect(x, y, w, h, C.label, r), rect(x + 2, y + 2, w - 4, h - 4, C.track, r - 2)]
 
@@ -35,83 +35,87 @@ export function drawBattery(g: GaugeInput, segments: boolean): DrawItem[] {
     const n = 5, gap = 3, on = Math.ceil(g.part * n - 0.01), s = ((lying ? iw : ih) - gap * (n - 1)) / n
     for (let k = 0; k < on; k++) out.push(lying ? rect(bx + p + k * (s + gap), by + p, s, ih, g.color, 2) : rect(bx + p, by + p + ih - (k + 1) * s - k * gap, iw, s, g.color, 2))
   }
+  const { F, full, ink } = g
   if (!lying) {
-    const bw = Math.min(H * 0.5, W * 0.4), s = fit(g.full, Math.min(56, H * 0.36), W - bw - 14), under = fit(g.full, Math.min(40, H * 0.26), W)
-    if (under > s && s < 16) {
+    const bw = Math.min(H * 0.5, W * 0.4), want = Math.min(56, H * 0.36), s = fit(F, full, want, W - bw - 14), under = fit(F, full, Math.min(40, H * 0.26), W)
+    if (under > s || textWidth(F, full, 0) > W - bw - 14) {
       // Schmal und hoch: Zahl unter dem Akku
-      const bh = H - pole - under - 4, b = Math.min(W * 0.7, Math.max(12, bh * 0.6))
-      body(x + (W - b) / 2, y + pole, b, bh); out.push(label(x + W / 2, y + H - under * 0.1, g.full, under, g.ink, 'middle', W)); return out
+      const bh = Math.max(4, H - pole - under - 2), b = Math.min(W * 0.7, Math.max(12, bh * 0.6))
+      body(x + (W - b) / 2, y + pole, b, bh); out.push(textItem(F, x + W / 2, y + H - under * 0.4, full, Math.min(40, H * 0.26), ink, 'middle', W)); return out
     }
-    body(x, y + pole, bw, H - pole); out.push(label(x + bw + 10 + (W - bw - 10) / 2, y + H / 2 + s * 0.36, g.full, s, g.ink, 'middle', W - bw - 10))
+    body(x, y + pole, bw, H - pole); out.push(textItem(F, x + bw + 10 + (W - bw - 10) / 2, y + H / 2, full, want, ink, 'middle', W - bw - 14))
   } else if (H < 56) {
     // Wenig Höhe: Akku links, Zahl rechts daneben
-    const bw = W * 0.46, s = fit(g.full, Math.min(56, H * 0.95), W - bw - pole - 10)
-    body(x, y, bw, H); out.push(label(w - 12, y + H / 2 + s * 0.36, g.full, s, g.ink, 'end', W - bw - pole - 8))
+    const bw = W * 0.46
+    body(x, y, bw, H); out.push(textItem(F, w - 12, y + H / 2, full, Math.min(56, H * 0.95), ink, 'end', W - bw - pole - 10))
   } else {
-    const bh = Math.min(64, H * 0.5), s = fit(g.full, Math.min(60, (H - bh - 6) / 0.8), W - 8), mid = y + (H - bh - 4) / 2
-    body(x, y + H - bh, W - pole, bh); out.push(label(w - 12, mid + s * 0.36, g.full, s, g.ink, 'end', W))
+    const bh = Math.min(64, H * 0.5)
+    body(x, y + H - bh, W - pole, bh); out.push(textItem(F, w - 12, y + (H - bh - 4) / 2, full, Math.min(60, (H - bh - 6) / 0.8), ink, 'end', W - 8))
   }
   return out
 }
 
 /** Zellen als Säulen mit Einzelwerten, oben der ganze Wert; freie Plätze bleiben leer */
 export function drawCells(g: GaugeInput & { readonly stacked?: boolean; readonly has: (p: TilePart) => boolean }, cells: readonly { readonly u: number; readonly part: number; readonly color: string }[], slots = 0): DrawItem[] {
-  const { w, h, C, language } = g, n = Math.max(cells.length, slots), num = (u: number) => (language === 'de' ? u.toFixed(2).replace('.', ',') : u.toFixed(2))
+  const { F, w, h, C, language } = g, n = Math.max(1, cells.length, slots), num = (u: number) => (language === 'de' ? u.toFixed(2).replace('.', ',') : u.toFixed(2))
   // Ohne Gesamtwert bleibt oben nur der Titel
-  const total = g.has('total')
-  const head = !total ? g.top + 2 : g.stacked ? g.top + Math.min(26, h * 0.2) + 4 : Math.max(g.top + 4, Math.min(40, h * 0.24)), foot = 4, big = g.stacked ? fit(g.full, Math.min(26, h * 0.2), w - 24) : fit(g.full, Math.min(34, head * 0.95), g.top ? w * 0.34 : w - 24)
-  const out: DrawItem[] = total ? [label(w - 12, head - 4, g.full, big, C.text, 'end', w * 0.6)] : []
-  const y0 = head + 4, H = h - foot - y0 - 2, rows = n > 7 && H > 80 && (w - 24) / n < 30 ? 2 : 1, per = Math.ceil(n / rows), step = (w - 24) / per, rh = H / rows
-  const s = fit('4,44', 15, step - 3), text = g.has('values') && s >= 8 && rh > 34 ? s : 0, bw = Math.min(44, step * 0.62), bh = rh - (text ? text + 5 : 4)
+  const total = g.has('total'), size = g.stacked ? Math.min(26, h * 0.2) : Math.min(34, Math.max(g.top + 4, Math.min(40, h * 0.24)) * 0.95), max = g.stacked || !g.top ? w - 24 : w * 0.36, big = fit(F, g.full, size, max)
+  const head = !total ? g.top + 2 : g.stacked ? g.top + big * 0.75 + 6 : Math.max(g.top + 4, big * 0.75 + 8)
+  const out: DrawItem[] = total ? [textItem(F, w - 12, head - 4 - big * 0.355, g.full, size, C.text, 'end', max)] : []
+  const y0 = head + 4, H = Math.max(8, h - y0 - 6), rows = n > 7 && H > 80 && (w - 24) / n < 30 ? 2 : 1, per = Math.ceil(n / rows), step = (w - 24) / per, rh = H / rows
+  const s = fit(F, '4,44', 15, step - 2), text = g.has('values') && textWidth(F, '4,44', 0) <= step - 2 && rh > 34 ? s : 0, bw = Math.min(44, step * 0.62), bh = rh - (text ? text + 3 : 4)
   for (let i = 0; i < n; i++) {
     const c = cells[i], cx = 12 + step * ((i % per) + 0.5), y = y0 + Math.floor(i / per) * rh
     out.push(rect(cx - bw / 2, y, bw, bh, C.track, 2)); if (!c) continue
     out.push(rect(cx - bw / 2 + 2, y + 2 + (bh - 4) * (1 - c.part), bw - 4, (bh - 4) * c.part, c.color, 1))
-    if (text) out.push(label(cx, y + bh + text, num(c.u), text, C.text, 'middle', step))
+    if (text) out.push(textItem(F, cx, y + bh + 3 + text * 0.4, num(c.u), 15, C.text, 'middle', step - 2))
   }
   return out
 }
 
 /** Tanksäule mit einem gestrichelten Strich je Warnung, daneben der Füllstand und die Menge */
 export function drawTank(g: GaugeInput, reserves: readonly { readonly part: number; readonly color: string }[], amount?: string): DrawItem[] {
-  const { w, h, C } = g, y = g.top ? g.top + 6 : 7, H = h - y - 8, tw = Math.min(70, (w - 26) * 0.3, Math.max(30, H * 0.5)), x = 16, out = frame(x, y, tw, H, C), ih = H - 8
+  const { F, w, h, C } = g, y = g.top ? g.top + 6 : 7, H = h - y - 8, tw = Math.min(70, (w - 26) * 0.3, Math.max(30, H * 0.5)), x = 16, out = frame(x, y, tw, H, C), ih = H - 8
   if (g.part > 0) out.push(rect(x + 4, y + 4 + ih * (1 - g.part), tw - 8, ih * g.part, g.color, 2))
   for (const { part, color } of reserves) if (part > 0 && part < 1) for (let k = x - 4; k < x + tw + 4; k += 7) out.push(rect(k, y + 4 + ih * (1 - part), Math.min(4, x + tw + 4 - k), 2, color))
-  const lx = x + tw + 12, lw = w - lx - 10, s = fit(g.full, Math.min(44, H * 0.4), lw), s2 = amount ? fit(amount, Math.max(10, Math.min(18, s * 0.55)), lw) : 0, both = !!amount && s2 >= 9 && H > s + s2 + 10, mid = y + H / 2 - (both ? s2 * 0.6 : 0)
-  out.push(label(lx, mid + s * 0.36, g.full, s, g.ink, 'start', lw))
-  if (both) out.push(label(lx, mid + s * 0.36 + s2 * 1.25, amount!, s2, C.text, 'start', lw))
+  const lx = x + tw + 12, lw = w - lx - 10, want = Math.min(44, H * 0.4), s = fit(F, g.full, want, lw), want2 = Math.max(10, Math.min(18, s * 0.55)), s2 = amount ? fit(F, amount, want2, lw) : 0, both = !!amount && textWidth(F, amount, 0) <= lw && H > s + s2 + 6, mid = y + H / 2 - (both ? s2 * 0.6 : 0)
+  out.push(textItem(F, lx, mid, g.full, want, g.ink, 'start', lw))
+  if (both) out.push(textItem(F, lx, mid + s * 0.36 + s2 * 0.9, amount!, want2, C.text, 'start', lw))
   return out
 }
 
 /** Zylinder mit Zündkerze, Deckel und Kühlrippen; Füllung in der Farbe der Temperatur, weisse Marke beim Höchstwert */
-export function drawCylinders(g: GaugeInput, list: readonly { readonly x: number; readonly part: number; readonly max: number | null; readonly color: string; readonly ink: string }[], has: (p: TilePart) => boolean): DrawItem[] {
-  const { w, h, C } = g, n = list.length, y0 = g.top ? g.top + 4 : 5, H = h - y0, step = (w - 16) / n, k = Math.min(1.1, Math.max(0.4, H / 260)), out: DrawItem[] = []
-  const name = has('names') && H > 84 ? Math.min(15, Math.max(9, H * 0.075)) : 0, wide = list.map((c) => `${Math.round(c.x)} °C`), short = wide.map((t) => t.replace(' °C', '°')), longest = Math.max(...wide.map((t) => t.length)) * 0.56
-  const units = (step - 6) / longest >= Math.min(20, H * 0.13), size = has('values') ? Math.min(28, Math.max(10, H * 0.14), (step - 4) / (units ? longest : 4 * 0.56)) : 0
+export function drawCylinders(g: GaugeInput, list: readonly { readonly x: number | null; readonly part: number; readonly max: number | null; readonly color: string; readonly ink: string }[], has: (p: TilePart) => boolean): DrawItem[] {
+  const { F, w, h, C } = g, n = list.length, y0 = g.top ? g.top + 4 : 5, H = h - y0, step = (w - 16) / n, k = Math.min(1.1, Math.max(0.4, H / 260)), out: DrawItem[] = []
+  const name = has('names') && H > 84 ? fit(F, 'Z8', Math.min(15, H * 0.075), step) : 0, wides = list.map((c) => (c.x === null ? '--' : `${Math.round(c.x)} °C`)), short = wides.map((t) => t.replace(' °C', '°'))
+  // Mit Einheit nur, wenn sie die Zahl nicht kleiner macht
+  const want = Math.min(28, H * 0.14), units = wides.every((t) => wide(F, t, want) <= step - 6), texts = units ? wides : short, size = has('values') ? Math.min(...texts.map((t) => fit(F, t, want, step - 4))) : 0
   const plug = 9 * k, lid = 8 * k, by = y0 + name + (name ? 3 : 0) + plug + lid, bh = h - size - 8 - by, bw = Math.min(62 * k * 1.1, step * 0.52), over = Math.min(9 * k, (step - bw) / 2 - 1), fin = Math.max(1, 3 * k)
   list.forEach((c, i) => {
     const cx = 9 + step * (i + 0.5), l = cx - bw / 2
-    if (name) out.push(label(cx, y0 + name * 0.8, `Z${i + 1}`, name, C.label, 'middle', step))
+    if (name) out.push(textItem(F, cx, y0 + name * 0.4, `Z${i + 1}`, name, C.label, 'middle', step))
     out.push(rect(cx - 4 * k, by - lid - plug, 8 * k, plug + 1, C.label), rect(cx - bw * 0.42, by - lid, bw * 0.84, lid - 1, C.label, 3 * k))
     for (let j = 1; j <= 8; j++) out.push(rect(l - over, by + (bh * j) / 9 - fin / 2, bw + 2 * over, fin, C.label))
     out.push(...frame(l, by, bw, bh, C, 4), rect(l + 3, by + 3 + (bh - 6) * (1 - c.part), bw - 6, (bh - 6) * c.part, c.color, 1))
     if (c.max !== null) out.push(rect(l - 3 * k, by + 3 + (bh - 6) * (1 - c.max) - 1, bw + 6 * k, 2, C.text))
-    if (size) out.push(label(cx, by + bh + size, (units ? wide : short)[i], size, c.ink, 'middle', step))
+    if (size) out.push(textItem(F, cx, by + bh + 4 + size * 0.4, texts[i], size, c.ink, 'middle', step - 4))
   })
   return out
 }
 
 /** Empfang: je Wert und Funkband ein Balken, rechts der Wert, bei genug Breite dazu Min oder RSSI */
 export function drawLink(g: GaugeInput, rows: readonly LinkRow[]): DrawItem[] {
-  const { w, h, C } = g, y0 = g.top ? g.top + 6 : 6, rh = Math.min(38, (h - y0 - 6) / rows.length), start = y0 + (h - y0 - 6 - rh * rows.length) / 2, out: DrawItem[] = []
-  const names = Math.max(...rows.map((r) => Math.max(r.name.length, [...r.name].reduce((n, c) => n + (/[WM@mw]/.test(c) ? 1.6 : /[A-ZÄÖÜ]/.test(c) ? 1.2 : 1), 0)))), values = Math.max(...rows.map((r) => r.text.length)), more = w > 330 ? Math.max(0, ...rows.map((r) => r.extra?.length ?? 0)) : 0
-  const s = Math.max(Math.min(8, rh * 0.9), Math.min(14, rh * 0.52, (w * 0.3) / (names * 0.52))), v = Math.max(Math.min(9, rh), Math.min(18, rh * 0.62, (w * 0.26) / (values * 0.52))), e = Math.min(13, s)
-  const bx = 14 + names * 0.58 * s + 8, ex = more ? more * 0.54 * e + 14 : 0, end = w - 12 - ex, bw = end - values * 0.56 * v - 8 - bx, bh = Math.max(5, Math.min(14, rh * 0.42))
+  const { F, w, h, C } = g, y0 = g.top ? g.top + 6 : 6, rh = Math.min(38, (h - y0 - 6) / rows.length), start = y0 + (h - y0 - 6 - rh * rows.length) / 2, out: DrawItem[] = []
+  // Alle Zeilen in derselben Schrift: die kleinste, die eine von ihnen braucht
+  const least = (texts: readonly string[], size: number, max: number) => Math.min(...texts.map((t) => fit(F, t, size, max))), most = (texts: readonly string[], size: number, max: number) => Math.min(max, Math.max(...texts.map((t) => wide(F, t, size))))
+  const names = rows.map((r) => r.name), values = rows.map((r) => r.text), extras = w > 330 ? rows.flatMap((r) => (r.extra ? [r.extra] : [])) : []
+  const s = least(names, Math.min(14, rh * 0.52), w * 0.3), v = least(values, Math.min(18, rh * 0.62), w * 0.3), e = F[0].em
+  const nw = most(names, s, w * 0.3), vw = most(values, v, w * 0.34), ew = extras.length ? most(extras, e, w * 0.3) : 0, bx = 14 + nw + 8, end = w - 12 - (ew ? ew + 12 : 0), bw = end - vw - 8 - bx, bh = Math.max(5, Math.min(14, rh * 0.42))
   rows.forEach((r, i) => {
     const m = start + rh * (i + 0.5)
-    out.push(label(14, m + s * 0.36, r.name, s, C.label, 'start', bx - 14), label(end, m + v * 0.36, r.text, v, C.text, 'end', w * 0.3))
-    if (bw > 8) out.push(rect(bx, m - bh / 2, bw, bh, C.track, 3), rect(bx + 2, m - bh / 2 + 2, (bw - 4) * r.part, bh - 4, r.color, 2))
-    if (more && r.extra) out.push(label(w - 12, m + e * 0.36, r.extra, e, C.label, 'end', ex))
+    out.push(textItem(F, 14, m, r.name, s, C.label, 'start', nw), textItem(F, end, m, r.text, v, C.text, 'end', vw))
+    if (bw > 8) { out.push(rect(bx, m - bh / 2, bw, bh, C.track, 3)); if (r.part > 0) out.push(rect(bx + 2, m - bh / 2 + 2, (bw - 4) * r.part, bh - 4, r.color, 2)) }
+    if (ew && r.extra) out.push(textItem(F, w - 12, m, r.extra, e, C.label, 'end', ew))
   })
   return out
 }

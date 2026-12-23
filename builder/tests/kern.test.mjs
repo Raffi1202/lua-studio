@@ -14,6 +14,8 @@ test('Kern importiert nichts von aussen', () => {
 })
 const FENSTER = ['normal', 'compact'].flatMap((size) => [true, false].map((phase) => ({ size, phase })))
 const mitFenster = (p, f) => K.showPhase(K.setScreen(p, { size: f.size }), f.phase)
+/** Stehen Texte aufeinander oder über den Rand? Gekürzte Titel sind in kleinen Kacheln erlaubt. */
+const eng = (items, w, h) => K.crowded(items.map((i) => ({ ...i, cut: undefined })), w, h)
 const FELDER = [33, ...FENSTER.map((f) => K.screenLayout(f).cell.h)]
 test('Katalog: Kennungen eindeutig, Namen in beiden Sprachen, jede Darstellung zeichnet', () => {
   assert.equal(new Set(K.VALUES.map((v) => v.id)).size, K.VALUES.length)
@@ -61,8 +63,8 @@ test('Jede Kachel in Mindestgrösse: alle Texte lesbar und in der Kachel, mit un
     const [w, h] = K.minSize({ view, hideTitle, stats }, cell), hh = h * cell - 6, wo = `${v.id} ${view} ${hideTitle} ${stats} ${cell}`
     const items = K.drawTile({ value: v, view, w: w * 33 - 6, h: hh, x: v.sample, models: [], language, hideTitle, stats })
     if (hideTitle) assert.ok(!items.some((i) => i.t === 'text' && i.text === v.name[language] && v.name[language] !== v.states?.[0].name[language]), wo)
-    if (stats.length) assert.ok(items.some((i) => i.t === 'text' && i.y === hh - 6 && /(^|· )(Min|Max|Ø) /.test(i.text)), wo)
-    for (const i of items) if (i.t === 'text') assert.ok(i.size >= 7 && i.y <= hh && i.y - i.size * 0.75 >= 0, `${wo} ${JSON.stringify(i)}`)
+    if (stats.length) assert.ok(items.some((i) => i.t === 'text' && Math.abs(i.y - hh + 6) < 0.01 && /(^|  )(Min|Max|Ø) /.test(i.text)), wo)
+    assert.ok(!eng(items, w * 33 - 6, hh), wo)
     }
   }
 })
@@ -113,7 +115,7 @@ test('Ausrüstung: nach Modellart gruppiert, Flugphase nur bei Bedarf, ungültig
 test('Kurve: Titel und Wert überlappen nie', () => {
   for (const v of K.VALUES) if (K.viewsFor(v).includes('curve')) for (const language of ['de', 'en']) {
     const [a, b] = K.drawTile({ value: v, view: 'curve', w: 192, h: 93, x: v.sample, models: [], language }).filter((i) => i.t === 'text')
-    assert.ok(14 + a.text.length * 0.56 * a.size <= 180 - b.text.length * 0.56 * b.size, `${v.id} ${language}`)
+    assert.ok(14 + a.width < 180 - b.width, `${v.id} ${language}`)
   }
 })
 test('Zwischenstände: festhalten, zurückholen ohne Verlust, höchstens 20, speichern', () => {
@@ -441,4 +443,16 @@ test('Alarmreihenfolge, ausgeblendete Hauptzeile und niedrige Kachel', () => {
   let p = K.toggleModel(K.newProject('x'), 'electric'); const s = p.pages[0].id; p = K.addTile(p, s, 'linkQuality', 'link').project
   assert.ok(K.alarmValues(p).includes('linkQuality')); assert.ok(!K.alarmValues(K.setRow(p, s, p.pages[0].tiles[0].id, 'main', { hide: true })).includes('linkQuality'))
   const v = K.valueDef('batteryPct'), z = K.drawTile({ value: v, view: 'number', w: 74, h: 32, x: 64, models: ['electric'], language: 'de', stats: ['min'] }).find((i) => i.t === 'text' && i.text.startsWith('64')); assert.ok(z.size > 9, `${z.size}`)
+})
+
+test('Schriften: wirkliche Breite, Kürzen, Zeichen ausserhalb der Ethos-Schrift, jeder Sender', () => {
+  assert.equal(K.plain('Zelle – ½ «A»…'), 'Zelle - ? "A"..'); for (const n of ['X18RS', 'X20RS', 'X14', 'X18']) { const F = K.fontsOf(n); assert.equal(F.length, 7); for (const f of F) assert.equal(f.w.length, K.FONT_CHARS.length) }
+  for (const F of ['X18RS', 'X18'].map(K.fontsOf)) for (const t of ['12,4 V', 'Motorstrom', '112000 U/min']) for (const max of [20, 60, 200]) { const l = K.levelFor(F, t, 40, max), c = K.clip(F, t, l, max); assert.ok(K.textWidth(F, c, l) <= max || /^\d/.test(c) || c.length < 4, `${t} ${max} ${c}`) }
+  assert.equal(K.clip(K.FONT, '12,4 V', 0, 26), '12,4')
+})
+test('Jede Kachel auf jedem Display: nichts liegt aufeinander, auch ohne Wert', () => {
+  for (const d of K.DISPLAYS) for (const f of FENSTER) if (d[f.size]) { const s = K.screenOf(mitFenster(K.newProject('x'), f)), l = K.screenLayout(s, d[f.size], K.fontsOf(d.fonts)), basis = K.screenLayout(s).cell.h
+    for (const v of K.VALUES) for (const view of K.viewsFor(v)) for (const hideTitle of [false, true]) for (const stats of [[], ['min', 'max', 'avg']]) for (const x of [v.sample, null]) {
+      const [a, b] = K.minSize({ view, hideTitle, stats }, basis), w = a * l.cell.w - 6, h = b * l.cell.h - 6
+      assert.ok(!eng(K.drawTile({ value: v, view, w, h, x, models: [], language: 'de', hideTitle, stats, fonts: l.fonts }), w, h), `${v.id} ${view} ${hideTitle} ${stats} ${x} ${d.id}`) } }
 })

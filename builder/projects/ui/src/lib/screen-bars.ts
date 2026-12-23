@@ -8,9 +8,9 @@ import { BuilderState } from './builder-state'
   template: `<svg [attr.viewBox]="'0 0 ' + layout().w + ' ' + layout().h" aria-hidden="true">
     @for (i of items(); track $index) {
       @if (i.t === 'rect') { <svg:rect [attr.x]="i.x" [attr.y]="i.y" [attr.width]="i.w" [attr.height]="i.h" [attr.rx]="i.r" [attr.fill]="i.fill" /> }
-      @else if (i.t === 'text') { <svg:text [attr.x]="i.x" [attr.y]="i.y" [attr.fill]="i.fill" [attr.font-size]="i.size" [attr.text-anchor]="i.anchor">{{ i.text }}</svg:text> }
+      @else if (i.t === 'text') { <svg:text [attr.x]="i.x" [attr.y]="i.y" [attr.fill]="i.fill" [attr.font-size]="i.size" [attr.text-anchor]="i.anchor" [attr.textLength]="i.width || null" lengthAdjust="spacingAndGlyphs">{{ i.text }}</svg:text> }
     }</svg>`,
-  styles: `:host { position: absolute; inset: 0; pointer-events: none; } svg { display: block; width: 100%; height: 100%; font-family: 'Roboto Condensed', Roboto, 'Arial Narrow', sans-serif; }`,
+  styles: `:host { position: absolute; inset: 0; pointer-events: none; } svg { display: block; width: 100%; height: 100%; font-family: Roboto, Arial, sans-serif; }`,
 })
 export class ScreenBars {
   private readonly state = inject(BuilderState)
