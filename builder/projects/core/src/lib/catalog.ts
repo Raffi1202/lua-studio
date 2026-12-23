@@ -57,7 +57,9 @@ const SECOND_LINK: readonly string[] = ['signal2Db', 'rx2SignalPct']
 const BAND: Readonly<Record<string, string>> = { rssi24: '24', vfr24: '24', rssi900: '900', vfr900: '900' }
 const SECOND_BATTERY: readonly string[] = ['battery2Pct', 'cell2Voltage', 'pack2Voltage']
 /** Alle Werte für die Suche, auch was die Ausrüstung gerade nicht vorsieht */
-export function searchValues(text: string): readonly ValueDef[] { const s = text.trim().toLowerCase(); return VALUES.filter((v) => v.name.de.toLowerCase().includes(s) || v.name.en.toLowerCase().includes(s)) }
+/** Weitere Suchwörter */
+const WORDS: Readonly<Record<string, string>> = { flights: 'flugliste liste flugbuch flight list log' }
+export function searchValues(text: string): readonly ValueDef[] { const s = text.trim().toLowerCase(); return VALUES.filter((v) => (s.length > 2 && WORDS[v.id]?.includes(s)) || v.name.de.toLowerCase().includes(s) || v.name.en.toLowerCase().includes(s)) }
 export interface LibraryGroup { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
 /** Kachel-Bibliothek: je Modellart eine Gruppe, die eigenen zuerst; Empfangswerte stehen in der Gruppe Receiver */
 export function libraryGroups(models: readonly ModelType[], equipment: Project['equipment'] = {}): LibraryGroup[] {

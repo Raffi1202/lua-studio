@@ -164,17 +164,22 @@ function M.neu(w)
   if w.tu then w.tu.absch, w.tu.zeit, w.tu.gezaehlt = nil, 0, nil end
 end
 
+-- Akku % nach «Auf 0»: am Boden neu aus der Ruhespannung, unter Last vom bisherigen Stand weiter (sonst stünden plötzlich 100 % da)
+function M.ankerMit(w)
+  local p = w.boden == false and w.prozJetzt or nil
+  w.anker, w.tRuhe, w.prozRuhe = p and { p, 0 } or nil, nil, nil
+end
 -- Knopf einer Kachel: «mah» setzt den Verbrauch auf 0, «tank» meldet den Tank als voll. Flugzeit und die übrigen Min/Max bleiben.
 -- Rückgabe false = kein Sensor, nichts gemacht
 function M.zurueck(w, was)
   if was == "tank" then
     if not w.tu then return false end
-    return w.TURB.voll(w)
+    return w.TURB.voll(w)                          -- false, Grund
   end
   if w.mahHoch == nil then return false end
   if w.gezaehlt then w.mahVor = (w.mahVor or 0) + max(0, w.mahHoch - (w.dauer.mahNull or 0)) end   -- nur im laufenden Flug
   w.dauer.mahNull = floor(w.mahHoch + 0.5)
-  w.anker, w.tRuhe, w.prozRuhe = nil, nil, nil     -- Akku % neu aus der Ruhespannung
+  M.ankerMit(w)
   for _, id in ipairs({ "usedMah", "usedPct" }) do local d = w.D[id] if d then d.m, d.n, d.summe, d.l = {}, 0, 0, nil end end
   return true
 end
@@ -210,7 +215,7 @@ function M.lesen(w, now, dt)
   local c, d, A = w.cfg, w.dauer, w.A
   local tele = M.telemetrie(w)
   if tele then
-    if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S then M.neu(w) end
+    if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and w.boden ~= false then M.neu(w) end   -- in der Luft nur eine Lücke im Empfang
     w.tTeleWeg = nil
   elseif w.tTeleWeg == nil then w.tTeleWeg = now end
   w.tele = tele
@@ -323,6 +328,7 @@ function M.lesen(w, now, dt)
     end
   end
   if proz then proz = klammer(proz, 0, 100) end
+  if tele then w.prozJetzt = proz end
 
   local leistung = (uGes and strom) and uGes * max(0, strom) or nil
   if leistung and dt > 0 and dt <= 5 then w.wh = (w.wh or 0) + leistung * dt / 3600 end
@@ -381,6 +387,11 @@ function M.lesen(w, now, dt)
     end
   end
   w.anVor = an
+  -- Zuletzt am Boden? nil = nicht bekannt (kein Strom, Gas, Drehzahl oder Turbine)
+  if tele then
+    local dreht = w.tu and w.tu.dreht or false
+    if strom3 or rpm3 or gas or w.tu then w.boden = (strom3 or 0) < 3 and (rpm3 or 0) < 300 and (gas or 0) < 10 and not dreht else w.boden = nil end
+  end
 
   local hoehe, speed = s("hoehe"), s("speed")
   if w.tu then                                      -- Turbine (turbine.lua): eigene Rahmen und Sensorfelder

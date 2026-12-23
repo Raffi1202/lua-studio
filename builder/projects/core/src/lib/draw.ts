@@ -185,7 +185,7 @@ export const RESET_TEXT = { mah: { de: 'Auf 0', en: 'Reset' }, tank: { de: 'Tank
 function drawFlightPage(F: FontSet, C: Palette, i: DrawInput, w: number, h: number): DrawItem[] {
   const de = i.language === 'de', out: DrawItem[] = [], cols = flightCols({ models: i.models }, i.cols), rows = i.flights ?? sampleFlights({ models: i.models }, cols), from = i.shown?.from ?? 0, running = i.shown?.running
   const rect = (x: number, y: number, b: number, hh: number, r: number, fill: string) => out.push({ t: 'rect', x, y, w: b, h: hh, r, fill }), text = (...a: Parameters<typeof textItem> extends [unknown, ...infer R] ? R : never) => out.push(textItem(F, ...a))
-  const gap = 6, kh = Math.min(40, Math.max(24, h * 0.105)), ph = h - kh - gap, pw = (w - gap) / 2, xl = pw + gap, s = Math.min(1, ph / 346)
+  const gap = 6, kh = Math.min(40, Math.max(32, h * 0.105)), ph = h - kh - gap, pw = (w - gap) / 2, xl = pw + gap, s = Math.min(1, ph / 346)
   rect(0, 0, pw, ph, 6, C.tile); rect(xl, 0, pw, ph, 6, C.tile)
   const sel = rows.find((r) => r.n === i.shown?.pick) ?? rows[0], big = Math.max(11, 17 * s), small = Math.max(9, 12 * s), ty = Math.max(11, 18 * s), yk = Math.max(25, 42 * s), yl = Math.max(33, 51 * s)
   const cell = (c: FlightCol, x: number | string | null | undefined, unit = true) => { if (x === null || x === undefined) return null; if (typeof x === 'string') return x; const v = valueDef(c.value); if (!v) return null; const d = forModels(v, i.models); return formatValue(d, x, i.language) + (d.time || !unit ? '' : ' ' + unitText(d, i.language)) }
@@ -199,15 +199,16 @@ function drawFlightPage(F: FontSet, C: Palette, i: DrawInput, w: number, h: numb
       const cx = 12 + (k % 2) * (pw / 2), cy = top + Math.floor(k / 2) * zh
       if (zh < 34) {
         let vs = 0, rest = 0, u = t; const space = () => { vs = fit(F, u, Math.min(13, zh * 0.7), sb * 0.62); rest = sb - Math.min(sb * 0.62, wide(F, u, vs)) - 5 }
-        // Hat auch die kurze Beschriftung keinen Platz, gibt der Wert seine Einheit ab
-        space(); if (textWidth(F, label(c, rest), 0) > rest) { u = cell(c, sel.v[cols.indexOf(c)], false) ?? t; space() }
-        text(cx, cy + zh / 2, label(c, rest), small, C.label, 'start', rest); text(cx + sb, cy + zh / 2, u, vs, C.text, 'end', sb * 0.62)
+        space(); let name = [colLabel(c, i.language), ...(c.stat === 'last' ? [colName(c, i.language)] : [])].find((n) => textWidth(F, n, 0) <= rest)
+        // Kurz: «Max km/h», die Einheit steht dann nicht noch beim Wert
+        if (!name) { u = cell(c, sel.v[cols.indexOf(c)], false) ?? t; space(); const short = colShort(c, i.language, i.models); name = textWidth(F, short, 0) <= rest ? short : short.replace(/^(Min|Max|Ø) /, '') }
+        text(cx, cy + zh / 2, name, small, C.label, 'start', rest); text(cx + sb, cy + zh / 2, u, vs, C.text, 'end', sb * 0.62)
       }
       else { text(cx, cy + zh * 0.2, label(c, sb), small, C.label, 'start', sb); text(cx, cy + zh * 0.62, t, Math.min(22, zh * 0.42), C.text, 'start', sb) }
     })
   } else text(pw / 2, ph / 2, de ? 'Noch kein Flug' : 'No flights yet', 16, C.label, 'middle', pw - 24)
   if (!i.hideTitle) text(xl + 12, ty, i.title || (de ? 'FLÜGE' : 'FLIGHTS'), big, C.text, 'start', pw * 0.55)
-  const ys = yl + 4, room = ph - 4 - ys, n = Math.min(6, Math.max(1, Math.floor(room / Math.max(24, 44 * s)))), rh = room / n, some = Math.min(n, rows.length - from)
+  const ys = yl + 4, room = ph - 4 - ys, n = Math.min(6, Math.max(1, Math.floor(room / Math.max(32, 44 * s)))), rh = room / n, some = Math.min(n, rows.length - from)
   text(xl + pw - 12, ty, n < rows.length ? `${from + 1}-${from + some} / ${rows.length}` : `${rows.length} ${de ? 'gesamt' : 'total'}`, small, C.label, 'end', pw * 0.3)
   const list = cols.slice(0, LIST_COLS), right = (k: number) => xl + 14 + (pw - 28) * (0.26 + (0.74 * (k + 1)) / list.length), cw = ((pw - 28) * 0.74) / list.length - 5
   text(xl + 14, yk, de ? 'Nr' : 'No', small, C.label, 'start', pw * 0.2); 
@@ -219,7 +220,7 @@ function drawFlightPage(F: FontSet, C: Palette, i: DrawInput, w: number, h: numb
   for (let r = 0; r < some; r++) {
     const e = rows[from + r], y = ys + rh * r, m = y + rh / 2
     if (e.n === running) { rect(xl + 6, y + 1, pw - 12, rh - 2, 6, C.value); rect(xl + 8, y + 3, pw - 16, rh - 6, 4, e === sel ? C.track : C.tile) } else if (e === sel) rect(xl + 6, y + 1, pw - 12, rh - 2, 6, C.track)
-    text(xl + 14, m, `${e.n}${e.n === running ? (de ? ' läuft' : ' running') : ''}`, size, C.text, 'start', (pw - 28) * 0.24)
+    text(xl + 14, m, `${e.n}${e.n === running ? (de ? ' läuft' : ' live') : ''}`, size, C.text, 'start', (pw - 28) * 0.24)
     list.forEach((c, k) => text(right(k), m, cell(c, e.v[k], units[k]) ?? NO_VALUE, size, C.text, 'end', cw))
   }
   const has = rows.length > 0, keys: (readonly [string, string, string])[] = [...(i.back === false ? [] : [[de ? '< ZURÜCK' : '< BACK', C.label, C.text] as const]), [de ? `FLUG ${sel ? sel.n + ' ' : ''}LÖSCHEN` : `DELETE FLIGHT${sel ? ' ' + sel.n : ''}`, has ? C.warn : C.track, has ? C.text : C.label], [de ? 'LISTE LÖSCHEN' : 'CLEAR LIST', has ? C.warn : C.track, has ? C.text : C.label]]

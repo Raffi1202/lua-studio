@@ -211,10 +211,21 @@ local function zustand(w, b, roh, tab)
   if b.text == nil and code ~= nil then b.text = "Code " .. code end
 end
 
+-- Rest in %, bei dem die ECU selbst steht. Eine ECU, die den Rest zählt, zählt nur bis 0; nil = zählt den Verbrauch oder sendet nichts
+function M.stand(w)
+  local t, art = w.tu, kraftArt(w)
+  local tank = (w.cfg.tank or 0) > 0 and w.cfg.tank or w.L.equipment.tank or 0
+  if art == 1 and t.rohMl and tank > 0 then return min(100, t.rohMl / tank * 100) end
+  return t.rohPz
+end
 -- Knopf «Tank voll»; false = die ECU sendet keinen Kraftstoff
 function M.voll(w)
   local t, d = w.tu, w.dauer
   if t.rohMl == nil and t.rohPz == nil then return false end
+  local art = kraftArt(w)
+  if art == nil and t.rohPz == nil then return false, "marke" end
+  local p = M.stand(w)
+  if p and p <= 10 then return false, "ecu" end
   if t.rohMl then d.tankMl = floor(t.rohMl + 0.5) + 1 end
   if t.rohPz then d.tankPz = floor(t.rohPz + 0.5) + 1 end
   t.fl = nil
@@ -253,12 +264,12 @@ function M.lesen(w, now, dt, s, setze)
     elseif art0 == 2 then v.ml = max(0, v.ml - n)
     else
       local g = (c.tank or 0) > 0 and c.tank or (w.L.equipment.tank or 0) > 0 and w.L.equipment.tank or n
-      v.ml = max(0, g - max(0, n - v.ml))
+      v.ml = v.ml <= g / 100 and 0 or max(0, g - max(0, n - v.ml))   -- die ECU ist bei 0: weiter zählt sie nicht, also leer melden
     end
   end
   if v.proz and (d.tankPz or 0) > 0 then
     if v.proz > d.tankPz + 2 then d.tankPz, w.dateiOffen = 0, true
-    else v.proz = max(0, 100 - max(0, d.tankPz - 1 - v.proz)) end
+    else v.proz = v.proz <= 1 and 0 or max(0, 100 - max(0, d.tankPz - 1 - v.proz)) end
   end
   -- Kraftstoff: % von der ECU, sonst aus ml und Tankgrösse; ml = Rest im Tank
   local tank = (c.tank or 0) > 0 and c.tank or (w.L.equipment.tank or 0) > 0 and w.L.equipment.tank or nil

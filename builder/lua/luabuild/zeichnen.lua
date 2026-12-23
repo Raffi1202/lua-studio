@@ -534,7 +534,7 @@ end
 -- Gleich gerechnet in projects/core/src/lib/draw.ts (drawFlightPage)
 local function flugseite(P, F0, L, t, d, w, h, de)
   local F, C, rows, von, lauf = gemerkt(F0), L.colors, d.fluege or NICHTS, d.oben or 0, d.laeuft
-  local kh = min(40, max(24, h * 0.105))
+  local kh = min(40, max(32, h * 0.105))
   local ph, pw = h - kh - 6, (w - 6) / 2
   local xl, s = pw + 6, min(1, ph / 346)
   P.rect(0, 0, pw, ph, 6, C.tile) P.rect(xl, 0, pw, ph, 6, C.tile)
@@ -569,14 +569,20 @@ local function flugseite(P, F0, L, t, d, w, h, de)
     for k, a in ipairs(alle) do
       local cx, cy = 12 + ((k - 1) % 2) * (pw / 2), oben + ((k - 1) // 2) * zh
       if zh < 34 then
-        local z, vs, rest = a[2]
+        local z, c, vs, rest = a[2], a[1]
+        local lang, kurz = de and c.lde or c.len, de and c.kde or c.ken
         local function raum()
           vs = fit(F, z, min(13, zh * 0.7), sb * 0.62)
           rest = sb - min(sb * 0.62, wide(F, z, vs)) - 5
         end
-        raum()                                       -- kein Platz für die kurze Beschriftung: der Wert gibt seine Einheit ab
-        if F.b(name(a[1], rest), 1) > rest then z = zelle(sel, a[1], true) raum() end
-        text(P, F, cx, cy + zh / 2, name(a[1], rest), klein, C.label, 0, rest)
+        raum()
+        local n = F.b(lang, 1) <= rest and lang or c.s == "last" and F.b(de and c.de or c.en, 1) <= rest and (de and c.de or c.en)
+        if not n then                                -- kurz: «Max km/h», die Einheit steht dann nicht noch beim Wert
+          z = zelle(sel, c, true) or z
+          raum()
+          n = F.b(kurz, 1) <= rest and kurz or (kurz:gsub("^Min ", ""):gsub("^Max ", ""):gsub("^Ø ", ""))
+        end
+        text(P, F, cx, cy + zh / 2, n, klein, C.label, 0, rest)
         text(P, F, cx + sb, cy + zh / 2, z, vs, C.text, 2, sb * 0.62)
       else
         text(P, F, cx, cy + zh * 0.2, name(a[1], sb), klein, C.label, 0, sb)
@@ -587,7 +593,7 @@ local function flugseite(P, F0, L, t, d, w, h, de)
   if not t.noTitle then text(P, F, xl + 12, ty, t.title or (de and "FLÜGE" or "FLIGHTS"), gr, C.text, 0, pw * 0.55) end
   local ys = yl + 4
   local platz = ph - 4 - ys
-  local n = min(6, max(1, floor(platz / max(24, 44 * s))))
+  local n = min(6, max(1, floor(platz / max(32, 44 * s))))
   local rh, da = platz / n, min(n, #rows - von)
   text(P, F, xl + pw - 12, ty, n < #rows and fmt("%d-%d / %d", von + 1, von + da, #rows) or #rows .. (de and " gesamt" or " total"), klein, C.label, 2, pw * 0.3)
   local m = min(3, #t.cols)
@@ -612,7 +618,7 @@ local function flugseite(P, F0, L, t, d, w, h, de)
       P.rect(xl + 6, y + 1, pw - 12, rh - 2, 6, C.value)
       P.rect(xl + 8, y + 3, pw - 16, rh - 6, 4, e == sel and C.track or C.tile)
     elseif e == sel then P.rect(xl + 6, y + 1, pw - 12, rh - 2, 6, C.track) end
-    text(P, F, xl + 14, my, fmt("%d%s", e.n, e == lauf and (de and " läuft" or " running") or ""), size, C.text, 0, (pw - 28) * 0.24)
+    text(P, F, xl + 14, my, fmt("%d%s", e.n, e == lauf and (de and " läuft" or " live") or ""), size, C.text, 0, (pw - 28) * 0.24)
     for k = 1, m do text(P, F, rechts(k), my, zelle(e, t.cols[k], ohne[k]) or KEIN, size, C.text, 2, cw) end
   end
   local K, rand, tinte = {}, sel and C.warn or C.track, sel and C.text or C.label

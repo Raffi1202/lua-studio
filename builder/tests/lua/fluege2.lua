@@ -1,0 +1,119 @@
+-- Flüge der Funke, Sonderfälle: volle Liste, Neustart im Flug, Empfangslücke, zwei Widgets, Layoutwechsel, defekte Datei, Tank und Akku % unter Last
+local ordner = arg[1]
+local DATEIEN, UHR, VOLL = {}, 1000000, false
+io.open = function(p, a)
+  if a == "r" then
+    local t, i = DATEIEN[p], 1
+    return t and { read = function(_, n) local s = t:sub(i, i + n - 1) i = i + n return s end, close = function() end }
+  end
+  DATEIEN[p] = ""
+  return { write = function(_, s) if VOLL then s = s:sub(1, 100) end DATEIEN[p] = DATEIEN[p] .. s return true end, close = function() end }
+end
+os.rename = function(a, b) DATEIEN[b], DATEIEN[a] = DATEIEN[a], nil return true end
+os.remove = function(a) DATEIEN[a] = nil return true end
+os.time = function() return math.floor(UHR) end
+CATEGORY_TELEMETRY_SENSOR = 3
+local W, FL, SP, TU = dofile(ordner .. "/werte.lua"), dofile(ordner .. "/fluege.lua"), dofile(ordner .. "/speicher.lua"), dofile(ordner .. "/turbine.lua")
+local function gleich(a, b, was) if a == b then return end if type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1e-6 then return end error(was .. ": " .. tostring(a) .. " statt " .. tostring(b), 2) end
+local function nah(a, b, tol, was) if type(a) ~= "number" or math.abs(a - b) > tol then error(was .. ": " .. tostring(a) .. " statt " .. b, 2) end end
+local function q(x) local s = { x = x } function s:name() return "S" end function s:value() return self.x end function s:category() return 3 end function s:state() return true end return s end
+local COLS = { { id = "date", s = "last" }, { id = "clock", s = "last" }, { id = "flightTime", s = "last" }, { id = "usedMah", s = "last" }, { id = "current", s = "max" } }
+local FLUG = { "flights", "flightTime", "usedMah", "usedPct", "current" }
+local function neu(pfad, werte, cols, equipment)
+  local w = { cfg = {}, dauer = {}, D = {}, L = { equipment = equipment or { capacity = 2000 }, values = {}, rules = {}, alarms = {}, pages = { { tiles = cols and { { view = "list", cols = cols } } or {} } } },
+    um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true, rssiAuto = 0, pfad = pfad, zeit = 0 }
+  for _, id in ipairs(werte) do w.L.values[id] = {} w.D[id] = { m = {}, n = 0, summe = 0, v = w.L.values[id] } end
+  w.A = W.ausruestung(w)
+  if cols then FL.oeffne(w) end
+  return w
+end
+local t, strom, mah, volt, an = 0, q(0), q(0), q(25.2), true
+local function dran(w) w.cfg.strom, w.cfg.mah, w.qTele = strom, mah, { value = function() return an end } return w end
+local function lauf(ws, s, a, dMah)
+  for _ = 1, math.floor(s / 0.2 + 0.5) do
+    t, UHR = t + 0.2, UHR + 0.2 strom.x = a mah.x = mah.x + dMah / (s / 0.2)
+    for _, w in ipairs(ws) do W.lesen(w, t, 0.2) if w.fl then FL.lauf(w, t) if w.fl.offen then FL.sichern(w.fl, SP) end end end
+  end
+end
+local function weg() collectgarbage() collectgarbage() end
+
+-- Volle Liste: 50 Flüge mit 10 Werten kommen ganz auf die Karte und wieder zurück
+do
+  local namen = { "flightTime.last", "usedMah.last", "usedPct.last", "current.max", "packVoltage.min", "cellVoltage.min", "altitude.max", "speed.max", "fuelMl.last", "energy.last" }
+  local cols = {} for i, k in ipairs(namen) do local id, s = k:match("(%w+)%.(%w+)") cols[i] = { id = id, s = s } end
+  local w = neu("daten/voll.txt", FLUG, cols)
+  for n = 1, 50 do local e = { n = n, ["date.last"] = "23.12.", ["clock.last"] = "14:35" } for i, k in ipairs(namen) do e[k] = 1234.567 + n * i end w.fl.liste[n] = e end
+  assert(FL.sichern(w.fl, SP), "volle Liste gesichert") local alt = w.fl.liste
+  assert(#DATEIEN["daten/voll-fluege.txt"] > 8192, "Datei grösser als 8 KB") w = nil weg()
+  w = neu("daten/voll.txt", FLUG, cols) gleich(#w.fl.liste, 50, "alle gelesen")
+  for n = 1, 50 do for k, x in pairs(alt[n]) do if type(x) == "number" then nah(w.fl.liste[n][k], x, 0.001, k) else gleich(w.fl.liste[n][k], x, k) end end end
+  VOLL = true assert(not FL.sichern(w.fl, SP), "Karte voll wird gemeldet") VOLL = false
+  assert(#DATEIEN["daten/voll-fluege.txt"] > 8192, "alte Datei bleibt")
+end
+weg()
+
+-- Defekte Datei: Unsinn wird übergangen, danach lässt sich sichern
+do
+  DATEIEN["daten/defekt-fluege.txt"] = "n=1.5;usedMah.last=10\nn=1e400;usedMah.last=3\nn=nan\nn=-4\nquatsch\nn=3;usedMah.last=1e999;current.max=40\n"
+  local w = neu("daten/defekt.txt", FLUG, COLS)
+  gleich(#w.fl.liste, 2, "nur brauchbare") gleich(w.fl.liste[1].n, 1, "ganze Nummer") gleich(w.fl.liste[2]["usedMah.last"], nil, "unendlich weg") gleich(w.fl.liste[2]["current.max"], 40, "Rest bleibt")
+  assert(FL.sichern(w.fl, SP), "sichern")
+end
+weg()
+
+-- Neustart der Funke mitten im Flug: derselbe Flug geht weiter
+do
+  mah.x = 0 local w = dran(neu("daten/start.txt", FLUG, COLS)) lauf({ w }, 5, 0, 0) lauf({ w }, 120, 30, 600) gleich(#w.fl.liste, 1, "Flug läuft")
+  local dauer = w.dauer w = nil weg() t, UHR = 0, UHR + 20
+  w = dran(neu("daten/start.txt", FLUG, COLS)) w.dauer = dauer lauf({ w }, 60, 30, 300)
+  gleich(#w.fl.liste, 1, "kein zweiter Flug") nah(w.fl.liste[1]["flightTime.last"], 200, 65, "Flugzeit über den Neustart") assert(w.fl.liste[1]["flightTime.last"] > 175, "Flugzeit nicht von vorn: " .. w.fl.liste[1]["flightTime.last"])
+  gleich(w.dauer.fluege, 1, "Zähler bleibt") nah(w.fl.liste[1]["usedMah.last"], 900, 3, "mAh")
+  -- nach der Landung, mit neuem Akku: neuer Flug
+  lauf({ w }, 10, 0, 0) dauer = w.dauer w = nil weg() t, UHR, mah.x = 0, UHR + 20, 0
+  w = dran(neu("daten/start.txt", FLUG, COLS)) w.dauer = dauer lauf({ w }, 5, 0, 0) lauf({ w }, 45, 30, 200) gleich(#w.fl.liste, 2, "neuer Akku = neuer Flug") nah(w.fl.liste[2]["flightTime.last"], 45, 2, "neue Flugzeit")
+end
+weg()
+
+-- Empfangslücke von 60 s in der Luft teilt den Flug nicht; am Boden (Akku ab) beginnt ein neuer
+do
+  mah.x = 0 local w = dran(neu("daten/luecke.txt", FLUG, COLS)) lauf({ w }, 60, 30, 300) an = false lauf({ w }, 60, 30, 0) an = true lauf({ w }, 60, 30, 300)
+  gleich(#w.fl.liste, 1, "ein Flug trotz Lücke") nah(w.fl.liste[1]["usedMah.last"], 600, 3, "mAh ganz")
+  lauf({ w }, 5, 0, 0) an = false lauf({ w }, 60, 0, 0) an = true mah.x = 0 lauf({ w }, 45, 30, 200) gleich(#w.fl.liste, 2, "Akku ab = neuer Flug")
+end
+weg()
+
+-- Zwei Widgets desselben Modells: ein Eintrag je Flug, gemeinsamer Zähler; schliesst das erste, schreibt das zweite weiter
+do
+  mah.x = 0 local a, b = dran(neu("daten/zwei.txt", FLUG, COLS)), dran(neu("daten/zwei.txt", FLUG, COLS))
+  lauf({ a, b }, 60, 30, 300) gleich(#a.fl.liste, 1, "ein Eintrag") lauf({ a, b }, 5, 0, 0)
+  FL.loeschen(b, b.fl.liste[1]) gleich(a.dauer.fluege, 0, "Zähler a") gleich(b.dauer.fluege, 0, "Zähler b")
+  an = false lauf({ a, b }, 35, 0, 0) an = true mah.x = 0 lauf({ a, b }, 60, 30, 300) gleich(#b.fl.liste, 1, "nächster Flug") gleich(b.fl.liste[1].n, 1, "Nummer")
+  a.fl = nil a = nil weg() lauf({ b }, 60, 40, 300) gleich(#b.fl.liste, 1, "kein doppelter Eintrag") gleich(b.fl.liste[1]["current.max"], 40, "b schreibt weiter")
+end
+weg()
+
+-- Layoutwechsel im Flug auf ein Layout ohne Liste und zurück: derselbe Flug, Höchstwert bleibt
+do
+  mah.x = 0 local w = dran(neu("daten/wechsel.txt", FLUG, COLS)) lauf({ w }, 40, 80, 200) lauf({ w }, 10, 20, 50) gleich(#w.fl.liste, 1, "läuft")
+  local D = w.D w.fl = nil lauf({ w }, 20, 20, 50)
+  for _, d in pairs(D) do d.m, d.n, d.summe = {}, 0, 0 end FL.oeffne(w) lauf({ w }, 40, 25, 100)
+  gleich(#w.fl.liste, 1, "nach dem Wechsel derselbe Flug") gleich(w.fl.liste[1]["current.max"], 80, "Höchststrom bleibt")
+end
+weg()
+
+-- «mAh auf 0» unter Last: Akku % springt nicht auf 100
+do
+  mah.x = 0 local w = dran(neu("daten/last.txt", { "batteryPct", "usedMah", "current" }, nil, { capacity = 2000, cells = 6 })) w.cfg.uGes = volt
+  volt.x = 25.2 lauf({ w }, 20, 0, 0) local p0 = w.prozJetzt assert(p0 and p0 > 95, "voll: " .. tostring(p0)) volt.x = 22.5 lauf({ w }, 60, 40, 1200) local p = w.prozJetzt assert(p and p < 60, "unter Last: " .. tostring(p))
+  W.zurueck(w, "mah") lauf({ w }, 5, 40, 20) nah(w.prozJetzt, p, 3, "Akku % nach «Auf 0» unter Last") nah(w.D.usedMah.x, 20, 2, "mAh ab 0")
+end
+
+-- Tank: ECU am Ende oder Hersteller unbekannt = abgelehnt mit Grund; zählt die ECU bis 0, zeigt auch die Anzeige 0
+do
+  local function jet(art) local j = neu("daten/jet.txt", { "fuelPct", "fuelMl" }, nil, { tank = 2000 }) j.TURB, j.tu = TU, TU.neu() j.cfg.kraftArt = art return j end
+  local j, ml = jet(1), q(100) j.cfg.tMl = ml W.lesen(j, 1, 0.2) local ok, grund = W.zurueck(j, "tank") gleich(ok, false, "ECU leer") gleich(grund, "ecu", "Grund")
+  ml.x = 1000 W.lesen(j, 2, 0.2) assert(W.zurueck(j, "tank"), "ECU halb") W.lesen(j, 3, 0.2) gleich(j.D.fuelMl.x, 2000, "voll") ml.x = 400 W.lesen(j, 4, 0.2) gleich(j.D.fuelMl.x, 1400, "Verbrauch")
+  ml.x = 0 W.lesen(j, 5, 0.2) gleich(j.D.fuelMl.x, 0, "ECU 0 = leer") gleich(j.D.fuelPct.x, 0, "ECU 0 = leer %")
+  j = jet(nil) j.cfg.tMl = q(700) W.lesen(j, 1, 0.2) ok, grund = W.zurueck(j, "tank") gleich(ok, false, "Hersteller unbekannt") gleich(grund, "marke", "Grund")
+end
+print("gut")

@@ -87,4 +87,5 @@ test('Turbine der Funke: Suche, Rahmen, Ausfall', { skip: !LUA && 'Lua 5.4 fehlt
 
 test('Flüge der Funke: aufzeichnen, löschen, Verbrauch und Tank zurücksetzen', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   assert.equal(execFileSync(LUA, [fileURLToPath(new URL('./lua/fluege.lua', import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url))], { encoding: 'utf8' }).trim(), 'gut')
+  assert.equal(execFileSync(LUA, [fileURLToPath(new URL('./lua/fluege2.lua', import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url))], { encoding: 'utf8' }).trim(), 'gut')
 })

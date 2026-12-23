@@ -24,21 +24,36 @@ function M.oeffne(w)
   local pfad = w.pfad:gsub("%.txt$", "") .. "-fluege.txt"
   local B = VOLL[pfad]
   if B == nil then
-    B = { pfad = pfad, liste = {}, rev = 0, felder = {}, herr = setmetatable({}, { __mode = "v" }) }   -- liste: ältester zuerst
+    B = { pfad = pfad, liste = {}, rev = 0, felder = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
     for z in (lies(pfad) or lies(pfad .. ".neu") or ""):gmatch("[^\r\n]+") do
       local e = {}
       for k, v in z:gmatch("([%w%.]+)=([^;]*)") do
-        if k == "date.last" or k == "clock.last" then e[k] = v else e[k] = tonumber(v) end
+        if k == "date.last" or k == "clock.last" then e[k] = v
+        else
+          local x = tonumber(v)
+          if x and x > -1e10 and x < 1e10 then e[k] = x end   -- auch gegen inf und nan
+        end
       end
-      if e.n and #B.liste < HOECHST then B.liste[#B.liste + 1] = e end
+      if e.n and e.n >= 1 and e.n < 1e6 and #B.liste < HOECHST then
+        e.n = math.floor(e.n)
+        B.liste[#B.liste + 1] = e
+      end
     end
+    -- war der letzte Flug beim Ausschalten noch offen, kann er nach einem kurzen Neustart weitergehen
+    local z = B.liste[#B.liste]
+    if z and z.t then B.fort = z end
     VOLL[pfad] = B
   end
   for _, s in ipairs(w.L.pages) do for _, t in ipairs(s.tiles) do for _, c in ipairs(t.cols or {}) do
     if c.id ~= "date" and c.id ~= "clock" then B.felder[c.id .. "." .. c.s] = { c.id, c.s } end
   end end end
-  w.fl = B
+  w.fl, w.flHalt = B, B                            -- flHalt: auch wenn ein Layout ohne Liste dazwischen kommt
+  B.alle[w] = true
 end
+local function uhr() local ok, t = pcall(os.time) return ok and type(t) == "number" and t or nil end
+-- Der Flugzähler gehört zum Modell: für alle Widgets gleich
+local function zaehler(B, n) for w in pairs(B.alle) do w.dauer.fluege, w.dateiOffen = n, true end end
+local function zu(e) e.t, e.z, e.w, e.m = nil, nil, nil, nil end   -- Flug abgeschlossen
 
 local function datum(f)
   local ok, t = pcall(os.date, f)
@@ -52,7 +67,13 @@ local function fuellen(w, e)
     if d then
       local x
       if f[2] == "last" then x = d.l else x = d.m[f[2]] end
-      if x and f[1] == "usedMah" and f[2] == "last" then x = x + (w.mahVor or 0) end   -- vor «Auf 0» im selben Flug
+      -- vor «Auf 0» im selben Flug
+      if x and w.mahVor and (f[2] == "last" or f[2] == "max") then
+        if f[1] == "usedMah" then x = x + w.mahVor
+        elseif f[1] == "usedPct" and w.A.kapaz > 0 then x = x + w.mahVor / w.A.kapaz * 100 end
+      end
+      -- nach einem Layoutwechsel beginnen Min und Max von vorn: der Eintrag behält die äussersten Werte
+      if x and e[k] and f[2] == "max" then x = math.max(x, e[k]) elseif x and e[k] and f[2] == "min" then x = math.min(x, e[k]) end
       if x ~= nil and x ~= e[k] then e[k], neu = x, true end
     end
   end
@@ -61,26 +82,42 @@ end
 -- nach jeder Leserunde
 function M.lauf(w, now)
   local B = w.fl
-  if B.herr[1] == nil then B.herr[1] = w end
+  if B.herr[1] and B.herr[1].fl ~= B then B.herr[1] = nil end   -- das Widget zeigt keine Liste mehr
+  if B.herr[1] == nil then B.herr[1], B.neuS = w, w.gezaehlt and B.akt and w.neuS or B.neuS end
   if B.herr[1] ~= w then return end
+  -- Neustart im Flug: läuft der Motor nach höchstens 3 Minuten mit demselben Akku weiter, ist es derselbe Flug
+  local f = B.fort
+  if f and w.tele and w.anVor and not w.gezaehlt then
+    B.fort = nil
+    local t = uhr()
+    if t and t >= f.t and t - f.t <= 180 and not (f.m and w.mahHoch and w.mahHoch < f.m - 5) then
+      w.zeit, w.wh, w.gezaehlt = (w.zeit or 0) + (f.z or 0) + t - f.t, (w.wh or 0) + (f.w or 0), true
+      B.akt, B.ruht, B.t, B.tS, B.neuS, B.rev = f, false, now, now, w.neuS, B.rev + 1
+    else zu(f) B.offen = true end
+  elseif f and w.gezaehlt then B.fort = nil zu(f) end
+  if B.akt and B.neuS ~= w.neuS then zu(B.akt) B.akt, B.offen, B.rev = nil, true, B.rev + 1 end
   if not w.gezaehlt then
-    if B.akt then B.akt, B.offen, B.rev = nil, true, B.rev + 1 end
+    if B.akt then zu(B.akt) B.akt, B.offen, B.rev = nil, true, B.rev + 1 end
     B.sperre = nil
     return
   end
   if B.sperre then return end                      -- der laufende Flug wurde gelöscht: bis zum nächsten nichts aufzeichnen
   local e = B.akt
   if e == nil then
-    e = { n = w.dauer.fluege or #B.liste + 1, ["date.last"] = datum("%d.%m."), ["clock.last"] = datum("%H:%M") }
-    B.akt, B.ruht, B.liste[#B.liste + 1] = e, false, e
+    local l, n = B.liste[#B.liste], w.dauer.fluege or 1
+    if l and n <= l.n then n = l.n + 1 zaehler(B, n) end
+    e = { n = n, ["date.last"] = datum("%d.%m."), ["clock.last"] = datum("%H:%M") }
+    B.akt, B.ruht, B.neuS, B.liste[#B.liste + 1] = e, false, w.neuS, e
     while #B.liste > HOECHST do table.remove(B.liste, 1) end
     fuellen(w, e)
+    e.t, e.z, e.w, e.m = uhr(), w.zeit, w.wh, w.mahHoch
     B.offen, B.t, B.tS, B.rev = true, now, now, B.rev + 1
     return
   end
   if now - B.t < 1 then return end
   B.t = now
   if fuellen(w, e) then B.rev, B.neu = B.rev + 1, true end
+  if w.anVor and w.tele then e.t, e.z, e.w, e.m = uhr(), w.zeit, w.wh, w.mahHoch end   -- für den Neustart im Flug
   -- sichern, sobald der Motor aus ist oder die Telemetrie weg, sonst jede Minute
   local ruht = not w.anVor or not w.tele
   if B.neu and ((ruht and not B.ruht) or now - B.tS >= (ruht and 5 or SICHERN_S)) then B.offen, B.neu, B.tS = true, nil, now end
@@ -107,8 +144,8 @@ function M.loeschen(w, e)
       table.remove(B.liste, i)
       for k = i, #B.liste do B.liste[k].n = B.liste[k].n - 1 end
       if B.akt == e then B.akt, B.sperre = nil, true end
-      w.dauer.fluege = math.max(0, (w.dauer.fluege or 0) - 1)
-      w.dateiOffen, B.offen, B.rev = true, true, B.rev + 1
+      zaehler(B, math.max(0, (w.dauer.fluege or 0) - 1))
+      B.offen, B.rev = true, B.rev + 1
       return true
     end
   end
@@ -117,9 +154,9 @@ end
 -- Ganze Liste löschen: der Zähler beginnt wieder bei 0
 function M.leeren(w)
   local B = w.fl
-  B.liste = {}
+  B.liste, B.fort = {}, nil
   if B.akt then B.akt, B.sperre = nil, true end
-  w.dauer.fluege = 0
-  w.dateiOffen, B.offen, B.rev = true, true, B.rev + 1
+  zaehler(B, 0)
+  B.offen, B.rev = true, B.rev + 1
 end
 return M

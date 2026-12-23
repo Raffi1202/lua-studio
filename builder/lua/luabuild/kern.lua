@@ -135,7 +135,7 @@ local function uebernehmen(w, L)
     FLUG = FLUG or lade("fluege.lua")
     FLUG.oeffne(w)
   end
-  if altFl and altFl ~= w.fl and (altFl.offen or altFl.neu) then FLUG.sichern(altFl, lade("speicher.lua")) end
+  if altFl and altFl ~= w.fl and (altFl.offen or altFl.neu) then w.flRest = altFl end
   w.zeiger, w.flOben, w.flWahl = nil, 0, nil
   w.seite = min(w.seite or 1, #L.pages)
   if #L.pages < 1 or not (L.screen and L.header and L.colors and L.colors.tile) then error("unvollständig", 0) end
@@ -211,6 +211,9 @@ local function uhrzeit()
 end
 
 -- Ein Durchgang: geänderte Teile neu rechnen, am Ende alles auf einmal austauschen
+local function hinweis(w, de, en, gut)
+  w.hinweis = { t = w.de and de or en, c = gut and w.L.colors.ok or w.L.colors.warn, bis = os.clock() + 4 }
+end
 local function malen(w, now)
   local L, l = w.L, w.l
   local J = w.job
@@ -377,9 +380,15 @@ function K.wecke(w)
     return
   end
   if (w.alt or w.dateiOffen) and now >= (w.tDatei or 0) then return speichern(w, now) end
+  if w.flRest then                                 -- Flüge des vorigen Modells oder Layouts
+    local B = w.flRest
+    w.flRest = nil
+    if B ~= w.fl then FLUG.sichern(B, lade("speicher.lua")) return end
+  end
   if w.fl and w.fl.offen and now >= (w.tFlug or 0) then
     local gut = FLUG.sichern(w.fl, lade("speicher.lua"))
     w.fl.offen = not gut or nil
+    if not gut then hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
     w.tFlug = now + (gut and 2 or 10)
     return
   end
@@ -460,9 +469,6 @@ function K.zeichne(w)
 end
 
 -- ===== Bedienen: Knöpfe und Fluglisten der sichtbaren Seite, mit dem Finger oder mit ENTER und Drehrad =====
-local function hinweis(w, de, en, gut)
-  w.hinweis = { t = w.de and de or en, c = gut and w.L.colors.ok or w.L.colors.warn, bis = os.clock() + 4 }
-end
 local function frage(w, titel, text, ja, tat)
   if not form.openDialog then return end
   local L, D = w.L, w.dauer                        -- wechselt das Modell oder das Layout bei offener Frage, passiert nichts mehr
@@ -486,8 +492,15 @@ local function tun(w, e)
       if FLUG.loeschen(w, e.flug) then dreckig(w) end
     end)
   elseif e.t.reset == "tank" then
-    frage(w, de and "Tank voll?" or "Tank full?", de and "Die Anzeige beginnt wieder bei vollem Tank." or "The display starts again with a full tank.", de and "Voll" or "Full", function()
-      if WERTE.zurueck(w, "tank") then dreckig(w) hinweis(w, "Tank voll", "Tank full", true) else hinweis(w, "Kein Kraftstoffwert", "No fuel value") end
+    local p = w.TURB and w.tu and w.TURB.stand(w)
+    p = p and p < 95 and string.format("%d", floor(p + 0.5))
+    frage(w, de and "Tank voll?" or "Tank full?", p and (de and "Die ECU steht noch auf " .. p .. " %.\nIst sie bei 0, zeigt auch die Anzeige 0.\nBesser zuerst die ECU zurücksetzen." or "The ECU still reads " .. p .. " %.\nWhen it reaches 0, the display shows 0 too.\nBetter reset the ECU first.")
+      or de and "Die Anzeige beginnt wieder bei vollem Tank." or "The display starts again with a full tank.", de and "Voll" or "Full", function()
+      local ok, grund = WERTE.zurueck(w, "tank")
+      if ok then dreckig(w) hinweis(w, "Tank voll", "Tank full", true)
+      elseif grund == "ecu" then hinweis(w, "Zuerst die ECU zurücksetzen", "Reset the ECU first")
+      elseif grund == "marke" then hinweis(w, "Hersteller im Widget-Menü wählen", "Choose the brand in the widget menu")
+      else hinweis(w, "Kein Kraftstoffwert", "No fuel value") end
     end)
   else
     frage(w, de and "Verbrauch auf 0?" or "Reset used mAh?", de and "Die verbrauchten mAh beginnen wieder bei 0." or "The used mAh start again from 0.", de and "Auf 0" or "Reset", function()
@@ -653,6 +666,7 @@ function K.menue(w)
     auf0 = function()
       w.dauer.mahNull = w.mahHoch and floor(w.mahHoch + 0.5) or 0
       WERTE.neu(w)
+      WERTE.ankerMit(w)
       dreckig(w)
     end,
     layout = function(id)
@@ -675,9 +689,9 @@ function K.lies(w)
   w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = false, not da, 0, 0
   w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
   w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil
-  if w.fl and (w.fl.offen or w.fl.neu) and vor ~= w.pfad then FLUG.sichern(w.fl, F) end
+  if w.fl and (w.fl.offen or w.fl.neu) and vor ~= w.pfad then w.flRest = w.fl end   -- gesichert wird im wakeup
   if vor ~= w.pfad then
-    w.fl = nil
+    w.fl, w.flHalt = nil, nil
     w.tu, w.anlegen, w.anJob, w.hinweis = nil, nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     WERTE.neu(w)
