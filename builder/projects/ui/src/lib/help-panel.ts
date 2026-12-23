@@ -12,11 +12,11 @@ import { CARD_STYLES } from './styles'
   selector: 'lb-help-panel', imports: [CdkTrapFocus, MatButtonModule, TranslatePipe, TileView], changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'closed.emit()' },
   styles: [CARD_STYLES, `
-    :host { position: fixed; inset: 0; z-index: 950; background: rgba(15, 22, 36, .82); display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
+    :host { position: fixed; inset: 0; z-index: 950; background: rgba(15, 22, 36, .82); display: flex; justify-content: center; padding: 24px; box-sizing: border-box; }
     .box { display: flex; flex-direction: column; background: var(--fs-bg-app, #f4f7fa); border-radius: 10px; padding: 16px; width: min(1000px, 100%); height: 100%; box-sizing: border-box; outline: none; }
     .top { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; } .top h2 { margin: 0; } .top input { width: 260px; margin-left: auto; min-width: 0; }
-    .body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; flex: 1; min-height: 0; } nav, .text { overflow: auto; } nav { display: flex; flex-direction: column; gap: 2px; padding: 3px; }
-    nav button { font: inherit; font-size: 14px; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; } nav button:hover { background: var(--fs-primary-soft, #EDF1F7); } nav .on, nav .on:hover { background: var(--fs-brand, #2563EB); color: #fff; }
+    .body { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 18px; flex: 1; min-height: 0; } nav, .text { overflow: auto; } nav { display: flex; flex-direction: column; gap: 2px; padding: 3px; }
+    nav button { flex: none; font: inherit; font-size: 14px; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; } nav button:hover { background: var(--fs-primary-soft, #EDF1F7); } nav .on, nav .on:hover { background: var(--fs-brand, #2563EB); color: #fff; }
     .text { background: var(--fs-bg-card, #fff); border-radius: 8px; padding: 16px 20px; outline: none; } h3 { border: 0; padding: 0; margin: 0 0 6px; font-size: 17px; } h3 + article { border-top: 0; } article + h3 { margin-top: 26px; }
     article { display: flex; gap: 16px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--fs-border-subtle, #f0f0f0); } article div { flex: 1; min-width: 0; } h4 { margin: 0 0 2px; font-size: 15px; font-weight: 600; } p { margin: 0; line-height: 1.5; max-width: 66ch; } lb-tile { flex: none; width: 133px; height: 87px; padding: 4px; border-radius: 6px; } .hint { margin: 0; }
     @media (max-width: 760px) { :host { padding: 8px; } .body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); } nav { flex-direction: row; } nav button { white-space: nowrap; } }`],
