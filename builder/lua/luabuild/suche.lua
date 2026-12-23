@@ -62,7 +62,8 @@ local GFOLGE = { "rpm", "ecuV", "fluss", "kanal1", "kanal2", "kanal3", "kanal4",
 local ZYL = { gas_temp1 = 1, gas_temp2 = 2, aes_temp1 = 3, aes_temp2 = 4, aes_temp3 = 5, aes_temp4 = 6, aes_temp5 = 7, aes_temp6 = 8, aes_temp7 = 9, temp1 = 10, temp2 = 10 }
 local GALLE = { "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7", "kanal8" }
 local GNAMEN = { { "druck", { "druck", "press" }, { "baro", "luft", "air" } } }
-local HNAMEN = { { "pid", { "pid prof", "pid_prof", "pidprof" }, {} }, { "rate", { "rate prof", "rate_prof", "rateprof", "rates prof" }, {} } }
+local HRPM = { "rpm", "esc_rpm" }          -- Heli: zuerst die Kopfdrehzahl, dann jene des Reglers
+local HNAMEN = { { "rpm", { "headspeed", "head speed", "hspd" }, {} }, { "pid", { "pid prof", "pid_prof", "pidprof" }, {} }, { "rate", { "rate prof", "rate_prof", "rateprof", "rates prof" }, {} } }
 -- allgemeiner Schlüssel -> Werte des Layouts, die ihn sonst brauchen; true = nie von einer anderen Physical ID
 local KONKURRENZ = { rpm = { "rpm" }, temp1 = { "escTemp" }, temp2 = true, strom = true, akku_u = { "packVoltage", "cellVoltage", "batteryPct" },
   adc3 = {}, adc4 = {}, kraftstoff_proz = { "batteryPct", "usedMah" }, kraftstoff_ml = { "batteryPct", "usedMah" } }
@@ -379,7 +380,7 @@ return function(w)
     end
     for _, feld in ipairs(FOLGE) do
       if c[feld] == nil and not J.sperre[feld] then
-        for _, key in ipairs(RANG[feld]) do
+        for _, key in ipairs(w.he and feld == "rpm" and HRPM or RANG[feld]) do
           local beste, anz = nil, 0
           local physZ = c.zellen and rufe(c.zellen, "physId") or nil
           local phys2 = c.zellen2 and rufe(c.zellen2, "physId") or nil

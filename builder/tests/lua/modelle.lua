@@ -77,9 +77,10 @@ elseif fall == "gas" then
   rpm.x = 0 H.lauf({ w }, 10) w = nil H.aus() w = H.start() H.lauf({ w }, 25) nah(x("fuelUsed"), 120, 3, "nach dem Neustart") fehlerlos()
 elseif fall == "heli" then
   local pid, rate = H.q("PID Profile", 0x5130, 0x10, nil, 2), H.q("Rate Profile", 0x5131, 0x10, nil, 1)
-  H.liste = { vfr, pid, rate }
+  local esc, kopf = H.q("ESC RPM", 0x0B60, 1, UNIT_RPM, 19000), H.q("RPM", 0x0500, 4, UNIT_RPM, 1900)
+  H.liste = { vfr, pid, rate, esc, kopf }
   w = H.start() H.lauf({ w }, 20, function(_, i) if i % 10 == 0 then H.sende(0x5125, 0x10, 5) H.sende(0x5122, 0x10, 1) end end)
-  gleich(x("governor"), 5, "Governor") gleich(x("armed"), 1, "scharf") gleich(x("pidProfile"), 2, "PID") gleich(x("rateProfile"), 1, "Raten") H.lauf({ w }, 6) gleich(x("governor"), nil, "nach 5 s still") fehlerlos()
+  gleich(w.cfg.rpm, kopf, "Kopfdrehzahl vor Reglerdrehzahl") gleich(x("governor"), 5, "Governor") gleich(x("armed"), 1, "scharf") gleich(x("pidProfile"), 2, "PID") gleich(x("rateProfile"), 1, "Raten") H.lauf({ w }, 6) gleich(x("governor"), nil, "nach 5 s still") fehlerlos()
 end
 -- Ethos bricht paint, event und configure nach 20'000 Befehlen ab; wakeup hat nur eine Zeitgrenze.
 -- Darum baut wecke das Bild fertig auf (volle Seite: einmal bis 30'000), im Betrieb bleibt auch wecke klein.
