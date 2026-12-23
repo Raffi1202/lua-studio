@@ -553,9 +553,10 @@ test('Segler und DLG: Flugwerte zuoberst, ohne Motor keine Kacheln für Antrieb 
 })
 
 test('Jede Ausrüstungsfrage bewirkt etwas: im Layout, in den angebotenen Kacheln oder in der Vorschau', () => {
-  for (const m of ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas']) {
-    let p = { ...K.newProject('x'), models: [m] }
-    for (const v of K.VALUES.filter((v) => v.models.includes(m))) p = K.addPreset(p, p.pages.at(-1).id, v.id).project
+  const arten = ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas'], paare = arten.flatMap((a) => arten.map((b) => (a === b ? [a] : [a, b])))
+  for (const m of paare) {
+    let p = { ...K.newProject('x'), models: m }
+    for (const v of K.VALUES.filter((v) => v.models.some((x) => m.includes(x)))) p = K.addPreset(p, p.pages.at(-1).id, v.id).project
     const look = (q) => K.layoutLua(q) + JSON.stringify(K.libraryGroups(q.models, q.equipment).map((g) => g.values.map((v) => v.id))) + JSON.stringify(q.pages.flatMap((s) => s.tiles.map((t) => K.partsOf(q, t.value, t.view))))
     // Auch Fragen, die erst nach einer anderen Antwort erscheinen
     const cases = new Map(K.equipmentQuestions(p).map((q) => [q.id, [q, {}]]))
@@ -568,6 +569,7 @@ test('ECU-Akku: Grenzen, Bereich und Beispiel nach Akkuart und Zellen, eigene Gr
   assert.deepEqual(at(jet({})), [7.4, 7]); assert.deepEqual(at(jet({ ecuBatteryType: '2' })), [6.2, 6]); assert.deepEqual(at(jet({ ecuBatteryType: '4', ecuCells: 6 })), [6.9, 6.6]); assert.deepEqual(at(jet({ ecuCells: 3 })), [11.1, 10.5])
   const own = K.setAlarm(jet({}), { ...K.alarmRule(jet({}), 'ecuBattery'), warns: [], alarm: K.newStep(jet({}), 'ecuBattery', 6.5) }); assert.equal(K.alarmRule({ ...own, equipment: { ecuCells: 3 } }, 'ecuBattery').alarm.at, 6.5)
   for (const t of ['1', '2', '3', '4']) for (const n of [1, 2, 3, 6]) { const p = jet({ ecuBatteryType: t, ecuCells: n }), v = K.valueDef('ecuBattery'), [lo, hi] = K.rangeOf(K.withEcu(v, p), p.models), [warn, alarm] = at(p), x = K.calmSample(p, v); assert.ok(lo < alarm && alarm < warn && warn < x && x < hi, `${t} ${n}: ${lo} ${alarm} ${warn} ${x} ${hi}`) }
+  for (const models of [['gas', 'jet'], ['jet', 'gas']]) assert.deepEqual(at({ ...jet({ ecuCells: 3 }), models }), [11.1, 10.5])
   // Beim Verbrenner bleibt der Bereich, wie er ist
   assert.deepEqual(K.rangeOf(K.withEcu(K.valueDef('ecuBattery'), { models: ['gas'], equipment: { ecuCells: 6 } }), ['gas']), [0, 17])
 })

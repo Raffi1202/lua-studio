@@ -331,7 +331,7 @@ function M.lesen(w, now, dt, s, setze)
   if g == 2 or g == 3 then
     t.absch = nil
     if not t.dreht then t.dreht, t.zeit, t.gezaehlt, t.tZaehl = true, 0, nil, nil end
-    if dt <= 5 then t.zeit = t.zeit + dt end
+    if dt <= 1800 then t.zeit = t.zeit + dt end     -- auch wenn das Lua kurz stillstand (Menü)
     -- eine Empfangslücke im Lauf zählt mit
     if t.tZaehl and w.tTeleDa and now - w.tTeleDa < 5 then t.zeit = t.zeit + max(0, now - t.tZaehl - dt) end
     t.tZaehl = now

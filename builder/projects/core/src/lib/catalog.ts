@@ -24,9 +24,11 @@ export function forModels(value: ValueDef, models: readonly ModelType[]): ValueD
 const ECU_CELL: readonly (readonly [number, number, number, number])[] = [[3.7, 3.5, 3.3, 4.2], [3.1, 3, 2.8, 3.6], [3.4, 3.2, 2.8, 4.2], [1.15, 1.1, 1, 1.4]]
 /** Der ECU-Akku der Turbine: Grenzen, Bereich und Beispiel nach Akkuart und Zellenzahl. Andere Werte bleiben, wie sie sind. */
 export function withEcu(value: ValueDef, project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined): ValueDef {
-  if (value.id !== 'ecuBattery' || project?.models?.find((m) => value.ranges[m]) !== 'jet') return value
+  if (value.id !== 'ecuBattery' || !project?.models?.includes('jet')) return value
   const ask = (id: string) => Number(equipmentValue(EQUIPMENT.jet.find((q) => q.id === id)!, project.equipment?.[id])), n = ask('ecuCells'), [warn, alarm, empty, full] = ECU_CELL[ask('ecuBatteryType') - 1], volt = (x: number) => Math.round(x * n * 100) / 100
-  return { ...value, sample: Math.round((empty + (full - empty) * 0.56) * n * 10) / 10, ranges: { ...value.ranges, jet: [volt(empty), volt(full)] }, limits: { ...value.limits, jet: { ...value.limits['jet'], warn: volt(warn), alarm: volt(alarm) } } }
+  // Auch gemischt, etwa mit Verbrenner, gilt der Akku der Turbine
+  const every = <T>(x: T): Record<string, T> => Object.fromEntries(project.models!.map((m) => [m, x]))
+  return { ...value, sample: Math.round((empty + (full - empty) * 0.56) * n * 10) / 10, ranges: every([volt(empty), volt(full)]), limits: every({ ...value.limits['jet'], warn: volt(warn), alarm: volt(alarm) }) }
 }
 
 export interface EquipmentGroup { readonly id: string; readonly name: LocalText; readonly questions: readonly EquipmentQuestion[] }
@@ -43,10 +45,13 @@ export function equipmentValue(q: EquipmentQuestion, saved: unknown): string | n
   return Number.isFinite(x) ? Math.min(q.max ?? Infinity, Math.max(q.min ?? -Infinity, Math.round(x))) : q.initial
 }
 
+/** Dieselbe Frage bei mehreren Modellarten: das Lua kennt nur einen Akku 1 und einen Tank, gefragt wird darum einmal */
+const SAME: readonly (readonly string[])[] = [['batteryType', 'heliBatteryType'], ['cells', 'heliCells'], ['capacity', 'heliCapacity', 'gliderCapacity'], ['jetTank', 'gasTank']]
 /** Ausrüstungsfragen für die gewählten Modellarten, ohne die gerade nicht zutreffenden */
 export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'>): EquipmentQuestion[] {
   const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT]
-  return all.filter((q) => !q.when || q.when.slice(1).includes(String(project.equipment[q.when[0]] ?? all.find((x) => x.id === q.when![0])?.initial)))
+  const shown = all.filter((q) => !q.when || q.when.slice(1).includes(String(project.equipment[q.when[0]] ?? all.find((x) => x.id === q.when![0])?.initial)))
+  return shown.filter((q, i) => { const same = SAME.find((g) => g.includes(q.id)); return !same || !shown.slice(0, i).some((x) => same.includes(x.id)) })
 }
 
 /** Vorlagen der gewählten Modellarten; bei «Alles frei» alle */

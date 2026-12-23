@@ -1,12 +1,12 @@
 -- Lua Builder: Segler. Übernommen aus Glider 0.10 (kern.lua): Flug über die Höhe erkennen, Ausklinkhöhe, höchste Höhe, Steigen
 -- über 20 s, Thermik, Zeit in der Flugphase. Nur geladen, wenn das Layout einen dieser Werte zeigt oder das Modell ein Segler ist.
 local M = {}
-local floor, max, abs = math.floor, math.max, math.abs
+local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local START_H, END_H = 10, 5     -- m: ab dieser Höhe beginnt der Flug, darunter und ruhig endet er
 local RUHIG_S = 10               -- s: so lange ruhig am Boden
 local SINK_S = 3                 -- s: so lange gesunken, dann war der höchste Punkt die Ausklinkhöhe (Hand, Winde)
 local LUECKE_S = 3               -- s: kurzer Aussetzer, alles bleibt stehen
-local SICHERN_S, FORT_S = 30, 180   -- s: so oft kommt der laufende Flug in die Modelldatei; so lange geht er nach einem Neustart weiter
+local SICHERN_S, FORT_S = 60, 180   -- s: so oft kommt der laufende Flug in die Modelldatei; so lange geht er nach einem Neustart weiter
 local STILL_S, STILL_M, STILL_SINK, STILL_AB = 20, 5, 15, 45   -- Kupplung nur am Boden bewegt: so wird trotzdem der höchste Punkt genommen
 local TH_AB, TH_S, TH_AUS, TH_DELLE = 1.0, 3, 10, 2            -- Thermik: ab m/s, so viele s; Ende nach s unter der halben Schwelle; Delle
 
@@ -51,7 +51,8 @@ end
 function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   local t, e = w.sg, w.L.equipment.glider or {}
   local quelle, laeuft, ende = e.release or 1, motor == true, nil
-  dt = math.min(dt, 1)
+  local echt = min(dt, 1800)                       -- stand das Lua still, läuft die Motorzeit trotzdem
+  dt = min(dt, 1)
   if h and h < START_H then t.boden = true end     -- vom Boden an dabei, nicht erst im Flug eingeschaltet
   local kommt = w.tele and h ~= nil
   if kommt then t.tDa = now end
@@ -62,8 +63,10 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   end
   local f = t.f
   local fort = nil
-  if f == nil and w.tele and (h and h > START_H or laeuft) then     -- auch der laufende Motor beginnt den Flug
-    f = { hmax = h or 0, peak = h or 0, t = 0, unterT = 0, sinkS = 0, sinkT = 0, ruhig = 0, mot = 0, ph = {}, art = 0 }
+  -- Mit Höhe beginnt er beim Abheben: ein Probelauf am Boden löscht den letzten Flug nicht, der Motorlauf davor zählt aber mit
+  if f == nil and laeuft and w.tele then t.vor = (t.vor or 0) + (t.mVor and echt or 0) elseif f == nil and not luecke then t.vor = nil end
+  if f == nil and w.tele and (h and h > START_H or laeuft and h == nil) then   -- ohne Höhe beginnt der laufende Motor den Flug
+    f = { hmax = h or 0, peak = h or 0, t = 0, unterT = 0, sinkS = 0, sinkT = 0, ruhig = 0, mot = t.vor or 0, ph = {}, art = 0 }
     local d, ok, u = w.dauer, pcall(os.time)
     if h and h > START_H and not t.boden then      -- Funke im Flug neu gestartet
       f.mitten = true
@@ -71,13 +74,14 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
       if seit and seit <= FORT_S then f.hmax, f.mot, fort = max(h, d.sgH or 0), d.sgM or 0, (d.sgT or 0) + seit end
       if (w.dauer.ak or 0) > 0 then f.ak, f.art, f.fest = w.dauer.ak - 1, 1, true end
     elseif (w.dauer.ak or 0) > 0 then w.dauer.ak, w.dateiOffen = 0, true end
-    t.f, t.letzt, t.th, t.kand, t.thT, t.tSich = f, f, nil, nil, 0, now
+    t.f, t.letzt, t.th, t.kand, t.thT, t.tSich = f, f, nil, nil, 0, now - SICHERN_S + 10
     t.kVor, t.mVor = kupplung, motor
-    t.neu = true
+    t.neu = not f.mitten                           -- nach einem Neustart im Flug beginnt nichts neu
+    f.vor, t.vor = t.vor, nil
   end
   if f and w.tele then
     f.t = f.t + dt
-    if laeuft then f.mot, f.lief = f.mot + dt, true end
+    if laeuft then f.mot, f.lief = f.mot + (t.mVor and echt or dt), true end
     if w.phase then f.ph[w.phase] = (f.ph[w.phase] or 0) + dt end
     f.phase = w.phase
     if not luecke and h then
@@ -113,7 +117,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
     end
   end
   if f and h == nil and w.cfg.hoehe == nil then f.unten = not laeuft end   -- ohne Höhensensor: steht der Motor, kann er gelandet sein
-  if t.f and w.tele and now - (t.tSich or now) >= SICHERN_S then
+  if t.f and w.L.equipment.glider and w.tele and not f.unten and now - (t.tSich or now) >= SICHERN_S then
     local ok, u = pcall(os.time)
     t.tSich = now
     if ok and type(u) == "number" then
@@ -136,7 +140,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   setze("phaseTime", l and l.phase and l.ph[l.phase] or nil)
   local neu = t.neu
   t.neu = nil
-  return t.f ~= nil, ende, neu, l and l.mot, fort
+  return t.f ~= nil, ende, neu, l and l.mot, fort, neu and l and l.vor or 0
 end
 
 return M

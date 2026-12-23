@@ -581,7 +581,7 @@ local function tun(w, e)
     end)
   elseif e.t.reset == "time" then                  -- Arbeitszeit: starten sofort, beenden nur mit Frage
     if not w.dl then return end
-    local function los() for x in pairs(ALLE) do if x.pfad == w.pfad and x.dl and x.dl ~= w.dl then x.dl.az = w.dl.az and { an = w.dl.az.an, rest = w.dl.az.rest, t0 = w.dl.az.t0, tT = w.dl.az.tT } x.dauer.azU, x.dauer.azR, x.dauer.azC = w.dauer.azU, w.dauer.azR, w.dauer.azC end end end
+    local function los() for x in pairs(ALLE) do if x.pfad == w.pfad and x.dl and x.dl ~= w.dl then x.dl.az = w.dl.az and { an = w.dl.az.an, rest = w.dl.az.rest, t0 = w.dl.az.t0, tT = w.dl.az.tT } x.dauer.azU, x.dauer.azR, x.dauer.azC, x.dauer.azT, x.dauer.azZ = w.dauer.azU, w.dauer.azR, w.dauer.azC, w.dauer.azT, w.dauer.azZ end end end
     if w.dl.az and w.dl.az.an then
       frage(w, de and "Arbeitszeit beenden?" or "Stop working time?", de and "Die Zeit bleibt stehen." or "The time stops.", de and "Beenden" or "Stop", function() if w.dl.az.an then w.DLG.arbeitszeit(w) los() end end)
     else w.DLG.arbeitszeit(w) los() end
@@ -795,7 +795,7 @@ function K.lies(w)
     w.nSens, w.sensL, w.tFehlt = nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     w.hStart, w.tTeleDa, w.boden, w.prozJetzt = nil, nil, nil, nil
-    w.sg, w.dl, w.he, w.gs = nil, nil, nil, nil
+    w.sg, w.dl, w.he, w.gs, w.anVor = nil, nil, nil, nil, nil
     WERTE.neu(w)
   end
 end

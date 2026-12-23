@@ -125,7 +125,7 @@ return function(w, F, liste, a)
   local function eins(...) for _, id in ipairs({ ... }) do if D[id] then return true end end return w.L == nil end
   local akku = eins("batteryPct", "battery2Pct", "usedPct", "cellVoltage", "cell2Voltage", "cellDifference", "packVoltage", "pack2Voltage")
   local dreh, gas = eins("rpm"), eins("throttle")
-  local motor = gas or eins("motorState", "ignition") or eq.gas ~= nil or w.tu == nil and not eq.dlg and not (eq.glider and (eq.glider.kind or 1) == 1)
+  local motor = c.swMotor ~= nil or c.gas ~= nil or gas or eins("motorState", "ignition") or eq.gas ~= nil or w.tu == nil and not eq.dlg and not (eq.glider and (eq.glider.kind or 1) == 1)
   if not (akku or dreh or motor) then return end
   p = form.addExpansionPanel(t("Akku und Motor dieses Modells", "Battery and motor of this model"))
   pcall(p.open, p, false)

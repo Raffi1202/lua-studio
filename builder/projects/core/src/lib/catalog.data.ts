@@ -3839,7 +3839,11 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
     "task",
     "7",
     "8"
-   ]
+   ],
+   "hint": {
+    "de": "Gilt während der Arbeitszeit. Dafür die Kachel «F3K-Arbeitszeit» mit Start-Knopf einsetzen.",
+    "en": "Applies during the working time. Add the “F3K working time” tile with its start button."
+   }
   },
   {
    "id": "phaseCall",

@@ -29,6 +29,7 @@ export class StepModel {
       @if (q.compact) { <select [attr.aria-label]="state.text(q.name)" (change)="set(q, $any($event.target).value)">@for (o of q.options; track o.value) { <option [value]="o.value" [selected]="value(q) === o.value">{{ state.text(o.name) }}</option> }</select> }
       @else if (q.options) { <div class="chips">@for (o of q.options; track o.value) { <button type="button" class="chip" [class.on]="value(q) === o.value" [attr.aria-pressed]="value(q) === o.value" (click)="set(q, o.value)">{{ state.text(o.name) }}</button> }</div> }
       @else { <label class="num"><input type="number" [attr.aria-label]="state.text(q.name)" [min]="q.min ?? 0" [max]="q.max ?? 99999" [step]="q.step ?? 1" [value]="value(q)" (change)="number(q, $event)" /> {{ q.unit }}</label> }
+      @if (q.hint) { <p class="hint">{{ state.text(q.hint) }}</p> }
     </fieldset>
   }</div> }`,
 })

@@ -15,12 +15,18 @@ function M.poker(w)
   local p = (w.L.equipment.dlg or {}).poker
   return p and ((w.cfg.pokerZiel or 0) > 0 and w.cfg.pokerZiel or p) or nil
 end
-local function gelandet(t, f, zeit) if f.ziel and zeit and zeit >= f.ziel - 0.05 then t.treffer, t.ziel = (t.treffer or 0) + 1, nil end end
+local function gelandet(w, f, zeit)
+  local t = w.dl
+  if f.ziel and zeit and zeit >= f.ziel - 0.05 then
+    t.treffer, t.ziel = (t.treffer or 0) + 1, nil
+    if w.dauer.azU then w.dauer.azT, w.dauer.azZ, w.dateiOffen = t.treffer, nil, true end
+  end
+end
 
 -- Laufende Arbeitszeit in der Modelldatei: Uhrzeit (Rest von 1 Mio. s) und Restzeit, bei Aufgabe C die verstrichene Zeit
 local function merke(w, rest)
   local d, ok, u = w.dauer, pcall(os.time)
-  d.azU, d.azR, d.azC = nil, nil, nil
+  d.azU, d.azR, d.azC, d.azT, d.azZ = nil, nil, nil, nil, nil   -- T, Z: Treffer und offenes Ziel beim Poker
   if w.dl.az and w.dl.az.an and ok and type(u) == "number" then d.azU, d.azR, d.azC = floor(u) % 1000000, rest, rest == nil and 0 or nil end
 end
 -- Nach einem Neustart der Funke läuft die Runde weiter, solange noch Zeit übrig ist
@@ -31,7 +37,8 @@ local function weiter(w)
   local now = os.clock()
   if d.azR and seit < d.azR then t.az = { an = true, rest = d.azR - seit, t0 = now, tT = now }
   elseif d.azC and seit < 3600 then t.az = { an = true, t0 = now - seit, tT = now }
-  else d.azU, d.azR, d.azC, w.dateiOffen = nil, nil, nil, true end
+  else d.azU, d.azR, d.azC, d.azT, d.azZ, w.dateiOffen = nil, nil, nil, nil, nil, true end
+  if t.az then t.azVor, t.treffer, t.ziel = true, d.azT or 0, d.azZ end
 end
 -- Arbeitszeit starten oder beenden (Knopf). Aufgabe C hat keine, dort zählt die Zeit vorwärts.
 function M.arbeitszeit(w)
@@ -78,7 +85,7 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
   end
   t.sVor = sw.start
   if los then
-    if f then if f.w then wurfEnde(w, f) end ende = f.landT gelandet(t, f, ende) end
+    if f then if f.w then wurfEnde(w, f) end ende = f.landT gelandet(w, f, ende) end
     f, neu, sch = { t = 0, w = { peak = h, t = 0 }, ruhig = 0 }, true, 0
     t.f = f
     d.starts, w.dateiOffen = (d.starts or 0) + 1, true
@@ -87,6 +94,7 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
     if azAn and (t.treffer or 0) < 3 then
       t.ziel = t.ziel or M.poker(w)
       f.ziel, t.sage = t.ziel, t.ziel
+      if d.azU and t.ziel and d.azZ ~= t.ziel then d.azZ, w.dateiOffen = t.ziel, true end
     end
   end
   if f then
@@ -126,7 +134,7 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
     if zu then
       if f.w then wurfEnde(w, f) end
       t.f, ende = nil, zu
-      gelandet(t, f, zu)
+      gelandet(w, f, zu)
     end
   end
   t.lVor = sw.land

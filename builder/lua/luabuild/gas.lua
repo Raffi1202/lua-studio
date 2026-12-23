@@ -34,7 +34,11 @@ local function kraftstoff(w, t, now, dt, s, lauf)
   elseif fs and dt <= 5 then
     zu = fs * dt / 60
     t.vorl = t.vorl + zu
+  elseif fs and lauf and t.liefVor and dt <= 1800 then   -- das Lua stand still, der Motor lief weiter
+    zu = (fs + (t.fsVor or fs)) / 2 * dt / 60
+    t.vorl = t.vorl + zu
   end
+  t.fsVor = fs or t.fsVor
   t.ml = t.ml or w.dauer.gasMl or 0
   if zu and zu > 0 then t.ml, t.flug = min(t.ml + zu, 1e6), t.flug + zu end   -- flug: nur dieser Flug, für die Flugliste
   if imp or fs then
@@ -74,7 +78,7 @@ function M.lesen(w, now, dt, rpm, motorAus, choke, s, setze)
     t.lauf, t.tRpm = lauf, now
   elseif t.tRpm and now - t.tRpm < LUECKE_S then lauf = t.lauf
   elseif w.cfg.rpm then lauf, t.lauf = false, false end
-  if lauf and w.tele then t.lz = t.lz + min(dt, 5) end
+  if lauf and w.tele then t.lz = t.lz + (t.liefVor and min(dt, 1800) or 0) end
   local zyl, hi, lo = (w.L.equipment.gas or {}).cylinders or 5, nil, nil
   local l, dm = {}, w.D.cylinderMax
   local hoch = dm and (dm.m.hoch or {}) or {}

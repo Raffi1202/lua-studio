@@ -55,6 +55,32 @@ elseif fall == "mix" then                          -- Segler mit Verbrenner: in 
   nah(x("flightTime"), 90, 3, "Flugzeit") gleich(x("flights"), 1, "ein Flug") nah(x("engineTime"), 60, 2, "Motorlaufzeit")
 elseif fall == "profile" then
   local pid = H.q("PID Profile", 0x5130, 0x10, nil, 2) H.liste = { vfr, pid } w = H.start() H.lauf({ w }, 25) gleich(x("pidProfile"), 2, "Heli mit Verbrenner")
+elseif fall == "wechsel" then                      -- Electric mit «Höchste Höhe»: Empfang in der Höhe weg, danach neuer Akku
+  local strom = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0) H.liste = { vfr, alt, vs, strom } w = H.start() boden(20) strom.x = 20 flug(50, 100) flug(50, 1)
+  H.tele.an, H.tele.x = false, 0 for _, q in ipairs(H.liste) do q.an = false end H.lauf({ w }, 300) strom.x = 0 H.tele.an, H.tele.x = true, 1 for _, q in ipairs(H.liste) do q.an = true end boden(10) strom.x = 20 H.lauf({ w }, 100)
+  gleich(x("flights"), 2, "zwei Flüge") nah(x("flightTime"), 100, 2, "Flugzeit") gleich(x("altitudeMax"), nil, "beginnt neu") flug(20, 60) nah(x("altitudeMax"), 60, 1, "neuer Akku")
+  local d = w.dauer gleich(d.sgU, nil, "kein Seglerflug in der Datei")
+elseif fall == "probelauf" then                    -- Motor am Boden: der letzte Flug bleibt stehen; der Lauf vor dem Abheben zählt
+  local strom = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0) H.liste = { vfr, alt, vs, strom } w = H.start() boden(20) strom.x = 30 H.lauf({ w }, 3) flug(40, 150) strom.x = 0 flug(100, -150) boden(15)
+  nah(x("engineTime"), 43, 1, "Motorlaufzeit samt Anlauf") nah(x("flightTime"), 143, 3, "Flugzeit") strom.x = 30 H.lauf({ w }, 2) strom.x = 0 H.lauf({ w }, 5)
+  nah(x("altitudeMax"), 150, 1, "bleibt") nah(x("engineTime"), 43, 1, "bleibt") nah(x("flightTime"), 143, 3, "bleibt") strom.x = 30 flug(10, 60) nah(x("engineTime"), 10, 1, "nächster Flug")
+elseif fall == "fluss" then
+  local rpm, fl = H.q("RPM", 0x0500, 4, UNIT_RPM, 5000), H.q("Fluss", 0x0D30, 5, 0, 60) H.liste = { vfr, rpm, fl } w = H.start({ fluss = fl }) H.lauf({ w }, 30) local v = x("fuelUsed") steht(60) H.lauf({ w }, 60) nah(x("fuelUsed") - v, 120, 2, "Durchfluss in der Pause")
+elseif fall == "pause" then                        -- Menü im Flug offen: die Flugzeit läuft weiter, das Poker-Ziel zählt; Treffer überstehen den Neustart
+  local auf, ab = H.q("SA", nil, nil, nil, -1024, 7), H.q("SB", nil, nil, nil, -1024, 7)
+  local function an(q, ja) q.an, q.x = ja, ja and 1024 or -1024 end
+  H.liste = { vfr } local cfg = { swStart = auf, swLand = ab } w = H.start(cfg) an(auf, false) an(ab, false) H.lauf({ w }, 20) w.DLG.arbeitszeit(w) H.lauf({ w }, 1)
+  local function wurf(p) an(auf, true) H.lauf({ w }, 1) an(auf, false) H.lauf({ w }, 11) steht(p) H.lauf({ w }, 12) an(ab, true) H.lauf({ w }, 1) an(ab, false) H.lauf({ w }, 1) end
+  wurf(12) nah(x("flightTime"), 36, 1, "Flugzeit") gleich(w.dl.treffer, 1, "Ziel erreicht") wurf(12) gleich(w.dl.treffer, 2, "zweiter")
+  H.lauf({ w }, 5) w = nil H.aus() w = H.start(cfg) H.lauf({ w }, 5) gleich(w.dl.treffer, 2, "nach dem Neustart") wurf(12) gleich(w.dl.treffer, 3, "dritter") wurf(0) gleich(w.dl.f, nil, "gelandet") gleich(w.dl.ziel, nil, "kein viertes Ziel")
+elseif fall == "zwei" then                         -- zwei Widgets mit Flugliste, Neustart im Flug
+  H.liste = { vfr, alt, vs } local a, b = H.start(), H.start()
+  local function beide(s, dh) local h0 = alt.x vs.x = dh / s H.lauf({ a, b }, s, function(t) alt.x = h0 + dh * t / s end) end
+  beide(20, 0) beide(20, 120) beide(140, -40) H.lauf({ a, b }, 5) a, b = nil, nil H.aus() a, b = H.start(), H.start() steht(10) beide(30, -5)
+  for _, z in ipairs({ a, b }) do gleich(z.D.flights.x, 1, "ein Flug") nah(z.D.flightTime.x, 205, 12, "Flugzeit") end
+elseif fall == "sd" then                           -- wie oft wird geschrieben?
+  local n, r = 0, os.rename os.rename = function(...) n = n + 1 return r(...) end
+  H.liste = { vfr, alt, vs } w = H.start() boden(20) flug(20, 120) flug(600, -40) assert(n >= 5 and n <= 16, "Schreibvorgänge im Flug: " .. n) flug(20, -80) boden(20) n = 0 boden(300) assert(n <= 1, "am Boden: " .. n)
 elseif fall == "menue" then
   H.liste = { vfr } w = H.start() H.lauf({ w }, 20) H.menue(w) local l = {} for _, z in ipairs(H.zeilen) do l[#l + 1] = z.n end io.write(table.concat(l, "|")) return
 end

@@ -7,6 +7,7 @@ local floor, max, min = math.floor, math.max, math.min
 local LUECKE_S = 3.0     -- s: kurzer Aussetzer
 local LUFT_S = 180        -- s: so lange darf der Empfang in der Luft fehlen, ohne dass ein neuer Flug beginnt
 local SEGELN_S = 1800     -- s: dasselbe bei Segler und DLG
+local PAUSE_S = 1800      -- s: stand das Lua im Flug so lange still (Menü), zählt die Zeit trotzdem
 local AKKU_WEG_S = 30    -- s: so lange ohne Telemetrie gilt als Akkuwechsel
 local GROSS = 1e7
 local BEREICH = { uGes = { 0, 200 }, strom = { -20, 2000 }, mah = { 0, 500000 }, proz = { 0, 100 }, rpm = { 0, 500000 },
@@ -243,7 +244,10 @@ local function neuerFlug(w, ende)
 end
 -- Lange ohne Telemetrie: ein angefangener Flug gilt als beendet
 local function abbruch(w)
-  if w.sg then w.sg.f, w.sg.boden = nil, nil end
+  if w.sg then
+    w.sg.f, w.sg.boden = nil, nil
+    if not w.L.equipment.glider then w.sg.letzt = nil end    -- ohne Segler gehört die höchste Höhe zum Akku
+  end
   if w.dl then w.dl.f = nil end
 end
 local function gpsHoehe(q)
@@ -258,7 +262,8 @@ function M.lesen(w, now, dt)
   local tele = M.telemetrie(w)
   if tele then
     -- Segler und DLG in der Luft: der Flug endet erst mit der Landung, auch nach langer Lücke
-    local luft = (w.sg and w.sg.f or w.dl and w.dl.f) and c.hoehe and SEGELN_S or LUFT_S
+    local q = w.L.equipment
+    local luft = (q.dlg and w.dl and w.dl.f or q.glider and not q.dlg and w.sg and w.sg.f) and c.hoehe and SEGELN_S or LUFT_S
     if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and (w.boden ~= false or now - w.tTeleWeg > luft) then w.hStart = nil abbruch(w) M.neu(w) end   -- in der Luft nur eine Lücke im Empfang
     if w.tTeleWeg then w.tTeleDa = now end
     w.tTeleWeg = nil
@@ -442,11 +447,11 @@ function M.lesen(w, now, dt)
     local motor = nil                              -- nil = Segler ohne Motor
     if treibt == "gas" then motor = an
     elseif (eq.glider or {}).kind ~= 1 and (c.swMotor or c.gas or c.strom) then motor = an end
-    local fliegt, ende, neu, mot, fort = w.SEGL.lesen(w, now, dt, hS, vario, motor, aktiv(c.swAus), w.zeit or 0, ab)
+    local fliegt, ende, neu, mot, fort, vor = w.SEGL.lesen(w, now, dt, hS, vario, motor, aktiv(c.swAus), w.zeit or 0, ab)
     motorzeit = motor ~= nil and (mot or 0) or nil
     if eq.glider and not eq.dlg then
       w.motorAn = an
-      if neu then neuerFlug(w) end
+      if neu then neuerFlug(w) w.zeit = vor end    -- vor: Motorlauf vor dem Abheben
       if fort and not w.fl then w.zeit, w.gezaehlt = fort, fort >= 30 or nil end   -- mit Flugliste setzt sie den Flug fort
       if ende then w.zeit = ende end
       an, treibt = fliegt, "segler"
@@ -468,7 +473,7 @@ function M.lesen(w, now, dt)
     if an or now - w.tTeleDa >= 3 then w.anWeg = nil end
   end
   if an and tele and w.teleDa then w.tZaehl = now end
-  if an and w.anVor and dt <= 5 and tele and w.teleDa then   -- ohne Modell zählt Knüppelbewegen nicht als Flug
+  if an and w.anVor and dt <= PAUSE_S and tele and w.teleDa then   -- ohne Modell zählt Knüppelbewegen nicht als Flug
     w.zeit = (w.zeit or 0) + dt
     if not w.gezaehlt and w.zeit >= (treibt == "dlg" and 1 or 30) then   -- beim Wurfgleiter zählt jeder Wurf
       w.gezaehlt = true

@@ -41,6 +41,8 @@ export interface EquipmentQuestion {
   readonly max?: number
   readonly step?: number
   readonly unit?: string
+  /** Kurzer Hinweis unter der Frage */
+  readonly hint?: LocalText
   /** Als Auswahlliste statt als Knöpfe zeigen */
   readonly compact?: boolean
   /** Nur fragen, wenn eine andere Frage einen dieser Werte hat: [Frage, Wert, …] */

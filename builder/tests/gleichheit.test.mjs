@@ -123,12 +123,14 @@ for (const [fall, m, values, ausr] of [
   ['zylinder', ['gas'], ['cylinderMax', 'rpm'], { cylinders: '3' }], ['uhr', ['dlg'], ['workingTime'], { task: '2' }], ['sprit', ['gas'], ['fuelUsed', 'fuelPct', 'flights', 'rpm'], { gasTank: 1000 }],
   ['suche', ['dlg'], ['launches', 'workingTime', 'flightTime'], {}], ['drehzahl', ['gas'], ['engineState', 'timeLeft', 'engineTime'], {}], ['empfang', ['electric'], ['signalPct', 'signalDb'], {}],
   ['esegler', ['glider'], ['engineTime', 'flightTime', 'flights'], { gliderKind: '2' }], ['weiter', ['glider'], ['altitudeMax', 'flightTime', 'releaseHeight'], {}], ['wurf', ['dlg'], ['launchHeight', 'launches'], {}],
-  ['mix', ['glider', 'gas'], ['engineTime', 'flightTime', 'altitudeMax'], {}], ['profile', ['heli', 'gas'], ['pidProfile', 'rpm'], {}]])
+  ['mix', ['glider', 'gas'], ['engineTime', 'flightTime', 'altitudeMax'], {}], ['profile', ['heli', 'gas'], ['pidProfile', 'rpm'], {}],
+  ['wechsel', ['electric'], ['altitudeMax', 'current', 'flightTime'], {}], ['probelauf', ['glider'], ['altitudeMax', 'engineTime', 'flightTime'], { gliderKind: '2' }], ['fluss', ['gas'], ['fuelUsed', 'rpm'], { gasTank: 1000 }],
+  ['pause', ['dlg'], ['flightTime', 'workingTime'], { task: '7', pokerTarget: 30, launchDetection: '2', landingDetection: '2' }], ['zwei', ['glider'], ['flightTime', 'altitudeMax'], {}], ['sd', ['glider'], ['flightTime', 'altitudeMax'], {}]])
   test(`Prüfbefund bleibt behoben: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
     // Der Zähler «flights» gehört auch ohne Flugliste dazu
     let p = { ...K.newProject('T'), models: m, equipment: ausr }
     for (const v of [...new Set([...values, 'flights'])]) p = K.addPreset(p, p.pages.at(-1).id, v).project
-    p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.value === 'flights' ? { ...t, view: fall === 'sprit' ? 'list' : 'number' } : t)) })) }
+    p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.value === 'flights' ? { ...t, view: ['sprit', 'zwei'].includes(fall) ? 'list' : 'number' } : t)) })) }
     assert.equal(funke('befunde', fall, K.layoutLua(p)), 'gut')
   })
 test('Widget-Menü: nur Zeilen, mit denen Layout und Modell etwas anfangen', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
