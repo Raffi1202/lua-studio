@@ -1,5 +1,5 @@
 import { CdkTrapFocus } from '@angular/cdk/a11y'
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core'
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
 import { HELP, presetOf, searchHelp } from '@lua-builder/core'
@@ -39,6 +39,8 @@ export class HelpPanel {
   protected readonly searching = computed(() => !!this.search().trim())
   protected readonly shown = computed(() => (this.searching() ? searchHelp(this.search(), this.state.language()) : HELP.filter((c) => c.id === this.chapter())))
   private readonly text = viewChild.required<ElementRef<HTMLElement>>('text')
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement
+  constructor() { afterNextRender(() => this.host.querySelector('nav .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })) }   // im kleinen Fenster liegt das Kapitel sonst ausserhalb
   protected find(s: string): void { this.search.set(s); this.text().nativeElement.scrollTop = 0 }
   protected open(id: string): void { this.search.set(''); this.chapter.set(id); this.text().nativeElement.scrollTop = 0 }
 }

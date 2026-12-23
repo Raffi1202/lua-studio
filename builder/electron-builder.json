@@ -5,7 +5,7 @@
   "electronVersion": "45.2.3",
   "electronFuses": { "runAsNode": false, "enableNodeCliInspectArguments": false },
   "artifactName": "Lua-Builder-${version}-${os}-${arch}.${ext}",
-  "files": ["electron/**/*", "dist/app/**/*", "package.json"],
+  "files": ["electron/**/*", "dist/app/**/*", "package.json", "LICENSE", "Lizenzen.txt"],
   "afterSign": "./bau/adhoc-signieren.js",
   "directories": { "output": "../fertig" },
   "npmRebuild": false,

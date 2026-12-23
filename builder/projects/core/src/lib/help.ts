@@ -21,8 +21,8 @@ export function tileHelp(value: string, view: string): string {
   if (view === 'button') return `button:${resetOf(value) ?? 'mah'}`
   return view === 'number' ? `v:${value}` : `v:${value} view:${view}`
 }
-/** Kapitel mit Treffern; jedes Wort muss im Titel, im Text oder im Kapitelnamen stehen */
+/** Kapitel mit Treffern; jedes Wort muss im Titel, im Text oder im Kapitelnamen stehen, kurze nur am Wortanfang («EGT» steckt sonst in «legt») */
 export function searchHelp(text: string, language: 'de' | 'en'): HelpChapter[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean)
-  return HELP.map((c) => ({ ...c, entries: c.entries.filter((e) => { const all = `${c.name[language]} ${e.title[language]} ${e.text[language]}`.toLowerCase(); return words.every((w) => all.includes(w)) }) })).filter((c) => c.entries.length)
+  return HELP.map((c) => ({ ...c, entries: c.entries.filter((e) => { const all = `${c.name[language]} ${e.title[language]} ${e.text[language]}`.toLowerCase(); return words.every((w) => (w.length > 3 ? all.includes(w) : all.split(/[^\p{L}\p{N}%]+/u).some((x) => x.startsWith(w)))) }) })).filter((c) => c.entries.length)
 }

@@ -33,7 +33,8 @@ jobs:
       - name: ZIP mit Anleitung
         run: |
           mkdir -p ../ablage && v=$(node -p "require('./package.json').version")
-          packen() { cp "dist-programm/fertig/Lua-Builder-$v-$1" "anleitung/Lua Builder - Anleitung.pdf" ../ablage/ && (cd ../ablage && 7z a -tzip "Lua Builder $v - $2.zip" "Lua-Builder-$v-$1" "Lua Builder - Anleitung.pdf" && rm "Lua-Builder-$v-$1" *.pdf); }
+          packen() { cp "dist-programm/fertig/Lua-Builder-$v-$1" "anleitung/Lua Builder - Anleitung.pdf" ../ablage/ && (cd ../ablage && zippen "Lua Builder $v - $2.zip" "Lua-Builder-$v-$1" "Lua Builder - Anleitung.pdf" && rm "Lua-Builder-$v-$1" *.pdf); }
+          zippen() { if [ "$RUNNER_OS" = Windows ]; then 7z a -tzip "$@"; else zip -q "$@"; fi; }
           if [ "$RUNNER_OS" = Windows ]; then packen win-x64.exe Windows; else packen mac-arm64.dmg "Mac Apple-Chip"; packen mac-x64.dmg "Mac Intel"; fi
           ls -l ../ablage
       - uses: actions/upload-artifact@v4

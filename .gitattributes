@@ -1,0 +1,2 @@
+# Überall gleiche Zeilenenden, auch auf Windows: das Lua und die erzeugten Dateien werden zeichengenau verglichen und verpackt
+* text=auto eol=lf

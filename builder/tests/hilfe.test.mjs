@@ -22,13 +22,16 @@ test('jede Angabe in der Oberfläche zeigt auf einen Text', () => {
   assert.ok(fest.length > 50); for (const x of fest) assert.equal(helpFor(x).length, 1, x)
   for (const x of ['alarm:sound', 'alarm:speech', 'alarm:vibration', 'bar:alarm', 'bar:phase', 'build:mine', 'build:library']) assert.equal(helpFor(x).length, 1, x)
 })
-test('Suche', () => { assert.ok(searchHelp('xicoy', 'de').length); assert.equal(searchHelp('qqqq', 'de').length, 0); assert.ok(searchHelp('layout menu', 'en').length) })
+test('Suche', () => { for (const [w, l] of [['DLG', 'de'], ['Glider', 'de'], ['Gas Engine', 'de'], ['Segler', 'de'], ['Drehzahl', 'de'], ['throttle', 'en']]) assert.ok(searchHelp(w, l).length, w); assert.ok(searchHelp('egt', 'de').every((c) => c.entries.every((e) => /\begt/i.test(c.name.de + ' ' + e.title.de + ' ' + e.text.de)))); assert.ok(searchHelp('xicoy', 'de').length); assert.equal(searchHelp('qqqq', 'de').length, 0); assert.ok(searchHelp('layout menu', 'en').length) })
 test('jede Zeile im Widget-Menü der Funke ist erklärt', () => {
   const lua = readFileSync(new URL('../lua/luabuild/menue.lua', import.meta.url), 'utf8'), [sens, menue] = [lua.slice(0, lua.indexOf('for i = 1, 5')), lua.slice(lua.indexOf('return function(w, F'))]
   const text = Object.fromEntries(['menu', 'sensors'].map((k) => [k, Object.fromEntries(['de', 'en'].map((l) => [l, HELP.find((c) => c.id === k).entries.map((e) => e.title[l] + ' ' + e.text[l]).join('\n')]))]))
   // Zeilen des Menüs: form.addLine(t("…", "…") und die Namen, die an schalter, nummer, zahl gehen
   const kurz = (s) => s.replace(/ \(0 = .*\)$/, ''), zeilen = [...menue.matchAll(/(?:addLine\(|zahl\(|nummer\(|= \{ )t\("([^"]+)", "([^"]+)"\)/g)].map((m) => [kurz(m[1]), kurz(m[2])]).filter(([d]) => !['wie im Builder', 'automatisch'].includes(d))
   assert.ok(zeilen.length > 22, zeilen.length); for (const [d, e] of zeilen) { assert.ok(text.menu.de.includes(d), d); assert.ok(text.menu.en.includes(e), e) }
+  const bereiche = [...lua.matchAll(/addExpansionPanel\((.*)\)$/gm)].flatMap((m) => [...m[1].matchAll(/t\("([^"]+)", "([^"]+)"\)/g)])   // aufklappbare Bereiche stehen im Titel
+  const titel = (l) => HELP.find((c) => c.id === 'menu').entries.map((e) => e.title[l]).join('\n')
+  assert.ok(bereiche.length > 5, bereiche.length); for (const [, d, e] of bereiche) { assert.ok(titel('de').includes(d), d); assert.ok(titel('en').includes(e), e) }
   const namen = [...sens.matchAll(/= \{ "([^"]+)", "([^"]+)" \}/g)].map((m) => [m[1], m[2]])
   assert.ok(namen.length > 35, namen.length); for (const [d, e] of namen) { assert.ok(text.sensors.de.includes(d), d); assert.ok(text.sensors.en.includes(e), e) }
 })
