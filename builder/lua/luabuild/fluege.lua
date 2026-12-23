@@ -24,7 +24,7 @@ function M.oeffne(w)
   local pfad = w.pfad:gsub("%.txt$", "") .. "-fluege.txt"
   local B = VOLL[pfad]
   if B == nil then
-    B = { pfad = pfad, liste = {}, rev = 0, felder = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
+    B = { pfad = pfad, modell = w.pfad, liste = {}, rev = 0, felder = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
     for z in (lies(pfad) or lies(pfad .. ".neu") or ""):gmatch("[^\r\n]+") do
       local e = {}
       for k, v in z:gmatch("([%w%.]+)=([^;]*)") do
@@ -52,8 +52,18 @@ function M.oeffne(w)
 end
 local function uhr() local ok, t = pcall(os.time) return ok and type(t) == "number" and t or nil end
 -- Der Flugzähler gehört zum Modell: für alle Widgets gleich
-local function zaehler(B, n) for w in pairs(B.alle) do w.dauer.fluege, w.dateiOffen = n, true end end
-local function zu(e) e.t, e.z, e.w, e.m = nil, nil, nil, nil end   -- Flug abgeschlossen
+local function zaehler(B, n) for w in pairs(B.alle) do if w.pfad == B.modell then w.dauer.fluege, w.dateiOffen = n, true end end end
+-- Für den Neustart im Flug steht beim Eintrag, solange der Motor läuft: Uhrzeit, Motorlaufzeit, Wh, mAh-Sensor, mAh vor «Auf 0», Turbinenzeit
+local function merke(w, e)
+  local j = w.tu and w.tu.gezaehlt and w.tu.zeit or nil
+  if j and j ~= j then j = nil end
+  e.t, e.z, e.w, e.m, e.v, e.j = uhr(), w.zeit, w.wh, w.mahHoch, w.mahVor, j
+end
+local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j = nil, nil, nil, nil, nil, nil end   -- Motor aus oder Flug abgeschlossen
+local function weiter(w, f, s)
+  w.zeit, w.wh, w.mahVor, w.gezaehlt = (f.z or 0) + s, (w.wh or 0) + (f.w or 0), f.v, true
+  if w.tu and f.j then w.tu.zeit, w.tu.gezaehlt, w.tu.dreht, w.drehVor = f.j + s, true, true, true end
+end
 
 local function datum(f)
   local ok, t = pcall(os.date, f)
@@ -85,16 +95,20 @@ function M.lauf(w, now)
   if B.herr[1] and B.herr[1].fl ~= B then B.herr[1] = nil end   -- das Widget zeigt keine Liste mehr
   if B.herr[1] == nil then B.herr[1], B.neuS = w, w.gezaehlt and B.akt and w.neuS or B.neuS end
   if B.herr[1] ~= w then return end
-  -- Neustart im Flug: läuft der Motor nach höchstens 3 Minuten mit demselben Akku weiter, ist es derselbe Flug
+  -- Neustart im Flug: lief der Motor beim letzten Sichern und läuft er beim ersten Telemetriewert schon, ist es derselbe Flug
   local f = B.fort
-  if f and w.tele and w.anVor and not w.gezaehlt then
-    B.fort = nil
+  if f and w.gezaehlt then B.fort = nil zu(f)
+  elseif f and w.tele then
+    B.tFort = B.tFort or now
     local t = uhr()
-    if t and t >= f.t and t - f.t <= 180 and not (f.m and w.mahHoch and w.mahHoch < f.m - 5) then
-      w.zeit, w.wh, w.gezaehlt = (w.zeit or 0) + (f.z or 0) + t - f.t, (w.wh or 0) + (f.w or 0), true
-      B.akt, B.ruht, B.t, B.tS, B.neuS, B.rev = f, false, now, now, w.neuS, B.rev + 1
-    else zu(f) B.offen = true end
-  elseif f and w.gezaehlt then B.fort = nil zu(f) end
+    if w.anVor then
+      B.fort = nil
+      if t and t >= f.t and t - f.t <= 180 and not (f.m and w.mahHoch and w.mahHoch < f.m - 5) then
+        for x in pairs(B.alle) do if x.pfad == B.modell then weiter(x, f, t - f.t) end end
+        B.akt, B.ruht, B.t, B.tS, B.neuS, B.rev = f, false, now, now, w.neuS, B.rev + 1
+      else zu(f) B.offen = true end
+    elseif now - B.tFort > 3 then B.fort = nil zu(f) B.offen = true end
+  end
   if B.akt and B.neuS ~= w.neuS then zu(B.akt) B.akt, B.offen, B.rev = nil, true, B.rev + 1 end
   if not w.gezaehlt then
     if B.akt then zu(B.akt) B.akt, B.offen, B.rev = nil, true, B.rev + 1 end
@@ -110,14 +124,15 @@ function M.lauf(w, now)
     B.akt, B.ruht, B.neuS, B.liste[#B.liste + 1] = e, false, w.neuS, e
     while #B.liste > HOECHST do table.remove(B.liste, 1) end
     fuellen(w, e)
-    e.t, e.z, e.w, e.m = uhr(), w.zeit, w.wh, w.mahHoch
+    if w.anVor and w.tele then merke(w, e) end
     B.offen, B.t, B.tS, B.rev = true, now, now, B.rev + 1
     return
   end
   if now - B.t < 1 then return end
   B.t = now
-  if fuellen(w, e) then B.rev, B.neu = B.rev + 1, true end
-  if w.anVor and w.tele then e.t, e.z, e.w, e.m = uhr(), w.zeit, w.wh, w.mahHoch end   -- für den Neustart im Flug
+  -- Akkuwechsel: solange der mAh-Sensor von vorn beginnt oder die Telemetrie eben erst kam, gehören die Werte vielleicht schon zum nächsten Flug
+  if not w.tFall and not (w.tTeleDa and now - w.tTeleDa < 3) and fuellen(w, e) then B.rev, B.neu = B.rev + 1, true end
+  if w.anVor and w.tele then merke(w, e) elseif w.tele and e.t then zu(e) B.neu, B.ruht = true, false end
   -- sichern, sobald der Motor aus ist oder die Telemetrie weg, sonst jede Minute
   local ruht = not w.anVor or not w.tele
   if B.neu and ((ruht and not B.ruht) or now - B.tS >= (ruht and 5 or SICHERN_S)) then B.offen, B.neu, B.tS = true, nil, now end
@@ -144,6 +159,7 @@ function M.loeschen(w, e)
       table.remove(B.liste, i)
       for k = i, #B.liste do B.liste[k].n = B.liste[k].n - 1 end
       if B.akt == e then B.akt, B.sperre = nil, true end
+      if B.fort == e then B.fort = nil end
       zaehler(B, math.max(0, (w.dauer.fluege or 0) - 1))
       B.offen, B.rev = true, B.rev + 1
       return true

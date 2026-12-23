@@ -149,7 +149,20 @@ export function tileName(value: ValueDef, view: ViewKind): LocalText { return vi
 export function viewsFor(value: ValueDef): ViewKind[] { return [...measuredViews(value), ...(resetOf(value.id) ? ['button' as const] : value.id === 'flights' ? ['list' as const] : [])] }
 /** Was der Knopf dieser Kachel auf der Funke zurücksetzt: die verbrauchten mAh oder den Tank */
 export function resetOf(value: string): 'mah' | 'tank' | null { return value === 'usedMah' || value === 'usedPct' ? 'mah' : value === 'fuelPct' || value === 'fuelMl' ? 'tank' : null }
-function measuredViews(value: ValueDef): ViewKind[] {
+/** Zähler und Nummern: nur die Zahl. Füllstand, Verlauf, Min/Max und Alarm sagen dort nichts aus */
+const COUNTS = ['flights', 'launches', 'turbineRuns', 'pidProfile', 'rateProfile', 'flightPhase']
+/** Festgehaltene Höhen: ein Wert je Start oder Flug, kein Verlauf */
+const HELD = ['altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest']
+/** Läuft im Flug nur in eine Richtung: Min und Max wären bloss Anfang und jetzt, der Verlauf eine Gerade */
+const ONE_WAY = ['usedMah', 'usedPct', 'energy', 'fuelUsed', 'fuelPct', 'fuelMl', 'timeLeft']
+/** Zeiten ohne Ziel, auf das ein Ring oder Balken zulaufen könnte */
+const OPEN_TIMES = ['thermalTime', 'phaseTime']
+/** Schwankt der Wert? Nur dann sind Kurve und Min/Max/Ø sinnvoll */
+export function varies(value: string): boolean { return ![...COUNTS, ...HELD, ...ONE_WAY].includes(value) }
+/** Lässt sich der Wert als Füllstand zeigen (Ring, Balken)? */
+export function hasScale(value: string): boolean { return ![...COUNTS, ...OPEN_TIMES].includes(value) }
+function measuredViews(value: ValueDef): ViewKind[] { return allViews(value).filter((x) => (x !== 'curve' || varies(value.id)) && ((x !== 'ring' && x !== 'bar') || hasScale(value.id))) }
+function allViews(value: ValueDef): ViewKind[] {
   if (value.states) return ['status']
   if (value.id === 'cylinderMax') return ['cylinders', 'ring', 'number', 'bar', 'curve']
   if (BATTERY.includes(value.id)) return ['battery', 'segments', 'bar', 'ring', 'number', 'curve']
@@ -167,6 +180,7 @@ export function rangeOf(value: ValueDef, models: readonly ModelType[]): readonly
   return r && r.length === 2 && r[1] > r[0] ? [r[0], r[1]] : [0, 100]
 }
 export function limitsOf(value: ValueDef, models: readonly ModelType[]): ValueLimits | undefined {
+  if (COUNTS.includes(value.id) || HELD.includes(value.id)) return undefined
   const own = models.find((m) => value.limits[m])
   if (own) return value.limits[own]
   const any = Object.values(value.limits)[0], m = models.find((x) => value.models.includes(x))

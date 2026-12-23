@@ -407,14 +407,14 @@ test('Teile der gezeichneten Anzeigen einzeln weglassen, Zylinderzahl und Tankgr
     assert.ok(bild(p, wert, view, { ...t(p), color: '#123456' }).some((i) => i.fill === '#123456'), view)
   }
   // Min/Max/Ø wie bei jeder anderen Kachel, auch je Zeile des Empfangs
-  for (const v of K.VALUES) for (const view of K.viewsFor(v)) assert.equal(K.hasStats(v.id, view), !v.states && !v.time && !['link', 'button', 'list'].includes(view), `${v.id} ${view}`)
+  for (const v of K.VALUES) for (const view of K.viewsFor(v)) assert.equal(K.hasStats(v.id, view), !v.states && !v.time && K.varies(v.id) && !['link', 'button', 'list'].includes(view), `${v.id} ${view}`)
   for (const s of ['min', 'max', 'avg']) assert.ok(K.linkRows(K.valueDef('linkQuality'), ['vfr24', 'rssi24'], 'de').every((x) => x.sides.includes(s)))
   let g = K.toggleModel(K.newProject('x'), 'gas'); assert.equal(K.cylinderCount(K.setCylinders(g, 4)), 4); assert.equal(K.cylinderCount(K.setCylinders(g, 99)), 5); g = K.setTank(g, 700); assert.equal(K.tankSize(g), 700); assert.equal(Math.round(K.sampleOf(g, K.valueDef('fuelMl'))), Math.round(7 * K.valueDef('fuelPct').sample)); assert.equal(K.tankSize(K.setTank(g, 0)), 0)
 })
 
 test('Alarme: jeder Zahlenwert kann warnen, unter oder über wählbar, Zeiten und umgerechnete Werte', () => {
   const an = (id, m = K.valueDef(id).models[0]) => { const p = K.toggleModel(K.newProject('x'), m); return K.addTile(p, p.pages[0].id, id, K.viewsFor(K.valueDef(id))[0]).project }
-  for (const v of K.VALUES) { const p = an(v.id), zahl = !v.states && Object.keys(v.ranges).length > 0; assert.equal(K.alarmValues(p).includes(v.id), zahl, v.id); if (zahl && !Object.keys(v.limits).length) { const r = K.alarmRule(p, v.id); assert.deepEqual([r.warns, r.alarm], [[], null], v.id) } }
+  for (const v of K.VALUES) { const p = an(v.id), zahl = !v.states && Object.keys(v.ranges).length > 0 && !['flights', 'launches', 'turbineRuns', 'pidProfile', 'rateProfile', 'altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest'].includes(v.id); assert.equal(K.alarmValues(p).includes(v.id), zahl, v.id); if (zahl && !Object.keys(v.limits).length) { const r = K.alarmRule(p, v.id); assert.deepEqual([r.warns, r.alarm], [[], null], v.id) } }
   for (const [id, unter] of [['packVoltage', true], ['battery2Pct', true], ['radioVoltage', true], ['rssi24', true], ['fuelMl', true], ['power', false], ['flightTime', false], ['turbineRpm', false]]) assert.equal(K.alarmRule(an(id), id).below, unter, id)
   // Beide Richtungen, jede Zahl: Ruhe ohne Auslöser, mit Auslöser genau diese Stufe
   const stufe = (at) => ({ at, show: true, sound: true, speech: true, vibration: false })
@@ -506,4 +506,32 @@ test('Flüge-Seite: auf jedem Display mit der Vorgabe jeder Modellart nichts abg
     assert.equal(text.some((i) => /ZURÜCK|BACK/.test(i.text)), back)
   }
   assert.deepEqual([...fehlt], [])
+})
+
+test('Kontrolle aller Kacheln: jede angebotene Einstellung passt zum Wert und verändert das Bild', () => {
+  const V = (id) => K.viewsFor(K.valueDef(id))
+  for (const id of ['launches', 'turbineRuns', 'pidProfile', 'rateProfile', 'flightPhase', 'thermalTime', 'phaseTime']) assert.deepEqual(V(id), ['number'], id)
+  assert.deepEqual(V('flights'), ['number', 'list'])
+  for (const v of K.VALUES) { const stetig = !v.states && !v.time && K.varies(v.id); assert.equal(V(v.id).includes('curve'), stetig, v.id); if (!stetig) assert.deepEqual(K.colStats(v.id).filter((s) => s !== 'last'), [], v.id) }
+  for (const id of ['flights', 'usedMah', 'usedPct', 'energy', 'fuelUsed', 'fuelPct', 'fuelMl', 'timeLeft', 'launches', 'turbineRuns', 'altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest']) assert.ok(!K.varies(id), id)
+  for (const id of ['egt', 'current', 'packVoltage', 'speed', 'altitude', 'vario', 'escTemp', 'linkQuality', 'batteryPct']) assert.ok(K.varies(id), id)
+  const D = K.DISPLAYS[0].normal, F = K.fontsOf(K.DISPLAYS[0].fonts); let n = 0
+  for (const v of K.VALUES) for (const view of K.viewsFor(v)) for (const m of v.models) for (const pur of view === 'button' ? [false, true] : [false]) {
+    const p = K.addTile({ ...K.newProject('x'), models: [m], equipment: { cells: 6, band: 'both', jetTank: '2000', gasTank: '700', cylinders: '4', receivers: '2' } }, null, v.id, view).project ?? null
+    const q = p ?? K.addTile({ ...K.newProject('x'), models: [m] }, K.newProject('x').pages[0].id, v.id, view).project, t0 = { ...q.pages[0].tiles[0], ...(pur ? { off: ['value'] } : {}) }, b = K.placeOf(K.screenLayout(K.screenOf(q), D, F), t0), dv = K.forModels ? K.forModels(v, [m]) : v
+    const bild = (c = {}) => { const t = { ...t0, ...c }; return JSON.stringify(K.drawTile({ value: v, view, w: b.w, h: b.h, x: v.sample, models: [m], language: 'de', fonts: F, measured: { min: v.sample * 0.7, max: v.sample * 1.3 + 1, avg: v.sample + 0.5 }, history: Array.from({ length: 40 }, (_, i) => v.sample * (0.8 + i / 100)), parts: K.partsOf(q, v.id, view).map((id) => ({ id, x: K.valueDef(id).sample })), off: t.off, stats: t.stats, color: t.color, hideTitle: t.hideTitle, hideMark: t.hideMark, title: t.title })) }
+    const anders = (was, c) => { n++; assert.notEqual(bild(c), bild(), `${v.id} ${view}${pur ? ' (nur Knopf)' : ''}: «${was}» bewirkt nichts`) }
+    anders('Titel', { hideTitle: !t0.hideTitle }); anders('Eigener Titel', { hideTitle: false, title: 'Xyz' })
+    if (K.hasMark(t0, b.w, b.h)) anders('Strich', { hideMark: true })
+    if (K.hasColor(view) && !pur) anders('Farbe', { color: '#ff00ff' })
+    if (K.hasStats(v.id, view)) for (const s of K.STATS) anders(s, { stats: [s] })
+    if (view !== 'button') for (const x of K.tileParts(q, v.id, view)) anders(x, { off: [x] })
+  }
+  assert.ok(n > 1000, String(n))
+  // Alte Projekte: sinnlose Darstellung wird zur Zahl, die Kachel bleibt; Min/Max entfällt
+  const alt = { schema: 1, id: 'a', name: 'Alt', models: ['electric'], pages: [{ id: 's', name: '', tiles: [{ id: 'k', value: 'flights', view: 'ring', x: 0, y: 0, w: 6, h: 6 }, { id: 'l', value: 'usedMah', view: 'curve', stats: ['max'], x: 6, y: 0, w: 12, h: 6 }] }] }, r = K.readProject(alt)
+  assert.equal(r.dropped, 0); assert.deepEqual(r.project.pages[0].tiles.map((t) => [t.view, t.stats]), [['number', undefined], ['number', undefined]])
+  assert.equal(K.canBar('flights'), false)
+  // Der reine Knopf zeigt keinen Wert, also gibt es dafür auch keinen Alarm einzustellen
+  const nur = K.addPreset(K.toggleModel(K.newProject('x'), 'jet'), null, 'fuelPct', K.searchButtons('tank voll')[0].preset).project; assert.ok(!K.alarmValues(nur).includes('fuelPct'))
 })

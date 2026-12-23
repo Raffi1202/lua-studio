@@ -1,4 +1,4 @@
-import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor } from './catalog'
+import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
@@ -35,6 +35,7 @@ function baseSize(t: Look): readonly [number, number] {
   // Balken mit Titel und Fusszeile: drei Zeilen, sonst bleibt für die Zahl nichts übrig
   return [n > 2 ? Math.max(6, w) : w, ['bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : h]
 }
+const VIEWS: readonly ViewKind[] = ['number', 'ring', 'bar', 'curve', 'status', 'cylinders', 'battery', 'segments', 'cells', 'tank', 'link', 'button', 'list']
 export const START_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
   number: [6, 3], ring: [6, 6], bar: [6, 3], curve: [12, 6], status: [6, 3], cylinders: [12, 6], battery: [6, 3], segments: [6, 3], cells: [12, 6], tank: [6, 6], link: [12, 4], photo: [6, 6], button: [6, 3], list: [24, 12],
 }
@@ -166,7 +167,7 @@ export function setTileColor(project: Project, pageId: string, tileId: string, c
 }
 export const STATS: readonly Stat[] = ['min', 'max', 'avg']
 /** Min/Max/Ø gibt es für alle Messwerte, nicht für Zustände und Zeiten; beim Empfang wählt man es je Zeile */
-export function hasStats(value: string, view: ViewKind): boolean { const v = valueDef(value); return !!v && !v.states && !v.time && !['status', 'link', 'button', 'list'].includes(view) }
+export function hasStats(value: string, view: ViewKind): boolean { const v = valueDef(value); return !!v && !v.states && !v.time && varies(value) && !['status', 'link', 'button', 'list'].includes(view) }
 export function toggleStat(project: Project, pageId: string, tileId: string, stat: Stat): Project {
   const tile = project.pages.find((s) => s.id === pageId)?.tiles.find((t) => t.id === tileId)
   if (!tile || !hasStats(tile.value, tile.view)) return project
@@ -220,14 +221,14 @@ export function applyTemplate(project: Project, id: string | null): Project {
 
 /** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */
 export function alarmValues(project: Project): string[] {
-  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [...(t.view === 'link' && rowHidden(t.rows, partsOf(project, t.value, t.view), 'main') ? [] : [t.value]), ...partsOf(project, t.value, t.view).filter((id) => !(t.view === 'link' && rowHidden(t.rows, partsOf(project, t.value, t.view), id.replace('rssi', 'vfr'))))])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
+  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [...(isPlainButton(t) || t.view === 'link' && rowHidden(t.rows, partsOf(project, t.value, t.view), 'main') ? [] : [t.value]), ...partsOf(project, t.value, t.view).filter((id) => !(t.view === 'link' && rowHidden(t.rows, partsOf(project, t.value, t.view), id.replace('rssi', 'vfr'))))])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
   return [...new Set(ids)].filter((id) => { const v = valueDef(id); return !!v && !!limitsOf(v, project.models) })
 }
 /** Alarmregel eines Werts: die eigene, sonst die Voreinstellung aus dem heutigen Lua */
 export function alarmRule(project: Pick<Project, 'alarms' | 'models'>, value: string): AlarmRule | undefined {
   const own = project.alarms.find((a) => a.value === value)
-  if (own) return own
   const v = valueDef(value), l = v && limitsOf(v, project.models)
+  if (own && l) return own
   return l && readRule({ value, ...l })
 }
 /** Neue Grenze mit der Voreinstellung: alles an, Vibration wie im heutigen Lua */
@@ -286,7 +287,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   for (const s of o.pages) {
     if (!s || typeof s.id !== 'string' || !Array.isArray(s.tiles)) { dropped++; continue }
     let page: Page = { id: s.id, name: typeof s.name === 'string' ? s.name : '', tiles: [] }
-    for (const t of s.tiles) {
+    for (let t of s.tiles) {
       if (t && t.view === 'photo') {
         if (typeof t.id !== 'string' || !fits(t, { view: 'photo' }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
         const known = photos.some((x) => x.id === t.photo)
@@ -297,7 +298,9 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       const v = t && valueDef(t.value)
       if (v && t.photo !== undefined && !photos.some((x) => x.id === t.photo)) dropped++ // nur der Hintergrund geht verloren
       const off = v && Array.isArray(t.off) ? PARTS.filter((x) => t.off!.includes(x)) : []
-      const stats = v && Array.isArray(t.stats) && !v.states && !v.time ? STATS.filter((x) => t.stats!.includes(x)) : []
+      const stats = v && Array.isArray(t.stats) && !v.states && !v.time && varies(v.id) ? STATS.filter((x) => t.stats!.includes(x)) : []
+      // Darstellung, die es für diesen Wert nicht mehr gibt: die Kachel bleibt, mit der ersten passenden
+      if (v && VIEWS.includes(t.view) && !viewsFor(v).includes(t.view)) t = { ...t, view: viewsFor(v)[0] }
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
       page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(off.length ? { off } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}), ...(v.id === 'flights' && readCols(t.cols) ? { cols: readCols(t.cols)! } : {}) }] }
     }

@@ -1,4 +1,4 @@
-import { forModels, rangeOf, valueDef } from './catalog'
+import { hasScale, forModels, rangeOf, valueDef } from './catalog'
 import { NO_VALUE, formatValue, levelColor, unitText, type DrawItem } from './draw'
 import { FONT, clip, levelFor, textItem, textWidth, type FontSet } from './fonts'
 import type { AlarmRule, HeaderField, Language, LocalText, ModelType, Palette, Project, ValueDef } from './types'
@@ -16,7 +16,7 @@ export function headerOf(p: Partial<Pick<Project, 'header' | 'equipment'>> | nul
 export const HEADER_SHORT: Readonly<Record<string, string>> = { vfr24: 'VFR', vfr900: 'VFR', rxVfr: 'VFR', rssi24: 'RSSI', rssi900: 'RSSI', signalDb: 'RSSI', linkQuality: 'LQ', rxBattery: 'RX', rxBattery2: 'RX2', radioVoltage: 'TX', batteryPct: 'AKKU', packVoltage: 'AKKU' }
 const isExtra = (id: string) => HEADER_EXTRAS.some((e) => e.id === id)
 /** Ein Balken braucht einen Bereich; Zustände und Zeiten gibt es nur als Text */
-export function canBar(source: string): boolean { const v = valueDef(source); return !!v && !v.states && !v.time && Object.keys(v.ranges).length > 0 }
+export function canBar(source: string): boolean { const v = valueDef(source); return !!v && !v.states && !v.time && hasScale(source) && Object.keys(v.ranges).length > 0 }
 export function setHeader(project: Project, place: number, change: Partial<HeaderField> | null): Project {
   const now = headerOf(project), old = now[place]
   if (change === null) return old ? { ...project, header: now.map((f, i) => (i === place ? null : f)) } : project

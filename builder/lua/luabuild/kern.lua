@@ -288,10 +288,11 @@ local function geloeschtPruefen(w)
   end
 end
 
+local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» und «Tank voll» gelten für alle desselben Modells
 function K.neu()
   Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
   local w = { cfg = { teiler = 1 }, dauer = {}, layout = "", rssiAuto = 0, D = {}, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {},
-    seite = 1, bilder = {}, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
+    seite = 1, alle = ALLE, bilder = {}, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
   local function quelle(kat, m)
     if kat == nil or m == nil then return nil end
     local ok, q = pcall(system.getSource, { category = kat, member = m })
@@ -302,6 +303,7 @@ function K.neu()
   w.qPhase = quelle(CATEGORY_FLIGHT, FLIGHT_CURRENT_MODE or CURRENT_FLIGHT_MODE)
   local ok, sp = pcall(system.getLocale)
   w.de = ok and type(sp) == "string" and sp:sub(1, 2):lower() == "de"
+  ALLE[w] = true
   return w
 end
 
@@ -382,8 +384,12 @@ function K.wecke(w)
   if (w.alt or w.dateiOffen) and now >= (w.tDatei or 0) then return speichern(w, now) end
   if w.flRest then                                 -- Flüge des vorigen Modells oder Layouts
     local B = w.flRest
-    w.flRest = nil
-    if B ~= w.fl then FLUG.sichern(B, lade("speicher.lua")) return end
+    if B == w.fl then w.flRest = nil
+    elseif now >= (w.tRest or 0) then
+      if FLUG.sichern(B, lade("speicher.lua")) then w.flRest = nil
+      else w.tRest = now + 10 hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
+      return
+    end
   end
   if w.fl and w.fl.offen and now >= (w.tFlug or 0) then
     local gut = FLUG.sichern(w.fl, lade("speicher.lua"))
@@ -500,6 +506,7 @@ local function tun(w, e)
       if ok then dreckig(w) hinweis(w, "Tank voll", "Tank full", true)
       elseif grund == "ecu" then hinweis(w, "Zuerst die ECU zurücksetzen", "Reset the ECU first")
       elseif grund == "marke" then hinweis(w, "Hersteller im Widget-Menü wählen", "Choose the brand in the widget menu")
+      elseif grund == "groesse" then hinweis(w, "Tankgrösse im Widget-Menü eingeben", "Enter the tank size in the widget menu")
       else hinweis(w, "Kein Kraftstoffwert", "No fuel value") end
     end)
   else
@@ -664,10 +671,12 @@ function K.menue(w)
     suchen = function() w.suche, w.suchJob = "menue", nil end,
     anlegen = function(marke) w.anlegen, w.anJob, w.anMarke = "los", nil, marke end,
     auf0 = function()
-      w.dauer.mahNull = w.mahHoch and floor(w.mahHoch + 0.5) or 0
-      WERTE.neu(w)
-      WERTE.ankerMit(w)
-      dreckig(w)
+      for x in pairs(ALLE) do if x == w or x.pfad == w.pfad and x.L then
+        x.dauer.mahNull = x.mahHoch and floor(x.mahHoch + 0.5) or 0
+        WERTE.neu(x)
+        WERTE.ankerMit(x)
+        dreckig(x)
+      end end
     end,
     layout = function(id)
       w.layout, w.L, w.leer, w.bild, w.job, w.tLade, w.seite = id, nil, nil, nil, nil, 0, 1
@@ -694,6 +703,7 @@ function K.lies(w)
     w.fl, w.flHalt = nil, nil
     w.tu, w.anlegen, w.anJob, w.hinweis = nil, nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
+    w.hStart, w.tTeleDa, w.boden, w.prozJetzt = nil, nil, nil, nil
     WERTE.neu(w)
   end
 end

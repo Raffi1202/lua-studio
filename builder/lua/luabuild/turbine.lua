@@ -224,6 +224,7 @@ function M.voll(w)
   if t.rohMl == nil and t.rohPz == nil then return false end
   local art = kraftArt(w)
   if art == nil and t.rohPz == nil then return false, "marke" end
+  if t.rohPz == nil and (w.cfg.tank or 0) <= 0 and (w.L.equipment.tank or 0) <= 0 then return false, "groesse" end   -- voll ist unbekannt
   local p = M.stand(w)
   if p and p <= 10 then return false, "ecu" end
   if t.rohMl then d.tankMl = floor(t.rohMl + 0.5) + 1 end
@@ -322,8 +323,11 @@ function M.lesen(w, now, dt, s, setze)
   -- Laufzeit: ein neuer Lauf beginnt, wenn die Turbine nach dem Stillstand wieder dreht
   if g == 2 or g == 3 then
     t.absch = nil
-    if not t.dreht then t.dreht, t.zeit, t.gezaehlt = true, 0, nil end
+    if not t.dreht then t.dreht, t.zeit, t.gezaehlt, t.tZaehl = true, 0, nil, nil end
     if dt <= 5 then t.zeit = t.zeit + dt end
+    -- eine Empfangslücke im Lauf zählt mit
+    if t.tZaehl and w.tTeleDa and now - w.tTeleDa < 5 then t.zeit = t.zeit + max(0, now - t.tZaehl - dt) end
+    t.tZaehl = now
     if not t.gezaehlt and g == 3 and t.zeit >= LAUF_S then
       t.gezaehlt, w.dateiOffen = true, true
       w.dauer.laeufe = (w.dauer.laeufe or 0) + 1

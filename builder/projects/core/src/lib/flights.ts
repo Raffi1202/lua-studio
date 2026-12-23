@@ -1,5 +1,5 @@
-import { forModels, sampleOf, valueDef } from './catalog'
-import type { FlightCol, FlightRow, FlightStat, Language, LocalText, ModelType, Project } from './types'
+import { forModels, isPlainButton, sampleOf, valueDef, varies } from './catalog'
+import type { FlightCol, FlightRow, FlightStat, Language, LocalText, ModelType, Project, Tile } from './types'
 
 /*
  * Flugliste: je Flug eine Zeile, die Spalten wählt man selbst. Aufgezeichnet wird auf der Funke (lua/luabuild/fluege.lua),
@@ -27,7 +27,7 @@ export function flightCols(project: Models, cols?: readonly FlightCol[]): readon
 /** Was sich von diesem Wert je Flug festhalten lässt; Zustände gar nicht, Zeiten nur am Ende */
 export function colStats(value: string): readonly FlightStat[] {
   if (FLIGHT_EXTRAS.some((x) => x.id === value)) return ['last']
-  const v = valueDef(value); return !v || v.states || value === 'flights' ? [] : v.time ? ['last'] : ['last', 'min', 'max', 'avg']
+  const v = valueDef(value); return !v || v.states || value === 'flights' ? [] : v.time || !varies(value) ? ['last'] : ['last', 'min', 'max', 'avg']
 }
 /** Nur gültige Spalten behalten */
 export function readCols(data: unknown): readonly FlightCol[] | undefined {
@@ -55,6 +55,8 @@ export function colShort(c: FlightCol, language: Language, models: readonly Mode
 }
 /** Ab dieser Grösse steht neben der Liste der gewählte Flug mit allen Werten und darunter die Knopfreihe */
 export function flightsWide(w: number, h: number): boolean { return w >= 380 && h >= 150 }
+/** Hat diese Kachel einen Strich am Rand? w und h = Grösse der Kachel in Pixeln */
+export function hasMark(t: Pick<Tile, 'view' | 'off'>, w: number, h: number): boolean { return t.view !== 'photo' && !isPlainButton(t) && !(t.view === 'list' && flightsWide(w, h)) }
 /** Beispielflüge, der neueste zuerst */
 export function sampleFlights(project: Models, cols: readonly FlightCol[], count = 12): readonly FlightRow[] {
   const by = { last: 1, min: 0.88, max: 1.12, avg: 0.97 }, wave = [1, 0.94, 1.05, 0.9, 0.98, 1.03]

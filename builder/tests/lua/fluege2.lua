@@ -77,7 +77,7 @@ weg()
 -- Empfangslücke von 60 s in der Luft teilt den Flug nicht; am Boden (Akku ab) beginnt ein neuer
 do
   mah.x = 0 local w = dran(neu("daten/luecke.txt", FLUG, COLS)) lauf({ w }, 60, 30, 300) an = false lauf({ w }, 60, 30, 0) an = true lauf({ w }, 60, 30, 300)
-  gleich(#w.fl.liste, 1, "ein Flug trotz Lücke") nah(w.fl.liste[1]["usedMah.last"], 600, 3, "mAh ganz")
+  gleich(#w.fl.liste, 1, "ein Flug trotz Lücke") nah(w.fl.liste[1]["flightTime.last"], 180, 3, "Flugzeit zählt die Lücke") nah(w.fl.liste[1]["usedMah.last"], 600, 3, "mAh ganz")
   lauf({ w }, 5, 0, 0) an = false lauf({ w }, 60, 0, 0) an = true mah.x = 0 lauf({ w }, 45, 30, 200) gleich(#w.fl.liste, 2, "Akku ab = neuer Flug")
 end
 weg()
@@ -101,11 +101,48 @@ do
 end
 weg()
 
+-- Neustart nach der Landung ohne mAh-Sensor: immer ein neuer Flug, auch nach kurzer Pause; gelöschter Flug sperrt den nächsten nicht
+do
+  local function ohne() local w = dran(neu("daten/pause.txt", FLUG, COLS)) w.cfg.mah = nil return w end
+  local w = ohne() lauf({ w }, 5, 0, 0) lauf({ w }, 60, 30, 0) lauf({ w }, 5, 0, 0) local dauer = w.dauer w = nil weg() t, UHR = 0, UHR + 40
+  w = ohne() w.dauer = dauer lauf({ w }, 5, 0, 0) lauf({ w }, 60, 30, 0) gleich(#w.fl.liste, 2, "zwei Flüge") nah(w.fl.liste[2]["flightTime.last"], 60, 2, "ohne Pause")
+  dauer = w.dauer w = nil weg() t, UHR = 0, UHR + 20 w = ohne() w.dauer = dauer FL.loeschen(w, w.fl.liste[2]) lauf({ w }, 60, 30, 0) gleich(#w.fl.liste, 2, "nach dem Löschen wird der nächste Flug aufgezeichnet")
+end
+weg()
+
+-- Akkuwechsel in 0 und 20 s: die mAh des ersten Flugs bleiben stehen
+for i, pause in ipairs({ 0, 20 }) do
+  mah.x = 0 local w = dran(neu("daten/tausch" .. i .. ".txt", FLUG, COLS)) lauf({ w }, 60, 30, 900) lauf({ w }, 5, 0, 0)
+  an = false lauf({ w }, pause, 0, 0) an = true mah.x = 0 lauf({ w }, 5, 0, 0) lauf({ w }, 40, 30, 300)
+  gleich(#w.fl.liste, 2, "zwei Flüge") nah(w.fl.liste[1]["usedMah.last"], 900, 1, "mAh des ersten Flugs") w = nil weg()
+end
+
+-- «Auf 0» gilt für alle Widgets des Modells; die mAh davor überstehen den Neustart im Flug
+do
+  mah.x = 0 local alle = setmetatable({}, { __mode = "k" })
+  local function zwei() local a, b = dran(neu("daten/null.txt", FLUG, COLS)), dran(neu("daten/null.txt", FLUG, COLS)) a.alle, b.alle, alle[a], alle[b] = alle, alle, true, true return a, b end
+  local a, b = zwei() lauf({ a, b }, 60, 30, 600) W.zurueck(b, "mah") lauf({ a, b }, 60, 30, 600) nah(a.D.usedMah.x, 600, 2, "a") nah(b.D.usedMah.x, 600, 2, "b")
+  local da, db = a.dauer, b.dauer a, b = nil, nil weg() t, UHR = 0, UHR + 20 a, b = zwei() a.dauer, b.dauer = da, db lauf({ a, b }, 30, 30, 300)
+  gleich(#a.fl.liste, 1, "ein Flug") nah(a.fl.liste[1]["usedMah.last"], 1500, 12, "ganzer Flug") gleich(a.dauer.fluege, 1, "Zähler a") gleich(b.dauer.fluege, 1, "Zähler b")
+end
+weg()
+
+-- Turbine: Motorlaufzeit und Läufe über den Neustart im Flug; nach dem Abstellen ist es ein neuer Flug
+do
+  local rpm, cols = q(100000), { { id = "engineTime", s = "last" }, { id = "flightTime", s = "last" } }
+  local function jet(d) local j = neu("daten/lauf.txt", { "engineTime", "turbineRpm", "turbineState", "flights", "flightTime" }, cols, {}) j.TURB, j.tu, j.cfg.tRpm, j.dauer = TU, TU.neu(), rpm, d or {} return j end
+  local j = jet() lauf({ j }, 120, 0, 0) local d = j.dauer j = nil weg() t, UHR = 0, UHR + 20 j = jet(d) lauf({ j }, 60, 0, 0)
+  gleich(#j.fl.liste, 1, "ein Lauf") nah(j.fl.liste[1]["engineTime.last"], 200, 4, "Laufzeit") gleich(j.dauer.laeufe, 1, "Läufe")
+  an = false lauf({ j }, 60, 0, 0) an = true lauf({ j }, 20, 0, 0) gleich(#j.fl.liste, 1, "Lücke") nah(j.fl.liste[1]["engineTime.last"], 280, 5, "Laufzeit mit Lücke") nah(j.fl.liste[1]["flightTime.last"], 280, 5, "Flugzeit mit Lücke")
+  rpm.x = 0 lauf({ j }, 5, 0, 0) d = j.dauer j = nil weg() t, UHR = 0, UHR + 60 j = jet(d) lauf({ j }, 5, 0, 0) rpm.x = 100000 lauf({ j }, 60, 0, 0) gleich(#j.fl.liste, 2, "neuer Start")
+end
+weg()
+
 -- «mAh auf 0» unter Last: Akku % springt nicht auf 100
 do
   mah.x = 0 local w = dran(neu("daten/last.txt", { "batteryPct", "usedMah", "current" }, nil, { capacity = 2000, cells = 6 })) w.cfg.uGes = volt
   volt.x = 25.2 lauf({ w }, 20, 0, 0) local p0 = w.prozJetzt assert(p0 and p0 > 95, "voll: " .. tostring(p0)) volt.x = 22.5 lauf({ w }, 60, 40, 1200) local p = w.prozJetzt assert(p and p < 60, "unter Last: " .. tostring(p))
-  W.zurueck(w, "mah") lauf({ w }, 5, 40, 20) nah(w.prozJetzt, p, 3, "Akku % nach «Auf 0» unter Last") nah(w.D.usedMah.x, 20, 2, "mAh ab 0")
+  W.zurueck(w, "mah") lauf({ w }, 5, 2.5, 1) nah(w.prozJetzt, p, 1, "Akku % bei 2,5 A") w.dauer.mahNull = nil W.zurueck(w, "mah") lauf({ w }, 5, 40, 20) nah(w.prozJetzt, p, 3, "Akku % nach «Auf 0» unter Last") nah(w.D.usedMah.x, 20, 2, "mAh ab 0")
 end
 
 -- Tank: ECU am Ende oder Hersteller unbekannt = abgelehnt mit Grund; zählt die ECU bis 0, zeigt auch die Anzeige 0
@@ -115,5 +152,6 @@ do
   ml.x = 1000 W.lesen(j, 2, 0.2) assert(W.zurueck(j, "tank"), "ECU halb") W.lesen(j, 3, 0.2) gleich(j.D.fuelMl.x, 2000, "voll") ml.x = 400 W.lesen(j, 4, 0.2) gleich(j.D.fuelMl.x, 1400, "Verbrauch")
   ml.x = 0 W.lesen(j, 5, 0.2) gleich(j.D.fuelMl.x, 0, "ECU 0 = leer") gleich(j.D.fuelPct.x, 0, "ECU 0 = leer %")
   j = jet(nil) j.cfg.tMl = q(700) W.lesen(j, 1, 0.2) ok, grund = W.zurueck(j, "tank") gleich(ok, false, "Hersteller unbekannt") gleich(grund, "marke", "Grund")
+  j = jet(1) j.L.equipment.tank = nil j.cfg.tMl = q(700) W.lesen(j, 1, 0.2) ok, grund = W.zurueck(j, "tank") gleich(ok, false, "Tankgrösse fehlt") gleich(grund, "groesse", "Grund")
 end
 print("gut")

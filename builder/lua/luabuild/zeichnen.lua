@@ -493,7 +493,7 @@ local function fluege(P, F0, L, t, d, w, h, grund, titelB, de)
   local cols, platzB = {}, max(1, floor((w - 26 - nw) / max(36, F.b("112000", 1) + 9)))   -- zu schmal: hintere Spalten fallen weg
   for i = 1, min(#t.cols, platzB) do cols[i] = t.cols[i] end
   local zellen = {}
-  for r = 1, min(18, math.ceil(h / 24), #rows - von) do
+  for r = 1, min(18, math.ceil(h / 32), #rows - von) do
     local e, z = rows[von + r], {}
     for k, c in ipairs(cols) do
       local x, v = e[c.id .. "." .. c.s], L.values[c.id]
@@ -516,8 +516,10 @@ local function fluege(P, F0, L, t, d, w, h, grund, titelB, de)
     if unten ~= "" then text(P, F, x, y2, unten, klein, C.label, 2, cw - 8) end
   end
   P.rect(12, strich, w - 22, 1, 0, C.track)
-  local rh = max(24, size * 1.9)
-  local platz = max(0, floor((h - strich - 4) / rh))
+  local frei = h - strich - 4
+  local rh = max(32, size * 1.9)
+  if frei < rh and frei >= size * 1.2 then rh = frei end   -- ganz kleine Kachel: eine Zeile
+  local platz = max(0, floor(frei / rh))
   local n = min(#zellen, platz)
   if #rows == 0 then text(P, F, w / 2, (strich + h) / 2, de and "Noch kein Flug" or "No flights yet", 16, C.label, 1, w - 24) end
   local teil = fmt("%d-%d / %d", von + 1, von + n, #rows)
@@ -551,6 +553,7 @@ local function flugseite(P, F0, L, t, d, w, h, de)
     if F.b(kurz, 1) <= breite then return kurz end
     return (kurz:gsub("^Min ", ""):gsub("^Max ", ""):gsub("^Ø ", ""))
   end
+  local function lang(c, breite) return F.b(de and c.lde or c.len, 1) <= breite or c.s == "last" and F.b(de and c.de or c.en, 1) <= breite end
   local function zelle(e, c, ohne)
     local x, v = e[c.id .. "." .. c.s], L.values[c.id]
     if x == nil or type(x) == "string" then return x end
@@ -586,7 +589,7 @@ local function flugseite(P, F0, L, t, d, w, h, de)
         text(P, F, cx + sb, cy + zh / 2, z, vs, C.text, 2, sb * 0.62)
       else
         text(P, F, cx, cy + zh * 0.2, name(a[1], sb), klein, C.label, 0, sb)
-        text(P, F, cx, cy + zh * 0.62, a[2], min(22, zh * 0.42), C.text, 0, sb)
+        text(P, F, cx, cy + zh * 0.62, lang(a[1], sb) and a[2] or zelle(sel, a[1], true) or a[2], min(22, zh * 0.42), C.text, 0, sb)
       end
     end
   else text(P, F, pw / 2, ph / 2, de and "Noch kein Flug" or "No flights yet", 16, C.label, 1, pw - 24) end

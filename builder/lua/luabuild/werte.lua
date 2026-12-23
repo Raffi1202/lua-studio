@@ -5,6 +5,7 @@ local M = {}
 local floor, max, min = math.floor, math.max, math.min
 
 local LUECKE_S = 3.0     -- s: kurzer Aussetzer
+local LUFT_S = 180        -- s: so lange darf der Empfang in der Luft fehlen, ohne dass ein neuer Flug beginnt
 local AKKU_WEG_S = 30    -- s: so lange ohne Telemetrie gilt als Akkuwechsel
 local GROSS = 1e7
 local BEREICH = { uGes = { 0, 200 }, strom = { -20, 2000 }, mah = { 0, 500000 }, proz = { 0, 100 }, rpm = { 0, 500000 },
@@ -159,19 +160,25 @@ end
 function M.neu(w)
   for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.verlauf = {}, 0, 0, nil, d.verlauf and {} or nil end
   w.mahVor = nil
-  w.anker, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, 0, nil, 0, nil
-  w.neuS = (w.neuS or 0) + 1
-  if w.tu then w.tu.absch, w.tu.zeit, w.tu.gezaehlt = nil, 0, nil end
+  w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, nil, 0, nil, 0, nil
+  w.neuS, w.anWeg = (w.neuS or 0) + 1, nil
+  if w.tu then w.tu.absch, w.tu.zeit, w.tu.gezaehlt, w.tu.tZaehl = nil, 0, nil, nil end
 end
 
--- Akku % nach «Auf 0»: am Boden neu aus der Ruhespannung, unter Last vom bisherigen Stand weiter (sonst stünden plötzlich 100 % da)
+-- Akku % nach «Auf 0»: vom bisherigen Stand weiter, bis die Ruhespannung neu gemessen ist (sonst stünden plötzlich 100 % da)
 function M.ankerMit(w)
-  local p = w.boden == false and w.prozJetzt or nil
-  w.anker, w.tRuhe, w.prozRuhe = p and { p, 0 } or nil, nil, nil
+  local p = w.prozJetzt
+  w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe = p and { p, 0 } or nil, p and true or nil, nil, p
 end
 -- Knopf einer Kachel: «mah» setzt den Verbrauch auf 0, «tank» meldet den Tank als voll. Flugzeit und die übrigen Min/Max bleiben.
 -- Rückgabe false = kein Sensor, nichts gemacht
+local einzeln
 function M.zurueck(w, was)
+  -- gilt für das Modell, also auch für seine anderen Widgets
+  for x in pairs(w.alle or {}) do if x ~= w and x.pfad == w.pfad and x.L and einzeln(x, was) then x.dateiOffen = true end end
+  return einzeln(w, was)
+end
+function einzeln(w, was)
   if was == "tank" then
     if not w.tu then return false end
     return w.TURB.voll(w)                          -- false, Grund
@@ -215,9 +222,10 @@ function M.lesen(w, now, dt)
   local c, d, A = w.cfg, w.dauer, w.A
   local tele = M.telemetrie(w)
   if tele then
-    if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and w.boden ~= false then M.neu(w) end   -- in der Luft nur eine Lücke im Empfang
+    if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and (w.boden ~= false or now - w.tTeleWeg > LUFT_S) then w.hStart = nil M.neu(w) end   -- in der Luft nur eine Lücke im Empfang
+    if w.tTeleWeg then w.tTeleDa = now end
     w.tTeleWeg = nil
-  elseif w.tTeleWeg == nil then w.tTeleWeg = now end
+  elseif w.tTeleWeg == nil then w.tTeleWeg, w.anWeg = now, w.anVor end
   w.tele = tele
   if tele then w.teleDa = true end
   local aus, da = w.aus, w.da
@@ -295,6 +303,7 @@ function M.lesen(w, now, dt)
       if now - w.tFall >= 2 then
         w.mahHoch, w.tFall = roh, nil
         if (d.mahNull or 0) > 0 then d.mahNull, w.dateiOffen = 0, true end
+        w.hStart = nil
         M.neu(w)
       end
     else w.mahHoch, w.tFall = roh, nil end
@@ -314,9 +323,9 @@ function M.lesen(w, now, dt)
       if not ruhe then ak[2] = 0 elseif mah then ak[2] = mah end
     end
     if not ruhe then w.tRuhe = nil
-    elseif w.anker == nil then
+    elseif w.anker == nil or w.ankerAlt then
       w.tRuhe = w.tRuhe or now
-      if now - w.tRuhe >= 2 then w.anker = { zelleProzent(mittel, A.typ), mah } end
+      if now - w.tRuhe >= 2 then w.anker, w.ankerAlt = { zelleProzent(mittel, A.typ), mah }, nil end
     end
     if A.kapaz > 0 and mah3 then
       if mah == nil then proz = nil
@@ -379,6 +388,14 @@ function M.lesen(w, now, dt)
     w.drehVor = w.tu.dreht
   end
   if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 or (nurTurbine and w.tu.dreht) or false end
+  -- Lief der Motor vor und gleich nach einer Empfangslücke, zählt die Lücke zur Flugzeit
+  if tele and w.anWeg and w.tTeleDa and w.tZaehl then
+    if an and w.gezaehlt and now - w.tTeleDa < 3 then
+      w.zeit = (w.zeit or 0) + max(0, now - w.tZaehl - dt)
+    end
+    if an or now - w.tTeleDa >= 3 then w.anWeg = nil end
+  end
+  if an and w.teleDa then w.tZaehl = now end
   if an and w.anVor and dt <= 5 and w.teleDa then   -- ohne Modell zählt Knüppelbewegen nicht als Flug
     w.zeit = (w.zeit or 0) + dt
     if not w.gezaehlt and w.zeit >= 30 then
@@ -387,11 +404,6 @@ function M.lesen(w, now, dt)
     end
   end
   w.anVor = an
-  -- Zuletzt am Boden? nil = nicht bekannt (kein Strom, Gas, Drehzahl oder Turbine)
-  if tele then
-    local dreht = w.tu and w.tu.dreht or false
-    if strom3 or rpm3 or gas or w.tu then w.boden = (strom3 or 0) < 3 and (rpm3 or 0) < 300 and (gas or 0) < 10 and not dreht else w.boden = nil end
-  end
 
   local hoehe, speed = s("hoehe"), s("speed")
   if w.tu then                                      -- Turbine (turbine.lua): eigene Rahmen und Sensorfelder
@@ -399,6 +411,11 @@ function M.lesen(w, now, dt)
     if c.hoehe == nil then hoehe = h end
     if c.speed == nil then speed = sp end
     if gas == nil then gas = g end
+  end
+  -- Zuletzt am Boden? In der Luft heisst: Motor an oder mehr als 15 m über dem Start
+  if tele then
+    if hoehe and w.hStart == nil then w.hStart = hoehe end
+    w.boden = not (an or (w.tu and w.tu.dreht) or (hoehe and hoehe - w.hStart > 15))
   end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)

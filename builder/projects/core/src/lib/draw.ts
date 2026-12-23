@@ -204,7 +204,7 @@ function drawFlightPage(F: FontSet, C: Palette, i: DrawInput, w: number, h: numb
         if (!name) { u = cell(c, sel.v[cols.indexOf(c)], false) ?? t; space(); const short = colShort(c, i.language, i.models); name = textWidth(F, short, 0) <= rest ? short : short.replace(/^(Min|Max|Ø) /, '') }
         text(cx, cy + zh / 2, name, small, C.label, 'start', rest); text(cx + sb, cy + zh / 2, u, vs, C.text, 'end', sb * 0.62)
       }
-      else { text(cx, cy + zh * 0.2, label(c, sb), small, C.label, 'start', sb); text(cx, cy + zh * 0.62, t, Math.min(22, zh * 0.42), C.text, 'start', sb) }
+      else { const long = [colLabel(c, i.language), ...(c.stat === 'last' ? [colName(c, i.language)] : [])].some((n) => textWidth(F, n, 0) <= sb); text(cx, cy + zh * 0.2, label(c, sb), small, C.label, 'start', sb); text(cx, cy + zh * 0.62, long ? t : cell(c, sel.v[cols.indexOf(c)], false) ?? t, Math.min(22, zh * 0.42), C.text, 'start', sb) }
     })
   } else text(pw / 2, ph / 2, de ? 'Noch kein Flug' : 'No flights yet', 16, C.label, 'middle', pw - 24)
   if (!i.hideTitle) text(xl + 12, ty, i.title || (de ? 'FLÜGE' : 'FLIGHTS'), big, C.text, 'start', pw * 0.55)
@@ -233,7 +233,7 @@ function drawFlights(F: FontSet, C: Palette, i: DrawInput, w: number, h: number,
   // Zu schmal für alle Spalten: die hinteren fallen weg
   const nw = Math.max(26, textWidth(F, '888', 0) * 1.5), cols = all.slice(0, Math.max(1, Math.floor((w - 26 - nw) / Math.max(36, textWidth(F, '112000', 0) + 9))))
   const def = (c: FlightCol) => { const v = valueDef(c.value); return v && forModels(v, i.models) }
-  const from = i.shown?.from ?? 0, cells = rows.slice(from, from + Math.min(18, Math.ceil(h / 24))).map((r) => cols.map((c, k) => { const x = r.v[k], d = def(c); return x === null || x === undefined ? NO_VALUE : typeof x === 'string' ? x : d ? formatValue(d, x, i.language) : NO_VALUE }))
+  const from = i.shown?.from ?? 0, cells = rows.slice(from, from + Math.min(18, Math.ceil(h / 32))).map((r) => cols.map((c, k) => { const x = r.v[k], d = def(c); return x === null || x === undefined ? NO_VALUE : typeof x === 'string' ? x : d ? formatValue(d, x, i.language) : NO_VALUE }))
   const cw = (w - 26 - nw) / cols.length
   let size = Math.min(20, Math.max(tiny, h * 0.07)); for (const r of cells) for (const c of r) size = Math.min(size, fit(F, c, size, cw - 8))
   const small = Math.max(tiny, size * 0.7), top = base ? base + 4 : 6, y1 = top + small * 0.6, y2 = y1 + small * 1.2, line = y2 + small * 0.8
@@ -242,7 +242,7 @@ function drawFlights(F: FontSet, C: Palette, i: DrawInput, w: number, h: number,
     out.push(textItem(F, x, y1, colName(c, i.language), small, C.label, 'end', cw - 8)); if (sub) out.push(textItem(F, x, y2, sub, small, C.label, 'end', cw - 8))
   })
   out.push({ t: 'rect', x: 12, y: line, w: w - 22, h: 1, r: 0, fill: C.track })
-  const rh = Math.max(24, size * 1.9), n = Math.min(cells.length, Math.max(0, Math.floor((h - line - 4) / rh)))
+  const free = h - line - 4, full = Math.max(32, size * 1.9), rh = free < full && free >= size * 1.2 ? free : full, n = Math.min(cells.length, Math.max(0, Math.floor(free / rh)))
   if (!rows.length) out.push(textItem(F, w / 2, (line + h) / 2, i.language === 'de' ? 'Noch kein Flug' : 'No flights yet', 16, C.label, 'middle', w - 24))
   // Nicht alle auf einmal: rechts oben, welche zu sehen sind
   const part = `${from + 1}-${from + n} / ${rows.length}`; if (base && n < rows.length && titleWidth + wide(F, part, small) + 40 < w) out.push(textItem(F, w - 12, base - 4, part, small, C.label, 'end', w / 2))
