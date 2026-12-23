@@ -1,17 +1,18 @@
 -- Lua Builder: Einstellungen. Die Sensoren stehen im Widget-Speicher von Ethos (feste Reihenfolge, unabhängig vom Layout),
 -- alles andere in daten/<Modell>.txt: Layout, Zahlen, Schalter, Zähler. Aufbau wie in den anderen Luas (Speicher-Aufbau Linie).
 local M = {}
-local FORMAT = 3
+local FORMAT = 4
 -- Reihenfolge der Sensoren im Speicher. Neue kommen ans Ende, dann FORMAT erhöhen und die alte Anzahl hier behalten.
 M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
   "rxvfr", "zellen2", "bec2", "rxNr",
   "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",                                                                                 -- FORMAT 2: Turbine
   "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7",
   "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX" }   -- FORMAT 3: Verbrenner, Heli, dritter Akku, zweiter Empfänger
+-- FORMAT 4: vor den Sensoren das Layout, damit zwei Widgets im selben Modell je ihr eigenes behalten
 local ANZAHL = { [1] = 20, [2] = 32 }
--- Ethos nimmt je Widget höchstens 51 Einträge an (gemessen 26.2.0, «Max size reached»). FORMAT 3 schreibt darum nur belegte Felder; m1 und m2
--- sagen, welche (ein Bit je Feld, je 27). Mit fmt, m1, m2 und ende bleiben 47; was darüber liegt, findet die Suche wieder.
-local BITS, HOECHSTENS = 27, 47
+-- Ethos nimmt je Widget höchstens 51 Einträge an (gemessen 26.2.0, «Max size reached»). Seit FORMAT 3 stehen darum nur belegte Felder darin; m1 und m2
+-- sagen, welche (ein Bit je Feld, je 27). Mit fmt, m1, m2, lay und ende bleiben 46; was darüber liegt, findet die Suche wieder.
+local BITS, HOECHSTENS = 27, 46
 M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
 M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
@@ -91,18 +92,19 @@ local function liesDatei(pfad, laenge)               -- laenge: so viele Zeichen
 end
 
 -- Rückgabe true, wenn die Sensoren schon gesucht oder von Hand gesetzt sind (sonst sucht das Lua selbst)
-function M.lies(w)
-  local c, da = { teiler = 1 }, false
+function M.lies(w, neu)
+  local c, da, eigen = { teiler = 1 }, false, nil
   w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa, w.leerF = c, {}, "", 0, nil, {}
-  if storage and storage.read then
+  if storage and storage.read and not neu then
     local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
     local fmt = hol("fmt") or 0
     local n, m = ANZAHL[fmt], nil
-    if fmt == FORMAT then n, m = #M.SENS, { hol("m1"), hol("m2") } end
-    if n and (m == nil or type(m[1]) == "number" and type(m[2]) == "number") then
+    if fmt == 3 or fmt == FORMAT then n, m = #M.SENS, { ganz(hol("m1")), ganz(hol("m2")) } end
+    if fmt == FORMAT then eigen = hol("lay") end
+    if n and (m == nil or m[1] and m[2]) then
       local q = {}
       for i = 1, n do
-        if m == nil or math.floor(m[(i - 1) // BITS + 1]) >> ((i - 1) % BITS) & 1 == 1 then q[i] = hol("q" .. i) end
+        if m == nil or m[(i - 1) // BITS + 1] >> ((i - 1) % BITS) & 1 == 1 then q[i] = hol("q" .. i) end
       end
       if hol("ende") == 4711 then
         for i = 1, n do
@@ -134,20 +136,24 @@ function M.lies(w)
       if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
     end
   end
+  if type(eigen) == "string" and #eigen > 1 then w.layout = eigen:sub(2) end   -- «=» vorn, damit nie ein leerer Text im Speicher steht
+  if neu then w.rssiAuto, w.turbDa, da = 0, nil, false end   -- noch keine Sensoren: selbst suchen
   return da
 end
+-- Rückgabe: so viele zugewiesene Sensoren hatten keinen Platz
 function M.schreibe(w)
   if not (storage and storage.write) then return end
-  local m, l = { 0, 0 }, {}
+  local m, l, weg = { 0, 0 }, {}, 0
   for i, k in ipairs(M.SENS) do
-    if #l < HOECHSTENS and istQuelle(w.cfg[k]) then
+    if istQuelle(w.cfg[k]) then
       local b = (i - 1) // BITS + 1
-      m[b], l[#l + 1] = m[b] | 1 << ((i - 1) % BITS), i
+      if #l < HOECHSTENS then m[b], l[#l + 1] = m[b] | 1 << ((i - 1) % BITS), i else weg = weg + 1 end
     end
   end
-  pcall(storage.write, "fmt", FORMAT) pcall(storage.write, "m1", m[1]) pcall(storage.write, "m2", m[2])
+  pcall(storage.write, "fmt", FORMAT) pcall(storage.write, "m1", m[1]) pcall(storage.write, "m2", m[2]) pcall(storage.write, "lay", "=" .. (w.layout or ""))
   for _, i in ipairs(l) do pcall(storage.write, "q" .. i, w.cfg[M.SENS[i]]) end
   pcall(storage.write, "ende", 4711)
+  return weg
 end
 function M.text(w)
   local c, z = w.cfg, { "# Lua Builder: Einstellungen dieses Modells", "layout=" .. (w.layout or ""):gsub("[\r\n]", "") }

@@ -1,4 +1,4 @@
-import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEcu, isSailplane, needsMotor } from './catalog'
+import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEquipment, isSailplane, needsMotor } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
@@ -118,11 +118,11 @@ export function setMarks(project: Project, show: boolean): Project { const { hid
 export const TITLE_MAX = 24
 export function setTitleText(project: Project, pageId: string, tileId: string, title: string): Project { return decorate(project, pageId, tileId, { title: title.trim() ? title.slice(0, TITLE_MAX) : undefined }) }
 /** Angaben ohne Einfluss auf die Grösse. Leere Angaben verschwinden, damit «aus und wieder ein» denselben Stand ergibt. */
-function decorate(project: Project, pageId: string, tileId: string, change: Partial<Pick<Tile, 'photo' | 'whole' | 'clear' | 'title' | 'hideMark'>>): Project {
+function decorate(project: Project, pageId: string, tileId: string, change: Partial<Pick<Tile, 'photo' | 'whole' | 'clear' | 'title' | 'hideMark'>> & { readonly color?: string | null }): Project {
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => {
     if (t.id !== tileId) return t
-    const { photo, whole, clear, title, hideMark, ...rest } = { ...t, ...change }
-    return { ...rest, ...(photo ? { photo } : {}), ...(whole ? { whole } : {}), ...(clear ? { clear } : {}), ...(title ? { title } : {}), ...(hideMark ? { hideMark } : {}) }
+    const { photo, whole, clear, title, hideMark, color, ...rest } = { ...t, ...change }
+    return { ...rest, ...(photo ? { photo } : {}), ...(whole ? { whole } : {}), ...(clear ? { clear } : {}), ...(title ? { title } : {}), ...(hideMark ? { hideMark } : {}), ...(color ? { color } : {}) }
   }) }))
 }
 export const ROW_NAME = 12
@@ -163,7 +163,7 @@ function readRows(data: unknown): Tile['rows'] {
 /** Eigene Farbe einer Kachel; null = wieder die Farbe des ganzen Luas */
 export function setTileColor(project: Project, pageId: string, tileId: string, color: string | null): Project {
   const c = color?.toLowerCase() ?? null
-  return c === null || /^#[0-9a-f]{6}$/.test(c) ? restyle(project, pageId, tileId, { color: c }) : project
+  return c === null || /^#[0-9a-f]{6}$/.test(c) ? decorate(project, pageId, tileId, { color: c }) : project
 }
 export const STATS: readonly Stat[] = ['min', 'max', 'avg']
 /** Min/Max/Ø gibt es für alle Messwerte, nicht für Zustände und Zeiten; beim Empfang wählt man es je Zeile */
@@ -174,13 +174,13 @@ export function toggleStat(project: Project, pageId: string, tileId: string, sta
   const on = tile.stats ?? []
   return restyle(project, pageId, tileId, { stats: STATS.filter((s) => on.includes(s) !== (s === stat)) })
 }
-function restyle(project: Project, pageId: string, tileId: string, change: { readonly view?: ViewKind; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly color?: string | null }): Project {
+function restyle(project: Project, pageId: string, tileId: string, change: { readonly view?: ViewKind; readonly hideTitle?: boolean; readonly stats?: readonly Stat[] }): Project {
   const page = project.pages.find((s) => s.id === pageId), tile = page?.tiles.find((t) => t.id === tileId)
   if (!page || !tile) return project
   const merged = { ...tile, ...change }
   // Nur wirkliche Angaben behalten, damit «aus und wieder ein» denselben Stand ergibt
-  const { hideTitle, stats, color, ...rest } = merged
-  const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length ? { stats } : {}), ...(color ? { color } : {}) }
+  const { hideTitle, stats, ...rest } = merged
+  const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length ? { stats } : {}) }
   // Anzeigen mit mehreren Werten bekommen beim Umschalten ihre volle Grösse, wenn daneben Platz ist, sonst die kleinste lesbare
   const min = minSize(next, cellOf(project)), wide = change.view && change.view !== tile.view && ['cells', 'cylinders', 'link'].includes(change.view)
   for (const [w, h] of wide ? [START_SIZE[change.view!], min] : [min]) {
@@ -229,7 +229,7 @@ export function alarmValues(project: Project): string[] {
 /** Alarmregel eines Werts: die eigene, sonst die Voreinstellung aus dem heutigen Lua */
 export function alarmRule(project: Pick<Project, 'alarms' | 'models'> & Partial<Pick<Project, 'equipment'>>, value: string): AlarmRule | undefined {
   const own = project.alarms.find((a) => a.value === value)
-  const v = valueDef(value), l = v && limitsOf(withEcu(v, project), project.models)
+  const v = valueDef(value), l = v && limitsOf(withEquipment(v, project), project.models)
   if (own && l) return own
   return l && readRule({ value, ...l })
 }

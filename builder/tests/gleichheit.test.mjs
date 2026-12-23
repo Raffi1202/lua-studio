@@ -58,12 +58,12 @@ test('Funke und Vorschau zeichnen dasselbe', { skip: !LUA && 'Lua 5.4 fehlt' }, 
       const basis = { layout: datei, fonts: d.fonts, w, h, de, live, name: 'Mein Modell W' }
       faelle.push({ ...basis, seite: 0, phase, meldung }); soll.push([`${n} Leisten ${d.id}`, bausteine(K.drawBars(L, { title: 'Mein Modell W', language, colors, fields: K.headerOf(p), models: p.models, page: 1, pages: p.pages.length, phases: phasen, rule: regel, live: (id) => live[id]?.x ?? null, now: { phase, alarm: meldung && { text: meldung.t, level: 'warn', color: '#' + meldung.c.toString(16).padStart(6, '0') } } }))])
       p.pages.forEach((s, si) => s.tiles.forEach((t, ti) => {
-        const v = K.withPhases(K.valueDef(t.value), p), b = K.boxOf(L, t), q = live[t.value], cols = K.flightCols(p, t.cols), flights = t.view === 'list' && n % 3 ? K.sampleFlights(p, cols, (n * 7) % 30).map((e) => ({ ...e, v: e.v.map((x, k) => (k === n % 7 ? null : typeof x === 'number' ? rund(x) : x)) })) : []
+        const v = K.forProject(K.valueDef(t.value), p), b = K.boxOf(L, t), q = live[t.value], cols = K.flightCols(p, t.cols), flights = t.view === 'list' && n % 3 ? K.sampleFlights(p, cols, (n * 7) % 30).map((e) => ({ ...e, v: e.v.map((x, k) => (k === n % 7 ? null : typeof x === 'number' ? rund(x) : x)) })) : []
         const liste = t.view === 'list' ? { fluege: flights.map((e) => ({ n: e.n, ...Object.fromEntries(cols.map((c, k) => [`${c.value}.${c.stat}`, e.v[k]])) })) } : undefined
         const shown = flights.length ? { from: n % 4 ? 0 : Math.min(3, flights.length - 1), pick: flights[n % flights.length].n, running: n % 2 ? flights[0].n : undefined } : {}
         if (liste) Object.assign(liste, { oben: shown.from ?? 0, wahl: flights.length ? (n % flights.length) + 1 : undefined, laeuft: shown.running ? 1 : undefined })
         faelle.push({ ...basis, seite: si + 1, kachel: ti + 1, liste })
-        soll.push([`${n} ${t.value} ${t.view} ${d.id} ${JSON.stringify(t)}`, [['box', b.x, b.y, b.w, b.h], ...bausteine(K.drawTile({ value: v, view: t.view, w: b.w - 6, h: b.h - 6, x: q?.x ?? null, models: p.models, rule: regel(t.value), language, cylinders: K.cylinderCount(p), cells: K.cellCount(p, v.id), slots: K.cellSlots(p, v.id), list: q?.liste ?? [], history: q?.verlauf ?? [], measured: q?.m ?? {}, fonts: L.fonts, colors, color: t.color, off: t.off, cols: t.cols, flights, shown, back: si > 0, rows: t.rows, title: t.title, hideTitle: t.hideTitle, hideMark: t.hideMark || p.hideMarks, stats: t.stats,
+        soll.push([`${n} ${t.value} ${t.view} ${d.id} ${JSON.stringify(t)}`, [['box', b.x, b.y, b.w, b.h], ...bausteine(K.drawTile({ value: v, view: t.view, w: b.w - 6, h: b.h - 6, x: q?.x ?? null, models: p.models, rule: regel(t.value), language, cylinders: K.cylinderCount(p), cells: K.cellCount(p, v.id), slots: K.cellSlots(p, v.id), scale: K.cellScale(p, v.id), list: q?.liste ?? [], history: q?.verlauf ?? [], measured: q?.m ?? {}, fonts: L.fonts, colors, color: t.color, off: t.off, cols: t.cols, flights, shown, back: si > 0, rows: t.rows, title: t.title, hideTitle: t.hideTitle, hideMark: t.hideMark || p.hideMarks, stats: t.stats,
           parts: K.partsOf(p, t.value, t.view).map((id) => ({ id, x: live[id]?.x ?? null, measured: live[id]?.m ?? {}, rule: regel(id) })) }))]])
       }))
     }
@@ -127,12 +127,19 @@ for (const [fall, m, values, ausr] of [
   ['wechsel', ['electric'], ['altitudeMax', 'current', 'flightTime'], {}], ['probelauf', ['glider'], ['altitudeMax', 'engineTime', 'flightTime'], { gliderKind: '2' }], ['fluss', ['gas'], ['fuelUsed', 'rpm'], { gasTank: 1000 }],
   ['pause', ['dlg'], ['flightTime', 'workingTime'], { task: '7', pokerTarget: 30, launchDetection: '2', landingDetection: '2' }], ['zwei', ['glider'], ['flightTime', 'altitudeMax'], {}], ['sd', ['glider'], ['flightTime', 'altitudeMax'], {}],
   ['neustart', ['glider'], ['flightTime', 'altitudeMax', 'engineTime'], { gliderKind: '2' }], ['vorlauf', ['glider'], ['flightTime', 'altitudeMax', 'current', 'energy'], { gliderKind: '2' }], ['schnell', ['electric'], ['altitudeMax', 'current', 'usedMah'], {}],
-  ['anker', ['electric'], ['batteryPct', 'usedMah', 'energy', 'flightTime'], {}], ['gps', ['electric'], ['altitude'], {}], ['stumm', ['gas'], ['fuelPct', 'rpm'], { gasTank: 1000 }], ['stumm2', ['glider'], ['thermalGain', 'altitudeMax', 'flightTime'], {}]])
+  ['anker', ['electric'], ['batteryPct', 'usedMah', 'energy', 'flightTime'], {}], ['gps', ['electric'], ['altitude'], {}], ['stumm', ['gas'], ['fuelPct', 'rpm'], { gasTank: 1000 }], ['stumm2', ['glider'], ['thermalGain', 'altitudeMax', 'flightTime'], {}],
+  ['neuwidget', ['electric'], ['batteryPct', 'signalPct'], {}], ['zweilayouts', ['electric'], ['batteryPct', 'signalPct'], {}], ['leer', ['gas'], ['fuelPct', 'rpm'], { gasTank: 1000 }],
+  ['fotos', ['electric'], ['signalPct'], {}], ['boden', ['electric'], ['current', 'packVoltage', 'flightTime'], {}], ['tippen', ['electric'], ['signalPct'], {}]])
   test(`Prüfbefund bleibt behoben: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
     // Der Zähler «flights» gehört auch ohne Flugliste dazu
     let p = { ...K.newProject('T'), models: m, equipment: ausr }
     for (const v of [...new Set([...values, 'flights'])]) p = K.addPreset(p, p.pages.at(-1).id, v).project
-    p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.value === 'flights' ? { ...t, view: ['sprit', 'zwei'].includes(fall) ? 'list' : 'number' } : t)) })) }
+    p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.value === 'flights' ? { ...t, view: ['sprit', 'zwei', 'boden', 'tippen'].includes(fall) ? 'list' : 'number' } : t)) })) }
+    if (fall === 'boden') p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.view === 'list' ? { ...t, cols: [{ value: 'date', stat: 'last' }, { value: 'packVoltage', stat: 'last' }] } : t)) })) }
+    if (fall === 'fotos') { // fünf Seiten mit je einem eigenen Bild
+      for (let i = 1; i <= 5; i++) { p = K.addPhoto(p, { id: `b${i}`, name: 'B', w: 10, h: 10, data: 'data:image/png;base64,AAA' + 'ABCDE'[i - 1] }); const s = K.addPage(p); p = K.addTile(s.project, s.pageId, 'photo', 'photo', `b${i}`).project }
+      p = { ...p, pages: p.pages.slice(1) }
+    }
     assert.equal(funke('befunde', fall, K.layoutLua(p)), 'gut')
   })
 test('Widget-Menü: nur Zeilen, mit denen Layout und Modell etwas anfangen', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {

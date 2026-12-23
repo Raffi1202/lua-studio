@@ -5,6 +5,7 @@
 local M = {}
 local HOECHST = 50       -- so viele Flüge bleiben
 local SICHERN_S = 60     -- s: laufenden Flug ab und zu sichern
+local RUHE_S = 10        -- s: nach dem Flug einmal nachsichern, danach auch am Boden höchstens jede Minute
 local VOLL = {}          -- Pfad -> Liste, schwach: verschwindet mit dem letzten Widget
 setmetatable(VOLL, { __mode = "v" })
 
@@ -139,7 +140,10 @@ function M.lauf(w, now)
   if w.anVor and w.tele then merke(w, e) elseif w.tele and e.t then zu(e) B.neu, B.ruht = true, false end
   -- sichern, sobald der Motor aus ist oder die Telemetrie weg, sonst jede Minute
   local ruht = not w.anVor or not w.tele
-  if B.neu and ((ruht and not B.ruht) or now - B.tS >= (ruht and 5 or SICHERN_S)) then B.offen, B.neu, B.tS = true, nil, now end
+  if B.neu and ((ruht and not B.ruht) or now - B.tS >= (ruht and not B.nach and RUHE_S or SICHERN_S)) then
+    B.nach = ruht and B.ruht
+    B.offen, B.neu, B.tS = true, nil, now
+  end
   if B.ruht ~= ruht then B.ruht, B.rev = ruht, B.rev + 1 end
 end
 function M.sichern(B, F)
@@ -147,7 +151,8 @@ function M.sichern(B, F)
   for i, e in ipairs(B.liste) do
     local t = { "n=" .. string.format("%d", e.n) }
     for k, v in pairs(e) do
-      if type(v) == "number" then v = string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", "") end
+      -- grosse Zahlen (Uhrzeit) als ganze Zahl: Ethos schreibt %.3f ab 1e9 mit Exponent und verliert die Stellen
+      if type(v) == "number" then v = math.abs(v) < 1e15 and v == math.floor(v) and string.format("%d", math.floor(v)) or string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", "") end
       if k ~= "n" then t[#t + 1] = k .. "=" .. v end
     end
     z[i] = table.concat(t, ";")

@@ -15,14 +15,17 @@ for fmt, n in pairs({ [1] = 20, [2] = 32 }) do
   folge = { { "fmt", fmt } } for i = 1, n do folge[#folge + 1] = { "q" .. i, i % 3 == 0 and 0 or q(SP.SENS[i]) } end folge[#folge + 1] = { "ende", 4711 }
   local c = lies() for i, k in ipairs(SP.SENS) do local soll = i <= n and i % 3 ~= 0 assert((c[k] ~= nil) == soll and (not soll or c[k]:name() == k), "Format " .. fmt .. " " .. k) end
 end
--- jede Belegung: leer, je ein Feld, zufällig; alle 54: die ersten 47 bleiben
+-- Format 3: ohne Layout im Speicher; unlesbare Felder m1/m2 dürfen das Lesen nicht abbrechen
+folge = { { "fmt", 3 }, { "m1", 5 }, { "m2", 0 }, { "q1", q(SP.SENS[1]) }, { "q3", q(SP.SENS[3]) }, { "ende", 4711 } } local c3 = lies() assert(c3[SP.SENS[1]] and c3[SP.SENS[3]] and not c3[SP.SENS[2]], "Format 3")
+for _, x in ipairs({ 0 / 0, 1e300, "x" }) do folge = { { "fmt", 4 }, { "m1", x }, { "m2", 0 }, { "lay", "=lb-2" } } local w = {} SP.lies(w) assert(w.layout == "lb-2" and next(w.cfg) == "teiler", "kaputt") end
+-- jede Belegung: leer, je ein Feld, zufällig; alle 54: die ersten 46 bleiben
 local function hin(an)
   local w = { cfg = {}, dauer = {} } for k in pairs(an) do w.cfg[k] = q(k) end
   lager = {} SP.schreibe(w) assert(lager[#lager][1] == "ende", "Ende fehlt") folge = lager return lies()
 end
 local function gleich(an) local c = hin(an) for _, k in ipairs(SP.SENS) do assert((c[k] ~= nil) == (an[k] == true) and (c[k] == nil or c[k]:name() == k), k) end end
 gleich({}) for _, k in ipairs(SP.SENS) do gleich({ [k] = true }) end
-math.randomseed(1) for _ = 1, 300 do local an, n = {}, 0 for _, k in ipairs(SP.SENS) do if n < 47 and math.random() < 0.7 then an[k], n = true, n + 1 end end gleich(an) end
+math.randomseed(1) for _ = 1, 300 do local an, n = {}, 0 for _, k in ipairs(SP.SENS) do if n < 46 and math.random() < 0.7 then an[k], n = true, n + 1 end end gleich(an) end
 local voll = {} for _, k in ipairs(SP.SENS) do voll[k] = true end
-local c, n = hin(voll), 0 for i, k in ipairs(SP.SENS) do if c[k] then n = n + 1 assert(i <= 47 and c[k]:name() == k, k) end end assert(n == 47, "voll: " .. n)
+local c, n = hin(voll), 0 for i, k in ipairs(SP.SENS) do if c[k] then n = n + 1 assert(i <= 46 and c[k]:name() == k, k) end end assert(n == 46, "voll: " .. n)
 io.write("gut\n")

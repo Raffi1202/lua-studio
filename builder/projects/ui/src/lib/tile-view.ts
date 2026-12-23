@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { forProject, flightCols, sampleFlights, FONT, textItem, type FontSet, alarmRule, colorsOf, cellCount, cellSlots, cylinderCount, drawTile, partsOf, calmSample, valueDef, type DrawItem, type Palette, type Photo, type ProjectState, type Stat, type Tile, type ViewKind } from '@lua-builder/core'
+import { cellScale, forProject, flightCols, sampleFlights, FONT, textItem, type FontSet, alarmRule, colorsOf, cellCount, cellSlots, cylinderCount, drawTile, partsOf, calmSample, valueDef, type DrawItem, type Palette, type Photo, type ProjectState, type Stat, type Tile, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { arcPath, linePath } from './paths'
 
@@ -62,7 +62,7 @@ export class TileView {
     if (this.view() === 'photo') return !photo ? this.blank() : [{ t: 'image', x: 0, y: 0, w: this.w(), h: this.h(), data: photo.data, whole: this.whole() }]
     const p = this.project() ?? this.state.project(), own = valueDef(this.value()), v = own && forProject(own, p)
     if (!v) return []
-    return drawTile({ fonts: this.fonts(), value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? calmSample(p, v), history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), hideMark: this.hideMark(), rows: this.rows(), off: this.off(), back: this.back(), cols: this.view() === 'list' ? flightCols(p, this.cols()) : undefined, flights: this.view() === 'list' ? sampleFlights(p, flightCols(p, this.cols())) : undefined, title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p), cells: cellCount(p, v.id), slots: cellSlots(p, v.id),
+    return drawTile({ fonts: this.fonts(), value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? calmSample(p, v), history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), hideMark: this.hideMark(), rows: this.rows(), off: this.off(), back: this.back(), cols: this.view() === 'list' ? flightCols(p, this.cols()) : undefined, flights: this.view() === 'list' ? sampleFlights(p, flightCols(p, this.cols())) : undefined, title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p), cells: cellCount(p, v.id), slots: cellSlots(p, v.id), scale: cellScale(p, v.id),
       parts: partsOf(p, v.id, this.view()).map((id) => ({ id, x: this.others()?.get(id)?.x ?? calmSample(p, valueDef(id)!), measured: this.others()?.get(id)?.measured, rule: p ? alarmRule(p, id) : undefined })) })
   })
 }

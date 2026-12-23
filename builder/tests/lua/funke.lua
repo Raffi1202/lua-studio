@@ -1,7 +1,9 @@
 -- Nachgebautes Ethos für Tests mit dem echten Kern: Uhr, Dateien im Speicher, Sensorliste, Rahmen, Menü. Aufruf: dofile(…)(ordner)
 return function(ordner)
   local H = { t = 100, uhr = 1766500000, dateien = {}, liste = {}, angelegt = {}, meldungen = {}, modell = "a", dialoge = 0, W = 784, H = 406 }
-  local lade, datum = loadfile, os.date
+  local lade, datum, format = loadfile, os.date, string.format
+  -- Ethos schreibt %.nf ab 1e9 mit Exponent (gemessen am X18RS)
+  string.format = function(f, ...) local x = ... if type(x) == "number" and math.abs(x) > 1e9 and f:find("^%%%.%df$") then f = f:gsub("f$", "e") end return format(f, ...) end
   loadfile = function(p) if H.dateien[p] then return load(H.dateien[p], p) end return lade(ordner .. "/" .. p) end
   os.clock, os.time, os.mkdir = function() return H.t end, function() return math.floor(H.uhr) end, function() end
   os.date = function(f) return datum(f, math.floor(H.uhr)) end
@@ -61,6 +63,9 @@ return function(ordner)
     listFiles = function() local r = {} for p in pairs(H.dateien) do if p:find("^layouts/") then r[#r + 1] = p:sub(9) end end return r end,
     getSource = function(s) if type(s) ~= "table" then return nil end return s.category == 4 and H.tele or s.category == 6 and H.phase or nil end }
   storage = { read = leer, write = leer }
+  -- Speicher von Ethos je Widget: wird der Reihe nach gelesen
+  function H.sichere(w) local l = {} storage.write = function(n, v) l[#l + 1] = { n, v } end H.K.schreibe(w) storage.write = leer return l end
+  function H.lade(w, l) local i = 0 storage.read = function(n) i = i + 1 assert(l[i] and l[i][1] == n, "Reihenfolge " .. n) return l[i][2] end H.K.lies(w) storage.read = leer end
   -- Menü: merkt sich Knöpfe und Texte je Zeile
   form = { openDialog = function(d) H.dialoge, H.dialog = H.dialoge + 1, d end }
   function H.menue(w)

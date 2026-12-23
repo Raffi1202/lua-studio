@@ -1,5 +1,5 @@
 import { colLabel, colName, colShort, flightCols } from './flights'
-import { savedAnswer, tankSize, isPlainButton, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
+import { cellScale, savedAnswer, tankSize, isPlainButton, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
 import { colorNumber, colorsOf } from './colors'
 import { plain } from './fonts'
 import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
@@ -24,8 +24,15 @@ const COMPUTED: readonly string[] = ['cell3Voltage', 'pack3Voltage', 'signal2Db'
 const BY_MODEL: Readonly<Record<string, readonly string[]>> = { gas: ['fuelPct', 'fuelMl', 'fuelFlow', 'ecuBattery', 'engineTime'], glider: ['engineTime'] }
 /** Dazu mit Turbine: das Lua liest JetCat, Xicoy, SportECU und den VSpeak-Converter */
 const TURBINE_VALUES: readonly string[] = ['turbineRpm', 'shaftRpm', 'egt', 'fuelPct', 'fuelMl', 'fuelFlow', 'pump', 'thrust', 'ecuBattery', 'ecuCurrent', 'engineTime', 'turbineState', 'turbineRuns']
+/** Diese Werte lädt das Lua mit der Turbine nur, wenn das Modell eine hat oder ein eindeutiger Turbinenwert dabei ist (turbine.lua, AUCH) */
+const SHARED: readonly string[] = ['fuelPct', 'fuelMl', 'fuelFlow', 'ecuBattery', 'engineTime']
+/** Werte, bei denen das Lua den Verbrenner dazulädt (kern.lua, WANN) */
+const GAS_ONLY: readonly string[] = ['cylinder1', 'cylinder2', 'cylinder3', 'cylinder4', 'cylinder5', 'cylinderMax', 'cylinderDifference', 'fuelUsed', 'fuelPressure', 'timeLeft', 'channelCurrentMax', 'engineState', 'ignition']
 /** Werte des Projekts, für die es auf der Funke noch keine Daten gibt */
-export function missingOnRadio(project: Project): readonly ValueDef[] { return usedValues(project).filter((id) => !RADIO_VALUES.includes(id) && !COMPUTED.includes(id) && !project.models.some((m) => BY_MODEL[m]?.includes(id)) && !(project.models.includes('jet') && TURBINE_VALUES.includes(id))).map((id) => valueDef(id)!) }
+export function missingOnRadio(project: Project): readonly ValueDef[] {
+  const used = usedValues(project), turbine = project.models.includes('jet') || used.some((id) => TURBINE_VALUES.includes(id) && !SHARED.includes(id)), gas = project.models.includes('gas') || used.some((id) => GAS_ONLY.includes(id))
+  return used.filter((id) => !RADIO_VALUES.includes(id) && !COMPUTED.includes(id) && !project.models.some((m) => BY_MODEL[m]?.includes(id)) && !(turbine && TURBINE_VALUES.includes(id)) && !(gas && BY_MODEL['gas'].includes(id))).map((id) => valueDef(id)!)
+}
 
 const partsFor = (p: Project, t: Tile) => partsOf(p, t.value, t.view)
 function usedValues(p: Project): string[] {
@@ -59,7 +66,7 @@ export function layoutData(p: Project): Data {
   const [kind, nr] = String(equipmentValueOf(p, 'turbine') ?? '').split(':'), turbine = nr ? { [kind]: Number(nr) } : undefined
   const has = (m: Project['models'][number]) => p.models.includes(m), [rxType, rxCells] = has('glider') ? String(equipmentValueById(p, 'rxPack') ?? '1:2').split(':').map(Number) : []
   // Akku aus der Frage der eigenen Modellart; Heli zählt Li-Ion als 3, das Lua als 4
-  const heliType = answer('heliBatteryType'), packType = answer('batteryType') ?? (heliType === 3 ? 4 : heliType), capacity = answer('capacity') || answer('heliCapacity') || answer('gliderCapacity') || 0
+  const heliType = answer('heliBatteryType'), packType = answer('batteryType') ?? (heliType === 3 ? 4 : heliType) ?? answer('gliderBatteryType'), capacity = answer('capacity') || answer('heliCapacity') || answer('gliderCapacity') || 0
   const value = (id: string): Data => {
     const v = forProject(forModels(valueDef(id)!, p.models), p), [lo, hi] = rangeOf(v, p.models)
     return { de: plain(v.name.de), en: plain(v.name.en), u: v.unit || undefined, ue: v.unit === 'U/min' ? 'rpm' : undefined, d: v.decimals || undefined, lo, hi, t: v.time || undefined, tx: v.system === 'MAIN_VOLTAGE' || undefined, st: v.states?.map((x) => [x.value, plain(x.name.de), plain(x.name.en), rgb(x.color)]) }
@@ -73,7 +80,7 @@ export function layoutData(p: Project): Data {
       return { id: r.id, ...name, side: own?.side ?? r.sides[0], rssi: r.id !== 'main' && parts.includes(rssi) && rssi !== r.id ? rssi : undefined, color: color && rgb(color) }
     })
     return { ...box, value: t.value, ...(t.title ? { title: plain(t.title) } : { de: plain(name.de), en: plain(name.en) }), noTitle: t.hideTitle, noMark: t.hideMark || p.hideMarks || isPlainButton(t) || undefined, stats: stats.length ? stats : undefined, color: t.color && rgb(t.color), off, img,
-      parts: parts.length ? parts : undefined, rows, mainGone: gone('main') || undefined, gone: hidden.length ? Object.fromEntries(hidden.map((x) => [x, true])) : undefined, slots: t.view === 'cells' ? cellSlots(p, v.id) : undefined, cylinders: t.view === 'cylinders' ? cylinderCount(p) : undefined,
+      parts: parts.length ? parts : undefined, rows, mainGone: gone('main') || undefined, gone: hidden.length ? Object.fromEntries(hidden.map((x) => [x, true])) : undefined, slots: t.view === 'cells' ? cellSlots(p, v.id) : undefined, scale: t.view === 'cells' ? [...cellScale(p, v.id)] : undefined, cylinders: t.view === 'cylinders' ? cylinderCount(p) : undefined,
       reset: t.view === 'button' ? resetOf(t.value) : undefined, cols: t.view === 'list' ? flightCols(p, t.cols).map((c): Data => ({ id: c.value, s: c.stat, de: plain(colName(c, 'de')), en: plain(colName(c, 'en')), lde: plain(colLabel(c, 'de')), len: plain(colLabel(c, 'en')), kde: plain(colShort(c, 'de', p.models)), ken: plain(colShort(c, 'en', p.models)) })) : undefined, back: t.view === 'list' && !p.pages[0].tiles.includes(t) ? true : undefined }
   }
   const rules = used.flatMap((id) => { const r = alarmRule(p, id); return r ? [[id, ruleData(r)] as const] : [] })

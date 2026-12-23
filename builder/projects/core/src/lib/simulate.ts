@@ -1,4 +1,4 @@
-import { derivedFrom, forModels, rangeOf, valueDef, withEcu } from './catalog'
+import { derivedFrom, forModels, rangeOf, valueDef, withEquipment } from './catalog'
 import { levelOf } from './draw'
 import { alarmRule, alarmValues } from './project'
 import type { AlarmRule, LocalText, Project, ValueDef } from './types'
@@ -17,15 +17,19 @@ export const SIM_PHASES: readonly LocalText[] = [{ de: 'Start', en: 'Launch' }, 
 export interface SimAlarm { readonly value: string; readonly level: 'warn' | 'alarm'; /** Auslösende Grenze */ readonly at: number }
 /** Beispielwert zur Zeit t (Sekunden). Ohne Auslöser bleibt er auf der guten Seite der Grenzen. */
 export function simValue(value: ValueDef, project: Project, t: number, trigger?: SimAlarm | null): number {
-  const v = withEcu(forModels(value, project.models), project), d = derivedFrom(project, v.id)
+  const v = withEquipment(forModels(value, project.models), project), d = derivedFrom(project, v.id)
   if (d) return simValue(valueDef(d.from)!, project, t, trigger) * d.factor
   if (v.states) return v.states[(v.states.findIndex((s) => s.value === v.sample) + Math.floor(t / 6) + v.states.length) % v.states.length].value
   const [lo, hi] = bounds(v, project.models), span = hi - lo, room = quiet(project, v.id), seed = v.id.length * 1.7 + v.id.charCodeAt(0)
   // Der Auslöser kann auch auf einem Wert liegen, der aus diesem folgt (Gesamtspannung aus der Zelle)
   for (const { id, factor } of family(project, v.id)) if (trigger?.value === id) {
-    const own = withEcu(forModels(valueDef(id)!, project.models), project), [a, b] = bounds(own, project.models), y = beyond(alarmRule(project, id), trigger, b - a, own.decimals)
+    const own = withEquipment(forModels(valueDef(id)!, project.models), project), [a, b] = bounds(own, project.models), y = beyond(alarmRule(project, id), trigger, b - a, own.decimals)
     if (y !== null) return y / factor
   }
+  const way = ONE_WAY[v.id] ?? 0
+  if (HOLD.includes(v.id)) return v.sample
+  // Was im Flug nur in eine Richtung läuft, tut es auch hier; nach 90 s beginnt der nächste Flug
+  if (way && v.sample >= room.lo && v.sample <= room.hi) { const end = way > 0 ? Math.min(hi, room.hi) : Math.max(lo, room.lo), x = v.sample + (end - v.sample) * ((t % 90) / 90); return way * (end - v.sample) > 0 ? x : v.sample }
   if (v.time) { const y = v.sample + Math.floor(t), end = Math.floor(room.hi); return inside(end > 0 && y > end ? y % (end + 1) : y, room, lo, hi, 1) }
   const wave = 0.6 * Math.sin(t / 3.1 + seed) + 0.4 * Math.sin(t / 1.3 + seed * 2)
   // Liegt schon das Beispiel jenseits einer eigenen Grenze, rückt es knapp auf die gute Seite
@@ -33,6 +37,8 @@ export function simValue(value: ValueDef, project: Project, t: number, trigger?:
   const x = Math.min(Math.max(hi, v.sample), Math.max(Math.min(lo, v.sample), v.sample + wave * Math.min(Math.abs(v.sample) * 0.12, span * 0.12)))
   return Math.min(room.hi, Math.max(room.lo, x))
 }
+const ONE_WAY: Readonly<Record<string, 1 | -1>> = { usedMah: 1, usedPct: 1, energy: 1, fuelUsed: 1, batteryPct: -1, battery2Pct: -1, rxBatteryPct: -1, fuelPct: -1, timeLeft: -1 }
+const HOLD: readonly string[] = ['flights', 'launches', 'turbineRuns', 'pidProfile', 'rateProfile', 'altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest']
 const bounds = (v: ValueDef, models: Project['models']): readonly number[] => (Object.keys(v.ranges).length ? rangeOf(v, models) : [Math.min(0, v.sample), Math.max(1, v.sample * 2)])
 type Rules = Pick<Project, 'alarms' | 'models' | 'equipment'>
 /** Der Wert selbst und jene, die aus ihm folgen, mit ihrem Faktor */
@@ -59,7 +65,7 @@ function inside(x: number, room: Room, lo: number, hi: number, far: number): num
 export function calmSample(project: Rules | null | undefined, value: ValueDef): number {
   const d = derivedFrom(project, value.id); if (d) return calmSample(project, valueDef(d.from)!) * d.factor
   if (!project || value.states) return value.sample
-  value = withEcu(value, project)
+  value = withEquipment(value, project)
   const [lo, hi] = bounds(value, project.models); return inside(value.sample, quiet(project, value.id), lo, hi, 1)
 }
 const limitsIn = (r: AlarmRule) => [...r.warns, ...(r.alarm ? [r.alarm] : [])].map((s) => s.at)

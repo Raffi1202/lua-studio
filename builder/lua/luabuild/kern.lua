@@ -118,13 +118,12 @@ local function nameVon(id)
   return ok2 and type(s) == "string" and s:match("^%-%- Lua Builder: ([^\r\n]+)") or id
 end
 local function uebernehmen(w, L)
-  w.L, w.D, w.meld, w.bilder, w.bildListe = L, {}, {}, {}, {}
+  w.L, w.D, w.meld, w.bilder, w.bildListe, w.bildSeite = L, {}, {}, {}, nil, nil
   for wid, v in pairs(L.values) do w.D[wid] = { m = {}, n = 0, summe = 0, regel = L.rules[wid], v = v } end
   for _, id in ipairs(L.alarms) do if not (w.D[id] and L.rules[id]) then error("Alarm ohne Wert: " .. tostring(id), 0) end end
   for _, s in ipairs(L.pages) do
     for _, t in ipairs(s.tiles) do
       if t.view == "curve" and w.D[t.value] then w.D[t.value].verlauf = {} end
-      if t.img then w.bildListe[#w.bildListe + 1] = t.img end
     end
   end
   w.A = WERTE.ausruestung(w)
@@ -179,6 +178,17 @@ local function laden(w)
   if zuNeu then w.leer = "zuNeu" return end
   w.leer = nil
   if w.layout == "" then w.layout, w.dateiOffen = id, true end   -- festhalten, damit ein zweites Layout diesem Modell nichts wegnimmt
+end
+
+-- Fotos nur für die sichtbare Seite: der Bildspeicher der Funke reicht für etwa vier Vollbilder. Erst die alten weg, dann die neuen laden.
+local function fotos(w)
+  w.bildSeite = w.seite
+  local soll, weg = {}, false
+  for _, t in ipairs(w.L.pages[w.seite].tiles) do if t.img then soll[t.img] = true end end
+  for n, b in pairs(w.bilder) do if not soll[n] then weg = weg or b w.bilder[n] = nil end end
+  w.bildListe = nil
+  for n in pairs(soll) do if w.bilder[n] == nil then w.bildListe = w.bildListe or {} w.bildListe[#w.bildListe + 1] = n end end
+  if weg then collectgarbage() end
 end
 
 -- ===== Bild: welche Kachel hat sich geändert? =====
@@ -251,6 +261,7 @@ local function malen(w, now)
       J.k[i] = k
       if alt and alt.k[i] == k then J.t[i] = alt.t[i] else J.offen[#J.offen + 1] = i end
     end
+    w.malNeu = nil
     if #J.offen == 0 then return end
     w.job = J
   end
@@ -399,6 +410,7 @@ function K.wecke(w)
   local now = os.clock()
   if w.tL == nil then w.tL, w.tR = now - DT, now - DT end
   if w.L == nil then
+    if w.pfad == nil then K.lies(w, true) end      -- frisch eingesetzt: Ethos ruft read nicht auf, die Zahlen und Zähler des Modells gelten trotzdem
     if now >= (w.tLade or 0) then
       w.tLade = now + 2
       local vor = w.leer
@@ -413,13 +425,13 @@ function K.wecke(w)
     if n == nil then w.bildListe = nil
     elseif w.bilder[n] == nil then
       local ok, b = pcall(lcd.loadBitmap, "layouts/" .. n)
-      w.bilder[n] = ok and b or false
+      w.bilder[n], w.malNeu = ok and b or false, true
       if not w.bilder[n] then print("Lua Builder: Fehler: Bild " .. n .. " fehlt") end
     end
     return
   end
   if now - w.tL >= DT then
-    w.tL = now
+    w.tL, w.malNeu = now, true
     local dt = max(0, now - w.tR)
     w.tR = now
     w.zeitU = (w.zeitU or now) + min(dt, 1)        -- Uhr für Entprellungen: eine Lücke zählt höchstens 1 s
@@ -523,8 +535,10 @@ function K.wecke(w)
   if w.l == nil or w.l.w ~= W or w.l.h ~= H then
     w.F = w.F or Z.schriften()
     w.l, w.job = Z.fenster(w.L.screen, W, H), nil
+    w.malNeu = true
   end
-  malen(w, now)
+  if w.job or w.malNeu or not w.bild or w.bild.seite ~= w.seite then malen(w, now) end   -- ohne neue Werte gibt es nichts zu zeichnen
+  if w.bild and w.bild.seite == w.seite and w.bildSeite ~= w.seite then fotos(w) end
 end
 
 local TEXTE = { keins = { "Kein Layout auf der Funke", "No layout on the radio" }, fehlt = { "Das gewählte Layout fehlt", "The chosen layout is missing" },
@@ -647,6 +661,7 @@ end
 function K.ereignis(w, kat, wert, x, y)
   local n = w.L and #w.L.pages or 1
   if w.L == nil then return false end
+  w.malNeu = true
   -- Neben einem leeren Bildschirm bekommt das Widget Tasten auch dann, wenn es nicht zu sehen ist
   if kat == EVT_KEY and lcd.isVisible and not lcd.isVisible() then return false end
   local E = elemente(w)
@@ -675,7 +690,7 @@ function K.ereignis(w, kat, wert, x, y)
       end
     end
   end
-  if kat == EVT_TOUCH and #E > 0 and type(x) == "number" and type(y) == "number" then
+  if kat == EVT_TOUCH and w.l and type(x) == "number" and type(y) == "number" then
     local t = w.touch
     if wert == TOUCH_START then
       w.touch = { x = x, y = y, unten = y }
@@ -700,6 +715,10 @@ function K.ereignis(w, kat, wert, x, y)
             tun(w, e)
             return true
           end
+        end
+        for _, t in ipairs(w.L.pages[w.seite].tiles) do   -- daneben getippt, z. B. in die leere Liste: nicht das Menü von Ethos öffnen
+          local kx, ky, kb, kh = Z.box(w.l, t)
+          if t.cols and x >= kx and x <= kx + kb and y >= ky and y <= ky + kh then w.touch = nil return true end
         end
       end
     end
@@ -755,6 +774,14 @@ function K.menue(w)
   lade("menue.lua")(w, F, liste, {
     fertig = function()
       if w.L then w.A = WERTE.ausruestung(w) end
+      for x in pairs(ALLE) do                      -- die Angaben gehören zum Modell: für alle seine Widgets gleich
+        if x ~= w and x.pfad == w.pfad and w.pfad then
+          for _, f in ipairs(F.ZAHLEN) do x.cfg[f[1]] = w.cfg[f[1]] end
+          for _, k in ipairs(F.KANAL) do x.cfg[k] = w.cfg[k] end
+          x.cfg.gasInv = w.cfg.gasInv
+          if x.L then x.A = WERTE.ausruestung(x) end
+        end
+      end
       dreckig(w)
     end,
     suchen = function() w.suche, w.suchJob, w.leerF = "menue", nil, {} end,
@@ -780,12 +807,12 @@ function K.menue(w)
   })
 end
 
-function K.lies(w)
+function K.lies(w, neu)                          -- neu: Widget ohne eigenen Speicher
   local F = lade("speicher.lua")
   if w.pfad and w.dateiOffen then w.alt = { pfad = w.pfad, text = F.text(w) } end   -- noch nicht Gesichertes des vorigen Modells
   local vor = w.pfad
   if w.alt and w.alt.pfad == F.pfad() then speichern(w, os.clock()) end
-  local da = F.lies(w)
+  local da = F.lies(w, neu)
   w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = false, not da, 0, 0
   w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
   w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil
@@ -803,7 +830,11 @@ end
 function K.schreibe(w)
   local F = lade("speicher.lua")
   if w.dateiOffen or w.alt then speichern(w, os.clock()) end
-  F.schreibe(w)
+  local weg = F.schreibe(w)
+  if weg and weg > 0 and w.L then
+    print("Lua Builder: Speicher von Ethos voll, " .. weg .. " Sensoren nicht gespeichert")
+    hinweis(w, weg .. " Sensoren zu viel zum Speichern", weg .. " sensors too many to save")
+  end
 end
 
 return K

@@ -35,7 +35,7 @@ export const NO_VALUE = '--'
 
 /** Tiefster, höchster und mittlerer Wert; fehlt einer, wurde noch nichts gemessen */
 export type Measured = Readonly<Partial<Record<Stat, number>>>
-export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; /** null = kein Wert, etwa ohne Sensor */ readonly x: number | null; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly cells?: number; readonly off?: Tile['off']; /** Plätze der Zellenanzeige, wenn mehr als Zellen */ readonly slots?: number;
+export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; /** null = kein Wert, etwa ohne Sensor */ readonly x: number | null; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly cells?: number; readonly off?: Tile['off']; /** Fuss und Kopf der Zellensäulen in Volt */ readonly scale?: readonly [number, number]; /** Plätze der Zellenanzeige, wenn mehr als Zellen */ readonly slots?: number;
   /** Weitere Werte einer Anzeige (siehe partsOf) mit Regel, ohne Angabe der Beispielwert */
   readonly parts?: readonly { readonly id: string; readonly x?: number | null; readonly measured?: Measured; readonly rule?: AlarmRule }[]; readonly rows?: Tile['rows'];
   readonly hideTitle?: boolean; readonly hideMark?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
@@ -150,7 +150,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
       const amount = m && (ml!.x === undefined ? m.sample : ml!.x)
       out.push(...drawTank(g, marks.map((m) => ({ part: (m.at - lo) / (hi - lo), color: m.color })), m && has('amount') && typeof amount === 'number' ? `${formatValue(m, amount, i.language)} ${m.unit}` : undefined))
     } else if (i.view === 'cells') {
-      const pack = !v.id.startsWith('cell'), [a, b] = [3, 4.2]
+      const pack = !v.id.startsWith('cell'), [a, b] = i.scale ?? [3, 4.2]
       out.push(...drawCells({ ...g, stacked: slim, has }, each.map((y) => ({ u: y, part: Math.min(1, Math.max(0, (y - a) / (b - a))), color: own(y, pack ? i.parts?.[0]?.rule : i.rule) })), i.slots))
     } else if (i.view === 'cylinders') {
       const top = x === null ? null : i.measured ? i.measured.max ?? null : x * 1.06

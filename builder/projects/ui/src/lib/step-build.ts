@@ -89,7 +89,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
           @if (cols(t).length > 1) { <button type="button" class="chip" [attr.aria-label]="colLabel(c) + ': ' + ('LuaBuilder.Build.Remove' | translate)" (click)="dropCol(t, i)">{{ 'LuaBuilder.Build.Remove' | translate }}</button> }</div> }
         @if (cols(t).length < colsMax) { <button type="button" class="chip" (click)="addCol(t)">+ {{ 'LuaBuilder.Cols.Add' | translate }}</button> }
         <p class="hint tight">{{ 'LuaBuilder.Cols.Hint' | translate }}</p></div></div> }
-      @if (t.view === 'button') { <p class="hint tight">{{ (t.value.startsWith('fuel') ? 'LuaBuilder.Cols.TankHint' : 'LuaBuilder.Cols.MahHint') | translate }}</p> }
+      @if (t.view === 'button') { <p class="hint tight">{{ 'LuaBuilder.Reset.' + resetOf(t.value) | translate }}</p> }
       @if (marked(t) && !state.project()!.hideMarks) { <div class="line"><span>{{ 'LuaBuilder.Build.Mark' | translate }}</span><div class="row"><button type="button" class="chip" [class.on]="t.hideMark" [attr.aria-pressed]="!!t.hideMark" (click)="t.hideMark || mark(t)">{{ 'LuaBuilder.View.Off' | translate }}</button><button type="button" class="chip" [class.on]="!t.hideMark" [attr.aria-pressed]="!t.hideMark" (click)="t.hideMark && mark(t)">{{ 'LuaBuilder.View.On' | translate }}</button></div></div> }
       @if (t.view === 'photo') { <div class="line"><span>{{ 'LuaBuilder.Photo.Label' | translate }}</span><div class="row"><label class="chip pick" [class.on]="!t.photo"><input type="file" accept="image/*" (change)="pick($event, t)" />{{ (t.photo ? 'LuaBuilder.Photo.Change' : 'LuaBuilder.Photo.Load') | translate }}</label>
         @for (f of state.project()!.photos ?? []; track f.id) { <button type="button" class="thumb" [class.on]="t.photo === f.id" [attr.aria-pressed]="t.photo === f.id" [title]="f.name" [attr.aria-label]="f.name" (click)="setPhoto(t, f.id)"><img [src]="f.data" alt="" /></button> }
@@ -286,6 +286,7 @@ export class StepBuild {
   }
   protected view(t: Tile, v: ViewKind): void { if (v !== t.view) this.restyle((p) => setView(p, this.state.page()!.id, t.id, v)) }
   protected title(t: Tile): void { this.restyle((p) => setTitle(p, this.state.page()!.id, t.id, !!t.hideTitle)) }
+  protected readonly resetOf = resetOf
   protected canColor(t: Tile): boolean { return hasColor(t.view) && !isPlainButton(t) }
   protected paint(t: Tile, c: string | null): void { this.state.change((p) => setTileColor(p, this.state.page()!.id, t.id, c)) }
   protected readonly stats = STATS

@@ -3514,6 +3514,59 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
    ]
   },
   {
+   "id": "gliderBatteryType",
+   "name": {
+    "de": "Akkuart",
+    "en": "Battery type"
+   },
+   "legacy": {
+    "glider": "a1Typ"
+   },
+   "kind": "choice",
+   "initial": "1",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "LiPo",
+      "en": "LiPo"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "LiHV",
+      "en": "LiHV"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "LiFe",
+      "en": "LiFe"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Li-Ion",
+      "en": "Li-Ion"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "NiMH",
+      "en": "NiMH"
+     }
+    }
+   ],
+   "when": [
+    "gliderKind",
+    "2"
+   ]
+  },
+  {
    "id": "gliderCapacity",
    "name": {
     "de": "Antrieb: Kapazität",

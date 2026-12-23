@@ -67,10 +67,10 @@ export function searchShelves(text: string): Shelf[] {
   const s = text.trim().toLowerCase(), topics = TOPICS.filter((t) => t.name.de.toLowerCase().includes(s) || t.name.en.toLowerCase().includes(s)).map((t) => t.id as string), found = new Set(searchValues(text))
   return shelves(VALUES.filter((v) => found.has(v) || topics.includes(presetOf(v.id).topic)))
 }
-/** Fertige Kachel einsetzen; wird es eng, in Mindestgrösse, sonst auf eine neue Seite */
+/** Fertige Kachel einsetzen; wird es eng, in Mindestgrösse, sonst auf eine neue Seite. Die Flugliste bekommt immer eine ganze Seite. */
 export function addPreset(project: Project, pageId: string, value: string, preset: Preset = presetOf(value)): AddResult {
   const { view, stats, off, hideTitle } = preset, page = project.pages.find((s) => s.id === pageId) ?? project.pages[0], cell = startCell(project)
   const look: Pick<Tile, 'value' | 'view' | 'stats' | 'off' | 'hideTitle'> = { value, view, ...(stats.length ? { stats } : {}), ...(off ? { off } : {}), ...(hideTitle ? { hideTitle } : {}) }, [mw, mh] = minSize(look, cell)
   const big = START_SIZE[view], size = { w: Math.max(big[0], mw), h: Math.max(big[1], mh) }
-  return withTile(project, page.id, { ...look, ...size }, findFree(page, view, cell, size, screenOf(project)) ?? findFree(page, view, cell, { w: mw, h: mh }, screenOf(project)))
+  return withTile(project, page.id, { ...look, ...size }, findFree(page, view, cell, size, screenOf(project)) ?? (view === 'list' ? null : findFree(page, view, cell, { w: mw, h: mh }, screenOf(project))))
 }

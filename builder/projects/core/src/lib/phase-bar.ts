@@ -1,5 +1,5 @@
 import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, overlaps, phaseLetters, screenLayout, screenOf, type BarId } from './screen'
-import { equipmentQuestions, equipmentValue, withEcu } from './catalog'
+import { equipmentQuestions, equipmentValue, withEquipment } from './catalog'
 import { colorsOf } from './colors'
 import { SIM_PHASES } from './simulate'
 import type { Area, FlightPhase, Language, LocalText, PhaseBar, Project, Screen, Span, ValueDef } from './types'
@@ -104,8 +104,8 @@ export function phasesOf(project: Partial<Pick<Project, 'phases'>> | null | unde
 export const PHASE_VOICES: readonly LocalText[] = [{ de: 'automatisch', en: 'automatic' }, { de: 'Start', en: 'Launch' }, { de: 'Zoom', en: 'Zoom' }, { de: 'Speed', en: 'Speed' }, { de: 'Thermik', en: 'Thermal' }, { de: 'Strecke', en: 'Cruise' }, { de: 'Landung', en: 'Landing' }, { de: 'Normal', en: 'Normal' }, { de: 'aus', en: 'off' }]
 /** Sagt das Lua die Flugphasen an? Gefragt wird beim Wurfgleiter. */
 export function phasesSpoken(project: Pick<Project, 'models' | 'equipment'> | null | undefined): boolean { const q = project && equipmentQuestions(project).find((x) => x.id === 'phaseCall'); return !!q && equipmentValue(q, project!.equipment['phaseCall']) === 'yes' }
-/** Wert, wie ihn dieses Projekt zeigt: eigene Flugphasen, ECU-Akku nach der Ausrüstung */
-export function forProject(value: ValueDef, project: Partial<Project> | null | undefined): ValueDef { return withEcu(withPhases(value, project), project) }
+/** Wert, wie ihn dieses Projekt zeigt: eigene Flugphasen, Akku und Tank nach der Ausrüstung */
+export function forProject(value: ValueDef, project: Partial<Project> | null | undefined): ValueDef { return withEquipment(withPhases(value, project), project) }
 /** Die Flugphase zeigt als Kachel die Phasen des Projekts in ihren Farben, wie die Leiste */
 export function withPhases(value: ValueDef, project: Partial<Pick<Project, 'phases' | 'colors'>> | null | undefined): ValueDef {
   if (value.id !== 'flightPhase') return value

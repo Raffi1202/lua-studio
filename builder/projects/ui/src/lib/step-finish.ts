@@ -83,7 +83,8 @@ export class StepAlarms {
     <tr><td>{{ 'LuaBuilder.Radio.Tiles' | translate }}</td><td>{{ tiles() }}</td></tr><tr><td>{{ 'LuaBuilder.Radio.Alarms' | translate }}</td><td>{{ alarms() }}</td></tr>
     <tr><td>{{ 'LuaBuilder.Radio.Heaviest' | translate }}</td><td>{{ state.heaviest()!.percent }} % · {{ 'LuaBuilder.Build.' + state.heaviest()!.level | translate }} ({{ 'LuaBuilder.Build.LoadHint' | translate }})</td></tr></tbody></table>
     @if (missing()) { <p class="info">{{ 'LuaBuilder.Radio.Missing' | translate: { names: missing() } }}</p> }
-    <p><button mat-flat-button type="button" [disabled]="busy() || !tiles()" (click)="save()">{{ 'LuaBuilder.Radio.Save' | translate }}</button></p>
+    <p><button mat-flat-button type="button" [disabled]="busy() || !tiles()" (click)="save()">{{ (asked() && full() ? 'LuaBuilder.Radio.SaveAnyway' : 'LuaBuilder.Radio.Save') | translate }}</button></p>
+    @if (asked() && full()) { <p class="err" role="alert">{{ 'LuaBuilder.Radio.Full' | translate: { percent: state.heaviest()!.percent } }}</p> }
     @if (failed()) { <p class="err" role="alert">{{ 'LuaBuilder.Radio.Failed' | translate }}</p> }
     <p class="hint" role="status">{{ (tiles() ? 'LuaBuilder.Radio.How' : 'LuaBuilder.Radio.Empty') | translate }}</p>`,
 })
@@ -97,9 +98,13 @@ export class StepRadio {
   private readonly runtime = inject(LUA_BUILDER_RUNTIME)
   protected readonly busy = signal(false)
   protected readonly failed = signal(false)
+  /** Eine Seite über der Grenze von Ethos: erst nach Rückfrage speichern */
+  protected readonly full = computed(() => (this.state.heaviest()?.percent ?? 0) >= 100)
+  protected readonly asked = signal(false)
   /** Paket für die FrSky Suite als ZIP speichern */
   protected async save(): Promise<void> {
     const p = this.state.project(); if (!p || this.busy()) return
+    if (this.full() && !this.asked()) { this.asked.set(true); return }
     this.busy.set(true); this.failed.set(false)
     try {
       const data = suitePackage(radioFiles(await this.runtime(), p, await radioPhotos(p)), p), url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/zip' })), a = document.createElement('a')

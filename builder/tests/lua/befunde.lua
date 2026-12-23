@@ -112,6 +112,34 @@ elseif fall == "stumm" then                        -- Tank bleibt stehen, meldet
   H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 5) assert(x("fuelPct"), "Anzeige bleibt") gleich(w.D.fuelPct.alarm, false, "ohne Modell") w = nil H.aus() w = H.start({ fluss = fl }) H.lauf({ w }, 5) gleich(w.D.fuelPct.alarm, false, "nach dem Einschalten")
 elseif fall == "stumm2" then
   H.liste = { vfr, alt, vs } w = H.start() boden(20) flug(20, 80) flug(20, -10) flug(40, 90) assert(w.D.thermalGain.alarm, "im Flug") flug(40, -160) boden(15) assert(x("thermalGain"), "Anzeige bleibt") gleich(w.D.thermalGain.alarm, false, "gelandet") gleich(w.D.altitudeMax.alarm, false, "höchste Höhe")
+elseif fall == "neuwidget" then                    -- frisch eingesetztes Widget: Ethos ruft read nicht auf, Zahlen und Zähler bleiben trotzdem
+  H.liste = { vfr } H.dateien["daten/a.txt"] = "layout=lb-1\nkapaz=3300\nzellenzahl=6\nsuch=1\nd_fluege=17\n"
+  w = H.kern().neu() H.lauf({ w }, 20) gleich(w.cfg.kapaz, 3300, "Kapazität") gleich(x("flights"), 17, "Flüge") gleich(w.cfg.vfr or w.cfg.rxvfr, vfr, "sucht seine Sensoren selbst")
+  H.menue(w)("Kapazität (0 = wie im Builder)").setze(4000) H.lauf({ w }, 3) local t = H.dateien["daten/a.txt"] assert(t:find("kapaz=4000") and t:find("zellenzahl=6") and t:find("d_fluege=17"), t)
+elseif fall == "zweilayouts" then                  -- zwei Widgets im selben Modell: jedes behält sein Layout, die Angaben gelten für beide
+  H.dateien["layouts/lb-2.lua"] = arg[3]:gsub("^%-%- Lua Builder: [^\n]*", "-- Lua Builder: Zwei") H.liste = { vfr }
+  local a, b = H.start(), H.start() local function waehle(z, n) local f = H.menue(z)("Layout") for i, l in ipairs(f.wahl) do if l[1] == n then f.setze(l[2]) end end end
+  waehle(a, "T") waehle(b, "Zwei") H.lauf({ a, b }, 5) gleich(a.layout, "lb-1", "erstes") gleich(b.layout, "lb-2", "zweites")
+  H.menue(a)("Kapazität (0 = wie im Builder)").setze(4000) H.menue(b)("Zellenzahl (0 = wie im Builder)").setze(4) H.lauf({ a, b }, 5)
+  local sa, sb = H.sichere(a), H.sichere(b) a, b = nil, nil H.aus() H.kern() a, b = H.K.neu(), H.K.neu() H.lade(a, sa) H.lade(b, sb) H.lauf({ a, b }, 5)
+  gleich(a.layout, "lb-1", "erstes nach dem Neustart") gleich(b.layout, "lb-2", "zweites nach dem Neustart") for _, z in ipairs({ a, b }) do gleich(z.cfg.kapaz, 4000, "Kapazität") gleich(z.cfg.zellenzahl, 4, "Zellen") end
+elseif fall == "leer" then                         -- ohne Kraftstoffsensor kein voller Tank
+  local rpm, imp = H.q("RPM", 0x0500, 4, UNIT_RPM, 5000), H.q("Impulse", 0x5102, 5, 0, 0) H.liste = { vfr, rpm } w = H.start() H.lauf({ w }, 30) gleich(x("fuelPct"), nil, "ohne Sensor") gleich(w.GAS.voll(w), false, "«Tank voll» ohne Sensor")
+  H.liste = { vfr, rpm, imp } H.lauf({ w }, 25) gleich(x("fuelPct"), 100, "mit Sensor") H.lauf({ w }, 70, function(_, i) if i % 20 == 0 then imp.x = imp.x + 50 end end) nah(x("fuelPct"), 65, 2, "verbraucht")
+  rpm.x = 0 H.lauf({ w }, 5) local v, c = x("fuelPct"), { impulse = imp } w = nil H.aus() H.tele.an, H.tele.x, imp.an = false, 0, false w = H.start(c) H.lauf({ w }, 5) nah(x("fuelPct"), v, 0.2, "bleibt nach dem Einschalten stehen")
+elseif fall == "fotos" then                        -- nur die Fotos der sichtbaren Seite liegen im Speicher; gezeichnet wird nur bei neuen Werten
+  local halt, n = setmetatable({}, { __mode = "k" }), 0 lcd.loadBitmap = function(p) n = n + 1 local b = { p } halt[b] = true return b end
+  local function da() collectgarbage() collectgarbage() local k = 0 for _ in pairs(halt) do k = k + 1 end return k end
+  H.liste = { vfr } w = H.start() H.lauf({ w }, 5) gleich(da(), 1, "erste Seite")
+  for s = 2, #w.L.pages do H.K.ereignis(w, EVT_KEY, KEY_ROTARY_RIGHT) H.lauf({ w }, 1) gleich(w.seite, s, "Seite") gleich(da(), 1, "Fotos auf Seite " .. s) assert(w.bild.t[1][1], "Foto fehlt auf Seite " .. s) end
+  assert(#w.L.pages >= 5 and n == #w.L.pages, "geladen: " .. n)
+elseif fall == "boden" then                        -- schwankende Werte am Boden: höchstens einmal je Minute schreiben
+  local n, r = 0, os.rename os.rename = function(...) n = n + 1 return r(...) end
+  local strom, v = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0), H.q("Pack", 0x0210, 2, UNIT_VOLT, 12) H.liste = { vfr, strom, v } w = H.start() H.lauf({ w }, 20) strom.x = 30 H.lauf({ w }, 60) strom.x = 0 H.lauf({ w }, 20) n = 0
+  H.lauf({ w }, 300, function(_, i) v.x = 12 + (i // 20 % 7) / 100 end) assert(n >= 1 and n <= 6, "Schreibvorgänge in 5 Minuten am Boden: " .. n)
+elseif fall == "tippen" then                       -- leere Flugliste: Tippen öffnet nicht das Menü von Ethos
+  H.liste = { vfr } w = H.start() H.lauf({ w }, 5) for s = 1, #w.L.pages do w.seite = s for _, t in ipairs(w.L.pages[s].tiles) do if t.cols then H.lauf({ w }, 1)
+    local bx, by, bb, bh = dofile(ordner .. "/zeichnen.lua").box(w.l, t) for _, p in ipairs({ { bx + bb / 2, by + bh / 2 }, { bx + bb - 20, by + bh - 12 } }) do H.K.ereignis(w, EVT_TOUCH, TOUCH_START, p[1], p[2]) gleich(H.K.ereignis(w, EVT_TOUCH, TOUCH_END, p[1], p[2]), true, "verbraucht") end return io.write("gut\n") end end end error("keine Liste")
 elseif fall == "menue" then
   H.liste = { vfr } w = H.start() H.lauf({ w }, 20) H.menue(w) local l = {} for _, z in ipairs(H.zeilen) do l[#l + 1] = z.n end io.write(table.concat(l, "|")) return
 end

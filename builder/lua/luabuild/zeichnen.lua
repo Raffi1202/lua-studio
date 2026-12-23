@@ -789,9 +789,10 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
       local mx = ml and (D(ml) or NICHTS).x
       tank(P, F, g, marken, (mx and not aus.amount) and wert(L.values[ml], mx, de) .. " " .. L.values[ml].u or nil)
     elseif art == "cells" then
-      local r, Q = d.regel, {}
+      local r, Q, s = d.regel, {}, t.scale or NICHTS
+      local fuss1, kopf1 = s[1] or 3, s[2] or 4.2   -- je Akkuart
       if t.parts then r = (D(t.parts[1]) or NICHTS).regel end
-      for i, y in ipairs(liste) do Q[i] = { u = y, teil = begrenzt((y - 3) / 1.2), farbe = eigen(y, r) } end
+      for i, y in ipairs(liste) do Q[i] = { u = y, teil = begrenzt((y - fuss1) / (kopf1 - fuss1)), farbe = eigen(y, r) } end
       zellen(P, F, g, Q, t.slots, schmal, aus)
     elseif art == "cylinders" then
       local Q, zeigMax = {}, false

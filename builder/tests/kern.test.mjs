@@ -414,7 +414,7 @@ test('Teile der gezeichneten Anzeigen einzeln weglassen, Zylinderzahl und Tankgr
 
 test('Alarme: jeder Zahlenwert kann warnen, unter oder über wählbar, Zeiten und umgerechnete Werte', () => {
   const an = (id, m = K.valueDef(id).models[0]) => { const p = K.toggleModel(K.newProject('x'), m); return K.addTile(p, p.pages[0].id, id, K.viewsFor(K.valueDef(id))[0]).project }
-  for (const v of K.VALUES) { const p = an(v.id), zahl = !v.states && Object.keys(v.ranges).length > 0 && !['flights', 'launches', 'turbineRuns', 'pidProfile', 'rateProfile', 'altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest'].includes(v.id); assert.equal(K.alarmValues(p).includes(v.id), zahl, v.id); if (zahl && !Object.keys(v.limits).length) { const r = K.alarmRule(p, v.id); assert.deepEqual([r.warns, r.alarm], [[], null], v.id) } }
+  for (const v of K.VALUES) { const p = an(v.id), zahl = !v.states && Object.keys(v.ranges).length > 0 && !['flights', 'launches', 'turbineRuns', 'pidProfile', 'rateProfile', 'altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest'].includes(v.id); assert.equal(K.alarmValues(p).includes(v.id), zahl, v.id); if (zahl && !Object.keys(v.limits).length && v.id !== 'battery2Pct') { const r = K.alarmRule(p, v.id); assert.deepEqual([r.warns, r.alarm], [[], null], v.id) } }
   for (const [id, unter] of [['packVoltage', true], ['battery2Pct', true], ['radioVoltage', true], ['rssi24', true], ['fuelMl', true], ['power', false], ['flightTime', false], ['turbineRpm', false]]) assert.equal(K.alarmRule(an(id), id).below, unter, id)
   // Beide Richtungen, jede Zahl: Ruhe ohne Auslöser, mit Auslöser genau diese Stufe
   const stufe = (at) => ({ at, show: true, sound: true, speech: true, vibration: false })
@@ -568,10 +568,10 @@ test('ECU-Akku: Grenzen, Bereich und Beispiel nach Akkuart und Zellen, eigene Gr
   const jet = (equipment, alarms = []) => ({ ...K.newProject('x'), models: ['jet'], equipment, alarms }), at = (p) => { const r = K.alarmRule(p, 'ecuBattery'); return [r.warns[0].at, r.alarm.at] }
   assert.deepEqual(at(jet({})), [7.4, 7]); assert.deepEqual(at(jet({ ecuBatteryType: '2' })), [6.2, 6]); assert.deepEqual(at(jet({ ecuBatteryType: '4', ecuCells: 6 })), [6.9, 6.6]); assert.deepEqual(at(jet({ ecuCells: 3 })), [11.1, 10.5])
   const own = K.setAlarm(jet({}), { ...K.alarmRule(jet({}), 'ecuBattery'), warns: [], alarm: K.newStep(jet({}), 'ecuBattery', 6.5) }); assert.equal(K.alarmRule({ ...own, equipment: { ecuCells: 3 } }, 'ecuBattery').alarm.at, 6.5)
-  for (const t of ['1', '2', '3', '4']) for (const n of [1, 2, 3, 6]) { const p = jet({ ecuBatteryType: t, ecuCells: n }), v = K.valueDef('ecuBattery'), [lo, hi] = K.rangeOf(K.withEcu(v, p), p.models), [warn, alarm] = at(p), x = K.calmSample(p, v); assert.ok(lo < alarm && alarm < warn && warn < x && x < hi, `${t} ${n}: ${lo} ${alarm} ${warn} ${x} ${hi}`) }
+  for (const t of ['1', '2', '3', '4']) for (const n of [1, 2, 3, 6]) { const p = jet({ ecuBatteryType: t, ecuCells: n }), v = K.valueDef('ecuBattery'), [lo, hi] = K.rangeOf(K.withEquipment(v, p), p.models), [warn, alarm] = at(p), x = K.calmSample(p, v); assert.ok(lo < alarm && alarm < warn && warn < x && x < hi, `${t} ${n}: ${lo} ${alarm} ${warn} ${x} ${hi}`) }
   for (const models of [['gas', 'jet'], ['jet', 'gas']]) assert.deepEqual(at({ ...jet({ ecuCells: 3 }), models }), [11.1, 10.5])
   // Beim Verbrenner bleibt der Bereich, wie er ist
-  assert.deepEqual(K.rangeOf(K.withEcu(K.valueDef('ecuBattery'), { models: ['gas'], equipment: { ecuCells: 6 } }), ['gas']), [0, 17])
+  assert.deepEqual(K.rangeOf(K.withEquipment(K.valueDef('ecuBattery'), { models: ['gas'], equipment: { ecuCells: 6 } }), ['gas']), [0, 17])
 })
 test('Entfernte Fragen: alte Projekte öffnen ohne Verlust, Ansage je Flugphase bleibt gespeichert', () => {
   let p = { ...K.newProject('x'), models: ['dlg', 'jet', 'heli'], equipment: { turbines: '3', motorOffPosition: '2', launchPhase: 4, launchEnd: '3', phaseColor2: '3', phaseVoice1: '8' }, phases: [{ name: 'A', voice: 8 }, { name: 'B', voice: 99 }, { name: 'C', color: '#112233', voice: 3 }] }
@@ -609,4 +609,37 @@ test('Antworten zu Akku und Tank bleiben beim Wechsel der Modellart und in alten
   assert.equal(E(['glider', 'electric'], { gliderKind: '2', gliderCapacity: 2200 })[2], 2200)
   let e = K.withAnswer({}, 'batteryType', '4'); assert.equal(e.heliBatteryType, '3'); e = K.withAnswer(e, 'batteryType', '3'); assert.equal(e.heliBatteryType, undefined); assert.equal(K.savedAnswer(e, 'heliBatteryType'), undefined)
   e = K.withAnswer(e, 'heliBatteryType', '3'); assert.equal(e.batteryType, '4'); assert.deepEqual(K.withAnswer({}, 'band', '900'), { band: '900' })
+})
+
+test('Grenzen, Bereich und Beispiel folgen Akkuart, Zellenzahl, Kapazität und Tank', () => {
+  const g = (m, equipment, id) => { const p = { ...K.newProject('x'), models: [m], equipment }, r = K.alarmRule(p, id); return [r.warns[0]?.at, r.alarm?.at] }, b = (m, equipment, id) => { const p = { ...K.newProject('x'), models: [m], equipment }; return K.rangeOf(K.forProject(K.valueDef(id), p), [m]) }
+  // E-Segler: Antriebsakku, nicht die LiFe-Grenzen des Empfängerakkus; Segler ohne Motor: sein Empfängerakku
+  assert.deepEqual(g('glider', { gliderKind: '2' }, 'cellVoltage'), [3.5, 3.3]); assert.deepEqual(g('glider', { gliderKind: '2', gliderBatteryType: '3' }, 'cellVoltage'), [3.1, 2.9]); assert.deepEqual(g('glider', { rxPack: '3:2' }, 'cellVoltage'), [3.1, 2.9]); assert.deepEqual(g('glider', { rxPack: '4:2' }, 'cellVoltage'), [3.4, 3.2])
+  for (const [t, soll] of [['1', [3.5, 3.3]], ['2', [3.5, 3.3]], ['3', [3.1, 2.9]], ['4', [3.2, 3]], ['5', [1.1, 1]]]) { assert.deepEqual(g('electric', { batteryType: t }, 'cellVoltage'), soll); assert.deepEqual(g('electric', { batteries: '2', battery2Type: t }, 'cell2Voltage'), soll) }
+  assert.deepEqual(g('heli', {}, 'cellVoltage'), [3.6, 3.5]); assert.deepEqual(g('heli', { heliBatteryType: '3' }, 'cellVoltage'), [3.2, 3]); assert.deepEqual(g('electric', { batteries: '2' }, 'battery2Pct'), [30, 20])
+  assert.deepEqual(g('glider', {}, 'rxBattery'), [7.4, 7]); assert.deepEqual(g('glider', { rxPack: '5:5' }, 'rxBattery'), [5.75, 5.5])
+  assert.deepEqual(b('electric', { cells: 6 }, 'packVoltage'), [19.8, 25.2]); assert.deepEqual(b('electric', { capacity: 2200 }, 'usedMah'), [0, 2200]); assert.deepEqual(b('gas', { gasTank: 800 }, 'fuelMl'), [0, 800]); assert.deepEqual(b('gas', { gasTank: 800 }, 'fuelUsed'), [0, 800])
+  // Ab Werk meldet kein Akku im Beispiel einen Alarm
+  for (const batteryType of ['1', '2', '3', '4', '5']) { const p = { ...K.newProject('x'), models: ['electric'], equipment: { batteryType } }, v = K.valueDef('cellVoltage'), x = K.calmSample(p, v), [lo, hi] = b('electric', { batteryType }, 'cellVoltage'); assert.equal(K.levelOf(x, K.alarmRule(p, 'cellVoltage')), 'ok'); assert.ok(x > lo && x < hi); assert.ok(K.cellScale(p, 'cellVoltage')[0] <= lo && K.cellScale(p, 'cellVoltage')[1] >= hi) }
+  assert.match(K.layoutLua(K.addPreset({ ...K.newProject('x'), models: ['glider'], equipment: { gliderKind: '2', gliderBatteryType: '4' } }, '', 'batteryPct').project), /type=4/)
+  for (const [m, unter, ueber] of [['heli', 1000, 2400], ['gas', 2000, 9000]]) { const p = { ...K.newProject('x'), models: [m] }, x = K.calmSample(p, K.valueDef('rpm')); assert.ok(x > unter && x < ueber, m) }
+})
+test('Segler ohne Motor: «Motor aus» steht nicht zur Wahl, mit Motor schon', () => {
+  const w = (gliderKind) => K.equipmentGroups({ models: ['glider'], equipment: { gliderKind } }).flatMap((g) => g.questions).find((q) => q.id === 'releaseSource').options.map((o) => o.value)
+  assert.deepEqual(w('1'), ['1', '2', '4']); assert.deepEqual(w('2'), ['1', '2', '3', '4'])
+})
+test('Simulation: Verbrauch steigt, Akku und Tank sinken, Zähler bleiben', () => {
+  const p = { ...K.newProject('x'), models: ['electric', 'gas'], alarms: [] }
+  for (const [id, way] of [['usedMah', 1], ['usedPct', 1], ['energy', 1], ['fuelUsed', 1], ['batteryPct', -1], ['fuelPct', -1], ['timeLeft', -1], ['flights', 0], ['launches', 0]]) { const v = K.valueDef(id); let vor = K.simValue(v, p, 0), weg = 0; for (let t = 1; t < 90; t++) { const x = K.simValue(v, p, t); assert.ok(way * (x - vor) >= 0 && (way || x === vor), `${id} ${t}`); weg += Math.abs(x - vor); vor = x } if (way) assert.ok(weg > 0, id) }
+})
+test('Farbe geht auch bei niedrigen Kacheln, die Flugliste bekommt eine ganze Seite, Werte der Turbine gelten bei «Alles frei» als vorhanden', () => {
+  let p = K.addTile({ ...K.newProject('x'), models: ['electric'] }, '', 'current', 'number').project; const s = p.pages[0], t = s.tiles[0]
+  p = { ...p, pages: [{ ...s, tiles: [{ ...t, w: 2, h: 1 }] }] }; const q = K.setTileColor(p, s.id, t.id, '#ff0000'); assert.deepEqual(q.pages[0].tiles[0], { ...t, w: 2, h: 1, color: '#ff0000' }); assert.equal(K.setTileColor(q, s.id, t.id, null).pages[0].tiles[0].color, undefined)
+  const f = K.addPreset({ ...p, pages: [{ ...s, tiles: [{ ...t, w: 6, h: 6 }] }] }, s.id, 'flights', { ...K.presetOf('flights'), view: 'list', stats: [] }); assert.notEqual(f.pageId, s.id); const l = f.project.pages.find((x) => x.id === f.pageId).tiles[0]; assert.equal(l.w, 24); assert.ok(l.h >= 10)
+  const frei = (...ids) => K.missingOnRadio(ids.reduce((x, id) => K.addTile(x, x.pages.at(-1).id, id, K.viewsFor(K.valueDef(id))[0]).project, { ...K.newProject('x'), models: ['free'] })).map((v) => v.id)
+  assert.deepEqual(frei('turbineRpm', 'egt', 'fuelPct', 'ecuBattery'), []); assert.ok(frei('fuelFlow').includes('fuelFlow')); assert.deepEqual(frei('cylinderMax', 'fuelPct'), [])
+})
+test('ZIP trägt das Datum des Exports', () => {
+  const z = K.zip([{ path: 'a', data: new Uint8Array([1]) }], new Date(2026, 11, 23, 19, 50, 10)), n = (i) => z[i] | (z[i + 1] << 8)
+  assert.equal(n(10), (19 << 11) | (50 << 5) | 5); assert.equal(n(12), (46 << 9) | (12 << 5) | 23)
 })

@@ -12,6 +12,7 @@ local function tank(w) return (w.cfg.tank or 0) > 0 and w.cfg.tank or (w.L.equip
 function M.voll(w)
   if not tank(w) then return false, "groesse" end
   local t = w.gs
+  if not (t.tQ or w.cfg.impulse or w.cfg.fluss) then return false end   -- ohne Kraftstoffsensor gibt es nichts zu zählen
   t.ml, t.pt, t.pv, t.rest, w.dauer.gasMl, w.dateiOffen = 0, {}, {}, nil, 0, true
   for _, id in ipairs({ "fuelMl", "fuelPct", "fuelUsed" }) do local e = w.D[id] if e then e.m, e.n, e.summe = {}, 0, 0 end end
   return true
@@ -63,7 +64,8 @@ local function kraftstoff(w, t, now, dt, s, lauf)
   -- sichern: beim Abstellen und jede Minute
   if floor(t.ml) ~= (w.dauer.gasMl or 0) and (t.liefVor and not lauf or now - (t.tSich or now) >= 60) then w.dauer.gasMl, w.dateiOffen, t.tSich = floor(t.ml), true, now end
   t.tSich = t.tSich or now
-  return rest, rest and gr and rest / gr * 100 or nil, fs or (da and t.ring) or nil, t.tQ ~= nil and t.ml or nil
+  if not (t.tQ or t.ml > 0 and (w.cfg.impulse or w.cfg.fluss)) then rest = nil end   -- nie ein voller Tank ohne Sensor
+  return rest, rest and rest / gr * 100 or nil, fs or (da and t.ring) or nil, t.tQ ~= nil and t.ml or nil
 end
 
 -- rpm = Drehzahl, motorAus = Schalter «Motor aus» (nil = keiner), choke. Rückgabe: läuft der Motor (nil = unbekannt), eben angelassen

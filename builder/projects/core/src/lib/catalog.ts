@@ -20,10 +20,56 @@ export function forModels(value: ValueDef, models: readonly ModelType[]): ValueD
   return o ? { ...value, ...o } : value
 }
 
+type Fitted = Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined
+/** Je Akkuart (LiPo, LiHV, LiFe, Li-Ion, NiMH) und Zelle: leer, voll, Fuss und Kopf der Zellensäulen */
+const CELL: readonly (readonly [number, number, number, number])[] = [[3.3, 4.2, 3, 4.2], [3.3, 4.35, 3, 4.35], [2.8, 3.6, 2.5, 3.6], [2.8, 4.2, 2.5, 4.2], [1, 1.4, 0.9, 1.45]]
+/** Warnung und Alarm unter Last, wo die Grenzen für LiPo nicht passen: LiFe wie in Glider, Li-Ion und NiMH nach der Entladekurve des Luas */
+const DRIVE_LIMIT: Readonly<Record<number, readonly [number, number]>> = { 3: [3.1, 2.9], 4: [3.2, 3], 5: [1.1, 1] }
+/** Empfängerakku je Zelle, wie der ECU-Akku in Jet, LiFe wie in Glider */
+const RX_LIMIT: readonly (readonly [number, number])[] = [[3.7, 3.5], [3.7, 3.5], [3.1, 2.9], [3.4, 3.2], [1.15, 1.1]]
+/** Beispiel-Drehzahl je Modellart */
+const RPM_SAMPLE: Readonly<Record<string, number>> = { heli: 1650, gas: 5200 }
+const cents = (x: number) => Math.round(x * 100) / 100
+const rxPack = (project: Fitted): readonly [number, number] => { const [type, n] = String(equipmentValue(EQUIPMENT.glider.find((q) => q.id === 'rxPack')!, project?.equipment?.['rxPack'])).split(':').map(Number); return [type, n] }
+/** Akkuart hinter einem Zellenwert, 1 bis 5; ohne Frage dazu LiPo */
+function cellType(project: Fitted, value: string): number {
+  const p = { models: project?.models ?? [], equipment: project?.equipment ?? {} }, second = value === 'cell2Voltage' || value === 'pack2Voltage'
+  // Der Segler ohne Motor hat nur seinen Empfängerakku
+  if (!second && p.models[0] === 'glider' && isSailplane(p.equipment)) return rxPack(project)[0]
+  const id = (second ? ['battery2Type'] : ['batteryType', 'heliBatteryType', 'gliderBatteryType']).find((x) => equipmentQuestions(p).some((q) => q.id === x)); if (!id) return 1
+  const q = equipmentQuestions(p).find((x) => x.id === id)!, n = Number(equipmentValue(q, savedAnswer(p.equipment, id)))
+  return id === 'heliBatteryType' && n === 3 ? 4 : n
+}
+/** Fuss und Kopf der Zellensäulen für die Akkuart des Projekts */
+export function cellScale(project: Fitted, value: string): readonly [number, number] { const c = CELL[cellType(project, value) - 1]; return [c[2], c[3]] }
+/** Wert mit Grenzen, Bereich und Beispiel nach der Ausrüstung: Akkuart, Zellenzahl, Kapazität, Tank. Ohne Angabe bleibt er, wie er ist. */
+export function withEquipment(value: ValueDef, project: Fitted): ValueDef {
+  const models = project?.models?.length ? project.models : null; if (!models) return value
+  const id = value.id, every = <T>(x: T): Record<string, T> => Object.fromEntries(models.map((m) => [m, x])), own = models.find((m) => value.models.includes(m)) ?? models[0]
+  const limits = (from: ValueDef, l: readonly [number, number] | null) => Object.fromEntries(models.map((m) => { const b = limitsOf(from, [m]) ?? limitsOf(from, [own]); return [m, b && l ? { ...b, warn: cents(l[0]), alarm: cents(l[1]) } : b] }).filter(([, b]) => b)) as ValueDef['limits']
+  if (id === 'cellVoltage' || id === 'cell2Voltage') {
+    const first = BY_ID.get('cellVoltage')!, type = cellType(project, id), [empty, full] = CELL[type - 1], sail = own === 'glider' && isSailplane(project!.equipment ?? {})
+    const l = sail && id === 'cellVoltage' ? RX_LIMIT[type - 1] : DRIVE_LIMIT[type] ?? (own === 'glider' && id === 'cellVoltage' ? [3.5, 3.3] as const : null)
+    // Der zweite Antriebsakku warnt wie der erste
+    const base = limitsOf(value, [own])?.warn == null ? first : value
+    return { ...value, limits: limits(base, l), ...(type === 1 ? {} : { ranges: every([empty, full]), sample: cents(empty + (full - empty) * 0.56) }) }
+  }
+  if (id === 'battery2Pct') return { ...value, limits: limits(BY_ID.get('batteryPct')!, null) }
+  if (id === 'packVoltage' || id === 'pack2Voltage') { const n = chosenCells(project, id), c = CELL[cellType(project, id) - 1]; return n ? { ...value, ranges: every([cents(c[0] * n), cents(c[1] * n)]) } : value }
+  if ((id === 'rxBattery' || id === 'rxBattery2') && models.includes('glider')) {
+    const [type, n] = rxPack(project), [empty, full] = CELL[type - 1], [warn, alarm] = RX_LIMIT[type - 1]
+    return { ...value, sample: Math.round((empty + (full - empty) * 0.7) * n * 10) / 10, ranges: every([cents(empty * n), cents(full * n)]), limits: limits(value, [warn * n, alarm * n]) }
+  }
+  if (id === 'usedMah') { const n = answered(project, ['capacity', 'heliCapacity', 'gliderCapacity']); return n ? { ...value, ranges: every([0, n]), sample: Math.round(n * 0.37) } : value }
+  if (id === 'fuelMl' || id === 'fuelUsed') { const n = answered(project, TANKS); return n ? { ...value, ranges: every([0, n]), ...(id === 'fuelUsed' ? { sample: Math.round(n * 0.3) } : {}) } : value }
+  if (id === 'rpm' && RPM_SAMPLE[own]) return { ...value, sample: RPM_SAMPLE[own] }
+  return withEcu(value, project)
+}
+
 /** ECU-Akku je Zelle, wie in Jet: Warnung, Alarm, leer, voll (LiPo, LiFe, Li-Ion, NiMH) */
 const ECU_CELL: readonly (readonly [number, number, number, number])[] = [[3.7, 3.5, 3.3, 4.2], [3.1, 3, 2.8, 3.6], [3.4, 3.2, 2.8, 4.2], [1.15, 1.1, 1, 1.4]]
 /** Der ECU-Akku der Turbine: Grenzen, Bereich und Beispiel nach Akkuart und Zellenzahl. Andere Werte bleiben, wie sie sind. */
-export function withEcu(value: ValueDef, project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined): ValueDef {
+function withEcu(value: ValueDef, project: Fitted): ValueDef {
   if (value.id !== 'ecuBattery' || !project?.models?.includes('jet')) return value
   const ask = (id: string) => Number(equipmentValue(EQUIPMENT.jet.find((q) => q.id === id)!, project.equipment?.[id])), n = ask('ecuCells'), [warn, alarm, empty, full] = ECU_CELL[ask('ecuBatteryType') - 1], volt = (x: number) => Math.round(x * n * 100) / 100
   // Auch gemischt, etwa mit Verbrenner, gilt der Akku der Turbine
@@ -36,7 +82,7 @@ export interface EquipmentGroup { readonly id: string; readonly name: LocalText;
 export function equipmentGroups(project: Pick<Project, 'models' | 'equipment'>): EquipmentGroup[] {
   const shown = equipmentQuestions(project)
   return [...MODEL_TYPES.map((m) => ({ id: m.id as string, name: m.name, list: EQUIPMENT[m.id] })), { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, list: RECEIVER_EQUIPMENT }]
-    .map((g) => ({ id: g.id, name: g.name, questions: g.list.filter((q) => shown.includes(q)) })).filter((g) => g.questions.length)
+    .map((g) => ({ id: g.id, name: g.name, questions: g.list.flatMap((q) => shown.find((x) => x.id === q.id) ?? []) })).filter((g) => g.questions.length)
 }
 /** Gültige Antwort auf eine Frage: gespeicherter Wert, sonst die Vorgabe. Zahlen bleiben ganz und in den Grenzen. */
 export function equipmentValue(q: EquipmentQuestion, saved: unknown): string | number {
@@ -46,13 +92,15 @@ export function equipmentValue(q: EquipmentQuestion, saved: unknown): string | n
 }
 
 /** Dieselbe Frage bei mehreren Modellarten: das Lua kennt nur einen Akku 1 und einen Tank, gefragt wird darum einmal */
-const SAME: readonly (readonly string[])[] = [['batteryType', 'heliBatteryType'], ['cells', 'heliCells'], ['capacity', 'heliCapacity', 'gliderCapacity'], ['jetTank', 'gasTank']]
+const SAME: readonly (readonly string[])[] = [['batteryType', 'heliBatteryType', 'gliderBatteryType'], ['cells', 'heliCells'], ['capacity', 'heliCapacity', 'gliderCapacity'], ['jetTank', 'gasTank']]
 /** Ausrüstungsfragen für die gewählten Modellarten, ohne die gerade nicht zutreffenden */
 export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'>): EquipmentQuestion[] {
   const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT]
   const shown = all.filter((q) => !q.when || q.when.slice(1).includes(String(project.equipment[q.when[0]] ?? all.find((x) => x.id === q.when![0])?.initial)))
-  return shown.filter((q) => { const same = SAME.find((g) => g.includes(q.id)); return !same || same.find((id) => shown.some((x) => x.id === id)) === q.id })
+  return shown.map((q) => (q.id === 'releaseSource' && isSailplane(project.equipment) ? SAIL_RELEASE : q)).filter((q) => { const same = SAME.find((g) => g.includes(q.id)); return !same || same.find((id) => shown.some((x) => x.id === id)) === q.id })
 }
+/** Ohne Motor gibt es kein «Motor aus» als Zeichen für das Ausklinken */
+const RELEASE = EQUIPMENT.glider.find((q) => q.id === 'releaseSource')!, SAIL_RELEASE: EquipmentQuestion = { ...RELEASE, options: RELEASE.options!.filter((o) => o.value !== '3') }
 /** Akkuart: Heli zählt Li-Ion als 3, die übrigen als 4; LiFe und NiMH gibt es beim Heli nicht */
 const convert = (from: string, to: string, x: string | number | undefined): string | number | undefined => (from === to || x === undefined ? x : from === 'heliBatteryType' ? (String(x) === '3' ? '4' : x) : to === 'heliBatteryType' ? { 1: '1', 2: '2', 4: '3' }[String(x)] : x)
 /** Gespeicherte Antwort; fehlt sie, gilt die auf dieselbe Frage einer anderen Modellart */
@@ -171,7 +219,7 @@ export function derivedFrom(project: Partial<Pick<Project, 'equipment' | 'models
   return null
 }
 /** Beispielwert der Vorschau, passend zur Ausrüstung */
-export function sampleOf(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: ValueDef): number { const d = derivedFrom(project, value.id); return d ? BY_ID.get(d.from)!.sample * d.factor : withEcu(value, project).sample }
+export function sampleOf(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: ValueDef): number { const d = derivedFrom(project, value.id); return d ? withEquipment(BY_ID.get(d.from)!, project).sample * d.factor : withEquipment(value, project).sample }
 /** Weitere Werte, die eine Anzeige neben ihrem eigenen braucht */
 export function partsOf(project: Pick<Project, 'equipment' | 'models'> | null | undefined, value: string, view: ViewKind): readonly string[] {
   if (view === 'tank') return !project?.models.length || project.models.some((m) => m === 'free' || BY_ID.get('fuelMl')!.models.includes(m)) ? ['fuelMl'] : []
