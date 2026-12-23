@@ -382,16 +382,24 @@ return function(w)
       end
       for _, s in ipairs(c.impulse == nil and not J.sperre.impulse and J.S or {}) do if s.id == 0x5102 and not s.vergeben then nimm("impulse", s) break end end
     end
+    -- Heli mit Verbrenner: neben der Motordrehzahl (oben) die Kopfdrehzahl, zuerst nach dem Namen
+    local kopf = w.D.headSpeed ~= nil and w.gs ~= nil
+    if kopf and c.kopf == nil and not J.sperre.kopf then
+      local beste = nil
+      for _, s in ipairs(J.S) do if not s.vergeben and hat(s.name, HNAMEN[1][2]) then beste = s break end end
+      for _, s in ipairs(beste == nil and J.nach.rpm or {}) do if not s.vergeben and (beste == nil or vor(s, beste)) then beste = s end end
+      if beste then nimm("kopf", beste) end
+    end
     local namen = {}
     for _, l in ipairs({ w.gs and GNAMEN or {}, w.he and HNAMEN or {} }) do for _, r in ipairs(l) do namen[#namen + 1] = r end end
     for _, r in ipairs(namen) do
-      for _, s in ipairs(c[r[1]] == nil and not J.sperre[r[1]] and J.S or {}) do
+      for _, s in ipairs(c[r[1]] == nil and not J.sperre[r[1]] and not (kopf and r[1] == "rpm") and J.S or {}) do
         if not s.key and not s.vergeben and hat(s.name, r[2]) and not hat(s.name, r[3]) then nimm(r[1], s) break end
       end
     end
     for _, feld in ipairs(FOLGE) do
       if c[feld] == nil and not J.sperre[feld] then
-        for _, key in ipairs(w.he and feld == "rpm" and HRPM or RANG[feld]) do
+        for _, key in ipairs(w.he and not kopf and feld == "rpm" and HRPM or RANG[feld]) do
           local beste, anz = nil, 0
           local physZ = c.zellen and rufe(c.zellen, "physId") or nil
           local phys2 = c.zellen2 and rufe(c.zellen2, "physId") or nil

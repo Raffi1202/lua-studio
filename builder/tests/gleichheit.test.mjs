@@ -118,6 +118,20 @@ test('Ganze Flüge auf der Funke: Segler mit FES und Turbine, der Builder setzt 
   assert.equal(equipment.gliderKind, '2')
   assert.equal(funke('modelle', funkeLayout(models, ['altitude', 'releaseHeight', 'thermalGain', 'altitudeMax', 'engineTime', 'flightTime', 'flights', 'fuelPct', 'turbineState', 'turbineRpm', 'turbineRuns', 'motorState', 'current', 'usedMah', 'cellVoltage'], equipment), 'fes'), 'gut')
 })
+for (const [fall, models, values, ausr] of [
+  ['turbinenheli', ['heli', 'jet'], ['rpm', 'governor', 'turbineState', 'turbineRpm', 'egt', 'fuelPct', 'engineTime', 'flightTime', 'flights', 'turbineRuns', 'rxBattery', 'altitude'], { jetTank: 5000 }],
+  ['benzinheli', ['heli', 'gas'], ['headSpeed', 'rpm', 'governor', 'engineState', 'cylinder1', 'cylinderMax', 'fuelPct', 'fuelFlow', 'engineTime', 'flightTime', 'flights', 'rxBattery'], { gasTank: 1000, cylinders: '2' }],
+  ['motorsegler', ['glider', 'gas'], ['altitude', 'releaseHeight', 'thermalGain', 'altitudeMax', 'engineState', 'rpm', 'fuelPct', 'cylinderMax', 'engineTime', 'flightTime', 'flights'], { gasTank: 1000, cylinders: '2', gliderKind: '2' }],
+  ['electricturbine', ['electric', 'jet'], ['motorState', 'current', 'usedMah', 'rpm', 'batteryPct', 'packVoltage', 'turbineState', 'turbineRpm', 'fuelPct', 'engineTime', 'flightTime', 'flights', 'turbineRuns'], { jetTank: 3000, cells: '6', capacity: 4000 }],
+  ['hybrid', ['electric', 'gas'], ['motorState', 'current', 'usedMah', 'rpm', 'batteryPct', 'packVoltage', 'engineState', 'cylinderMax', 'fuelPct', 'engineTime', 'flightTime', 'flights'], { gasTank: 1000, cylinders: '2', cells: '6', capacity: 4000 }],
+  ['f5k', ['dlg', 'electric'], ['launchHeight', 'launches', 'launchBest', 'thermalGain', 'altitudeMax', 'motorState', 'current', 'usedMah', 'packVoltage', 'flightTime', 'flights', 'workingTime'], { cells: '6', capacity: 4000 }],
+]) test(`Kombination auf der Funke: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  const known = values.filter((v) => K.valueDef(v))
+  if (process.env.PROBE && known.length !== values.length) console.log(fall, 'unbekannt', values.filter((v) => !known.includes(v)))
+  const aus = funke('kombi', funkeLayout(models, known, ausr), fall)
+  if (process.env.PROBE) console.log(aus)
+  assert.ok(aus.endsWith('gut'), aus)
+})
 test('Sensorspeicher der Funke: höchstens 51 Einträge, alte Formate lesbar', { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('speicher'), 'gut') })
 
 test('Ausrüstungsfragen wirken auf der Funke: zweiter Akku, Vergaser, Flugphasen, Poker', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {

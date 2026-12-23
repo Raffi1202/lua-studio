@@ -11,7 +11,7 @@ local SENS = {
   zellen2 = { "Zellen 2", "Cells 2" }, bec2 = { "Empfängerakku 2", "Receiver battery 2" }, rxNr = { "Aktiver Empfänger", "Active receiver" },
   zellen3 = { "Zellen 3", "Cells 3" }, rx2 = { "VFR Empfänger 2", "VFR receiver 2" }, rssiX = { "RSSI Empfänger 2", "RSSI receiver 2" },
   pid = { "PID-Profil", "PID profile" }, rate = { "Raten-Profil", "Rate profile" }, druck = { "Kraftstoffdruck", "Fuel pressure" }, ecuV = { "ECU-Akku", "ECU battery" },
-  impulse = { "Kraftstoff-Impulse", "Fuel pulses" }, fluss = { "Kraftstofffluss", "Fuel flow" },
+  impulse = { "Kraftstoff-Impulse", "Fuel pulses" }, fluss = { "Kraftstofffluss", "Fuel flow" }, kopf = { "Kopfdrehzahl", "Head speed" },
 }
 for i = 1, 5 do SENS["cht" .. i] = { "Zylinder " .. i, "Cylinder " .. i } end
 for i = 1, 8 do SENS["kanal" .. i] = { "Kanalstrom " .. i, "Channel current " .. i } end
@@ -60,7 +60,7 @@ return function(w, F, liste, a)
   pcall(p.open, p, false)
   local tp = w.tu and form.addExpansionPanel(t("Turbine", "Turbine"))
   if tp then pcall(tp.open, tp, false) end
-  for _, k in ipairs(F.SENS) do
+  for _, k in ipairs(F.FELDER) do
     local s, turb = SENS[k], k:find("^t%u") ~= nil
     local p = turb and tp or p
     if turb and not tp or not turb and not zeigt(w, k) then goto weiter end

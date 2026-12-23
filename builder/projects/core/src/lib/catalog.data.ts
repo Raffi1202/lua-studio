@@ -617,6 +617,28 @@ export const VALUES: readonly ValueDef[] = [
   }
  },
  {
+  "id": "headSpeed",
+  "name": {
+   "de": "Kopfdrehzahl",
+   "en": "Head speed"
+  },
+  "unit": "U/min",
+  "decimals": 0,
+  "sample": 1650,
+  "models": [
+   "heli"
+  ],
+  "receiver": false,
+  "ranges": {
+   "heli": [
+    0,
+    2400
+   ]
+  },
+  "limits": {},
+  "legacy": {}
+ },
+ {
   "id": "escTemp",
   "name": {
    "de": "Reglertemp.",

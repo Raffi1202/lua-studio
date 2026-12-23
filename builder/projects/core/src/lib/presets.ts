@@ -21,7 +21,7 @@ export interface Preset { readonly topic: Topic; readonly view: ViewKind; readon
 const P: Readonly<Record<string, readonly [Topic, ViewKind, Stat?]>> = {
   batteryPct: ['battery', 'battery'], cellVoltage: ['battery', 'number', 'min'], packVoltage: ['battery', 'number', 'min'], usedMah: ['battery', 'number'], usedPct: ['battery', 'bar'], energy: ['battery', 'number'], cellDifference: ['battery', 'number', 'max'],
   battery2Pct: ['battery', 'battery'], cell2Voltage: ['battery', 'number', 'min'], pack2Voltage: ['battery', 'number', 'min'], cell3Voltage: ['battery', 'number', 'min'], pack3Voltage: ['battery', 'number', 'min'],
-  rpm: ['drive', 'ring', 'max'], turbineRpm: ['drive', 'ring', 'max'], shaftRpm: ['drive', 'number', 'max'], current: ['drive', 'number', 'max'], power: ['drive', 'number', 'max'], throttle: ['drive', 'bar'], thrust: ['drive', 'number', 'max'], pump: ['drive', 'number'],
+  rpm: ['drive', 'ring', 'max'], headSpeed: ['drive', 'ring', 'max'], turbineRpm: ['drive', 'ring', 'max'], shaftRpm: ['drive', 'number', 'max'], current: ['drive', 'number', 'max'], power: ['drive', 'number', 'max'], throttle: ['drive', 'bar'], thrust: ['drive', 'number', 'max'], pump: ['drive', 'number'],
   fuelPct: ['fuel', 'tank'], fuelMl: ['fuel', 'number'], fuelFlow: ['fuel', 'number', 'max'], fuelUsed: ['fuel', 'number'], fuelPressure: ['fuel', 'number', 'min'], timeLeft: ['fuel', 'number'],
   egt: ['heat', 'ring', 'max'], escTemp: ['heat', 'number', 'max'], cylinderMax: ['heat', 'cylinders', 'max'], cylinder1: ['heat', 'number', 'max'], cylinder2: ['heat', 'number', 'max'], cylinder3: ['heat', 'number', 'max'], cylinder4: ['heat', 'number', 'max'], cylinder5: ['heat', 'number', 'max'], cylinderDifference: ['heat', 'number', 'max'],
   altitude: ['flight', 'number', 'max'], releaseHeight: ['flight', 'number'], launchHeight: ['flight', 'number'], launchBest: ['flight', 'number'], altitudeMax: ['flight', 'number'], vario: ['flight', 'number', 'max'], climbAverage: ['flight', 'number'], thermalGain: ['flight', 'number'], speed: ['flight', 'number', 'max'],
@@ -36,7 +36,7 @@ export function presetOf(id: string): Preset { const [topic, view, stat] = P[id]
 /** Weitere fertige Kacheln desselben Werts */
 const MORE: Readonly<Record<string, readonly (readonly [ViewKind, Stat?])[]>> = {
   batteryPct: [['segments'], ['ring']], packVoltage: [['cells', 'min']], pack2Voltage: [['cells', 'min']], fuelPct: [['ring']], cylinderMax: [['ring', 'max']], linkQuality: [['ring', 'min']], signalPct: [['link']], usedMah: [['button']], fuelMl: [['button']], flights: [['list']],
-  altitude: [['curve']], vario: [['curve']], climbAverage: [['curve']], rpm: [['number', 'max']], current: [['curve', 'max']], speed: [['ring', 'max']], egt: [['number', 'max']], turbineRpm: [['number', 'max']],
+  altitude: [['curve']], vario: [['curve']], climbAverage: [['curve']], rpm: [['number', 'max']], headSpeed: [['number', 'max']], current: [['curve', 'max']], speed: [['ring', 'max']], egt: [['number', 'max']], turbineRpm: [['number', 'max']],
   timeLeft: [['ring']], launches: [['button']], workingTime: [['ring'], ['button']], rxBatteryPct: [['segments']], rxBattery: [['curve', 'min']],
 }
 /** Alle fertigen Kacheln eines Werts, der Vorschlag zuerst */

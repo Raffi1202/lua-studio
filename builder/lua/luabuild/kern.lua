@@ -293,7 +293,7 @@ end
 local GELOESCHT = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
   "rxvfr", "zellen2", "bec2", "rxNr", "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",
   "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7",
-  "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX" }
+  "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX", "kopf" }
 local function dreckig(w)
   w.dateiOffen = true
   if model and model.dirty then pcall(model.dirty) end

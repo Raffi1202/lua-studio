@@ -8,6 +8,9 @@ M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoeh
   "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",                                                                                 -- FORMAT 2: Turbine
   "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7",
   "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX" }   -- FORMAT 3: Verbrenner, Heli, dritter Akku, zweiter Empfänger
+-- Diese Felder stehen nur mit ihrer Kennung in der Modelldatei (der Widget-Speicher ist voll): nach dem Start holt die Suche sie zurück
+M.FELDER = { table.unpack(M.SENS) }
+M.FELDER[#M.FELDER + 1] = "kopf"
 -- FORMAT 4: vor den Sensoren das Layout, damit zwei Widgets im selben Modell je ihr eigenes behalten
 local ANZAHL = { [1] = 20, [2] = 32 }
 -- Ethos nimmt je Widget höchstens 51 Einträge an (gemessen 26.2.0, «Max size reached»). Seit FORMAT 3 stehen darum nur belegte Felder darin; m1 und m2
@@ -130,7 +133,7 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
     w.layout = Z.layout or ""
     w.turbDa = Z.turb == "1" or nil
     for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
-    for _, f in ipairs(M.SENS) do w.ids[f] = (Z["i_" .. f] or ""):match("^%-?%d+:%-?%d+:%-?%d+:%-?%d+$") end
+    for _, f in ipairs(M.FELDER) do w.ids[f] = (Z["i_" .. f] or ""):match("^%-?%d+:%-?%d+:%-?%d+:%-?%d+$") end
     local a = tonumber(Z.auto or "")
     if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
     for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "azU", "azR", "azC", "azT", "azZ" }) do
@@ -168,7 +171,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   table.sort(l)
   if #l > 0 then z[#z + 1] = "leer=" .. table.concat(l, ",") end
   z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
-  for _, f in ipairs(M.SENS) do if w.ids and w.ids[f] then z[#z + 1] = "i_" .. f .. "=" .. w.ids[f] end end
+  for _, f in ipairs(M.FELDER) do if w.ids and w.ids[f] then z[#z + 1] = "i_" .. f .. "=" .. w.ids[f] end end
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
   for k, x in pairs(dauer or w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
   return table.concat(z, "\n") .. "\n"

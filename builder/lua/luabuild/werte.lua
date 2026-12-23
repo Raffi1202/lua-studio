@@ -52,7 +52,7 @@ local function ausgefallen(q)
 end
 for i = 1, 5 do BEREICH["cht" .. i] = { -60, 1300 } end
 for i = 1, 8 do BEREICH["kanal" .. i] = { -50, 500 } end
-for k, b in pairs({ druck = { -100, 5000 }, ecuV = { 0, 40 }, impulse = { 0, 1e7 }, fluss = { 0, 10000 }, pid = { 0, 20 }, rate = { 0, 20 }, rx2 = { 0, 100 }, rssiX = { -150, 150 } }) do BEREICH[k] = b end
+for k, b in pairs({ druck = { -100, 5000 }, ecuV = { 0, 40 }, impulse = { 0, 1e7 }, fluss = { 0, 10000 }, pid = { 0, 20 }, rate = { 0, 20 }, kopf = { 0, 50000 }, rx2 = { 0, 100 }, rssiX = { -150, 150 } }) do BEREICH[k] = b end
 local UM = {}
 for _, e in ipairs({ { "temp", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "tEgt", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "hoehe", "UNIT_FOOT", 0.3048 },
   { "vario", "UNIT_FOOT_PER_SECOND", 0.3048 }, { "vario", "UNIT_FOOT_PER_MINUTE", 0.00508 }, { "vario", "UNIT_KNOT", 0.514444 },
@@ -530,6 +530,11 @@ function M.lesen(w, now, dt)
   local an
   -- Turbine ohne Strom, Gas und Schalter: geflogen wird, solange sie läuft; ein neuer Start ist ein neuer Flug
   local nurTurbine = w.tu and c.swMotor == nil and c.gas == nil and c.strom == nil
+  -- Electric mit Turbine: ein Start am Boden, wenn auch der Motor stand, ist ein neuer Flug
+  if w.tu and not nurTurbine and w.L.equipment.electric and not w.L.equipment.glider and not w.L.equipment.dlg then
+    if w.tu.dreht and not w.drehVor and w.gezaehlt and not w.anVor and w.tu.amBoden then neuerFlug(w) end
+    w.drehVor = w.tu.dreht
+  end
   if nurTurbine then
     if w.tu.dreht and not w.drehVor and w.gezaehlt and not w.L.equipment.glider and not w.L.equipment.dlg then M.neu(w) end   -- sonst bestimmt der Segler den Flug
     w.drehVor = w.tu.dreht
@@ -539,16 +544,19 @@ function M.lesen(w, now, dt)
   local turbo = w.tu ~= nil and w.tu.dreht == true
   local eq, treibt = w.L.equipment, nil            -- treibt: Segler, DLG und Verbrenner bestimmen selbst, wann geflogen wird
   if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 or (nurTurbine and turbo) or false end
-  local anE = an                                   -- der Elektromotor allein, für «Motor»
+  local anE = an                                   -- der Elektromotor allein, für «Motor»; neben Turbine oder Verbrenner zählt nur sein Strom
+  if (w.tu or eq.gas and eq.electric) and strom3 then anE = strom3 >= 3 end
   if turbo and motorAus == nil then an = true end  -- FES und Turbine: geflogen wird, solange einer von beiden läuft
   local gps = hoehe and gpsHoehe(c.hoehe)          -- GPS: Höhe über Meer, vor dem ersten Fix eine glatte 0
   if hoehe and tele and w.hStart == nil and not (gps and hoehe == 0) then w.hStart = hoehe end
   local hS = gps and hoehe - (w.hStart or hoehe) or hoehe
   if w.gs then
-    local lauf, start = w.GAS.lesen(w, now, dt, rpm, motorAus, aktiv(c.swChoke), s, ab)
+    local lauf, start = w.GAS.lesen(w, now, dt, rpm or c.rpm == nil and s("kopf") or nil, motorAus, aktiv(c.swChoke), s, ab)
     if eq.gas and lauf ~= nil then
-      an, treibt = lauf, "gas"
-      if start and not eq.glider and not eq.dlg then neuerFlug(w) end   -- sonst bestimmt der Segler den Flug
+      -- Hybrid: geflogen wird auch, wenn nur der Elektromotor läuft; springt der Verbrenner dann an, bleibt es derselbe Flug
+      local mitE = eq.electric and strom3 and strom3 >= 3
+      if start and not eq.glider and not eq.dlg and not (eq.electric and (mitE or w.anVor or w.boden == false)) then neuerFlug(w) end
+      an, treibt = lauf or mitE or false, "gas"   -- sonst bestimmt der Segler den Flug
     end
   end
   local motorzeit
@@ -560,7 +568,7 @@ function M.lesen(w, now, dt)
     local fliegt, ende, neu, mot, fort = w.SEGL.lesen(w, now, dt, hS, vario, motor, aktiv(c.swAus), w.zeit or 0, ab)
     motorzeit = motor ~= nil and (mot or 0) or nil
     if eq.glider and not eq.dlg then
-      w.motorAn = treibt == "gas" and an or anE
+      if treibt == "gas" and not eq.electric then w.motorAn = an else w.motorAn = anE end
       if neu then
         local lauf, zaehlt = turbo and w.tu.zeit or 0, turbo and w.tu.gezaehlt   -- am Boden angelassen: die Turbine läuft schon eine Weile
         neuerFlug(w) mitVorlauf(w, neu)
@@ -612,21 +620,22 @@ function M.lesen(w, now, dt)
     local f = treibt == "segler" and w.sg.f or treibt == "dlg" and w.dl.f or nil
     if treibt == "segler" or treibt == "dlg" then w.boden = f == nil or f.unten == true
     else w.boden = not (an or (w.tu and w.tu.dreht) or (hoehe and hoehe - (w.hStart or hoehe) > 15)) end
+    if w.tu and not w.tu.dreht then w.tu.amBoden = w.boden end   -- Stand vor dem Anlassen
   end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)
   setze(w, "packVoltage", uGes) setze(w, "pack2Voltage", u2)
   setze(w, "current", strom) setze(w, "power", leistung) setze(w, "energy", (leistung or (w.wh or 0) > 0) and w.wh or nil)
-  setze(w, "usedMah", mah) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "escTemp", s("temp"))
+  setze(w, "usedMah", mah) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "headSpeed", s("kopf") or not w.gs and rpm or nil) setze(w, "escTemp", s("temp"))
   setze(w, "altitude", gps and hS or hoehe) setze(w, "vario", vario) setze(w, "speed", speed)
   setze(w, "flightTime", w.zeit or 0) setze(w, "flights", d.fluege or 0)
   local mot, st = an, D_st(w, "motorState")
-  if treibt == "segler" then mot = w.motorAn end
+  if treibt == "segler" then mot = w.motorAn elseif treibt == "dlg" or w.tu or eq.electric then mot = anE end
   local zust = mot and 1 or 0
   if st and #st > 2 then zust = motorAus and 0 or mot and 2 or motorAus == false and 1 or 0 end   -- Segler: aus, ein, läuft
   setze(w, "throttle", gas) setze(w, "motorState", (motorAus ~= nil or gas or strom3) and zust or nil)
   if not w.tu then
-    local x = treibt == "gas" and (w.zeit or 0) or motorzeit or (eq.gas and w.gs and w.gs.lz) or nil
+    local x = treibt == "gas" and (eq.electric and w.gs.lz or w.zeit or 0) or motorzeit or (eq.gas and w.gs and w.gs.lz) or nil
     setze(w, "engineTime", x)
     if w.D.engineTime then w.D.engineTime.alarm = tele and x or false end
   end

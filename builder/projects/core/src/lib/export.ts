@@ -17,7 +17,7 @@ import type { AlarmRule, AlarmStep, Project, Tile, ValueDef } from './types'
 export const RADIO_FOLDER = 'luabuild'
 export const LAYOUT_FORMAT = 1
 /** Werte, die das Lua auf der Funke heute liefert; die übrigen zeigen dort «--» */
-export const RADIO_VALUES: readonly string[] = ['batteryPct', 'battery2Pct', 'cellVoltage', 'cell2Voltage', 'cellDifference', 'packVoltage', 'pack2Voltage', 'current', 'power', 'energy', 'usedMah', 'usedPct', 'rpm', 'escTemp', 'altitude', 'vario', 'speed', 'flightTime', 'flights', 'throttle', 'motorState', 'signalDb', 'signalPct', 'linkQuality', 'rssi24', 'rssi900', 'vfr24', 'vfr900', 'rxVfr', 'bec', 'rxBattery', 'rxBattery2', 'activeReceiver', 'radioVoltage']
+export const RADIO_VALUES: readonly string[] = ['batteryPct', 'battery2Pct', 'cellVoltage', 'cell2Voltage', 'cellDifference', 'packVoltage', 'pack2Voltage', 'current', 'power', 'energy', 'usedMah', 'usedPct', 'rpm', 'headSpeed', 'escTemp', 'altitude', 'vario', 'speed', 'flightTime', 'flights', 'throttle', 'motorState', 'signalDb', 'signalPct', 'linkQuality', 'rssi24', 'rssi900', 'vfr24', 'vfr900', 'rxVfr', 'bec', 'rxBattery', 'rxBattery2', 'activeReceiver', 'radioVoltage']
 /** Dazu mit Segler, DLG, Heli und Verbrenner: gerechnet auf der Funke wie in den bestehenden Luas */
 const COMPUTED: readonly string[] = ['cell3Voltage', 'pack3Voltage', 'signal2Db', 'rx1SignalPct', 'rx2SignalPct', 'rxBatteryPct', 'flightPhase', 'governor', 'armed', 'pidProfile', 'rateProfile', 'altitudeMax', 'releaseHeight', 'climbAverage', 'thermalGain', 'thermalTime', 'phaseTime', 'gliderState', 'launchHeight', 'launchBest', 'launches', 'workingTime', 'cylinder1', 'cylinder2', 'cylinder3', 'cylinder4', 'cylinder5', 'cylinderMax', 'cylinderDifference', 'fuelUsed', 'fuelPressure', 'timeLeft', 'channelCurrentMax', 'engineState', 'ignition']
 /** Werte mit eigener Quelle je Modellart: ohne diese Modellart gibt es sie nicht */
@@ -96,7 +96,7 @@ export function layoutData(p: Project): Data {
     equipment: { type, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, batteries: answer('batteries'), type2: answer('battery2Type'), turbine, tank: tankSize(p) || undefined,
       glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells } : undefined,
       dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: WORKING_TIMES[(answer('task') ?? 1) - 1], poker: answer('pokerTarget'), phases: spoken || undefined } : undefined,
-      gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined },
+      electric: has('electric') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined },
     values: Object.fromEntries(used.map((id) => [id, value(id)])), rules: Object.fromEntries(rules), alarms: alarmValues(p).filter((id) => { const r = alarmRule(p, id); return !!r && (r.warns.length > 0 || !!r.alarm) }),
     pages: p.pages.map((x) => ({ name: plain(x.name), tiles: x.tiles.map(tile) })),
   }

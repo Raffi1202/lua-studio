@@ -71,6 +71,7 @@ export function withEquipment(value: ValueDef, project: Fitted): ValueDef {
   }
   if (id === 'usedMah') { const n = answered(project, ['capacity', 'heliCapacity', 'gliderCapacity']); return n ? { ...value, ranges: every([0, n]), sample: Math.round(n * 0.37) } : value }
   if (id === 'fuelMl' || id === 'fuelUsed') { const n = answered(project, TANKS); return n ? { ...value, ranges: every([0, n]), ...(id === 'fuelUsed' ? { sample: Math.round(n * 0.3) } : {}) } : value }
+  if (id === 'rpm' && models.includes('gas')) return { ...value, sample: RPM_SAMPLE['gas'] }
   if (id === 'rpm' && RPM_SAMPLE[own]) return { ...value, sample: RPM_SAMPLE[own] }
   return withEcu(value, project)
 }
@@ -167,7 +168,7 @@ export function libraryGroups(models: readonly ModelType[], equipment: Project['
   const sailplane = isSailplane(equipment)
   // Vergaser: kein Steuergerät, also weder ECU-Akku noch Kraftstoffdruck
   const carb = String(equipmentValue(EQUIPMENT.gas.find((q) => q.id === 'engineKind')!, equipment['engineKind'])) === 'carb'
-  const fitted = (v: ValueDef, m: string) => (m === 'gas' && carb && ECU_ONLY.includes(v.id) ? false : m === 'glider' && sailplane && MOTOR_ONLY.includes(v.id) ? false : m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)
+  const fitted = (v: ValueDef, m: string) => (v.id === 'headSpeed' ? models.includes('gas') : m === 'heli' && v.id === 'rpm' ? !models.includes('gas') : m === 'gas' && carb && ECU_ONLY.includes(v.id) ? false : m === 'glider' && sailplane && MOTOR_ONLY.includes(v.id) ? false : m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)
   const own = MODEL_TYPES.filter((m) => m.id !== 'free').map((m) => ({ id: m.id as string, name: m.name, values: VALUES.filter((v) => !v.receiver && (v.models.includes(m.id) || v.id === 'flights') && fitted(v, m.id)) }))
   const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver && offered(v)) }
   const first = own.filter((g) => models.includes(g.id as ModelType))
@@ -280,8 +281,10 @@ function allViews(value: ValueDef): ViewKind[] {
   return ['number', 'ring', 'bar', 'curve']
 }
 
+/** Heli mit Verbrenner: «Drehzahl» ist jene des Motors, der Kopf hat einen eigenen Wert */
+const rpmModels = (id: string, models: readonly ModelType[]) => (id === 'rpm' && models.includes('gas') ? (['gas'] as const) : models)
 export function rangeOf(value: ValueDef, models: readonly ModelType[]): readonly [number, number] {
-  const key = models.find((m) => value.ranges[m]) ?? Object.keys(value.ranges)[0]
+  const key = rpmModels(value.id, models).find((m) => value.ranges[m]) ?? Object.keys(value.ranges)[0]
   const r = key ? value.ranges[key] : undefined
   return r && r.length === 2 && r[1] > r[0] ? [r[0], r[1]] : [0, 100]
 }
