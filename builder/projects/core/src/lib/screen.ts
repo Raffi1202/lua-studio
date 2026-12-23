@@ -17,6 +17,9 @@ export interface ScreenLayout {
   /** Fehlt die Leiste, steht ein Alarm kurz in der Kopfleiste */
   readonly alarm?: Strip
   readonly phase?: Strip
+  /** Verkleinerung gegenüber 800 × 480 bzw. 784 × 316 und Rand der Leisten */
+  readonly scale: number
+  readonly edge: number
   /** Fläche für die Kacheln */
   readonly area: Strip
   readonly cell: { readonly w: number; readonly h: number }
@@ -31,7 +34,7 @@ export function screenLayout(s: Screen, size?: readonly [number, number]): Scree
   const alarm = strip(s.alarmBar, px(compact ? 20 : 26)), phase = strip(s.phaseBar, px(compact ? 33 : 48))
   // Jede Kachel hat 3 Pixel Rand; oben ist er schon im Abstand der Leisten enthalten
   const area = { y: y - 3, h: h - y + 3 }
-  return { w, h, header, ...(alarm ? { alarm } : {}), ...(phase ? { phase } : {}), area, cell: { w: w / GRID.columns, h: area.h / GRID.rows } }
+  return { w, h, scale: f, edge: gap, header, ...(alarm ? { alarm } : {}), ...(phase ? { phase } : {}), area, cell: { w: w / GRID.columns, h: area.h / GRID.rows } }
 }
 
 export interface BarsNow { readonly alarm?: { readonly text: string; readonly level: 'warn' | 'alarm' } | null; readonly phase?: string }
@@ -46,10 +49,10 @@ export function drawBars(l: ScreenLayout, i: BarsInput): DrawItem[] {
   const room = l.w - 24, fitted = (t: string, size: number) => Math.min(size, room / Math.max(1, t.length * 0.56))
   if (alert && !l.alarm) out.push({ t: 'rect', x: 0, y: 0, w: l.w, h: l.header.h, r: 0, fill }, text(l.header, l.w / 2, alert.text, fitted(alert.text, big), on, 'middle', room))
   else out.push({ t: 'rect', x: 0, y: 0, w: l.w, h: l.header.h, r: 0, fill: colors.tile }, ...drawHeader({ ...i, w: l.w, h: l.header.h }))
-  if (l.alarm && alert) out.push({ t: 'rect', x: 6, y: l.alarm.y, w: l.w - 12, h: l.alarm.h, r: 4, fill }, text(l.alarm, l.w / 2, alert.text, fitted(alert.text, l.alarm.h * 0.72), on, 'middle', room))
+  if (l.alarm && alert) out.push({ t: 'rect', x: l.edge, y: l.alarm.y, w: l.w - 2 * l.edge, h: l.alarm.h, r: 4, fill }, text(l.alarm, l.w / 2, alert.text, fitted(alert.text, Math.max(9, l.alarm.h * 0.72)), on, 'middle', room))
   else if (l.alarm && now) { /* im Flug leer, solange nichts zu melden ist */ }
-  else if (l.alarm) out.push({ t: 'rect', x: 6, y: l.alarm.y, w: l.w - 12, h: l.alarm.h, r: 4, fill: colors.tile }, { t: 'rect', x: 6, y: l.alarm.y, w: 5, h: l.alarm.h, r: 2, fill: colors.alarm }, text(l.alarm, l.w / 2, de ? 'Alarmleiste' : 'Alarm bar', l.alarm.h * 0.62, colors.label, 'middle'))
-  if (l.phase) out.push({ t: 'rect', x: 6, y: l.phase.y, w: l.w - 12, h: l.phase.h, r: 8, fill: colors.ok }, text(l.phase, 20, 'PHASE', l.phase.h * 0.28, ink, 'start'), text(l.phase, l.w / 2, now?.phase ?? (de ? 'Thermik' : 'Thermal'), l.phase.h * 0.56, ink, 'middle'))
+  else if (l.alarm) out.push({ t: 'rect', x: l.edge, y: l.alarm.y, w: l.w - 2 * l.edge, h: l.alarm.h, r: 4, fill: colors.tile }, { t: 'rect', x: l.edge, y: l.alarm.y, w: 5, h: l.alarm.h, r: 2, fill: colors.alarm }, text(l.alarm, l.w / 2, de ? 'Alarmleiste' : 'Alarm bar', l.alarm.h * 0.62, colors.label, 'middle'))
+  if (l.phase) out.push({ t: 'rect', x: l.edge, y: l.phase.y, w: l.w - 2 * l.edge, h: l.phase.h, r: 8 * l.scale, fill: colors.ok }, text(l.phase, l.edge + (l.h < l.w * 0.5 ? 11 : 14) * l.scale, 'PHASE', Math.max(9, l.phase.h * 0.28), ink, 'start'), text(l.phase, l.w / 2, now?.phase ?? (de ? 'Thermik' : 'Thermal'), l.phase.h * 0.56, ink, 'middle'))
   return out
 }
 export function readScreen(data: unknown): Screen | undefined {

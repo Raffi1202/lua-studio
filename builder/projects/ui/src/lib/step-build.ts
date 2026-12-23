@@ -74,7 +74,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
       @for (f of state.project()!.photos ?? []; track f.id) { <span class="photo"><button type="button" [title]="f.name" [attr.aria-label]="('LuaBuilder.Photo.Use' | translate) + ': ' + f.name" (click)="usePhoto(f)"><img [src]="f.data" alt="" /></button><button type="button" class="x" [attr.aria-label]="('LuaBuilder.Photo.Remove' | translate) + ': ' + f.name" (click)="askPhoto.set(f)">×</button></span> }</div>
     @if (ownError()) { <p class="hint" role="alert">{{ 'LuaBuilder.Own.Full' | translate }}</p> }
     @if (askOwn(); as o) { <div class="note" role="alert"><span>{{ 'LuaBuilder.Own.RemoveAsk' | translate: { name: o.name } }}</span><button mat-flat-button type="button" (click)="dropOwn(o)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="askOwn.set(null)">{{ 'LuaBuilder.No' | translate }}</button></div> }
-    @if (photoError(); as e) { <p class="hint" role="alert">{{ 'LuaBuilder.Photo.' + e | translate }}</p> }
+    @for (e of photoError(); track $index) { <p class="hint" role="alert">{{ e.name }}: {{ 'LuaBuilder.Photo.' + e.why | translate }}</p> }
     @if (askPhoto(); as f) { <div class="note" role="alert"><span>{{ 'LuaBuilder.Photo.RemoveAsk' | translate: { name: f.name } }}</span><button mat-flat-button type="button" (click)="dropPhoto(f)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="askPhoto.set(null)">{{ 'LuaBuilder.No' | translate }}</button></div> }
     @if (!search().trim()) { <div class="row">@if (state.ownTiles()) { <button type="button" class="chip" [class.on]="mine()" [attr.aria-pressed]="mine()" (click)="groupId.set('mine')">{{ 'LuaBuilder.Own.Group' | translate }}</button> }@for (g of groups(); track g.id) { <button type="button" class="chip" [class.on]="!mine() && g.id === group().id" [attr.aria-pressed]="!mine() && g.id === group().id" (click)="groupId.set(g.id)">{{ state.text(g.name) }}</button> }</div> }
     <div class="shelf" [style.background]="colors().background">@for (o of ownShelf(); track o.id) { <span class="mine"><button type="button" [title]="o.name" [attr.aria-label]="o.name" (click)="useOwn(o)"><lb-tile [value]="o.look.value" [view]="o.look.view" [w]="o.look.w * cell().w - 6" [h]="o.look.h * cell().h - 6" [hideTitle]="!!o.look.hideTitle" [stats]="o.look.stats ?? []" [color]="o.look.color" [photo]="o.photo" [whole]="!!o.look.whole" [clear]="!!o.look.clear" [title]="o.look.title" /><small [style.color]="colors().label">{{ o.name }}</small></button><button type="button" class="x" [attr.aria-label]="('LuaBuilder.Own.Remove' | translate) + ': ' + o.name" (click)="askOwn.set(o)">×</button></span> }@for (v of shelf(); track v.id) { <button type="button" [title]="state.text(v.name)" [attr.aria-label]="state.text(v.name)" (click)="add(v)"><lb-tile [value]="v.id" [view]="first(v)" [w]="first(v) === 'ring' ? 150 : 200" [h]="first(v) === 'ring' ? 150 : 112" /></button> } @empty { @if (!ownShelf().length) { <p class="hint" [style.color]="colors().label">{{ (mine() ? 'LuaBuilder.Own.Empty' : 'LuaBuilder.Build.NoHit') | translate }}</p> } }</div>
@@ -114,7 +114,7 @@ export class StepBuild {
   }
   protected useOwn(o: OwnTile): void {
     const r = addOwnTile(this.state.project()!, this.state.page()!.id, o, this.cell().h)
-    this.photoError.set(r ? null : 'TooBig'); if (r) this.place(() => r)
+    this.photoError.set(r ? [] : [{ name: o.name, why: 'TooBig' }]); if (r) this.place(() => r)
   }
   protected async dropOwn(o: OwnTile): Promise<void> { this.askOwn.set(null); this.ownError.set(!(await this.state.setOwnTiles((this.state.ownTiles() ?? []).filter((x) => x.id !== o.id)))) }
   protected readonly titleMax = TITLE_MAX
@@ -125,16 +125,17 @@ export class StepBuild {
   protected label(t: Tile): string { return t.title || t.view !== 'photo' ? t.title || this.name(t.value) : photoOf(this.state.project(), t)?.name ?? '' }
   protected readonly photoOf = photoOf
   protected readonly pageNumber = computed(() => (this.state.project()?.pages.findIndex((s) => s.id === this.state.page()?.id) ?? 0) + 1)
-  protected readonly photoError = signal<'BadFile' | 'TooBig' | null>(null)
+  protected readonly photoError = signal<readonly { readonly name: string; readonly why: 'BadFile' | 'TooBig' }[]>([])
   protected readonly askPhoto = signal<Photo | null>(null)
   protected whole(t: Tile, on: boolean): void { this.state.change((p) => setWhole(p, this.state.page()!.id, t.id, on)) }
   protected async pick(e: Event, target?: Tile): Promise<void> {
-    const el = e.target as HTMLInputElement, files = [...(el.files ?? [])], id = this.state.openId(), page = this.state.page()!.id; el.value = ''; this.photoError.set(null)
+    const el = e.target as HTMLInputElement, files = [...(el.files ?? [])], id = this.state.openId(), page = this.state.page()!.id; el.value = ''; this.photoError.set([])
+    const refuse = (name: string, why: 'BadFile' | 'TooBig') => this.photoError.update((l) => [...l, { name, why }])
     for (const file of files) {
       const r = await loadPhoto(file).catch(() => null)
       if (this.state.openId() !== id) return // inzwischen ein anderes Projekt offen
-      if (!r) { this.photoError.set('BadFile'); continue }
-      if (!photoFits(this.state.project()!, r.data)) { this.photoError.set('TooBig'); continue }
+      if (!r) { refuse(file.name, 'BadFile'); continue }
+      if (!photoFits(this.state.project()!, r.data)) { refuse(file.name, 'TooBig'); continue }
       const photo: Photo = { ...r, id: newId('f') }
       this.state.change((p) => addPhoto(p, photo))
       if (target) this.state.change((p) => setTilePhoto(p, page, target.id, photo.id)); else this.usePhoto(photo)

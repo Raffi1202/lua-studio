@@ -20,7 +20,12 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Zwischenstände | bis 20 je Projekt, zurückholen |
 | Simulation | laufende Beispielwerte, Alarme, Flugphasen, alle Displaygrössen |
 
-Fotos werden auf Displaygrösse verkleinert und im Projekt gespeichert.
+| Fotos und Ablage | |
+|---|---|
+| Eingabe | JPG, PNG und was der Browser sonst lesen kann, kein SVG |
+| Gespeichert | auf Displaygrösse verkleinert, JPEG, mit Durchsicht PNG |
+| Grenze | rund 1 MB je Bild, rund 2,2 MB je Projekt |
+| Ort | eigenes Programm: Datenordner «Lua Builder» (IndexedDB); in der Suite die Ablage der Suite |
 
 ## Starten
 

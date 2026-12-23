@@ -11,7 +11,7 @@ export interface LiveValue { readonly x: number; readonly history: readonly numb
     @for (i of items(); track $index) {
       @switch (i.t) {
         @case ('rect') { <svg:rect [attr.x]="i.x" [attr.y]="i.y" [attr.width]="i.w" [attr.height]="i.h" [attr.rx]="i.r" [attr.fill]="i.fill" [attr.fill-opacity]="i.opacity" /> }
-        @case ('image') { <svg:image [attr.x]="i.x" [attr.y]="i.y" [attr.width]="i.w" [attr.height]="i.h" [attr.href]="i.data" [attr.preserveAspectRatio]="i.whole ? 'xMidYMid meet' : 'xMidYMid slice'" /> }
+        @case ('image') { <svg:image style="clip-path: inset(0 round 6px)" [attr.x]="i.x" [attr.y]="i.y" [attr.width]="i.w" [attr.height]="i.h" [attr.href]="i.data" [attr.preserveAspectRatio]="i.whole ? 'xMidYMid meet' : 'xMidYMid slice'" /> }
         @case ('path') { <svg:path [attr.d]="i.d" fill="none" [attr.stroke]="i.stroke" [attr.stroke-width]="i.width" /> }
         @case ('text') { <svg:text [attr.x]="i.x" [attr.y]="i.y" [attr.fill]="i.fill" [attr.font-size]="i.size" [attr.text-anchor]="i.anchor">{{ i.text }}</svg:text> }
       }

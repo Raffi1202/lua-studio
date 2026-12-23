@@ -226,6 +226,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
         continue
       }
       const v = t && valueDef(t.value)
+      if (v && t.photo !== undefined && !photos.some((x) => x.id === t.photo)) dropped++ // nur der Hintergrund geht verloren
       const stats = v && Array.isArray(t.stats) && hasStats(t.value, t.view) ? STATS.filter((x) => t.stats!.includes(x)) : []
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }) || !isFree(page, t)) { dropped++; continue }
       page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
@@ -241,6 +242,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   if (link === '24+900') answers['band'] ??= link
   if (link === 'two') answers['receivers'] ??= '2'
   const colors = readColors(o.colors), screen = readScreen(o.screen), header = readHeader(o.header)
+  if (header) dropped += (o.header as readonly unknown[]).slice(0, header.length).filter((f, i) => f && !header[i]).length
   const saves: ProjectSave[] = []
   for (const s of Array.isArray(o.saves) ? o.saves : []) {
     const r = s && typeof s.id === 'string' && num(s.at) !== null ? readProject({ ...s.state, photos, saves: undefined }) : null

@@ -27,8 +27,11 @@ export class BuilderState {
 
   /** Eigene Kacheln für alle Projekte; null, wenn die Ablage das nicht kann */
   readonly ownTiles = signal<readonly OwnTile[] | null>(null)
+  /** Eigene Kacheln, die sich nicht lesen lassen; sie bleiben unverändert gespeichert */
+  readonly ownUnread = signal(0)
+  private ownRest: readonly unknown[] = []
   /** Speichert zuerst; schlägt das fehl, bleibt die Liste wie sie war */
-  async setOwnTiles(list: readonly OwnTile[]): Promise<boolean> { try { await this.store.saveTiles!(JSON.stringify(list)); this.ownTiles.set(list); return true } catch { return false } }
+  async setOwnTiles(list: readonly OwnTile[]): Promise<boolean> { try { await this.store.saveTiles!(JSON.stringify([...list, ...this.ownRest])); this.ownTiles.set(list); return true } catch { return false } }
 
   readonly project = computed(() => this.projects().find((p) => p.id === this.openId()) ?? null)
   readonly page = computed(() => { const p = this.project(); return p ? p.pages.find((s) => s.id === this.pageId()) ?? p.pages[0] : null })
@@ -63,7 +66,10 @@ export class BuilderState {
       this.dropped.set(dropped)
       this.unreadable.set(list.length - projects.length)
     } catch { this.saveError.set(true) }
-    if (this.store.loadTiles && this.store.saveTiles) try { this.ownTiles.set(readOwnTiles(JSON.parse((await this.store.loadTiles()) ?? '[]'))) } catch { this.ownTiles.set([]) }
+    if (this.store.loadTiles && this.store.saveTiles) {
+      // Unlesbar: Gruppe «Meine» bleibt zu, damit nichts überschrieben wird
+      try { const r = readOwnTiles(JSON.parse((await this.store.loadTiles()) ?? '[]')); if (!r) throw new Error(); this.ownRest = r.rest; this.ownUnread.set(r.rest.length); this.ownTiles.set(r.tiles) } catch { this.ownUnread.set(-1) }
+    }
     await this.resume()
     this.ready.set(true)
   }

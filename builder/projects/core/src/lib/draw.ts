@@ -44,15 +44,15 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const st = i.rule?.color === false ? 'ok' : levelOf(x, i.rule), color = st === 'ok' ? i.color ?? C.value : C[st], mark = st === 'ok' ? C.ok : C[st]
   const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), part = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
-  const low = h < 44, name = i.title || v.name[i.language], label = i.hideTitle ? 0 : low ? Math.max(8, h * 0.25) : Math.min(17, Math.max(11, h * 0.17))
+  const low = h < (i.view === 'bar' ? 64 : 44), name = i.title || v.name[i.language], label = i.hideTitle ? 0 : low ? Math.max(8, h * 0.25) : Math.min(17, Math.max(11, h * 0.17))
   const out: DrawItem[] = [{ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile }]
   // Hintergrundbild: abgedunkelt mit der Kachelfarbe, damit Zahl und Titel lesbar bleiben
   if (i.photo) out.push({ t: 'image', x: 0, y: 0, w, h: i.h, data: i.photo.data, whole: !!i.whole })
-  if (i.photo && !i.clear) out.push({ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile, opacity: 0.55 })
+  if (i.photo && !i.clear) out.push({ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile, opacity: 0.75 })
   const number = formatValue(v, x, i.language), unit = v.time ? '' : unitText(v, i.language), full = unit ? `${number} ${unit}` : number
   // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte und nur so viel, dass der Titel lesbar bleibt
   const head = label || 14, valueSize = fit(full, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 34 - (label ? name.length * 0.56 * 9 : 0)))), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : w - 24
-  const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + (low ? 4 : 6), text: name, size: fit(name, label, room0), fill: C.label, anchor, max: room0 })
+  const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + (low ? 2 : 6), text: name, size: fit(name, label, room0), fill: C.label, anchor, max: room0 })
 
   if (foot) {
     const line = stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, i.measured?.[s] ?? statSample(v, x, s), i.language)}`).join(' · ')
@@ -88,8 +88,13 @@ export function drawTile(i: DrawInput): DrawItem[] {
       out.push({ t: 'rect', x: cx - b / 2, y: top, w: b, h: hh, r: 5, fill: C.track }, { t: 'rect', x: cx - b / 2, y: top + hh * (1 - p), w: b, h: hh * p, r: 5, fill: mark })
       out.push({ t: 'text', x: cx, y: h - 12, text: `${Math.round(x - k * 4)}°`, size: Math.min(18, b * 0.45), fill: C.text, anchor: 'middle', max: step })
     }
+  } else if (low) {
+    // Wenig Höhe: die Zahl nutzt alles zwischen Titel und Balken (Ziffern sind rund 0,75 der Schriftgrösse hoch)
+    const bar = i.view === 'bar', bh = bar ? Math.max(4, h * 0.14) : 0, base = h - 4 - (bar ? bh + 3 : 0), s = fit(full, Math.min(64, (base - (label ? label + 6 : 3)) / 0.76), w - 34)
+    out.push({ t: 'text', x: w - 12, y: base, text: full, size: s, fill: color, anchor: 'end', max: w - 28 })
+    if (bar) out.push({ t: 'rect', x: 14, y: h - bh - 3, w: w - 26, h: bh, r: 2, fill: C.track }, { t: 'rect', x: 14, y: h - bh - 3, w: (w - 26) * part, h: bh, r: 2, fill: color })
   } else {
-    const bar = i.view === 'bar', bh = bar ? Math.max(10, h * 0.2) : 0, top = label ? label + (low ? 6 : 10) : 3, room = h - top - (bar ? bh + 12 : foot ? 0 : 4)
+    const bar = i.view === 'bar', bh = bar ? Math.max(10, h * 0.2) : 0, top = label ? label + 10 : 3, room = h - top - (bar ? bh + 12 : foot ? 0 : 4)
     const s = fit(full, Math.min(room * 0.86, 64), w - 34)
     out.push({ t: 'text', x: w - 12, y: top + room / 2 + s * 0.36, text: full, size: s, fill: color, anchor: 'end', max: w - 28 })
     if (bar) out.push({ t: 'rect', x: 14, y: h - bh - 9, w: w - 26, h: bh, r: 3, fill: C.track }, { t: 'rect', x: 14, y: h - bh - 9, w: (w - 26) * part, h: bh, r: 3, fill: color })

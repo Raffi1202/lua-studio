@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, output, signal } from '@angular/core'
 import { CdkTrapFocus } from '@angular/cdk/a11y'
 import { MatButtonModule } from '@angular/material/button'
-import { TranslatePipe } from '@ngx-translate/core'
-import { DISPLAYS, GRID, SIM_PHASES, alarmRule, colorsOf, drawTile, formatValue, forModels, headerOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type SimAlarm, type Stat } from '@lua-builder/core'
+import { TranslatePipe, TranslateService } from '@ngx-translate/core'
+import { DISPLAYS, GRID, SIM_PHASES, alarmRule, colorsOf, drawBars, drawTile, formatValue, forModels, headerOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type SimAlarm, type Stat } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ScreenBars } from './screen-bars'
 import { TileView, type LiveValue } from './tile-view'
@@ -41,6 +41,7 @@ const TINY = 9
 })
 export class Simulator {
   protected readonly state = inject(BuilderState)
+  private readonly translate = inject(TranslateService)
   readonly closed = output<void>()
   protected readonly grid = GRID
   protected readonly photoOf = photoOf
@@ -77,7 +78,8 @@ export class Simulator {
   /** Kacheln der Seite, deren Schrift auf dem gewählten Display zu klein würde */
   protected readonly tiny = computed(() => {
     const p = this.project(), c = this.layout().cell, l = this.state.language()
-    return this.page().tiles.flatMap((t) => { const v = valueDef(t.value); return v && drawTile({ value: v, view: t.view, w: t.w * c.w - 6, h: t.h * c.h - 6, x: v.sample, models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats }).some((i) => i.t === 'text' && (i.size < TINY || i.y > t.h * c.h - 6 || i.y < i.size * 0.7)) ? [t.title || v.name[l]] : [] })
+    const bars = drawBars(this.layout(), { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, page: this.index() + 1, pages: p.pages.length, now: { phase: SIM_PHASES[0][l] } }).some((i) => i.t === 'text' && i.size < TINY)
+    return [...(bars ? [this.translate.instant('LuaBuilder.Header.Title') as string] : []), ...this.page().tiles.flatMap((t) => { const v = valueDef(t.value); return v && drawTile({ value: v, view: t.view, w: t.w * c.w - 6, h: t.h * c.h - 6, x: v.sample, models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats }).some((i) => i.t === 'text' && (i.size < TINY || i.y > t.h * c.h - 6 || i.y < i.size * 0.7)) ? [t.title || v.name[l]] : [] })]
   })
 
   constructor() {

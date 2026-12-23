@@ -23,6 +23,7 @@ import { CARD_STYLES } from './styles'
   template: `
   @if (state.saveError()) { <p class="err" role="alert">{{ 'LuaBuilder.SaveError' | translate }}</p> }
   @if (state.unreadable()) { <div class="note" role="status">{{ (state.unreadable() === 1 ? 'LuaBuilder.UnreadableOne' : 'LuaBuilder.Unreadable') | translate: { count: state.unreadable() } }}</div> }
+  @if (state.ownUnread()) { <div class="note" role="status">{{ (state.ownUnread() < 0 ? 'LuaBuilder.Own.UnreadAll' : 'LuaBuilder.Own.Unread') | translate }}</div> }
   @if (state.dropped()) { <div class="note" role="status">{{ (state.dropped() === 1 ? 'LuaBuilder.DroppedOne' : 'LuaBuilder.Dropped') | translate: { count: state.dropped() } }}</div> }
   @if (state.project(); as p) {
     <div class="head"><button mat-stroked-button type="button" (click)="state.open(null)">{{ 'LuaBuilder.Projects' | translate }}</button>

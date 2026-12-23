@@ -44,9 +44,10 @@ export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'
 export function templatesFor(models: readonly ModelType[]): PageTemplate[] {
   return models.length === 0 || models.includes('free') ? [...TEMPLATES] : TEMPLATES.filter((t) => models.includes(t.model as ModelType))
 }
-/** Kacheln einer Vorlage; ohne externes Modul steht statt «Empfang 2» der aktive Empfänger */
+/** Kacheln einer Vorlage; ohne externes Modul steht statt «Empfang 2» der aktive Empfänger, bei 900 MHz der Wert dieses Bands */
 export function templateTiles(template: PageTemplate, equipment: Project['equipment'] = {}): readonly TemplateTile[] {
-  return equipment['externalModule'] === 'yes' ? template.tiles : template.tiles.map((t) => (SECOND_LINK.includes(t.value) ? { ...t, value: 'activeReceiver', view: 'status' } : t))
+  const other = equipment['band'] === '900'
+  return template.tiles.map((t) => (SECOND_LINK.includes(t.value) && equipment['externalModule'] !== 'yes' ? { ...t, value: 'activeReceiver', view: 'status' } : other && BAND[t.value] === '24' ? { ...t, value: t.value.replace('24', '900') } : t))
 }
 export function templateById(id: string): PageTemplate | undefined { return TEMPLATES.find((t) => t.id === id) }
 

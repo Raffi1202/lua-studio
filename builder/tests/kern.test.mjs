@@ -212,7 +212,7 @@ test('Fotos: Kachel und Hintergrund, Zwischenstände ohne Kopie, löschen, ungü
 })
 test('Eigene Kacheln: speichern, lesen, in anderem Projekt einsetzen, Bild nur einmal', () => {
   let p = K.addPhoto(K.newProject('x'), FOTO('f1')); const s = p.pages[0].id, a = K.addTile(p, s, 'egt', 'ring'); p = K.setTitleText(K.setTileColor(K.setTilePhoto(a.project, s, a.tileId, 'f1'), s, a.tileId, '#ff0000'), s, a.tileId, 'Heck')
-  const o = K.ownTile(p, p.pages[0].tiles[0], ' Mein EGT '); assert.equal(o.name, 'Mein EGT'); assert.deepEqual(K.readOwnTiles(JSON.parse(JSON.stringify([o, null, { id: 1 }, { ...o, look: { ...o.look, value: 'weg' } }]))), [o])
+  const o = K.ownTile(p, p.pages[0].tiles[0], ' Mein EGT '); assert.equal(o.name, 'Mein EGT'); assert.deepEqual(K.readOwnTiles(JSON.parse(JSON.stringify([o, null, { id: 1 }, { ...o, look: { ...o.look, value: 'weg' } }]))).tiles, [o]); assert.equal(K.readOwnTiles([o, { id: 1 }]).rest.length, 1); assert.equal(K.readOwnTiles({}), null)
   let q = K.newProject('y'); const z = q.pages[0].id; for (let i = 0; i < 9; i++) { const r = K.addOwnTile(q, z, o); q = r.project } assert.equal(q.photos.length, 1); assert.equal(q.pages.length, 2); assert.equal(q.pages[0].tiles.length, 8)
   const t = q.pages[0].tiles[0]; assert.deepEqual([t.title, t.color, t.photo, t.w, t.h], ['Heck', '#ff0000', q.photos[0].id, 6, 6]); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))), { project: q, dropped: 0 })
   assert.ok(JSON.stringify(K.drawTile({ value: K.valueDef('egt'), view: 'number', w: 190, h: 90, x: 600, models: [], language: 'de', title: 'Heck' })).includes('"Heck"')); assert.deepEqual(K.setTitleText(K.setTitleText(a.project, s, a.tileId, 'Q'), s, a.tileId, ' '), a.project)
@@ -221,4 +221,17 @@ test('Funkband steuert die Bibliothek; Grossjet-Vorlage stellt auf zwei Empfäng
   const w = (band) => K.libraryGroups(['electric'], band ? { band } : {}).find((g) => g.id === 'receiver').values.map((v) => v.id)
   assert.ok(w().includes('vfr24') && !w().includes('vfr900')); assert.ok(!w('900').includes('rssi24') && w('900').includes('rssi900')); assert.ok(w('24+900').includes('rssi24') && w('24+900').includes('rssi900'))
   assert.equal(K.applyTemplate(K.newProject('x'), 'jet-large').equipment.receivers, '2'); assert.equal(K.applyTemplate({ ...K.newProject('x'), equipment: { receivers: '3' } }, 'jet-large').equipment.receivers, '3')
+})
+test('Zahl und Balken zeigen ihren Wert auf jedem Display, Startgrösse und Mindestgrösse', () => {
+  let klein = 0
+  for (const d of K.DISPLAYS) for (const f of FENSTER) if (d[f.size]) { const c = K.screenLayout(f, d[f.size]).cell, basis = K.screenLayout(f).cell.h
+    for (const v of K.VALUES.filter((x) => !x.states)) for (const view of ['number', 'bar']) for (const [w, h] of [[6, Math.max(3, K.minSize({ view }, basis)[1])], K.minSize({ view }, basis)]) {
+      const t = K.drawTile({ value: v, view, w: w * c.w - 6, h: h * c.h - 6, x: v.sample, models: [], language: 'de' }).filter((i) => i.t === 'text'), wo = `${d.id} ${JSON.stringify(f)} ${v.id} ${view} ${w}x${h} ${t.map((i) => i.size.toFixed(1))}`
+      const breit = K.formatValue(v, v.sample, 'de').length + v.unit.length + 1; assert.ok(t[1].size >= 5.5 && (t[1].size >= 7.9 || w * c.w / breit < 14), wo); if (t[1].size < 9) klein++
+      for (const i of t) assert.ok(i.y <= h * c.h - 6 && i.y - i.size * 0.75 >= -1, wo) } }
+})
+test('Funkband 900: Vorlage und Vorgabe der Kopfleiste; verlorene Angaben werden gezählt', () => {
+  const p = K.applyTemplate({ ...K.newProject('x'), equipment: { band: '900' } }, 'electric-sport'); assert.ok(!p.pages[0].tiles.some((t) => /24$/.test(t.value))); assert.equal(K.headerOf(p)[3].source, 'vfr900')
+  assert.equal(K.readProject({ ...K.newProject('x'), header: [{ source: 'weg' }, null, null, { source: 'name' }] }).dropped, 1)
+  const a = K.addTile(K.newProject('x'), 's', 'egt', 'number').project; assert.equal(K.readProject({ ...a, pages: [{ ...a.pages[0], tiles: [{ ...a.pages[0].tiles[0], photo: 'weg' }] }] }).dropped, 1)
 })

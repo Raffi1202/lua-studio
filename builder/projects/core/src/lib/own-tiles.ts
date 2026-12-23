@@ -19,13 +19,18 @@ export function addOwnTile(project: Project, pageId: string, own: OwnTile, cell?
   const page = p.pages.find((s) => s.id === pageId) ?? p.pages[0]
   return withTile(p, page.id, look, findFree(page, look.view, cell, look))
 }
-/** Gespeicherte eigene Kacheln prüfen; jede wird wie eine Kachel eines Projekts gelesen */
-export function readOwnTiles(data: unknown): OwnTile[] {
-  return (Array.isArray(data) ? data : []).flatMap((o): OwnTile[] => {
-    if (!o || typeof o !== 'object' || typeof o.id !== 'string' || typeof o.name !== 'string' || !o.look || typeof o.look !== 'object') return []
-    const photos = readPhotos([o.photo]), r = readProject({ schema: 1, id: 'x', name: 'x', pages: [{ id: 's', tiles: [{ ...o.look, id: 'k', x: 0, y: 0 }] }], photos }), t = r?.project.pages[0].tiles[0]
-    if (!t || !fits(t, t)) return []
-    const { id: _, x: __, y: ___, ...look } = t
-    return [{ id: o.id, name: o.name.slice(0, 40), look, ...(look.photo && photos[0] ? { photo: photos[0] } : {}) }]
-  })
+/** Gespeicherte eigene Kacheln prüfen. Unlesbare Einträge kommen unverändert in `rest`, damit sie beim Speichern erhalten bleiben. */
+export function readOwnTiles(data: unknown): { readonly tiles: OwnTile[]; readonly rest: unknown[] } | null {
+  if (!Array.isArray(data)) return null
+  const tiles: OwnTile[] = [], rest: unknown[] = []
+  for (const o of data) { const t = readOwn(o); if (t) tiles.push(t); else rest.push(o) }
+  return { tiles, rest }
+}
+/** Wird wie eine Kachel eines Projekts gelesen */
+function readOwn(o: any): OwnTile | null {
+  if (!o || typeof o !== 'object' || typeof o.id !== 'string' || typeof o.name !== 'string' || !o.look || typeof o.look !== 'object') return null
+  const photos = readPhotos([o.photo]), r = readProject({ schema: 1, id: 'x', name: 'x', pages: [{ id: 's', tiles: [{ ...o.look, id: 'k', x: 0, y: 0 }] }], photos }), t = r?.project.pages[0].tiles[0]
+  if (!t || !fits(t, t) || r!.dropped) return null
+  const { id: _, x: __, y: ___, ...look } = t
+  return { id: o.id, name: o.name.slice(0, 40), look, ...(look.photo && photos[0] ? { photo: photos[0] } : {}) }
 }
