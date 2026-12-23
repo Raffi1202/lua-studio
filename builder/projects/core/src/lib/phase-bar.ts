@@ -94,12 +94,9 @@ export function setBarSpan(project: Project, bar: BarId, span: Span): Project {
 }
 /** Steht die Flugphasenleiste direkt darunter und ist neben der Alarmleiste Platz, teilen sie sich die oberste Zeile */
 function beside(p: Project): Project { const s = screenOf(p), a = s.phase, up = a && { ...a, y: a.y - 1 }; return up && up.y === firstRow(s) && freeFor(p, up) ? closeRows(withScreen(p, { phase: up }), a) : p }
-/** Kacheln einer Seite durch eine Vorlage ersetzen; die Flugphasenleiste kommt nach oben zur Alarmleiste, nicht mitten hinein */
+/** Kacheln durch eine Vorlage ersetzen. Es entsteht genau das Bild der Vorschau: Alarmleiste ganz, Flugphasenleiste aus. */
 export function replaceTiles(project: Project, change: (p: Project) => Project): Project {
-  const s = screenOf(project), old = s.phase; if (!old) return closeRows(change(project))
-  const base = closeRows(change(closeRows(withScreen(project, { phase: null }), old))), y = screenLayout(s).area.y
-  for (let h = old.h; h > 0; h--) { const p = insertNear(base, { ...old, h }, y); if (p) return beside(p) }
-  return base
+  return closeRows(setBarSpan(closeRows(change(showPhase(project, false))), 'alarm', { x: 0, w: GRID.columns }))
 }
 
 export const PHASES_MAX = 20, PHASE_NAME = 24

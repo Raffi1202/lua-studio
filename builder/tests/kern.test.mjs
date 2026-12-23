@@ -281,8 +281,8 @@ test('Flugphasenleiste: überall hin, höher, aus und wieder wie vorher', () => 
     const oben = K.placePhase(unten, { ...unten.screen.phase, y: K.firstRow(unten.screen) }); heil(oben); assert.ok(Math.abs(L(oben).phase.y - hoch) < 1, 'wieder oben'); assert.deepEqual(oben, p)
     let m = p; for (let n = 0; n < 12; n++) { const x = K.movePhase(m, 1); if (x === m) break; assert.ok(L(x).phase.y > L(m).phase.y); heil(x); m = x } assert.deepEqual(m, unten, 'mit der Taste bis unten')
     for (const f of [p, unten]) for (const h of [1, 3, 6, 2]) { const g = K.setPhaseHeight(f, h); heil(g); assert.equal(g.screen.phase.h, h); assert.deepEqual(K.setPhaseHeight(g, 2), f, `${t.id} ${h}`) }
-    // Vorlage wechseln: die Leiste kommt nach oben zur Alarmleiste
-    const w = K.applyTemplate(unten, K.TEMPLATES[0].id); heil(w); assert.ok(L(w).phase.y < L(w).h * 0.3)
+    // Vorlage wählen: genau das Bild der Vorschau, ohne die bisherigen Leisten
+    const w = K.applyTemplate(K.setBarSpan(unten, 'alarm', { x: 0, w: 8 }), t.id), nur = (q) => q.pages[0].tiles.map(({ id, ...k }) => k); heil(w); assert.deepEqual([nur(w), L(w)], [nur(p0), L(p0)], t.id)
   }
 })
 test('Platz neben schmalen Leisten ist für Kacheln frei', () => {
@@ -347,9 +347,9 @@ test('Leiste an jeder Stelle: jede neue Kachel überlebt das Laden oder wird gar
   for (const size of ['normal', 'compact']) for (let h = 1; h <= 6; h++) for (let y = 0; y + h <= 12; y++) { let p = K.setPhaseHeight(K.showPhase(K.setScreen(K.newProject('x'), { size }), true), h); p = { ...p, screen: { size, phase: { x: 0, w: 24, y, h } } }
     for (const [v, a] of [['cylinderMax', 'cylinders'], ['altitude', 'ring'], ['packVoltage', 'cells'], ['altitude', 'number'], ['altitude', 'curve']]) for (const r of [K.addTile(p, p.pages[0].id, v, a), K.addPreset(p, p.pages[0].id, v, { view: a, stats: [] })]) { heil(r.project); assert.equal(r.project.pages.flatMap((s) => s.tiles).length, r.tileId ? 1 : 0); if (!r.tileId) assert.equal(r.project, p) } }
 })
-test('Flugphasenleiste einschalten geht immer, auch wenn Kacheln in die oberste Zeile ragen; Vorlagenwechsel behält sie', () => {
+test('Flugphasenleiste einschalten geht immer, auch wenn Kacheln in die oberste Zeile ragen; Vorlagenwechsel nimmt sie weg', () => {
   for (const t of K.TEMPLATES) { let p = K.setBarSpan(K.applyTemplate(K.newProject('x'), t.id), 'alarm', { x: 0, w: 6 }); const s = p.pages[0], k = s.tiles.filter((x) => x.y === 0).at(-1); p = K.placeTile(p, s.id, k.id, { ...k, y: -1, h: k.h + 1 }); assert.equal(p.pages[0].tiles.find((x) => x.id === k.id).y, -1, t.id); const q = K.showPhase(p, true); heil(q); assert.ok(q.screen.phase, t.id) 
-    const w = K.applyTemplate({ ...K.setPhaseHeight(q, 6) }, K.TEMPLATES[0].id); heil(w); assert.ok(w.screen.phase) }
+    const w = K.applyTemplate({ ...K.setPhaseHeight(q, 6) }, K.TEMPLATES[0].id); heil(w); assert.equal(w.screen.phase, undefined); heil(K.showPhase(w, true)) }
   // neben die schmale Alarmleiste ablegen: ganz oben, ohne leere Zeile
   let n = K.setBarSpan(K.applyTemplate(K.newProject('x'), K.TEMPLATES[0].id), 'alarm', { x: 0, w: 12 }); n = K.placePhase(K.showPhase(n, true), { x: 12, w: 12, y: 10, h: 2 }); const oben = K.placePhase(n, { ...n.screen.phase, y: K.firstRow(n.screen) }); heil(oben); assert.equal(L(oben).phase.y, L(oben).alarm.y)
   // Kachel nach oben und zurück: keine leere Zeile bleibt
