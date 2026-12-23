@@ -141,8 +141,8 @@ function M.lauf(w, now)
   if not w.tFall and not (w.tTeleDa and now - w.tTeleDa < 3) and fuellen(w, e) then B.rev, B.neu = B.rev + 1, true end
   if B.merk then B.neu, B.tS = true, now - 999 end
   B.merk = nil
-  -- Motor im Flug wieder an: nach 10 s sichern, sonst wäre der Flug bei einem Neustart in der nächsten Minute ein neuer
-  if w.anVor and w.tele and e.t == nil then B.neu, B.tS = true, math.min(B.tS, now - SICHERN_S + 10) end
+  -- Motor im Flug wieder an: nach 30 s sichern, sonst wäre der Flug bei einem Neustart in der nächsten Minute ein neuer
+  if w.anVor and w.tele and e.t == nil then B.neu, B.tS = true, math.min(B.tS, now - SICHERN_S + 30) end
   if w.anVor and w.tele then merke(w, e) elseif w.tele and e.t then zu(e) B.neu, B.ruht = true, false end
   -- sichern, sobald der Motor aus ist oder die Telemetrie weg, sonst jede Minute
   local ruht = not w.anVor or not w.tele

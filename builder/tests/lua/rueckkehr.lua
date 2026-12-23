@@ -66,10 +66,21 @@ elseif fall == "durchhybrid" or fall == "durchturbine" then      -- tief und ohn
   HAT = fall == "durchturbine"
   if HAT then mit(escU, escI) else mit(escU, escI, mrpm, fluss) end
   W = { H.start() } lauf(40)
-  strom(40) lauf(40, 60) strom(0) lauf(8, -52) strom(40) lauf(30, 60) flug("durchgestartet", 1, 70, 0)
-  neustart() lauf(20) strom(0) lauf(10, -30) strom(40) lauf(30, 40) flug("Neustart, Gleiten, Gas", 1, 125, 0)
-  strom(0) lauf(20, -alt.x) lauf(30) strom(10) lauf(45) liste(1, 0) H.nah(W[1].fl.liste[1]["flightTime.last"], 125, 2, "Rollen zählt nicht zum alten Flug")
-  strom(40) lauf(40, 160) flug("nach dem Rollen", 2, 85, 0) H.nah(W[1].fl.liste[1]["flightTime.last"], 125, 2, "alter Eintrag")
+  strom(40) lauf(40, 60) strom(0) lauf(8, -52) strom(40) lauf(35, 60) flug("durchgestartet", 1, 75, 0)
+  neustart() lauf(20) strom(0) lauf(10, -30) strom(40) lauf(30, 40) flug("Neustart, Gleiten, Gas", 1, 130, 0)
+  strom(0) lauf(20, -alt.x) lauf(30) strom(10) lauf(45) liste(1, 0) H.nah(W[1].fl.liste[1]["flightTime.last"], 130, 2, "Rollen zählt nicht zum alten Flug")
+  strom(40) lauf(40, 160) flug("nach dem Rollen", 2, 85, 0) H.nah(W[1].fl.liste[1]["flightTime.last"], 130, 2, "alter Eintrag")
+elseif fall == "rollhybrid" or fall == "rollturbine" then        -- Rollen mit Gaspausen, unruhige Höhe und Landung nach einem Neustart in der Luft: der nächste Flug zählt
+  local an = fall == "rollhybrid" and motor or turbine
+  HAT = fall == "rollturbine"
+  if HAT then mit(escU, escI) else mit(escU, escI, mrpm, fluss) end
+  W = { H.start() } lauf(20)
+  local function rollen() for _, p in ipairs({ 3, 9 }) do strom(10) lauf(5) strom(0) lauf(p) end end
+  strom(40) lauf(60, 100) strom(0) lauf(20, -100) lauf(40) flug("Flug 1", 1, 60, 0)
+  rollen() strom(40) lauf(60, 100) strom(0) lauf(20, -100) lauf(40) flug("nach Gaspausen", 2, 70, 0) H.nah(W[1].fl.liste[1]["flightTime.last"], 60, 2, "Flug 1 bleibt")
+  rollen() an(true) lauf(60, 100) an(false) lauf(20, -100) for i = 1, 40 do alt.x = i % 2 * 2 H.lauf(W, 1, je) end alt.x = 0 flug("Antrieb 2 nach Gaspausen", 3, 70, 60)
+  strom(40) lauf(70, 100) flug("nach unruhiger Höhe", 4, 70, 0)
+  neustart() lauf(20) strom(0) lauf(20, -100) lauf(40) strom(40) lauf(60, 80) flug("Boden nach Neustart in der Luft", 5, 60, 0)
 elseif fall == "tausch" then                                     -- zwei Widgets, von Hand verkehrt herum zugewiesen: bleibt, auch wenn ein Sensor dazukommt
   local function t(p, v) return q("Temp1", 0x0400, p, UNIT_CELSIUS, v) end
   local a, b = t(8, 101), t(9, 102)

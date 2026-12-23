@@ -582,8 +582,8 @@ function M.lesen(w, now, dt)
   -- Zwei Antriebe: Springt am Boden einer an, während beide standen, beginnt vielleicht ein neuer Flug. Sicher ist es, sobald Turbine
   -- oder Verbrenner läuft oder das Modell abhebt; er zählt dann ab dem ersten Start. Rollen mit dem Elektromotor gehört noch zum alten.
   if kombi and tele then
-    if not an then w.start = nil
-    elseif not w.anVor and w.ruhe and (w.zeit or 0) > 0 then w.start = { zeit = w.zeit, lz = w.gs and w.gs.lz, flug = w.gs and w.gs.flug, t = now } end
+    if not an then if (w.ruheT or 0) >= 10 then w.start = nil end   -- kurz vom Gas beim Rollen: der erste Start gilt weiter
+    elseif not w.anVor and w.ruhe and not w.start and (w.zeit or 0) > 0 and (w.gezaehlt or (w.ruheT or 0) >= 10) then w.start = { zeit = w.zeit, lz = w.gs and w.gs.lz, flug = w.gs and w.gs.flug, t = now } end
     local v = w.start
     if v and (turbo or treibt == "gas" and w.gs.lauf or hoehe and hoehe - (w.hStart or hoehe) > 15) then
       local z, tz, tg = (w.zeit or 0) - v.zeit, turbo and (w.tu.zeit or 0) - (w.tu.vorher or 0) or 0, turbo and w.tu.gezaehlt or nil
@@ -664,8 +664,12 @@ function M.lesen(w, now, dt)
     else w.boden = not (an or (w.tu and w.tu.dreht) or (hoehe and hoehe - (w.hStart or hoehe) > 15)) end
     -- Zwei Antriebe: am Boden steht es erst, wenn 10 s lang keiner lief und die Höhe gleich blieb. Ein tiefer Überflug ohne Gas ist keine Landung.
     if kombi and (an or not (w.tu and w.tu.dreht)) then   -- die Turbine meldet sich eine Runde früher
-      if not w.boden or hoehe and math.abs(hoehe - (w.ruheH or -1e9)) > 1.5 then w.ruheT, w.ruheH = 0, hoehe else w.ruheT = (w.ruheT or 0) + min(dt, 1) end
-      w.ruhe = w.boden and w.ruheT >= 10
+      if not w.boden or hoehe and math.abs(hoehe - (w.ruheH or -1e9)) > 2.5 then w.ruheT, w.ruheH = 0, hoehe else w.ruheT = (w.ruheT or 0) + min(dt, 1) end
+      -- einmal gestanden, gilt das, bis es fliegt: auch über Rollen mit Gaspausen hinweg
+      if w.ruheT >= 10 then
+        w.ruhe = true
+        if hoehe and not gps then w.hStart = hoehe end   -- der Boden, auch nach einem Neustart in der Luft
+      elseif (w.tu and w.tu.dreht) or (w.gs and w.gs.lauf) or (hoehe and hoehe - (w.hStart or hoehe) > 15) then w.ruhe = nil end
     end
   end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
