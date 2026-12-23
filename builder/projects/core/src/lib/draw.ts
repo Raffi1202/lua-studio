@@ -1,7 +1,7 @@
 import { forModels, linkRows, rangeOf, rowHidden, tileName, valueDef } from './catalog'
 import { COLORS, readable } from './colors'
 import { drawBattery, drawCells, drawCylinders, drawLink, drawTank, type LinkRow } from './gauges'
-import type { AlarmRule, AlarmStep, Language, ModelType, Palette, Photo, Stat, Tile, ValueDef, ViewKind } from './types'
+import type { AlarmRule, AlarmStep, Language, ModelType, Palette, Photo, Stat, Tile, ValueDef, ViewKind, TilePart } from './types'
 
 /** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
 export type DrawItem =
@@ -32,9 +32,9 @@ const arc = (cx: number, cy: number, r: number, from: number, to: number) => {
 /** Schriftgrösse, mit der ein Text in die Breite passt (mittlere Zeichenbreite 0,56) */
 const fit = (text: string, size: number, width: number) => Math.min(size, width / Math.max(1, text.length * 0.56))
 
-export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly cells?: number;
+export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly cells?: number; readonly off?: Tile['off']; /** Plätze der Zellenanzeige, wenn mehr als Zellen */ readonly slots?: number;
   /** Weitere Werte einer Anzeige (siehe partsOf) mit Regel, ohne Angabe der Beispielwert */
-  readonly parts?: readonly { readonly id: string; readonly x?: number; readonly min?: number; readonly rule?: AlarmRule }[]; readonly rows?: Tile['rows'];
+  readonly parts?: readonly { readonly id: string; readonly x?: number; readonly measured?: Readonly<Record<Stat, number>>; readonly rule?: AlarmRule }[]; readonly rows?: Tile['rows'];
   readonly hideTitle?: boolean; readonly hideMark?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
   readonly title?: string; readonly photo?: Photo; readonly whole?: boolean; readonly clear?: boolean
   /** Nur im Simulator: Verlauf für die Kurve und gemessene Min/Max/Ø */
@@ -48,7 +48,8 @@ const statSample = (v: ValueDef, x: number, s: Stat) => { const y = x * { min: 0
 const LINK_PARTS = [{ id: 'vfr24' }, { id: 'rssi24' }]
 export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
-  const stats = i.stats ?? [], foot = stats.length ? Math.min(18, Math.max(13, i.h * 0.15)) : 0
+  const stats = i.stats ?? [], has = (p: TilePart) => !i.off?.includes(p), multi = i.view === 'cells' || i.view === 'cylinders', diff = multi && has('diff') && (stats.length > 0 || i.h > 96)
+  const foot = stats.length || diff ? Math.min(18, Math.max(13, i.h * (multi ? 0.1 : 0.15))) : 0
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
   const gone = (id: string) => i.view === 'link' && rowHidden(i.rows, (i.parts ?? LINK_PARTS).map((p) => p.id), id)
   const hit = gone('main') ? null : levelColor(x, i.rule, C), drawn = !['number', 'ring', 'bar', 'curve', 'status'].includes(i.view), color = hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
@@ -68,8 +69,10 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const head = label || 14, valueSize = fit(full, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 34 - (label ? name.length * 0.56 * 9 : 0)))), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : i.view === 'cells' && !slim ? w * 0.62 - 26 : w - 24
   const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + (low ? 2 : 6), text: name, size: fit(name, label, room0), fill: C.label, anchor, max: room0 })
 
+  const cylinders = Math.min(5, Math.max(1, i.cylinders ?? 2)), one = Math.max(1, i.cells ?? 6), spread = [...Array(one).keys()].map((k) => (k === 2 % one ? 0 : [0.01, 0.02, 0.01, 0.01, 0.02, 0.01, 0][k % 7]))
   if (foot) {
-    const line = stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, i.measured?.[s] ?? statSample(v, x, s), i.language)}`).join(' · ')
+    const apart = !diff ? [] : [i.view === 'cells' ? `Δ ${Math.max(...spread).toFixed(2).replace('.', i.language === 'de' ? ',' : '.')} V` : `Diff ${(cylinders - 1) * 4} °C`]
+    const line = [...apart, ...stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, i.measured?.[s] ?? statSample(v, x, s), i.language)}`)].join(' · ')
     out.push({ t: 'text', x: w / 2 + 3, y: i.h - 6, text: line, size: fit(line, foot * 0.86, w - 24), fill: C.label, anchor: 'middle', max: w - 24 })
   }
   if (i.view === 'ring') {
@@ -96,25 +99,24 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const d = [...Array(n + 1).keys()].map((k) => `${k ? 'L' : 'M'} ${(16 + ((w - 30) * k) / n).toFixed(1)} ${(bottom - (bottom - top) * wave(k)).toFixed(1)}`).join(' ')
     out.push({ t: 'path', d, stroke: color, width: 2.5 }, { t: 'text', x: w - 12, y: head + 8, text: full, size: valueSize, fill: color, anchor: 'end', max: w / 2 })
   } else if (drawn) {
-    const g = { w, h, top: label ? label + (low ? 2 : 6) : 0, part, full, color, ink: readable(color, C.tile), C, language: i.language }, state = (y: number, r?: AlarmRule) => levelColor(y, r, C) ?? C.ok
+    const g = { w, h, top: label ? label + (low ? 2 : 6) : 0, part, full, color, ink: readable(color, C.tile), C, language: i.language }, state = (y: number, r?: AlarmRule) => levelColor(y, r, C) ?? i.color ?? C.ok
     if (i.view === 'battery' || i.view === 'segments') out.push(...drawBattery(g, i.view === 'segments'))
     else if (i.view === 'tank') {
       const ml = i.parts?.[0], m = ml && valueDef(ml.id), marks = !i.rule?.below ? [] : i.rule.warns.length ? i.rule.warns.map((s) => ({ at: s.at, color: s.color ?? C.warn })) : i.rule.alarm ? [{ at: i.rule.alarm.at, color: i.rule.alarm.color ?? C.alarm }] : []
-      out.push(...drawTank(g, marks.map((m) => ({ part: (m.at - lo) / (hi - lo), color: m.color })), m && `${formatValue(m, ml.x ?? m.sample, i.language)} ${m.unit}`))
+      out.push(...drawTank(g, marks.map((m) => ({ part: (m.at - lo) / (hi - lo), color: m.color })), m && has('amount') ? `${formatValue(m, ml!.x ?? m.sample, i.language)} ${m.unit}` : undefined))
     } else if (i.view === 'cells') {
       // Einzelne Zellen gibt es erst auf der Funke; hier weichen sie wie bei einem gesunden Akku leicht ab
-      const pack = !v.id.startsWith('cell'), n = Math.max(1, i.cells ?? 6), u = pack ? i.parts?.[0]?.x ?? x / n : x, [a, b] = [3, 4.2]
-      const us = [...Array(n).keys()].map((k) => u + (k === 2 % n ? 0 : [0.01, 0.02, 0.01, 0.01, 0.02, 0.01, 0][k % 7]))
-      out.push(...drawCells({ ...g, stacked: slim }, us.map((y) => ({ u: y, part: Math.min(1, Math.max(0, (y - a) / (b - a))), color: state(y, pack ? i.parts?.[0]?.rule : i.rule) }))))
+      const pack = !v.id.startsWith('cell'), u = pack ? i.parts?.[0]?.x ?? x / one : x, [a, b] = [3, 4.2]
+      out.push(...drawCells({ ...g, stacked: slim, has }, spread.map((s) => u + s).map((y) => ({ u: y, part: Math.min(1, Math.max(0, (y - a) / (b - a))), color: state(y, pack ? i.parts?.[0]?.rule : i.rule) })), i.slots))
     } else if (i.view === 'cylinders') {
-      const n = Math.min(5, Math.max(1, i.cylinders ?? 2)), top = i.measured?.max ?? x * 1.06, share = (y: number) => Math.min(1, Math.max(0, (y - lo) / (hi - lo)))
-      out.push(...drawCylinders(g, [...Array(n).keys()].map((k) => { const y = x - k * 4, c = state(y, i.rule); return { x: y, part: share(y), max: share(top - k * 4), color: c, ink: readable(c, C.tile) } }), `Diff ${(n - 1) * 4} °C | Max ${Math.round(top)} °C`))
+      const top = i.measured?.max ?? x * 1.06, share = (y: number) => Math.min(1, Math.max(0, (y - lo) / (hi - lo)))
+      out.push(...drawCylinders(g, [...Array(cylinders).keys()].map((k) => { const y = x - k * 4, c = state(y, i.rule); return { x: y, part: share(y), max: stats.includes('max') ? share(top - k * 4) : null, color: c, ink: readable(c, C.tile) } }), has))
     } else {
       type Part = NonNullable<DrawInput['parts']>[number]
       const known: readonly Part[] = i.parts ?? LINK_PARTS, of = (id: string) => known.find((p) => p.id === id)
       const rows = linkRows(v, known.map((p) => p.id), i.language).filter((r) => !gone(r.id)).map((r): LinkRow => {
         const own = i.rows?.[r.id], p = of(r.id), d = p ? valueDef(p.id)! : v, y = p ? p.x ?? d.sample : x, side = own?.side ?? r.sides[0], rssi = of(r.id.replace('vfr', 'rssi')), rd = rssi && valueDef(rssi.id)
-        const extra = side === 'min' ? `Min ${formatValue(d, (p ? p.min : i.measured?.min) ?? statSample(d, y, 'min'), i.language)}` : side === 'rssi' && rd ? `RSSI ${formatValue(rd, rssi.x ?? rd.sample, i.language)} ${rd.unit}` : undefined
+        const m = p ? p.measured : i.measured, extra = side === 'rssi' ? (rd ? `RSSI ${formatValue(rd, rssi.x ?? rd.sample, i.language)} ${rd.unit}` : undefined) : side === 'none' ? undefined : `${STAT_NAME[side]} ${formatValue(d, m?.[side] ?? statSample(d, y, side), i.language)}`
         return { name: own?.name || r.name, part: p ? Math.min(1, Math.max(0, y / 100)) : part, text: `${formatValue(d, y, i.language)} ${d.unit}`, color: levelColor(y, p ? p.rule : i.rule, C) ?? own?.color ?? C.ok, ...(extra ? { extra } : {}) }
       })
       out.push(...drawLink(g, rows))

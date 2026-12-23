@@ -61,7 +61,7 @@ test('Jede Kachel in Mindestgrösse: alle Texte lesbar und in der Kachel, mit un
     const [w, h] = K.minSize({ view, hideTitle, stats }, cell), hh = h * cell - 6, wo = `${v.id} ${view} ${hideTitle} ${stats} ${cell}`
     const items = K.drawTile({ value: v, view, w: w * 33 - 6, h: hh, x: v.sample, models: [], language, hideTitle, stats })
     if (hideTitle) assert.ok(!items.some((i) => i.t === 'text' && i.text === v.name[language] && v.name[language] !== v.states?.[0].name[language]), wo)
-    if (stats.length) assert.ok(items.some((i) => i.t === 'text' && i.y === hh - 6 && /^(Min|Max|Ø) /.test(i.text)), wo)
+    if (stats.length) assert.ok(items.some((i) => i.t === 'text' && i.y === hh - 6 && /(^|· )(Min|Max|Ø) /.test(i.text)), wo)
     for (const i of items) if (i.t === 'text') assert.ok(i.size >= 7 && i.y <= hh && i.y - i.size * 0.75 >= 0, `${wo} ${JSON.stringify(i)}`)
     }
   }
@@ -306,7 +306,7 @@ test('Zusammengehörende Zahlen passen zusammen: Zellen, Tank, Alarme innerhalb 
   let p = K.toggleModel(K.newProject('x'), 'electric'); p = { ...p, equipment: { cells: 12, heliCells: 6 } }; const pack = K.valueDef('packVoltage'), zelle = K.valueDef('cellVoltage')
   assert.equal(K.cellCount(p, 'packVoltage'), 12); assert.equal(K.cellCount({ ...p, models: ['heli'] }, 'packVoltage'), 6); assert.ok(Math.abs(K.sampleOf(p, pack) - 12 * zelle.sample) < 1e-9)
   p = K.addTile(p, p.pages[0].id, 'packVoltage', 'cells').project; assert.ok(K.alarmValues(p).includes('cellVoltage')); const a = K.simAlarms(p).find((x) => x.value === 'cellVoltage' && x.level === 'alarm')
-  for (let t = 0; t < 60; t += 0.7) { assert.equal(K.simValue(pack, p, t, a), 12 * K.simValue(zelle, p, t, a)); const c = K.simValue(zelle, p, t), bild = JSON.stringify(K.drawTile({ value: pack, view: 'cells', w: 392, h: 200, x: 12 * c, models: p.models, language: 'de', cells: 12, parts: [{ id: 'cellVoltage', x: c, rule: K.alarmRule(p, 'cellVoltage') }] })); assert.ok(!bild.includes(K.COLORS.warn) && !bild.includes(K.COLORS.alarm)); assert.ok(bild.includes(`Min ${c.toFixed(2).replace('.', ',')} V`)) }
+  for (let t = 0; t < 60; t += 0.7) { assert.equal(K.simValue(pack, p, t, a), 12 * K.simValue(zelle, p, t, a)); const c = K.simValue(zelle, p, t), bild = JSON.stringify(K.drawTile({ value: pack, view: 'cells', w: 392, h: 200, x: 12 * c, models: p.models, language: 'de', cells: 12, parts: [{ id: 'cellVoltage', x: c, rule: K.alarmRule(p, 'cellVoltage') }] })); assert.ok(!bild.includes(K.COLORS.warn) && !bild.includes(K.COLORS.alarm)); assert.ok(bild.includes(`"${c.toFixed(2).replace('.', ',')}"`)) }
   let j = K.toggleModel(K.newProject('x'), 'jet'); j = { ...j, equipment: { jetTank: 5000 } }; for (const t of [0, 3, 9]) assert.equal(K.simValue(K.valueDef('fuelMl'), j, t), 50 * K.simValue(K.valueDef('fuelPct'), j, t))
 })
 
@@ -377,4 +377,31 @@ test('Nachprüfung: Entfernen lässt keine Zeilen zurück, Löschen schliesst Ze
   assert.equal(ring.pages[0].tiles[0].view, 'ring'); assert.deepEqual(back.pages[0].tiles[0].rows, rows)
   // Beispielwert bleibt im Bereich
   for (const at of [99, 100]) assert.equal(K.calmSample({ ...K.newProject('z'), alarms: [{ value: 'batteryPct', below: true, warns: [{ at, show: true, sound: true, speech: true, vibration: true }], alarm: null }] }, K.valueDef('batteryPct')), 100)
+})
+
+test('Zellenzahl an der Kachel: automatisch hat Platz für 8S, sonst genau die gewählten Zellen, dieselbe Angabe wie in der Ausrüstung', () => {
+  const v = K.valueDef('packVoltage'), saeulen = (p, w = 392, h = 200) => { const x = K.sampleOf(p, v), d = K.drawTile({ value: v, view: 'cells', w, h, x, models: p.models, language: 'de', cells: K.cellCount(p, v.id), slots: K.cellSlots(p, v.id), parts: [{ id: 'cellVoltage' }] }); return [d.filter((i) => i.t === 'rect' && i.fill === K.COLORS.track).length, d.filter((i) => i.t === 'text' && /^3,\d\d$/.test(i.text)).length] }
+  for (const m of ['electric', 'heli', 'free', null]) { let p = m ? K.toggleModel(K.newProject('x'), m) : K.newProject('x'); assert.deepEqual(saeulen(p), [8, 6], String(m)); assert.equal(K.chosenCells(p, 'packVoltage'), null)
+    for (const n of [1, 4, 8, 14]) { p = K.setCells(p, 'packVoltage', n); assert.deepEqual(saeulen(p), [n, n], `${m} ${n}`); assert.ok(Math.abs(K.sampleOf(p, v) - n * K.valueDef('cellVoltage').sample) < 0.01); assert.equal(K.chosenCells(p, 'cellVoltage'), n) }
+    assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))).project, p); assert.equal(K.chosenCells(K.setCells(p, 'packVoltage', null), 'packVoltage'), null) }
+  // Von der Zahl auf Zellen umschalten: volle Grösse, wenn Platz ist; sonst die kleinste
+  const z = K.addTile(K.newProject('x'), K.newProject('x').pages[0].id, 'packVoltage', 'number'), um = K.setView(z.project, z.pageId, z.tileId, 'cells').pages[0].tiles[0]; assert.deepEqual([um.w, um.h], [12, 6])
+  const eng = K.addTile(z.project, z.pageId, 'altitude', 'number').project, k = K.setView(eng, z.pageId, z.tileId, 'cells').pages[0].tiles.find((x) => x.id === z.tileId); assert.equal(k.view, 'cells'); assert.ok(k.w < 12)
+  const zwei = K.setCells(K.newProject('x'), 'pack2Voltage', 5); assert.equal(K.chosenCells(zwei, 'packVoltage'), null); assert.equal(K.setCells(zwei, 'altitude', 3), zwei)
+})
+
+test('Teile der gezeichneten Anzeigen einzeln weglassen, Zylinderzahl und Tankgrösse an der Kachel', () => {
+  const bild = (p, wert, view, t) => { const v = K.valueDef(wert); return K.drawTile({ value: v, view, w: 392, h: 230, x: K.sampleOf(p, v), models: p.models, language: 'de', off: t.off, color: t.color, cells: K.cellCount(p, wert), slots: K.cellSlots(p, wert), cylinders: K.cylinderCount(p), parts: K.partsOf(p, wert, view).map((id) => ({ id })) }) }, texte = (...a) => bild(...a).filter((i) => i.t === 'text').map((i) => i.text).join(' ')
+  for (const [m, wert, view, zeichen] of [['electric', 'packVoltage', 'cells', { total: /22,7 V/, values: /3,80 3,/, diff: /Δ/ }], ['gas', 'cylinderMax', 'cylinders', { names: /Z1/, values: /\d+ °C \D/, diff: /Diff/ }], ['jet', 'fuelPct', 'tank', { amount: /ml/ }]]) {
+    let p = K.toggleModel(K.newProject('x'), m); const r = K.addTile(p, p.pages[0].id, wert, view), t = (q) => q.pages.flatMap((s) => s.tiles)[0]; p = r.project; assert.ok(r.tileId); assert.deepEqual(K.tileParts(p, wert, view), Object.keys(zeichen))
+    for (const [teil, muster] of Object.entries(zeichen)) { const q = K.togglePart(p, r.pageId, r.tileId, teil); if (muster.source !== zeichen.values?.source || view === 'cells') { assert.match(texte(p, wert, view, t(p)), muster); assert.doesNotMatch(texte(q, wert, view, t(q)), muster, teil) } else assert.ok(texte(q, wert, view, t(q)).length < texte(p, wert, view, t(p)).length)
+      assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))), { project: q, dropped: 0 }); assert.deepEqual(K.togglePart(q, r.pageId, r.tileId, teil), p) }
+    // Alles weg: nichts ragt hinaus, nichts ist ungültig
+    let leer = p; for (const x of Object.keys(zeichen)) leer = K.togglePart(leer, r.pageId, r.tileId, x); for (const i of bild(leer, wert, view, t(leer))) for (const k of ['x', 'y', 'w', 'h', 'size']) if (k in i) assert.ok(Number.isFinite(i[k]) && (k === 'x' || k === 'y' || i[k] > 0), `${view} ${k}`)
+    assert.ok(bild(p, wert, view, { ...t(p), color: '#123456' }).some((i) => i.fill === '#123456'), view)
+  }
+  // Min/Max/Ø wie bei jeder anderen Kachel, auch je Zeile des Empfangs
+  for (const v of K.VALUES) for (const view of K.viewsFor(v)) assert.equal(K.hasStats(v.id, view), !v.states && !v.time && view !== 'link', `${v.id} ${view}`)
+  for (const s of ['min', 'max', 'avg']) assert.ok(K.linkRows(K.valueDef('linkQuality'), ['vfr24', 'rssi24'], 'de').every((x) => x.sides.includes(s)))
+  let g = K.toggleModel(K.newProject('x'), 'gas'); assert.equal(K.cylinderCount(K.setCylinders(g, 4)), 4); assert.equal(K.cylinderCount(K.setCylinders(g, 99)), 5); g = K.setTank(g, 700); assert.equal(K.tankSize(g), 700); assert.equal(Math.round(K.sampleOf(g, K.valueDef('fuelMl'))), Math.round(7 * K.valueDef('fuelPct').sample)); assert.equal(K.tankSize(K.setTank(g, 0)), 0)
 })

@@ -1,5 +1,5 @@
 import { EQUIPMENT, RECEIVER_EQUIPMENT, TEMPLATES, VALUES } from './catalog.data'
-import type { EquipmentQuestion, Language, LocalText, ModelType, PageTemplate, Project, RowSide, TemplateTile, Tile, ValueDef, ValueLimits, ViewKind } from './types'
+import type { EquipmentQuestion, Language, LocalText, ModelType, PageTemplate, Project, RowSide, TemplateTile, Tile, TilePart, ValueDef, ValueLimits, ViewKind } from './types'
 
 export const MODEL_TYPES: readonly { readonly id: ModelType; readonly name: LocalText }[] = [
   { id: 'electric', name: { de: 'Electric', en: 'Electric' } },
@@ -84,13 +84,39 @@ function answered(project: Partial<Pick<Project, 'equipment' | 'models'>> | null
   for (const id of ids) if (all || equipmentQuestions(p).some((q) => q.id === id)) { const n = Number(p.equipment[id]); if (n > 0) return n }
   return null
 }
-/** Zellenzahl laut Ausrüstung; ohne Angabe sechs wie im Beispielwert */
-export function cellCount(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): number { return Math.min(14, Math.round(answered(project, CELLS[value] ?? []) ?? 6)) }
+/** Mehr Zellen misst ein FrSky-Sensor (FLVS ADV, MLVSS) nicht */
+export const SENSOR_CELLS = 8, CELLS_MAX = 14
+/** Gewählte Zellenzahl; null = automatisch, die Funke liest sie vom Sensor */
+export function chosenCells(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): number | null { const n = answered(project, CELLS[value] ?? []); return n === null ? null : Math.min(CELLS_MAX, Math.max(1, Math.round(n))) }
+/** Zellenzahl für Beispielwerte; bei «automatisch» sechs */
+export function cellCount(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): number { return chosenCells(project, value) ?? 6 }
+/** Plätze der Zellenanzeige: bei «automatisch» so viele, wie der Sensor höchstens meldet */
+export function cellSlots(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): number { return chosenCells(project, value) ?? SENSOR_CELLS }
+/** Zellenzahl des Akkus setzen, dieselbe Angabe wie in der Ausrüstung; null = automatisch */
+export function setCells(project: Project, value: string, n: number | null): Project {
+  return CELLS[value] ? answer(project, CELLS[value], n === null ? 0 : Math.min(CELLS_MAX, Math.max(1, Math.round(n)))) : project
+}
+/** Antwort bei jeder dieser Fragen eintragen, die für die Modellart gestellt wird; ohne feste Modellart bei allen */
+function answer(project: Project, ids: readonly string[], value: string | number): Project {
+  const all = !project.models.length || project.models.includes('free'), asked = equipmentQuestions(project), equipment = { ...project.equipment }
+  for (const id of ids) if (all || asked.some((q) => q.id === id)) equipment[id] = value
+  return { ...project, equipment }
+}
+export const CYLINDERS_MAX = 5, TANK_MAX = 50000
+export function setCylinders(project: Project, n: number): Project { return answer(project, ['cylinders'], String(Math.min(CYLINDERS_MAX, Math.max(1, Math.round(n) || 1)))) }
+const TANKS = ['jetTank', 'gasTank']
+/** Tankgrösse in ml; 0 = nicht angegeben */
+export function tankSize(project: Project | null | undefined): number { return answered(project, TANKS) ?? 0 }
+export function setTank(project: Project, ml: number): Project { return answer(project, TANKS, Math.min(TANK_MAX, Math.max(0, Math.round(ml) || 0))) }
+/** Teile einer gezeichneten Anzeige, die sich einzeln weglassen lassen */
+export function tileParts(project: Pick<Project, 'equipment' | 'models'> | null | undefined, value: string, view: ViewKind): readonly TilePart[] {
+  return view === 'cells' ? ['total', 'values', 'diff'] : view === 'cylinders' ? ['names', 'values', 'diff'] : view === 'tank' && partsOf(project, value, view).length ? ['amount'] : []
+}
 /** Werte, die sich aus einem anderen ergeben, damit zusammengehörende Zahlen zusammenpassen */
 export function derivedFrom(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): { readonly from: string; readonly factor: number } | null {
   if (value === 'packVoltage' || value === 'pack2Voltage') return { from: value === 'packVoltage' ? 'cellVoltage' : 'cell2Voltage', factor: cellCount(project, value) }
   // Ohne Angabe zur Tankgrösse passt der Inhalt zum Beispielwert
-  if (value === 'fuelMl') return { from: 'fuelPct', factor: (answered(project, ['jetTank', 'gasTank']) ?? 4100) / 100 }
+  if (value === 'fuelMl') return { from: 'fuelPct', factor: (answered(project, TANKS) ?? 4100) / 100 }
   return null
 }
 /** Beispielwert der Vorschau, passend zur Ausrüstung */
@@ -106,7 +132,7 @@ export function partsOf(project: Pick<Project, 'equipment' | 'models'> | null | 
 /** Zeilen der Empfangsanzeige mit vorgegebenem Namen und dem, was rechts klein stehen kann (das erste ist die Vorgabe) */
 export function linkRows(value: ValueDef, parts: readonly string[], language: Language): readonly { readonly id: string; readonly name: string; readonly sides: readonly RowSide[] }[] {
   const names: Readonly<Record<string, string>> = { vfr24: language === 'de' ? '2,4 GHz' : '2.4 GHz', vfr900: '900 MHz', rx2SignalPct: 'RX2' }
-  return [{ id: 'main', name: value.id === 'linkQuality' ? 'LQ' : 'RX', sides: ['min', 'none'] }, ...parts.filter((p) => !p.startsWith('rssi')).map((id) => ({ id, name: names[id] ?? id, sides: (parts.includes(id.replace('vfr', 'rssi')) && id.startsWith('vfr') ? ['rssi', 'min', 'none'] : ['none', 'min']) as RowSide[] }))]
+  return [{ id: 'main', name: value.id === 'linkQuality' ? 'LQ' : 'RX', sides: ['min', 'max', 'avg', 'none'] }, ...parts.filter((p) => !p.startsWith('rssi')).map((id) => ({ id, name: names[id] ?? id, sides: (parts.includes(id.replace('vfr', 'rssi')) && id.startsWith('vfr') ? ['rssi', 'min', 'max', 'avg', 'none'] : ['none', 'min', 'max', 'avg']) as RowSide[] }))]
 }
 /** Ist diese Zeile ausgeblendet? Bliebe keine übrig (etwa nach einem Wechsel des Funkbands), sind alle zu sehen */
 export function rowHidden(rows: Tile['rows'], parts: readonly string[], id: string): boolean { return !!rows?.[id]?.hide && ['main', ...parts.filter((p) => !p.startsWith('rssi'))].some((x) => !rows[x]?.hide) }

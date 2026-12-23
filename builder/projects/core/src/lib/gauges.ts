@@ -1,5 +1,5 @@
 import type { DrawItem } from './draw'
-import type { Language, Palette } from './types'
+import type { Language, Palette, TilePart } from './types'
 
 /** Gemeinsame Angaben für die gezeichneten Anzeigen (Akku, Zellen, Tank, Zylinder, Empfang) nach dem Muster der bestehenden Luas */
 export interface GaugeInput {
@@ -54,23 +54,21 @@ export function drawBattery(g: GaugeInput, segments: boolean): DrawItem[] {
   return out
 }
 
-/** Zellen als Säulen mit Einzelwerten, oben der ganze Wert, unten Differenz und tiefste Zelle */
-export function drawCells(g: GaugeInput & { readonly stacked?: boolean }, cells: readonly { readonly u: number; readonly part: number; readonly color: string }[]): DrawItem[] {
-  const { w, h, C, language } = g, n = cells.length, num = (u: number) => (language === 'de' ? u.toFixed(2).replace('.', ',') : u.toFixed(2))
-  const head = g.stacked ? g.top + Math.min(26, h * 0.2) + 4 : Math.max(g.top + 4, Math.min(40, h * 0.24)), foot = h > 96 ? Math.min(20, Math.max(14, h * 0.1)) : 4, big = g.stacked ? fit(g.full, Math.min(26, h * 0.2), w - 24) : fit(g.full, Math.min(34, head * 0.95), g.top ? w * 0.34 : w - 24)
-  const out: DrawItem[] = [label(w - 12, head - 4, g.full, big, C.text, 'end', w * 0.6)]
-  const us = cells.map((c) => c.u), low = Math.min(...us), max = Math.max(...us)
-  if (foot > 4) {
-    const s = Math.min(13, foot * 0.8), a = `Δ ${num(max - low)} V`, b = `Min ${num(low)} V`, f = Math.min(fit(a + b, s, w - 40), s)
-    out.push(label(14, h - 6, a, f, C.label, 'start', w / 2), label(w - 12, h - 6, b, f, C.label, 'end', w / 2))
-  }
-  const y0 = head + 4, H = h - foot - y0 - 2, rows = n > 7 && H > 80 ? 2 : 1, per = Math.ceil(n / rows), step = (w - 24) / per, rh = H / rows
-  const s = fit('4,44', 15, step - 3), text = s >= 8 && rh > 34 ? s : 0, bw = Math.min(44, step * 0.62), bh = rh - (text ? text + 5 : 4)
-  cells.forEach((c, i) => {
-    const cx = 12 + step * ((i % per) + 0.5), y = y0 + Math.floor(i / per) * rh
-    out.push(rect(cx - bw / 2, y, bw, bh, C.track, 2), rect(cx - bw / 2 + 2, y + 2 + (bh - 4) * (1 - c.part), bw - 4, (bh - 4) * c.part, c.color, 1))
+/** Zellen als Säulen mit Einzelwerten, oben der ganze Wert; freie Plätze bleiben leer */
+export function drawCells(g: GaugeInput & { readonly stacked?: boolean; readonly has: (p: TilePart) => boolean }, cells: readonly { readonly u: number; readonly part: number; readonly color: string }[], slots = 0): DrawItem[] {
+  const { w, h, C, language } = g, n = Math.max(cells.length, slots), num = (u: number) => (language === 'de' ? u.toFixed(2).replace('.', ',') : u.toFixed(2))
+  // Ohne Gesamtwert bleibt oben nur der Titel
+  const total = g.has('total')
+  const head = !total ? g.top + 2 : g.stacked ? g.top + Math.min(26, h * 0.2) + 4 : Math.max(g.top + 4, Math.min(40, h * 0.24)), foot = 4, big = g.stacked ? fit(g.full, Math.min(26, h * 0.2), w - 24) : fit(g.full, Math.min(34, head * 0.95), g.top ? w * 0.34 : w - 24)
+  const out: DrawItem[] = total ? [label(w - 12, head - 4, g.full, big, C.text, 'end', w * 0.6)] : []
+  const y0 = head + 4, H = h - foot - y0 - 2, rows = n > 7 && H > 80 && (w - 24) / n < 30 ? 2 : 1, per = Math.ceil(n / rows), step = (w - 24) / per, rh = H / rows
+  const s = fit('4,44', 15, step - 3), text = g.has('values') && s >= 8 && rh > 34 ? s : 0, bw = Math.min(44, step * 0.62), bh = rh - (text ? text + 5 : 4)
+  for (let i = 0; i < n; i++) {
+    const c = cells[i], cx = 12 + step * ((i % per) + 0.5), y = y0 + Math.floor(i / per) * rh
+    out.push(rect(cx - bw / 2, y, bw, bh, C.track, 2)); if (!c) continue
+    out.push(rect(cx - bw / 2 + 2, y + 2 + (bh - 4) * (1 - c.part), bw - 4, (bh - 4) * c.part, c.color, 1))
     if (text) out.push(label(cx, y + bh + text, num(c.u), text, C.text, 'middle', step))
-  })
+  }
   return out
 }
 
@@ -86,20 +84,20 @@ export function drawTank(g: GaugeInput, reserves: readonly { readonly part: numb
 }
 
 /** Zylinder mit Zündkerze, Deckel und Kühlrippen; Füllung in der Farbe der Temperatur, weisse Marke beim Höchstwert */
-export function drawCylinders(g: GaugeInput, list: readonly { readonly x: number; readonly part: number; readonly max: number; readonly color: string; readonly ink: string }[], footer: string): DrawItem[] {
+export function drawCylinders(g: GaugeInput, list: readonly { readonly x: number; readonly part: number; readonly max: number | null; readonly color: string; readonly ink: string }[], has: (p: TilePart) => boolean): DrawItem[] {
   const { w, h, C } = g, n = list.length, y0 = g.top ? g.top + 4 : 5, H = h - y0, step = (w - 16) / n, k = Math.min(1.1, Math.max(0.4, H / 260)), out: DrawItem[] = []
-  const foot = H > 150 ? 18 : 0, name = H > 84 ? Math.min(15, Math.max(9, H * 0.075)) : 0, wide = list.map((c) => `${Math.round(c.x)} °C`), short = wide.map((t) => t.replace(' °C', '°')), longest = Math.max(...wide.map((t) => t.length)) * 0.56
-  const units = (step - 6) / longest >= Math.min(20, H * 0.13), size = Math.min(28, Math.max(10, H * 0.14), (step - 4) / (units ? longest : 4 * 0.56))
-  const plug = 9 * k, lid = 8 * k, by = y0 + name + (name ? 3 : 0) + plug + lid, bh = h - foot - size - 8 - by, bw = Math.min(62 * k * 1.1, step * 0.52), over = Math.min(9 * k, (step - bw) / 2 - 1), fin = Math.max(1, 3 * k)
+  const name = has('names') && H > 84 ? Math.min(15, Math.max(9, H * 0.075)) : 0, wide = list.map((c) => `${Math.round(c.x)} °C`), short = wide.map((t) => t.replace(' °C', '°')), longest = Math.max(...wide.map((t) => t.length)) * 0.56
+  const units = (step - 6) / longest >= Math.min(20, H * 0.13), size = has('values') ? Math.min(28, Math.max(10, H * 0.14), (step - 4) / (units ? longest : 4 * 0.56)) : 0
+  const plug = 9 * k, lid = 8 * k, by = y0 + name + (name ? 3 : 0) + plug + lid, bh = h - size - 8 - by, bw = Math.min(62 * k * 1.1, step * 0.52), over = Math.min(9 * k, (step - bw) / 2 - 1), fin = Math.max(1, 3 * k)
   list.forEach((c, i) => {
     const cx = 9 + step * (i + 0.5), l = cx - bw / 2
     if (name) out.push(label(cx, y0 + name * 0.8, `Z${i + 1}`, name, C.label, 'middle', step))
     out.push(rect(cx - 4 * k, by - lid - plug, 8 * k, plug + 1, C.label), rect(cx - bw * 0.42, by - lid, bw * 0.84, lid - 1, C.label, 3 * k))
     for (let j = 1; j <= 8; j++) out.push(rect(l - over, by + (bh * j) / 9 - fin / 2, bw + 2 * over, fin, C.label))
-    out.push(...frame(l, by, bw, bh, C, 4), rect(l + 3, by + 3 + (bh - 6) * (1 - c.part), bw - 6, (bh - 6) * c.part, c.color, 1), rect(l - 3 * k, by + 3 + (bh - 6) * (1 - c.max) - 1, bw + 6 * k, 2, C.text))
-    out.push(label(cx, by + bh + size, (units ? wide : short)[i], size, c.ink, 'middle', step))
+    out.push(...frame(l, by, bw, bh, C, 4), rect(l + 3, by + 3 + (bh - 6) * (1 - c.part), bw - 6, (bh - 6) * c.part, c.color, 1))
+    if (c.max !== null) out.push(rect(l - 3 * k, by + 3 + (bh - 6) * (1 - c.max) - 1, bw + 6 * k, 2, C.text))
+    if (size) out.push(label(cx, by + bh + size, (units ? wide : short)[i], size, c.ink, 'middle', step))
   })
-  if (foot) out.push(label(w / 2 + 2, h - 6, footer, fit(footer, 13, w - 24), C.label, 'middle', w - 24))
   return out
 }
 

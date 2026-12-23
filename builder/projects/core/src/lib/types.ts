@@ -74,8 +74,11 @@ export interface Tile extends Area {
   readonly clear?: boolean
   /** Empfangsanzeige: geänderte Zeilen, Schlüssel «main» oder die Kennung des Werts */
   readonly rows?: Readonly<Record<string, RowLook>>
+  /** Weggelassene Teile einer gezeichneten Anzeige (siehe tileParts) */
+  readonly off?: readonly TilePart[]
 }
-export type RowSide = 'none' | 'min' | 'rssi'
+export type TilePart = 'total' | 'values' | 'diff' | 'names' | 'amount'
+export type RowSide = 'none' | Stat | 'rssi'
 /** Zeile der Empfangsanzeige; ohne Angabe wie vorgegeben */
 export interface RowLook { readonly hide?: boolean; readonly name?: string; readonly color?: string; /** klein rechts */ readonly side?: RowSide }
 /** Selbst gestaltete Kachel, in allen Projekten verfügbar */

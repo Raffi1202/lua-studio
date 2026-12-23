@@ -22,7 +22,7 @@ const P: Readonly<Record<string, readonly [Topic, ViewKind, Stat?]>> = {
   battery2Pct: ['battery', 'battery'], cell2Voltage: ['battery', 'number', 'min'], pack2Voltage: ['battery', 'number', 'min'], cell3Voltage: ['battery', 'number', 'min'], pack3Voltage: ['battery', 'number', 'min'],
   rpm: ['drive', 'ring', 'max'], turbineRpm: ['drive', 'ring', 'max'], shaftRpm: ['drive', 'number', 'max'], current: ['drive', 'number', 'max'], power: ['drive', 'number', 'max'], throttle: ['drive', 'bar'], thrust: ['drive', 'number', 'max'], pump: ['drive', 'number'],
   fuelPct: ['fuel', 'tank'], fuelMl: ['fuel', 'number'], fuelFlow: ['fuel', 'number', 'max'], fuelUsed: ['fuel', 'number'], fuelPressure: ['fuel', 'number', 'min'], timeLeft: ['fuel', 'number'],
-  egt: ['heat', 'ring', 'max'], escTemp: ['heat', 'number', 'max'], cylinderMax: ['heat', 'cylinders'], cylinder1: ['heat', 'number', 'max'], cylinder2: ['heat', 'number', 'max'], cylinder3: ['heat', 'number', 'max'], cylinder4: ['heat', 'number', 'max'], cylinder5: ['heat', 'number', 'max'], cylinderDifference: ['heat', 'number', 'max'],
+  egt: ['heat', 'ring', 'max'], escTemp: ['heat', 'number', 'max'], cylinderMax: ['heat', 'cylinders', 'max'], cylinder1: ['heat', 'number', 'max'], cylinder2: ['heat', 'number', 'max'], cylinder3: ['heat', 'number', 'max'], cylinder4: ['heat', 'number', 'max'], cylinder5: ['heat', 'number', 'max'], cylinderDifference: ['heat', 'number', 'max'],
   altitude: ['flight', 'number', 'max'], altitudeMax: ['flight', 'number'], vario: ['flight', 'number', 'max'], climbAverage: ['flight', 'number'], speed: ['flight', 'number', 'max'], launchHeight: ['flight', 'number'], launchBest: ['flight', 'number'], releaseHeight: ['flight', 'number'], thermalGain: ['flight', 'number'],
   linkQuality: ['link', 'link'], signalPct: ['link', 'ring', 'min'], vfr24: ['link', 'ring', 'min'], vfr900: ['link', 'ring', 'min'], rxVfr: ['link', 'ring', 'min'], rx1SignalPct: ['link', 'ring', 'min'], rx2SignalPct: ['link', 'ring', 'min'],
   signalDb: ['link', 'number', 'min'], signal2Db: ['link', 'number', 'min'], rssi24: ['link', 'number', 'min'], rssi900: ['link', 'number', 'min'], activeReceiver: ['link', 'status'],
@@ -34,7 +34,7 @@ const ORDER = Object.keys(P)
 export function presetOf(id: string): Preset { const [topic, view, stat] = P[id] ?? ['state', 'number']; return { topic, view, stats: stat ? [stat] : [] } }
 /** Weitere fertige Kacheln desselben Werts */
 const MORE: Readonly<Record<string, readonly (readonly [ViewKind, Stat?])[]>> = {
-  batteryPct: [['segments'], ['ring']], packVoltage: [['cells']], pack2Voltage: [['cells']], fuelPct: [['ring']], cylinderMax: [['ring', 'max']], linkQuality: [['ring', 'min']], signalPct: [['link']],
+  batteryPct: [['segments'], ['ring']], packVoltage: [['cells', 'min']], pack2Voltage: [['cells', 'min']], fuelPct: [['ring']], cylinderMax: [['ring', 'max']], linkQuality: [['ring', 'min']], signalPct: [['link']],
 }
 /** Alle fertigen Kacheln eines Werts, der Vorschlag zuerst */
 export function presetsOf(id: string): Preset[] { const p = presetOf(id); return [p, ...(MORE[id] ?? []).map(([view, stat]): Preset => ({ topic: p.topic, view, stats: stat ? [stat] : [] }))] }
