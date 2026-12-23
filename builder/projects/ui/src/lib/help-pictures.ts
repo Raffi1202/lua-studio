@@ -30,7 +30,7 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
   'start:3': [fig('app-template', ['Fertige Seite anklicken', 'Click a ready-made page'])],
   'start:4': [BUILD],
   'build:library': [BUILD],
-  'tile:move': [TILE],
+  'tile:own': [TILE],
   'build:settings': [fig('app-settings', ['Öffnet die Einstellungen', 'Opens the settings'], ['Anzeige, Kopfleiste oder Farben', 'Display, top bar or colours'], ['Vollbild oder kleineres Feld', 'Full screen or smaller field'], ['Breite der Alarmleiste', 'Width of the alarm bar'], ['Striche aller Kacheln', 'Stripes of all tiles'])],
   'bar:header': [fig('app-header', ['Kopfleiste antippen', 'Click the top bar'], ['Für jeden Platz einen Wert wählen', 'Choose a value for each place'])],
   'bar:phase': [fig('app-phase', ['Ziehen verschiebt sie, an den Rändern ändert sich die Grösse', 'Drag to move it, drag the edges to resize'], ['Textgrösse', 'Text size'], ['Name und Farbe jeder Flugphase', 'Name and colour of each flight mode'])],
