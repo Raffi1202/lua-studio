@@ -247,3 +247,11 @@ test('Fertige Kacheln: jeder Wert hat Thema und passende Form, Ausrüstung filte
   assert.ok(!g('electric', {}).includes('battery2Pct') && g('electric', { batteries: '2' }).includes('battery2Pct') && g('glider', {}).includes('cell2Voltage')); assert.ok(g('gas', { cylinders: 2 }).includes('cylinder2') && !g('gas', { cylinders: 2 }).includes('cylinder3'))
   for (const f of FENSTER) { let p = K.setScreen(K.newProject('x'), f), s = p.pages[0].id; for (const v of K.VALUES) { const r = K.addPreset(p, s, v.id); p = r.project; s = r.pageId } assert.equal(p.pages.reduce((n, x) => n + x.tiles.length, 0), K.VALUES.length); assert.ok(p.pages.every((x) => !K.tooSmall(p, x).length)); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }) }
 })
+
+test('Suche findet auch Themen, Bilder nur im Zwischenstand werden erkannt', () => {
+  assert.deepEqual(K.searchShelves('temperatur').find((x) => x.id === 'heat').values.length, K.shelves(K.searchValues('')).find((x) => x.id === 'heat').values.length)
+  assert(K.searchShelves('EGT').every((x) => x.id === 'heat')); assert.deepEqual(K.searchShelves('gibtsnicht'), [])
+  const a = K.addTile(K.newProject('x'), '', K.PHOTO_VALUE, 'photo'), foto = { id: 'f1', name: 'f1', w: 2, h: 2, data: 'data:image/png;base64,AAAA' }
+  let p = K.setTilePhoto(K.addPhoto(a.project, foto), a.pageId, a.tileId, 'f1'); assert.equal(K.savedOnlyPhotos(p), false)
+  p = K.removeTile(K.saveState(p, 1), a.pageId, a.tileId); assert.equal(K.savedOnlyPhotos(p), true)
+})

@@ -25,6 +25,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Eingabe | JPG, PNG und was der Browser sonst lesen kann, kein SVG |
 | Gespeichert | auf Displaygrösse verkleinert, JPEG, mit Durchsicht PNG |
 | Grenze | rund 1 MB je Bild, rund 2,2 MB je Projekt |
+| Nicht mehr benutzte | bleiben auswählbar, bis ein neues Bild den Platz braucht; dann mit Hinweis entfernt |
 | Ort | eigenes Programm: Datenordner «Lua Builder» (IndexedDB); in der Suite die Ablage der Suite |
 
 ## Starten

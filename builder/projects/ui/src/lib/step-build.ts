@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, linkedSignal, signal, viewChild } from '@angular/core'
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { GRID, addPreset, presetOf, searchValues, shelves, PHOTO_VALUE, STATS, addPage, addPhoto, addTile, newId, photoFits, photoOf, setMark, setMarks, tidyPhotos, setWhole, TITLE_MAX, addOwnTile, ownTile, setClear, setTilePhoto, setTitleText, colorsOf, fits, hasColor, hasStats, isFree, libraryGroups, placeTile, removePage, removeTile, TILE_COLORS, screenOf, setScreen, setTileColor, setTitle, setView, toggleStat, tooSmall, valueDef, viewsFor, type Area, type ModelType, type OwnTile, type Photo, type Project, type Screen, type Stat, type Tile, type ValueDef, type ViewKind } from '@lua-builder/core'
+import { GRID, addPreset, presetOf, savedOnlyPhotos, searchShelves, shelves, PHOTO_VALUE, STATS, addPage, addPhoto, addTile, newId, photoFits, photoOf, setMark, setMarks, tidyPhotos, setWhole, TITLE_MAX, addOwnTile, ownTile, setClear, setTilePhoto, setTitleText, colorsOf, fits, hasColor, hasStats, isFree, libraryGroups, placeTile, removePage, removeTile, TILE_COLORS, screenOf, setScreen, setTileColor, setTitle, setView, toggleStat, tooSmall, valueDef, viewsFor, type Area, type ModelType, type OwnTile, type Photo, type Project, type Screen, type Stat, type Tile, type ValueDef, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ColorPanel } from './color-panel'
 import { HeaderPanel } from './header-panel'
@@ -43,7 +43,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
       @if (state.project()!.pages.length > 1) { <button type="button" class="chip push" (click)="state.page()!.tiles.length ? askDrop.set(true) : dropPage()">{{ 'LuaBuilder.Build.RemovePage' | translate }}</button> }
     </div>
     @if (askDrop()) { <div class="note" role="alert"><span>{{ (state.page()!.tiles.length === 1 ? 'LuaBuilder.Build.RemovePageAskOne' : 'LuaBuilder.Build.RemovePageAsk') | translate: { count: state.page()!.tiles.length } }}</span><button mat-flat-button type="button" (click)="dropPage()">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="askDrop.set(false)">{{ 'LuaBuilder.No' | translate }}</button></div> }
-    <div class="bar"><button type="button" class="chip" [class.on]="screenSet().size === 'normal'" [attr.aria-pressed]="screenSet().size === 'normal'" (click)="change({ size: 'normal' })">{{ 'LuaBuilder.Build.Normal' | translate }}</button><button type="button" class="chip" [class.on]="screenSet().size === 'compact'" [attr.aria-pressed]="screenSet().size === 'compact'" (click)="change({ size: 'compact' })">{{ 'LuaBuilder.Build.Compact' | translate }}</button>
+    <div class="bar"><button type="button" class="chip" [class.on]="screenSet().size === 'normal'" [attr.aria-pressed]="screenSet().size === 'normal'" [title]="'LuaBuilder.Build.NormalHint' | translate" (click)="change({ size: 'normal' })">{{ 'LuaBuilder.Build.Normal' | translate }}</button><button type="button" class="chip" [class.on]="screenSet().size === 'compact'" [attr.aria-pressed]="screenSet().size === 'compact'" (click)="change({ size: 'compact' })">{{ 'LuaBuilder.Build.Compact' | translate }}</button>
       <button type="button" class="chip gap" [class.on]="screenSet().alarmBar" [attr.aria-pressed]="screenSet().alarmBar" (click)="change({ alarmBar: !screenSet().alarmBar })">{{ 'LuaBuilder.Build.AlarmBar' | translate }}</button><button type="button" class="chip" [class.on]="screenSet().phaseBar" [attr.aria-pressed]="screenSet().phaseBar" (click)="change({ phaseBar: !screenSet().phaseBar })">{{ 'LuaBuilder.Build.PhaseBar' | translate }}</button><button type="button" class="chip" [class.on]="!state.project()!.hideMarks" [attr.aria-pressed]="!state.project()!.hideMarks" [title]="'LuaBuilder.Build.MarksHint' | translate" (click)="marks()">{{ 'LuaBuilder.Build.Marks' | translate }}</button>
       <span class="tools"><button type="button" class="chip" [class.on]="panel() === 'header'" [attr.aria-expanded]="panel() === 'header'" (click)="toggle('header')">{{ 'LuaBuilder.Header.Title' | translate }} …</button><button type="button" class="chip" [class.on]="panel() === 'colors'" [attr.aria-expanded]="panel() === 'colors'" (click)="toggle('colors')">{{ 'LuaBuilder.Colors.Title' | translate }} …</button></span></div>
     <div class="display" [style.aspect-ratio]="state.layout().w / state.layout().h" [style.background-color]="colors().background"><lb-screen-bars [layout]="state.layout()" [title]="state.project()!.name" [colors]="colors()" [page]="pageNumber()" />
@@ -52,7 +52,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
       @for (t of state.page()!.tiles; track t.id) { @let a = areaOf(t);
         <div class="tile" role="button" tabindex="0" [attr.aria-label]="label(t)" [class.on]="t.id === state.tileId()" [class.drag]="drag()?.id === t.id" [class.bad]="drag()?.id === t.id && !drag()!.ok"
           [style.left.%]="a.x / grid.columns * 100" [style.top.%]="a.y / grid.rows * 100" [style.width.%]="a.w / grid.columns * 100" [style.height.%]="a.h / grid.rows * 100"
-          (pointerdown)="grab($event, t, false)" (focus)="state.tileId.set(t.id)" (keydown)="key($event, t)">
+          (pointerdown)="grab($event, t, false)" (focus)="panel() || state.tileId.set(t.id)" (keydown)="key($event, t)">
           <lb-tile [value]="t.value" [view]="t.view" [w]="a.w * cell().w - 6" [h]="a.h * cell().h - 6" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(state.project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!state.project()!.hideMarks" [hintText]="'LuaBuilder.Photo.Blank' | translate" />
           @if (t.id === state.tileId()) { <span class="corner" (pointerdown)="grab($event, t, true)"></span> }
         </div> }
@@ -73,21 +73,22 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
       @if (t.view === 'photo') { <div class="line"><span>{{ 'LuaBuilder.Photo.Label' | translate }}</span><div class="row"><label class="chip pick" [class.on]="!t.photo"><input type="file" accept="image/*" (change)="pick($event, t)" />{{ (t.photo ? 'LuaBuilder.Photo.Change' : 'LuaBuilder.Photo.Load') | translate }}</label>
         @for (f of state.project()!.photos ?? []; track f.id) { <button type="button" class="thumb" [class.on]="t.photo === f.id" [attr.aria-pressed]="t.photo === f.id" [title]="f.name" [attr.aria-label]="f.name" (click)="setPhoto(t, f.id)"><img [src]="f.data" alt="" /></button> }
         @if (t.photo) { <button type="button" class="chip" (click)="setPhoto(t, null)">{{ 'LuaBuilder.Photo.None' | translate }}</button> }</div></div>
-        @if (photoError(); as e) { <p class="hint" role="alert">{{ e.name }}: {{ 'LuaBuilder.Photo.' + e.why | translate }}</p> } }
+        @if (photoError(); as e) { @if (e.tile === t.id) { <p class="hint" role="alert">{{ e.name }}: {{ 'LuaBuilder.Photo.' + e.why | translate }}</p> } } }
       @else if (t.photo) { <div class="line"><span>{{ 'LuaBuilder.Photo.Label' | translate }}</span><div class="row"><button type="button" class="chip" [class.on]="!t.clear" [attr.aria-pressed]="!t.clear" (click)="clear(t, !t.clear)">{{ 'LuaBuilder.Photo.Dim' | translate }}</button><button type="button" class="chip" (click)="setPhoto(t, null)">{{ 'LuaBuilder.Photo.None' | translate }}</button></div></div> }
       @if (noRoom()) { <p class="hint" role="status">{{ 'LuaBuilder.Build.ViewNoRoom' | translate }}</p> }</div> }
     @else if (!panel() && state.page()!.tiles.length) { <p class="hint">{{ 'LuaBuilder.Build.Select' | translate }}</p> }
-    @switch (panel()) { @case ('header') { <lb-header-panel /> } @case ('colors') { <lb-color-panel /> } }
+    <div #settings>@switch (panel()) { @case ('header') { <lb-header-panel /> } @case ('colors') { <lb-color-panel /> } }</div>
   </div>
   <div class="lib"><div class="tabs" role="tablist">@for (x of tabs(); track x) { <button type="button" role="tab" [class.on]="tab() === x" [attr.aria-selected]="tab() === x" (click)="tab.set(x)">{{ 'LuaBuilder.' + tabName[x] | translate }}</button> }</div>
     @if (ownError()) { <p class="hint" role="alert">{{ 'LuaBuilder.Own.Full' | translate }}</p> }
-    @if (tab() === 'mine' && photoError(); as e) { <p class="hint" role="alert">{{ e.name }}: {{ 'LuaBuilder.Photo.' + e.why | translate }}</p> }
+    @if (tab() === 'mine' && photoError(); as e) { @if (!e.tile) { <p class="hint" role="alert">{{ e.name }}: {{ 'LuaBuilder.Photo.' + e.why | translate }}</p> } }
     @switch (tab()) {
       @case ('tiles') {
         <input type="search" [value]="search()" [placeholder]="'LuaBuilder.Build.Search' | translate" [attr.aria-label]="'LuaBuilder.Build.Search' | translate" (input)="search.set($any($event.target).value)" />
         @if (!search().trim()) { <div class="row">@for (g of shownGroups(); track g.id) { <button type="button" class="chip" [class.on]="g.id === group().id" [attr.aria-pressed]="g.id === group().id" (click)="groupId.set(g.id)">{{ state.text(g.name) }}</button> }@if (shownGroups().length < groups().length || more()) { <button type="button" class="chip" [attr.aria-expanded]="more()" (click)="more.set(!more())">{{ (more() ? 'LuaBuilder.Build.Less' : 'LuaBuilder.Build.More') | translate }}</button> }</div> }
-        <div class="shelf" [style.background]="colors().background">@for (x of shelf(); track x.id) { <h4 [style.color]="colors().label">{{ state.text(x.name) }}</h4>@for (v of x.values; track v.id) { @let p = preset(v.id); <button type="button" [title]="state.text(v.name)" [attr.aria-label]="state.text(v.name)" (click)="add(v)"><lb-tile [value]="v.id" [view]="p.view" [stats]="p.stats" [hideMark]="!!state.project()!.hideMarks" [w]="190" [h]="124" /></button> } } @empty { <p class="hint wide" [style.color]="colors().label">{{ 'LuaBuilder.Build.NoHit' | translate }}</p> }
-          @if (!search().trim()) { <h4 [style.color]="colors().label">{{ 'LuaBuilder.Photo.Label' | translate }}</h4><button type="button" [title]="'LuaBuilder.Photo.BlankHint' | translate" [attr.aria-label]="'LuaBuilder.Photo.BlankHint' | translate" (click)="blank()"><lb-tile value="photo" view="photo" [w]="190" [h]="124" [hintText]="'LuaBuilder.Photo.Blank' | translate" /></button> }</div> }
+        <div class="shelf" [style.background]="colors().background">@for (x of shelf(); track x.id) { <h4 [style.color]="colors().label">{{ state.text(x.name) }}</h4>@for (v of x.values; track v.id) { @let p = preset(v.id); <button type="button" [title]="state.text(v.name)" [attr.aria-label]="state.text(v.name)" (click)="add(v)"><lb-tile [value]="v.id" [view]="p.view" [stats]="p.stats" [hideMark]="!!state.project()!.hideMarks" [w]="190" [h]="124" /></button> } }
+          @if (!shelf().length && !blankHit()) { <p class="hint wide" [style.color]="colors().label">{{ 'LuaBuilder.Build.NoHit' | translate }}</p> }
+          @if (blankHit()) { <h4 [style.color]="colors().label">{{ 'LuaBuilder.Photo.Label' | translate }}</h4><button type="button" [title]="'LuaBuilder.Photo.BlankHint' | translate" [attr.aria-label]="'LuaBuilder.Photo.BlankHint' | translate" (click)="blank()"><lb-tile value="photo" view="photo" [w]="190" [h]="124" [hintText]="'LuaBuilder.Photo.Blank' | translate" /></button> }</div> }
       @case ('mine') {
         @if (askOwn(); as o) { <div class="note" role="alert"><span>{{ 'LuaBuilder.Own.RemoveAsk' | translate: { name: o.name } }}</span><button mat-flat-button type="button" (click)="dropOwn(o)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="askOwn.set(null)">{{ 'LuaBuilder.No' | translate }}</button></div> }
         <div class="shelf" [style.background]="colors().background">@for (o of state.ownTiles(); track o.id) { <span class="mine"><button type="button" [title]="o.name" [attr.aria-label]="o.name" (click)="useOwn(o)"><lb-tile [value]="o.look.value" [view]="o.look.view" [w]="o.look.w * cell().w - 6" [h]="o.look.h * cell().h - 6" [hideTitle]="!!o.look.hideTitle" [stats]="o.look.stats ?? []" [color]="o.look.color" [photo]="o.photo" [whole]="!!o.look.whole" [clear]="!!o.look.clear" [title]="o.look.title" [hideMark]="!!o.look.hideMark || !!state.project()!.hideMarks" [hintText]="'LuaBuilder.Photo.Blank' | translate" /><small [style.color]="colors().label">{{ o.name }}</small></button><button type="button" class="x" [attr.aria-label]="('LuaBuilder.Own.Remove' | translate) + ': ' + o.name" (click)="askOwn.set(o)">×</button></span> } @empty { <p class="hint wide" [style.color]="colors().label">{{ 'LuaBuilder.Own.Empty' | translate }}</p> }</div> }
@@ -103,7 +104,9 @@ export class StepBuild {
   protected readonly tileColors = TILE_COLORS
   /** Einstellungen unter dem Display nur auf Wunsch; eine angeklickte Kachel löst sie ab */
   protected readonly panel = linkedSignal<string | null, 'header' | 'colors' | null>({ source: this.state.tileId, computation: (id, old) => (id ? null : old?.value ?? null) })
-  protected toggle(p: 'header' | 'colors'): void { const open = this.panel() === p; this.state.tileId.set(null); this.panel.set(open ? null : p) }
+  protected toggle(p: 'header' | 'colors'): void { const open = this.panel() === p; this.state.tileId.set(null); this.panel.set(open ? null : p); if (!open) afterNextRender(() => this.settings().nativeElement.scrollIntoView({ block: 'nearest' }), { injector: this.injector }) }
+  private readonly injector = inject(Injector)
+  private readonly settings = viewChild.required<ElementRef<HTMLElement>>('settings')
   protected change(c: Partial<Screen>): void { this.state.change((p) => setScreen(p, c)) }
   protected readonly colors = computed(() => colorsOf(this.state.project()))
   protected readonly search = signal('')
@@ -116,7 +119,9 @@ export class StepBuild {
   /** Erst die eigenen Modellarten und Receiver, der Rest auf Wunsch; bei «Alles frei» alle */
   protected readonly more = signal(false)
   protected readonly shownGroups = computed(() => { const m = this.state.project()?.models ?? []; return this.more() || !m.length || m.includes('free') ? this.groups() : this.groups().filter((g) => g.id === 'receiver' || m.includes(g.id as ModelType) || g.id === this.groupId()) })
-  protected readonly shelf = computed(() => shelves(this.search().trim() ? searchValues(this.search()) : this.group().values))
+  protected readonly shelf = computed(() => (this.search().trim() ? searchShelves(this.search()) : shelves(this.group().values)))
+  /** Leere Bildkachel: ohne Suche immer, sonst bei passendem Wort */
+  protected readonly blankHit = computed(() => { const s = this.search().trim().toLowerCase(); return ['bild', 'foto', 'leere kachel', 'picture', 'photo', 'image', 'empty tile'].some((w) => w.includes(s)) })
   protected readonly preset = presetOf
   protected readonly tab = signal<Tab>('tiles')
   protected readonly tabs = computed((): readonly Tab[] => (this.state.ownTiles() ? ['tiles', 'mine'] : ['tiles']))
@@ -129,8 +134,9 @@ export class StepBuild {
     this.ownError.set(!ok); this.naming.set(null); if (ok) this.tab.set('mine')
   }
   protected useOwn(o: OwnTile): void {
-    const r = addOwnTile(this.state.project()!, this.state.page()!.id, o, this.cell().h)
-    this.photoError.set(r ? null : { name: o.name, why: 'TooBig' }); if (r) this.place(() => r)
+    const p = this.state.project()!, page = this.state.page()!.id, full = addOwnTile(p, page, o, this.cell().h), r = full ?? addOwnTile(tidyPhotos(p), page, o, this.cell().h)
+    if (r) this.place(() => r)
+    this.photoError.set(full ? null : { tile: null, name: o.name, why: r ? 'Freed' : this.tooBig(p) })
   }
   protected async dropOwn(o: OwnTile): Promise<void> { this.askOwn.set(null); this.ownError.set(!(await this.state.setOwnTiles((this.state.ownTiles() ?? []).filter((x) => x.id !== o.id)))) }
   protected readonly titleMax = TITLE_MAX
@@ -141,7 +147,9 @@ export class StepBuild {
   protected label(t: Tile): string { return t.title || t.view !== 'photo' ? t.title || this.name(t.value) : photoOf(this.state.project(), t)?.name ?? this.state.text({ de: 'Bild', en: 'Picture' }) }
   protected readonly photoOf = photoOf
   protected readonly pageNumber = computed(() => (this.state.project()?.pages.findIndex((s) => s.id === this.state.page()?.id) ?? 0) + 1)
-  protected readonly photoError = signal<{ readonly name: string; readonly why: 'BadFile' | 'TooBig' } | null>(null)
+  protected readonly photoError = signal<{ readonly tile: string | null; readonly name: string; readonly why: 'BadFile' | 'TooBig' | 'SavedBig' | 'Freed' } | null>(null)
+  /** Halten Zwischenstände Bilder fest, hilft es nicht, eine Kachel zu leeren */
+  private tooBig(p: Project): 'TooBig' | 'SavedBig' { return savedOnlyPhotos(p) ? 'SavedBig' : 'TooBig' }
   protected mark(t: Tile): void { this.state.change((p) => setMark(p, this.state.page()!.id, t.id, !!t.hideMark)) }
   protected marks(): void { this.state.change((p) => setMarks(p, !!p.hideMarks)) }
   protected whole(t: Tile, on: boolean): void { this.state.change((p) => setWhole(p, this.state.page()!.id, t.id, on)) }
@@ -151,10 +159,14 @@ export class StepBuild {
     if (!file) return
     const r = await loadPhoto(file).catch(() => null)
     if (this.state.openId() !== id) return // inzwischen ein anderes Projekt offen
-    if (!r) { this.photoError.set({ name: file.name, why: 'BadFile' }); return }
-    const photo: Photo = { ...r, id: newId('f') }, empty = tidyPhotos(setTilePhoto(this.state.project()!, page, t.id, null)) // das bisherige Bild macht Platz
-    if (!photoFits(empty, r.data)) { this.photoError.set({ name: file.name, why: 'TooBig' }); return }
-    this.state.change(() => setTilePhoto(addPhoto(empty, photo), page, t.id, photo.id))
+    if (!r) { this.photoError.set({ tile: t.id, name: file.name, why: 'BadFile' }); return }
+    const p = this.state.project()!, now = p.pages.find((s) => s.id === page)?.tiles.find((x) => x.id === t.id); if (!now) return // Kachel inzwischen entfernt
+    const same = p.photos?.find((x) => x.data === r.data); if (same) { this.state.change((x) => setTilePhoto(x, page, t.id, same.id)); return }
+    // Erst wenn es eng wird, machen das bisherige und die nicht mehr benutzten Bilder Platz
+    const photo: Photo = { ...r, id: newId('f') }, room = photoFits(p, r.data), base = room ? p : tidyPhotos(setTilePhoto(p, page, t.id, null))
+    if (!photoFits(base, r.data)) { this.photoError.set({ tile: t.id, name: file.name, why: this.tooBig(p) }); return }
+    this.state.change(() => setWhole(setTilePhoto(addPhoto(base, photo), page, t.id, photo.id), page, t.id, !!now.whole))
+    if (!room) this.photoError.set({ tile: t.id, name: file.name, why: 'Freed' })
   }
   protected views(t: Tile): ViewKind[] { const v = valueDef(t.value); return v ? viewsFor(v) : [] }
   protected areaOf(t: Tile): Area { const d = this.drag(); return d && d.id === t.id ? d.to : t }
@@ -199,9 +211,10 @@ export class StepBuild {
   }
   protected drop(): void { const d = this.drag(); this.drag.set(null); if (d) this.state.change((p) => placeTile(p, this.state.page()!.id, d.id, d.to)) }
   protected key(e: KeyboardEvent, t: Tile): void {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.state.tileId.set(t.id); return }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.remove(t); return }
     const s = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[e.key]; if (!s) return
-    e.preventDefault()
+    e.preventDefault(); this.state.tileId.set(t.id)
     const a = this.state.page()!.tiles.find((x) => x.id === t.id) ?? t // der neueste Stand, auch bei schnellen Tasten
     this.state.change((p) => placeTile(p, this.state.page()!.id, a.id, e.shiftKey ? { x: a.x, y: a.y, w: a.w + s[0], h: a.h + s[1] } : { x: a.x + s[0], y: a.y + s[1], w: a.w, h: a.h }))
   }

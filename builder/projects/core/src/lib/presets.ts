@@ -1,3 +1,5 @@
+import { searchValues } from './catalog'
+import { VALUES } from './catalog.data'
 import { findFree, minSize, startCell, withTile, type AddResult } from './project'
 import type { LocalText, Project, Stat, Tile, ValueDef, ViewKind } from './types'
 
@@ -34,6 +36,11 @@ export interface Shelf { readonly id: string; readonly name: LocalText; readonly
 export function shelves(values: readonly ValueDef[]): Shelf[] {
   const sorted = [...values].sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id))
   return TOPICS.map((t) => ({ ...t, values: sorted.filter((v) => presetOf(v.id).topic === t.id) })).filter((s) => s.values.length)
+}
+/** Suche nach dem Namen des Werts oder des Themas */
+export function searchShelves(text: string): Shelf[] {
+  const s = text.trim().toLowerCase(), topics = TOPICS.filter((t) => t.name.de.toLowerCase().includes(s) || t.name.en.toLowerCase().includes(s)).map((t) => t.id as string), found = new Set(searchValues(text))
+  return shelves(VALUES.filter((v) => found.has(v) || topics.includes(presetOf(v.id).topic)))
 }
 /** Fertige Kachel einsetzen; wird es eng, in Mindestgrösse, sonst auf eine neue Seite */
 export function addPreset(project: Project, pageId: string, value: string): AddResult {

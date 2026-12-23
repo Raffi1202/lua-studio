@@ -5,7 +5,7 @@ export async function loadPhoto(file: File): Promise<Omit<Photo, 'id'>> {
   const source = await createImageBitmap(file, { imageOrientation: 'from-image' })
   try {
     let [w, h] = photoSize(source.width, source.height), data = ''
-    const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!
+    const canvas = document.createElement('canvas'), g = canvas.getContext('2d', { willReadFrequently: true })!
     // Bilder mit Durchsicht werden als PNG gross: dann so lange verkleinern, bis die Grenze je Bild passt
     for (;;) {
       canvas.width = w; canvas.height = h

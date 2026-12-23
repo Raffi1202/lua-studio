@@ -16,7 +16,7 @@ export function photoSize(w: number, h: number): readonly [number, number] {
 }
 export function photoFits(p: Pick<Project, 'photos'>, data: string): boolean { return data.length <= PHOTO_LIMIT.one && (p.photos ?? []).reduce((n, x) => n + x.data.length, data.length) <= PHOTO_LIMIT.all }
 export function addPhoto(project: Project, photo: Photo): Project { return valid(photo) && photoFits(project, photo.data) ? { ...project, photos: [...(project.photos ?? []), photo] } : project }
-/** Bilder, die weder eine Seite noch ein Zwischenstand zeigt, brauchen keinen Platz mehr */
+/** Bilder weglassen, die weder eine Seite noch ein Zwischenstand zeigt. Nur aufrufen, wenn der Platz gebraucht wird: bis dahin bleiben sie auswählbar */
 export function tidyPhotos(project: Project): Project {
   if (!project.photos) return project
   const used = new Set([project.pages, ...(project.saves ?? []).map((s) => s.state.pages)].flatMap((l) => l.flatMap((s) => s.tiles.map((t) => t.photo))))
@@ -24,6 +24,8 @@ export function tidyPhotos(project: Project): Project {
   const { photos: _, ...rest } = project
   return left.length ? { ...rest, photos: left } : rest
 }
+/** Halten nur noch Zwischenstände ein Bild fest? */
+export function savedOnlyPhotos(project: Project): boolean { return tidyPhotos({ ...project, saves: [] }).photos?.length !== tidyPhotos(project).photos?.length }
 function valid(x: unknown): x is Photo {
   const o = x as Partial<Photo> | null, size = (n: unknown) => Number.isInteger(n) && (n as number) > 0 && (n as number) <= 4000
   return !!o && typeof o === 'object' && typeof o.id === 'string' && typeof o.name === 'string' && size(o.w) && size(o.h) && typeof o.data === 'string' && o.data.length <= PHOTO_LIMIT.one && DATA.test(o.data)
