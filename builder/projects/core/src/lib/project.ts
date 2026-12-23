@@ -22,6 +22,8 @@ export function minSize(t: Look, cell = CELL_H): readonly [number, number] {
 }
 const CELL_H = 33
 const cellOf = (p: Pick<Project, 'screen'>) => screenLayout(screenOf(p)).cell.h
+/** Höhe eines Felds im gewählten Fenster */
+export const startCell = cellOf
 /** Fenster oder Leisten ändern. Die Kacheln bleiben, wo sie sind, nur ihre Höhe in Pixeln ändert sich. */
 export function setScreen(project: Project, change: Partial<Screen>): Project { return { ...project, screen: { ...screenOf(project), ...change } } }
 /** Kacheln, die im gewählten Fenster zu niedrig sind, um gut lesbar zu sein */
@@ -96,20 +98,24 @@ export function setTitle(project: Project, pageId: string, tileId: string, show:
 export function hasColor(view: ViewKind): boolean { return view !== 'status' && view !== 'cylinders' && view !== 'photo' }
 /** Foto ganz zeigen oder die Kachel füllen */
 export function setWhole(project: Project, pageId: string, tileId: string, whole: boolean): Project { return decorate(project, pageId, tileId, { whole }) }
-/** Bild einer Kachel setzen oder wegnehmen; eine reine Fotokachel behält immer eines */
+/** Bild einer Kachel setzen oder wegnehmen */
 export function setTilePhoto(project: Project, pageId: string, tileId: string, photo: string | null): Project {
+  // Ohne Bild ist eine Fotokachel leer
   if (photo !== null && !project.photos?.some((x) => x.id === photo)) return project
   return decorate(project, pageId, tileId, photo === null ? { photo: undefined, whole: false, clear: false } : { photo })
 }
 export function setClear(project: Project, pageId: string, tileId: string, clear: boolean): Project { return decorate(project, pageId, tileId, { clear }) }
+/** Farbiger Strich am Rand: für eine Kachel oder, mit setMarks, für alle */
+export function setMark(project: Project, pageId: string, tileId: string, show: boolean): Project { return decorate(project, pageId, tileId, { hideMark: !show }) }
+export function setMarks(project: Project, show: boolean): Project { const { hideMarks: _, ...rest } = project; return show ? rest : { ...rest, hideMarks: true } }
 export const TITLE_MAX = 24
 export function setTitleText(project: Project, pageId: string, tileId: string, title: string): Project { return decorate(project, pageId, tileId, { title: title.trim() ? title.slice(0, TITLE_MAX) : undefined }) }
 /** Angaben ohne Einfluss auf die Grösse. Leere Angaben verschwinden, damit «aus und wieder ein» denselben Stand ergibt. */
-function decorate(project: Project, pageId: string, tileId: string, change: Partial<Pick<Tile, 'photo' | 'whole' | 'clear' | 'title'>>): Project {
+function decorate(project: Project, pageId: string, tileId: string, change: Partial<Pick<Tile, 'photo' | 'whole' | 'clear' | 'title' | 'hideMark'>>): Project {
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => {
-    if (t.id !== tileId || (t.view === 'photo' && 'photo' in change && !change.photo)) return t
-    const { photo, whole, clear, title, ...rest } = { ...t, ...change }
-    return { ...rest, ...(photo ? { photo } : {}), ...(whole ? { whole } : {}), ...(clear ? { clear } : {}), ...(title ? { title } : {}) }
+    if (t.id !== tileId) return t
+    const { photo, whole, clear, title, hideMark, ...rest } = { ...t, ...change }
+    return { ...rest, ...(photo ? { photo } : {}), ...(whole ? { whole } : {}), ...(clear ? { clear } : {}), ...(title ? { title } : {}), ...(hideMark ? { hideMark } : {}) }
   }) }))
 }
 /** Eigene Farbe einer Kachel; null = wieder die Farbe des ganzen Luas */
@@ -221,15 +227,17 @@ export function readProject(data: unknown): { project: Project; dropped: number 
     let page: Page = { id: s.id, name: typeof s.name === 'string' ? s.name : '', tiles: [] }
     for (const t of s.tiles) {
       if (t && t.view === 'photo') {
-        if (typeof t.id !== 'string' || !photos.some((x) => x.id === t.photo) || !fits(t, { view: 'photo' }) || !isFree(page, t)) { dropped++; continue }
-        page = { ...page, tiles: [...page.tiles, { id: t.id, value: PHOTO_VALUE, view: 'photo', x: t.x, y: t.y, w: t.w, h: t.h, photo: t.photo!, ...(t.whole === true ? { whole: true } : {}) }] }
+        if (typeof t.id !== 'string' || !fits(t, { view: 'photo' }) || !isFree(page, t)) { dropped++; continue }
+        const known = photos.some((x) => x.id === t.photo)
+        if (t.photo !== undefined && !known) dropped++ // die Kachel bleibt, leer
+        page = { ...page, tiles: [...page.tiles, { id: t.id, value: PHOTO_VALUE, view: 'photo', x: t.x, y: t.y, w: t.w, h: t.h, ...(known ? { photo: t.photo! } : {}), ...(t.whole === true ? { whole: true } : {}) }] }
         continue
       }
       const v = t && valueDef(t.value)
       if (v && t.photo !== undefined && !photos.some((x) => x.id === t.photo)) dropped++ // nur der Hintergrund geht verloren
       const stats = v && Array.isArray(t.stats) && hasStats(t.value, t.view) ? STATS.filter((x) => t.stats!.includes(x)) : []
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }) || !isFree(page, t)) { dropped++; continue }
-      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
+      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
     }
     pages.push(page)
   }
@@ -249,7 +257,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
     if (r) { saves.push({ id: s.id, at: s.at, state: { ...stateOf(r.project), id: o.id } }); dropped += r.dropped } else dropped++
   }
   return {
-    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) },
+    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) },
     dropped,
   }
 }

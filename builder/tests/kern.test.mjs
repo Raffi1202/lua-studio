@@ -201,14 +201,19 @@ test('Kopfleiste: alle Belegungen passen ins Display, Balken nur bei Messwerten,
   const b = (x) => JSON.stringify(K.drawHeader({ ...KOPF('x', [null, null, null, { source: 'radioVoltage', bar: true }]), w: 800, h: 44, live: () => x })); assert.ok(b(8).includes(K.COLORS.ok)); assert.ok(b(6.6).includes(K.COLORS.alarm))
 })
 const FOTO = (id, data = 'data:image/png;base64,iVBORw0KGgo=') => ({ id, name: 'Bild ' + id, w: 400, h: 300, data })
-test('Fotos: Kachel und Hintergrund, Zwischenstände ohne Kopie, löschen, ungültige fallen weg', () => {
-  let p = K.addPhoto(K.newProject('x'), FOTO('f1')); const s = p.pages[0].id; const a = K.addTile(p, s, 'photo', 'photo', 'f1'), b = K.addTile(a.project, s, 'egt', 'number'); p = K.setTilePhoto(b.project, s, b.tileId, 'f1')
-  assert.equal(K.setTilePhoto(p, s, a.tileId, null).pages[0].tiles[0].photo, 'f1'); assert.equal(K.setTilePhoto(p, s, b.tileId, 'nein'), p); assert.deepEqual(K.setTilePhoto(K.setClear(p, s, b.tileId, true), s, b.tileId, null), b.project)
+test('Bild: leere Kachel, laden, wegnehmen, Zwischenstände ohne Kopie, Unbenutztes fällt weg, Ungültiges auch', () => {
+  let p = K.newProject('x'); const s = p.pages[0].id, a = K.addTile(p, s, 'photo', 'photo'); p = a.project; assert.equal(p.pages[0].tiles[0].photo, undefined); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 })
+  p = K.setTilePhoto(K.addPhoto(p, FOTO('f1')), s, a.tileId, 'f1'); assert.equal(K.tidyPhotos(p), p); assert.equal(K.setTilePhoto(p, s, a.tileId, 'nein'), p); assert.deepEqual(K.tidyPhotos(K.setTilePhoto(p, s, a.tileId, null)), a.project)
   p = K.saveState(p, 1); assert.ok(!JSON.stringify(p.saves).includes('base64')); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 })
-  assert.deepEqual(K.restoreState(K.removeTile(p, s, a.tileId), p.saves[0].id, 2).photos, p.photos)
-  const w = K.removePhoto(p, 'f1'); assert.equal(w.photos, undefined); assert.equal(w.pages[0].tiles.length, 1); assert.equal(w.pages[0].tiles[0].photo, undefined); assert.equal(w.saves[0].state.pages[0].tiles.length, 1); assert.equal(K.readProject(JSON.parse(JSON.stringify(w))).dropped, 0)
+  const w = K.tidyPhotos(K.removeTile(p, s, a.tileId)); assert.deepEqual(w.photos, p.photos); assert.deepEqual(K.restoreState(w, p.saves[0].id, 2).pages, p.pages); assert.equal(K.tidyPhotos(K.removeSave(w, p.saves[0].id)).photos, undefined)
+  const v = K.readProject({ ...p, photos: [], saves: [] }); assert.equal(v.dropped, 1); assert.equal(v.project.pages[0].tiles.length, 1)
   for (const data of ['https://x.y/z.png', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,"><script>']) { assert.equal(K.addPhoto(w, FOTO('f2', data)), w); assert.equal(K.readPhotos([FOTO('f2', data)]).length, 0) }
   assert.deepEqual(K.photoSize(4000, 3000), [800, 600]); assert.deepEqual(K.photoSize(300, 200), [300, 200]); assert.ok(Math.max(...K.photoSize(9000, 1000)) <= 1000); assert.equal(K.tooSmall(p, p.pages[0]).length, 0); assert.deepEqual(K.alarmValues(a.project), [])
+})
+test('Strich am Rand: je Kachel und für alle, aus und wieder ein ergibt denselben Stand', () => {
+  const p = K.newProject('x'), s = p.pages[0].id, a = K.addTile(p, s, 'egt', 'ring'), q = K.setMarks(K.setMark(a.project, s, a.tileId, false), false)
+  assert.equal(q.hideMarks, true); assert.equal(q.pages[0].tiles[0].hideMark, true); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))), { project: q, dropped: 0 }); assert.deepEqual(K.setMarks(K.setMark(q, s, a.tileId, true), true), a.project)
+  for (const v of K.VALUES) for (const view of K.viewsFor(v)) { const z = (hideMark) => K.drawTile({ value: v, view, w: 190, h: 124, x: v.sample, models: [], language: 'de', hideMark }).length; assert.equal(z(true), z(false) - 1, v.id + view) }
 })
 test('Eigene Kacheln: speichern, lesen, in anderem Projekt einsetzen, Bild nur einmal', () => {
   let p = K.addPhoto(K.newProject('x'), FOTO('f1')); const s = p.pages[0].id, a = K.addTile(p, s, 'egt', 'ring'); p = K.setTitleText(K.setTileColor(K.setTilePhoto(a.project, s, a.tileId, 'f1'), s, a.tileId, '#ff0000'), s, a.tileId, 'Heck')
@@ -234,4 +239,11 @@ test('Funkband 900: Vorlage und Vorgabe der Kopfleiste; verlorene Angaben werden
   const p = K.applyTemplate({ ...K.newProject('x'), equipment: { band: '900' } }, 'electric-sport'); assert.ok(!p.pages[0].tiles.some((t) => /24$/.test(t.value))); assert.equal(K.headerOf(p)[3].source, 'vfr900')
   assert.equal(K.readProject({ ...K.newProject('x'), header: [{ source: 'weg' }, null, null, { source: 'name' }] }).dropped, 1)
   const a = K.addTile(K.newProject('x'), 's', 'egt', 'number').project; assert.equal(K.readProject({ ...a, pages: [{ ...a.pages[0], tiles: [{ ...a.pages[0].tiles[0], photo: 'weg' }] }] }).dropped, 1)
+})
+test('Fertige Kacheln: jeder Wert hat Thema und passende Form, Ausrüstung filtert, Suche findet alles', () => {
+  for (const v of K.VALUES) { const p = K.presetOf(v.id); assert.ok(K.viewsFor(v).includes(p.view), v.id); if (p.stats.length) assert.ok(K.hasStats(v.id, p.view), v.id); if (v.states) assert.equal(p.view, 'status'); assert.equal(K.searchValues(v.name.de).includes(v), true) }
+  assert.equal(K.shelves(K.VALUES).flatMap((s) => s.values).length, K.VALUES.length)
+  const g = (m, e) => K.libraryGroups([m], e).find((x) => x.id === m).values.map((v) => v.id)
+  assert.ok(!g('electric', {}).includes('battery2Pct') && g('electric', { batteries: '2' }).includes('battery2Pct') && g('glider', {}).includes('cell2Voltage')); assert.ok(g('gas', { cylinders: 2 }).includes('cylinder2') && !g('gas', { cylinders: 2 }).includes('cylinder3'))
+  for (const f of FENSTER) { let p = K.setScreen(K.newProject('x'), f), s = p.pages[0].id; for (const v of K.VALUES) { const r = K.addPreset(p, s, v.id); p = r.project; s = r.pageId } assert.equal(p.pages.reduce((n, x) => n + x.tiles.length, 0), K.VALUES.length); assert.ok(p.pages.every((x) => !K.tooSmall(p, x).length)); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }) }
 })

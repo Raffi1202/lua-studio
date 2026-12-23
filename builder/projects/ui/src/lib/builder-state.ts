@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateService } from '@ngx-translate/core'
 import { map, startWith } from 'rxjs'
-import { heaviestPage, newProject, pageLoad, readOwnTiles, readProject, screenLayout, screenOf, type Language, type LocalText, type OwnTile, type Project } from '@lua-builder/core'
+import { heaviestPage, newProject, pageLoad, readOwnTiles, readProject, screenLayout, screenOf, tidyPhotos, type Language, type LocalText, type OwnTile, type Project } from '@lua-builder/core'
 import { LUA_BUILDER_STORE } from './providers'
 
 export const STEPS = ['model', 'equipment', 'template', 'build', 'alarms', 'radio'] as const
@@ -103,7 +103,7 @@ export class BuilderState {
   }
   change(f: (p: Project) => Project): void {
     const old = this.project(); if (!old) return
-    const p = f(old); if (p === old) return
+    const p = tidyPhotos(f(old)); if (p === old) return
     this.projects.update((l) => l.map((x) => (x.id === p.id ? p : x)))
     this.save(p)
   }

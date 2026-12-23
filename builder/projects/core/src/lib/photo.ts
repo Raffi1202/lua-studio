@@ -1,6 +1,6 @@
-import type { Page, Photo, Project, Tile } from './types'
+import type { Photo, Project, Tile } from './types'
 
-/** Kachel mit einem Foto: kein Messwert, `photo` nennt das Bild im Projekt */
+/** Leere Kachel für ein Bild: kein Messwert, `photo` nennt das Bild im Projekt */
 export const PHOTO_VALUE = 'photo'
 /** Grösstes sinnvolles Mass in Pixeln; mehr zeigt kein Sender mit Ethos an */
 export const PHOTO_MAX = { w: 800, h: 480, long: 1000 } as const
@@ -16,11 +16,13 @@ export function photoSize(w: number, h: number): readonly [number, number] {
 }
 export function photoFits(p: Pick<Project, 'photos'>, data: string): boolean { return data.length <= PHOTO_LIMIT.one && (p.photos ?? []).reduce((n, x) => n + x.data.length, data.length) <= PHOTO_LIMIT.all }
 export function addPhoto(project: Project, photo: Photo): Project { return valid(photo) && photoFits(project, photo.data) ? { ...project, photos: [...(project.photos ?? []), photo] } : project }
-/** Bild ganz entfernen: Fotokacheln verschwinden, andere Kacheln verlieren nur den Hintergrund (auch in den Zwischenständen) */
-export function removePhoto(project: Project, id: string): Project {
-  const strip = (pages: readonly Page[]) => pages.map((s) => (s.tiles.some((t) => t.photo === id) ? { ...s, tiles: s.tiles.flatMap((t) => { if (t.photo !== id) return [t]; const { photo: _, whole: __, clear: ___, ...rest } = t; return t.view === 'photo' ? [] : [rest] }) } : s))
-  const { photos, ...rest } = project, left = (photos ?? []).filter((x) => x.id !== id)
-  return { ...rest, pages: strip(project.pages), ...(project.saves ? { saves: project.saves.map((s) => ({ ...s, state: { ...s.state, pages: strip(s.state.pages) } })) } : {}), ...(left.length ? { photos: left } : {}) }
+/** Bilder, die weder eine Seite noch ein Zwischenstand zeigt, brauchen keinen Platz mehr */
+export function tidyPhotos(project: Project): Project {
+  if (!project.photos) return project
+  const used = new Set([project.pages, ...(project.saves ?? []).map((s) => s.state.pages)].flatMap((l) => l.flatMap((s) => s.tiles.map((t) => t.photo))))
+  const left = project.photos.filter((x) => used.has(x.id)); if (left.length === project.photos.length) return project
+  const { photos: _, ...rest } = project
+  return left.length ? { ...rest, photos: left } : rest
 }
 function valid(x: unknown): x is Photo {
   const o = x as Partial<Photo> | null, size = (n: unknown) => Number.isInteger(n) && (n as number) > 0 && (n as number) <= 4000

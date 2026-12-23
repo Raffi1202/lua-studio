@@ -56,6 +56,8 @@ export interface Tile extends Area {
   /** true = ohne Titel; die Anzeige nutzt den Platz. Fehlt die Angabe, steht der Titel da. */
   readonly hideTitle?: boolean
   readonly stats?: readonly Stat[]
+  /** true = ohne den farbigen Strich am Rand */
+  readonly hideMark?: boolean
   /** Eigene Farbe für Wert, Ring, Balken und Kurve (#rrggbb); Warnung und Alarm gehen vor */
   readonly color?: string
   readonly id: string
@@ -63,7 +65,8 @@ export interface Tile extends Area {
   readonly view: ViewKind
   /** Eigener Titel statt des Namens des Werts */
   readonly title?: string
-  /** Kennung eines Bilds im Projekt: bei view «photo» der Inhalt, sonst der Hintergrund der Kachel */
+  /** Kennung eines Bilds im Projekt. Bei view «photo» der Inhalt, ohne Angabe ist die Kachel leer. Kacheln mit Wert können aus
+   *  einer früheren Fassung ein Hintergrundbild haben. */
   readonly photo?: string
   /** Bild ganz zeigen statt die Kachel zu füllen */
   readonly whole?: boolean
@@ -123,6 +126,8 @@ export interface Project {
   readonly alarms: readonly AlarmRule[]
   /** Fehlt die Angabe: Vollbild mit Alarmleiste */
   readonly screen?: Screen
+  /** true = keine Kachel hat den farbigen Strich am Rand */
+  readonly hideMarks?: boolean
   /** Kopfleiste: links, Mitte, rechts, rechts aussen. Fehlt die Angabe: Modellname und VFR */
   readonly header?: readonly (HeaderField | null)[]
   readonly photos?: readonly Photo[]

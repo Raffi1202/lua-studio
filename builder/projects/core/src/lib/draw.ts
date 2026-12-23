@@ -28,7 +28,7 @@ const arc = (cx: number, cy: number, r: number, from: number, to: number) => {
 /** Schriftgrösse, mit der ein Text in die Breite passt (mittlere Zeichenbreite 0,56) */
 const fit = (text: string, size: number, width: number) => Math.min(size, width / Math.max(1, text.length * 0.56))
 
-export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
+export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly hideTitle?: boolean; readonly hideMark?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
   readonly title?: string; readonly photo?: Photo; readonly whole?: boolean; readonly clear?: boolean
   /** Nur im Simulator: Verlauf für die Kurve und gemessene Min/Max/Ø */
   readonly history?: readonly number[]; readonly measured?: Readonly<Record<Stat, number>> }
@@ -61,7 +61,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   if (i.view === 'ring') {
     // Aussenkante = r × 1,1; oben frei unter dem Titel, unten endet der Bogen bei r × 0,8
     const r = Math.min((w / 2 - 10) / 1.1, (h - label - 20) / 1.92), cy = label + 14 + r * 1.1, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25
-    out.push({ t: 'rect', x: 10, y: 3, w: w - 20, h: 4, r: 2, fill: mark })
+    if (!i.hideMark) out.push({ t: 'rect', x: 10, y: 3, w: w - 20, h: 4, r: 2, fill: mark })
     if (label) out.push(title('middle'))
     out.push({ t: 'path', d: arc(w / 2, cy, r, a0, a1), stroke: C.track, width: r * 0.2 })
     if (part > 0.01) out.push({ t: 'path', d: arc(w / 2, cy, r, a0, a0 + (a1 - a0) * part), stroke: color, width: r * 0.2 })
@@ -70,7 +70,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
     if (unit) out.push({ t: 'text', x: w / 2, y: cy + r * 0.72, text: unit, size: Math.max(10, r * 0.2), fill: C.label, anchor: 'middle', max: r })
     return out
   }
-  out.push({ t: 'rect', x: 4, y: 5, w: 4, h: i.h - 10, r: 2, fill: mark })
+  if (!i.hideMark) out.push({ t: 'rect', x: 4, y: 5, w: 4, h: i.h - 10, r: 2, fill: mark })
   if (label) out.push(title('start'))
   if (i.view === 'status') {
     const s0 = state?.name[i.language] ?? '–', s = fit(s0, h * 0.34, w - 30)

@@ -36,11 +36,18 @@ export class TileView {
   readonly title = input<string>()
   /** Ohne Angabe die Farben des offenen Projekts */
   readonly colors = input<Palette>()
+  readonly hideMark = input(false)
+  /** Im Editor zeigt eine leere Kachel, dass ein Bild hineinkommt */
+  readonly hintText = input('')
+  private blank(): DrawItem[] {
+    const C = this.colors() ?? colorsOf(this.state.project()), w = this.w(), h = this.h(), s = Math.min(16, h * 0.2, w / Math.max(1, this.hintText().length * 0.6)), box: DrawItem = { t: 'rect', x: 0, y: 0, w, h, r: 6, fill: C.tile }
+    return this.hintText() ? [box, { t: 'path', d: `M ${w / 2 - s} ${h * 0.4} h ${2 * s} M ${w / 2} ${h * 0.4 - s} v ${2 * s}`, stroke: C.label, width: 2.5 }, { t: 'text', x: w / 2, y: h * 0.4 + 2.4 * s, text: this.hintText(), size: s, fill: C.label, anchor: 'middle', max: w }] : [box]
+  }
   protected readonly items = computed((): DrawItem[] => {
     const photo = this.photo()
-    if (photo && this.view() === 'photo') return [{ t: 'image', x: 0, y: 0, w: this.w(), h: this.h(), data: photo.data, whole: this.whole() }]
+    if (this.view() === 'photo') return !photo ? this.blank() : [{ t: 'image', x: 0, y: 0, w: this.w(), h: this.h(), data: photo.data, whole: this.whole() }]
     const v = valueDef(this.value()), p = this.state.project()
     if (!v) return []
-    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? v.sample, history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p) })
+    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? v.sample, history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), hideMark: this.hideMark(), title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p) })
   })
 }

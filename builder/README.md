@@ -12,7 +12,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 
 | Bereich | Inhalt |
 |---|---|
-| Kacheln | verschieben, Grösse, Darstellung, Titel (auch eigener), Min/Max/Ø, eigene Farbe, Bild als Hintergrund oder reine Fotokachel |
+| Kacheln | verschieben, Grösse, Darstellung, Titel (auch eigener), Min/Max/Ø, eigene Farbe, Strich am Rand; nach Thema geordnet, dazu eine leere Kachel für ein Bild |
 | Meine | gestaltete Kachel speichern und in allen Projekten wieder einsetzen |
 | Kopfleiste | vier Plätze: Modellname, Uhrzeit, Seite, Senderakku oder ein Messwert, als Zahl oder Balken |
 | Fenster | Normal oder Kompakt, Alarmleiste und Flugphasenleiste wahlweise |
