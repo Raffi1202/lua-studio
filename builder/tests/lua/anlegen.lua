@@ -43,4 +43,15 @@ H.dateien["layouts/lb-1.lua"] = arg[3] H.liste = { rpm } w = H.start({ rpm = rpm
 H.liste = { rpm, strom, volt } H.lauf({ w }, 25) gleich(feld(w, "strom"), "Strom", "gefunden") gleich(w.D.current.x, 5, "Wert") gleich(feld(w, "uGes"), "Volt", "Spannung") gleich(w.cfg.rpm, rpm, "belegt bleibt")
 z = H.menue(w)("Strom") z.setze(nil) gleich(w.cfg.strom, nil, "von Hand geleert") H.liste[#H.liste + 1] = H.q("Temp", 0x0400, 5, UNIT_CELSIUS, 40) H.lauf({ w }, 25) gleich(feld(w, "strom"), nil, "bleibt leer") gleich(feld(w, "temp"), nil, "Regler gehört nicht zum Layout")
 H.lauf({ w }, 5) w = nil H.aus() w = H.start({ rpm = rpm }) H.lauf({ w }, 25) gleich(feld(w, "strom"), nil, "auch nach dem Neustart leer") H.menue(w)("Sensoren suchen").knopf.press() H.lauf({ w }, 20) gleich(feld(w, "strom"), "Strom", "Knopf «Suchen» füllt es wieder") fehlerlos()
+-- Von Hand gewählter Sensor: in Ethos gelöscht und neu gesucht, er sitzt wieder im selben Feld; auch nach einem Neustart dazwischen
+frisch() H.dateien["layouts/lb-1.lua"] = arg[3]
+local function satz() return H.q("Strom", 0x0200, 2, UNIT_AMPERE, 5), H.q("Strom", 0x0200, 7, UNIT_AMPERE, 9) end
+local function loeschen() for _, s in ipairs(H.liste) do s.n, s.an, s.appId = "---", false, function() return nil end end H.liste = {} end
+local s1, s2 = satz() H.liste = { s1, s2 } w = H.start() H.lauf({ w }, 25) gleich(w.cfg.strom, s1, "Suche nimmt die tiefere ID")
+H.menue(w)("Strom").setze(s2) H.lauf({ w }, 40) gleich(w.D.current.x, 9, "von Hand")
+loeschen() H.lauf({ w }, 25) gleich(w.cfg.strom, nil, "gelöscht") s1, s2 = satz() H.liste = { s1 } H.lauf({ w }, 1) H.liste = { s1, s2 } H.lauf({ w }, 30)
+gleich(w.cfg.strom, s2, "wieder der von Hand gewählte") gleich(w.D.current.x, 9, "Wert")
+loeschen() H.lauf({ w }, 70) w = nil H.aus() w = H.start({ temp = H.q("Temp", 0x0400, 5, UNIT_CELSIUS, 40) }) s1, s2 = satz() H.liste = { s1, s2 } H.lauf({ w }, 30) gleich(w.cfg.strom, s2, "auch nach dem Neustart")
+-- im Menü geleert: die Kennung ist vergessen, das Feld bleibt leer; «Suchen» nimmt danach wieder den ersten
+H.menue(w)("Strom").setze(nil) H.lauf({ w }, 5) loeschen() s1, s2 = satz() H.liste = { s1, s2 } H.lauf({ w }, 40) gleich(w.cfg.strom, nil, "geleert bleibt leer") fehlerlos()
 io.write("gut\n")

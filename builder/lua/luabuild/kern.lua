@@ -298,18 +298,36 @@ local function dreckig(w)
   w.dateiOffen = true
   if model and model.dirty then pcall(model.dirty) end
 end
+-- Feste Kennung eines Telemetriesensors: AppID, Physical ID, Teilwert, Band. Damit bekommt ein in Ethos gelöschter und neu
+-- gesuchter Sensor sein Feld zurück, auch wenn er von Hand gewählt war (suche.lua). Berechnete Sensoren haben keine AppID: nil.
+local function kennung(q)
+  local function hol(f)
+    if type(q[f]) ~= "function" then return -1 end
+    local ok, x = pcall(q[f], q)
+    return ok and type(x) == "number" and x == x and x >= 0 and x < 1e9 and floor(x) or -1
+  end
+  if CATEGORY_TELEMETRY_SENSOR and hol("category") ~= CATEGORY_TELEMETRY_SENSOR then return nil end
+  local a = hol("appId")
+  return a > 0 and string.format("%d:%d:%d:%d", a, hol("physId"), hol("subId"), hol("band")) or nil
+end
 -- In Ethos gelöschter Sensor (Name «---», keine AppID): das Feld wird leer. Fehlt nur das Signal, bleibt es. Je Runde ein Feld.
 local function geloeschtPruefen(w)
   w.iGel = (w.iGel or 0) % #GELOESCHT + 1
   local f, c = GELOESCHT[w.iGel], w.cfg
   local q = c[f]
   if q == nil or type(q.name) ~= "function" then return end
+  local ken = kennung(q)
+  if ken and w.idVor[f] ~= ken then                -- merken, welcher Sensor hier sitzt
+    w.idVor[f] = ken
+    if w.ids[f] ~= ken then w.ids[f], w.dateiOffen = ken, true end
+  end
   local okN, n = pcall(q.name, q)
   local okA, id = true, nil
   if type(q.appId) == "function" then okA, id = pcall(q.appId, q) end
   if okN and n == "---" and okA and id == nil then
     c[f] = nil
     w.nSens = nil                                  -- gleiche Sensoren neu gesucht: die Liste sieht aus wie vorher, trotzdem suchen
+    w.tFehlt, w.geloescht = os.clock() + 8, true
     if w.tu and f:find("^t%u") then w.tu.anFertig, w.tu.anN, w.tu.anOhne, w.tu.tOhne = nil, nil, nil, nil end   -- Turbinen-Sensoren wieder anlegen
     if f == "rssi" then w.rssiAuto = w.rssiAuto & ~1
     elseif f == "rssi2" then w.rssiAuto = w.rssiAuto & ~2
@@ -350,6 +368,7 @@ local function fehlendeSuchen(w, now)
   local leer = false
   for _, d in pairs(w.D) do if d.x == nil then leer = true break end end
   for _, f in ipairs(w.basis or {}) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer = true end end
+  for f in pairs(w.ids) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer = true break end end
   if not leer or not (system.getSources and CATEGORY_TELEMETRY_SENSOR) then return end
   local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
   local n = ok and type(l) == "table" and #l or 0
@@ -359,7 +378,8 @@ local function fehlendeSuchen(w, now)
     a, s = o1 and type(a) == "number" and floor(a) or 0, o2 and type(s) == "string" and s or ""
     n = (n * 33 + a + #s * 7 + (s:byte(1) or 0) + (s:byte(-1) or 0)) % 1000003
   end
-  if n > 0 and (n ~= w.nSens or w.sensL ~= w.L) then w.nSens, w.sensL, w.suche = n, w.L, "fehlt" end
+  if n > 0 and w.geloescht and n ~= w.nKand then w.nKand, w.tFehlt = n, now + 3 return end   -- Ethos sucht vielleicht noch
+  if n > 0 and (n ~= w.nSens or w.sensL ~= w.L) then w.nSens, w.sensL, w.suche, w.geloescht, w.nKand = n, w.L, "fehlt", nil, nil end
 end
 local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» und «Tank voll» gelten für alle desselben Modells
 -- Zwei Widgets im selben Modell schreiben dieselbe Datei, zählen aber je nach Layout Verschiedenes. Darum gibt es je Modell einen
@@ -875,6 +895,7 @@ function K.menue(w)
       w.autoOffen, w.rssiAuto = false, w.rssiAuto & ~bit
       for x in pairs(ALLE) do                      -- steht in der Modelldatei, gilt also für alle Widgets des Modells
         if x == w or x.pfad == w.pfad then x.leerF = x.leerF or {} x.leerF[f] = w.cfg[f] == nil or nil end
+        if w.cfg[f] == nil then w.ids[f] = nil end
       end
     end,
   })
@@ -888,10 +909,11 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
   OFFEN[ziel] = nil
   if text and F.datei(text, ziel) then text = nil end
   local da = F.lies(w, neu, text)
-  w.gelesen = {}
+  w.gelesen, w.idVor = {}, {}
   local mit, lebt = nil, {}                      -- läuft schon ein Widget dieses Modells, ist sein Stand neuer als die Datei
   for x in pairs(ALLE) do if x.pfad then lebt[x.pfad] = true mit = mit or x ~= w and x.pfad == w.pfad and x or nil end end
   for p in pairs(STAND) do if not lebt[p] then STAND[p], EREIGNIS[p] = nil, nil end end
+  if mit then w.ids = mit.ids end
   if mit then uebernehmen(w, stand(mit)) else STAND[w.pfad] = {} end
   einsteigen(w)
   for k, v in pairs(w.dauer) do w.gelesen[k], STAND[w.pfad][k] = v, v end

@@ -292,6 +292,17 @@ return function(w)
         end
       end
     end
+    -- Zuerst dieselben Sensoren wie vor dem Löschen, über die gemerkte Kennung (kern.lua), auch von Hand gewählte
+    for _, feld in ipairs(alle) do
+      local ken = c[feld] == nil and not (w.leerF and w.leerF[feld]) and w.ids and w.ids[feld]
+      for _, s in ipairs(ken and J.S or {}) do
+        if not s.vergeben and type(s.id) == "number" and ken == string.format("%d:%d:%d:%d", s.id, s.phys or -1, s.teil or -1, rufe(s.q, "band") or -1) then
+          c[feld], s.vergeben, s.turb, J.n = s.q, true, feld:find("^t%u") ~= nil, J.n + 1
+          if feld == "rssi" then J.auto = (J.auto or 0) | 1 elseif feld == "rssi2" then J.auto = (J.auto or 0) | 2 end
+          break
+        end
+      end
+    end
     local function vor(a, b)
       if a.wert ~= b.wert then return a.wert end                         -- (a) liefert gerade einen Wert
       local ia, ib = (a.id or 0) % 16, (b.id or 0) % 16

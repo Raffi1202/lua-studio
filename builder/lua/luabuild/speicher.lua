@@ -95,6 +95,7 @@ end
 function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, der noch nicht auf der Karte ist
   local c, da, eigen = { teiler = 1 }, false, nil
   w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa, w.leerF = c, {}, "", 0, nil, {}
+  w.ids = {}                                       -- Feld -> Kennung des zuletzt zugewiesenen Sensors (kern.lua)
   if storage and storage.read and not neu then
     local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
     local fmt = hol("fmt") or 0
@@ -129,6 +130,7 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
     w.layout = Z.layout or ""
     w.turbDa = Z.turb == "1" or nil
     for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
+    for _, f in ipairs(M.SENS) do w.ids[f] = (Z["i_" .. f] or ""):match("^%-?%d+:%-?%d+:%-?%d+:%-?%d+$") end
     local a = tonumber(Z.auto or "")
     if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
     for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "azU", "azR", "azC", "azT", "azZ" }) do
@@ -166,6 +168,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   table.sort(l)
   if #l > 0 then z[#z + 1] = "leer=" .. table.concat(l, ",") end
   z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
+  for _, f in ipairs(M.SENS) do if w.ids and w.ids[f] then z[#z + 1] = "i_" .. f .. "=" .. w.ids[f] end end
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
   for k, x in pairs(dauer or w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
   return table.concat(z, "\n") .. "\n"
