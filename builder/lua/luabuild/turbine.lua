@@ -336,12 +336,15 @@ function M.lesen(w, now, dt, s, setze)
   -- Laufzeit: ein neuer Lauf beginnt, wenn die Turbine nach dem Stillstand wieder dreht
   if g == 2 or g == 3 then
     t.absch = nil
-    if not t.dreht then t.dreht, t.zeit, t.gezaehlt, t.tZaehl = true, 0, nil, nil end
+    if not t.dreht then                             -- Segler: in der Luft neu gestartet zählt zum selben Flug
+      if not t.imFlug then t.zeit = 0 end
+      t.dreht, t.vorher, t.gezaehlt, t.tZaehl = true, t.zeit, nil, nil
+    end
     if dt <= 1800 then t.zeit = t.zeit + dt end     -- auch wenn das Lua kurz stillstand (Menü)
     -- eine Empfangslücke im Lauf zählt mit
     if t.tZaehl and w.tTeleDa and now - w.tTeleDa < 5 then t.zeit = t.zeit + max(0, now - t.tZaehl - dt) end
     t.tZaehl = now
-    if not t.gezaehlt and g == 3 and t.zeit >= LAUF_S then
+    if not t.gezaehlt and g == 3 and t.zeit - (t.vorher or 0) >= LAUF_S then
       t.gezaehlt, w.dateiOffen = true, true
       w.zaehle(w, "laeufe")
     end

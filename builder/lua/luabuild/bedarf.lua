@@ -21,7 +21,8 @@ function M.basis(w)
   local e, t = w.L.equipment, ""
   if e.dlg or e.glider then t = "hoehe vario " end
   if e.gas then t = t .. "rpm " end
-  if not w.tu and not e.gas and (e.glider and (e.glider.kind or 1) ~= 1 or not e.glider and not e.dlg) then t = t .. "strom" end
+  local eMotor = e.glider and (e.glider.kind or 1) ~= 1          -- auch neben einer Turbine (FES)
+  if not e.gas and (eMotor or not w.tu and not e.glider and not e.dlg) then t = t .. "strom" end
   local l = {}
   for f in t:gmatch("%w+") do l[#l + 1] = f end
   return l

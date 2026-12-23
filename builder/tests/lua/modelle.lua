@@ -61,6 +61,29 @@ elseif fall == "turbosegler" then
   local z = x("flightTime")
   st, upm = 7, 10500 flug(10, 30, je) assert(x("flightTime") > z + 8, "Neustart in der Luft ist kein neuer Flug") nah(x("engineTime"), 35, 3, "beide Läufe") st, upm = 11, 0
   vs.x = -1 H.lauf({ w }, 1, je) flug(40, -214, je) steht(20) gleich(x("flights"), 1, "ein Flug") nah(x("altitudeMax"), 214, 2, "nach der Landung sichtbar") nah(x("engineTime"), 35, 3, "Laufzeit bleibt") fehlerlos()
+elseif fall == "fes" then
+  -- Segler mit FES und Turbine: beide sind Antrieb, jeder zeigt nur seinen eigenen Zustand
+  local strom = H.q("ESC I", 0x0B50, 1, UNIT_AMPERE, 0) function strom:subId() return 1 end
+  local mah, zelle = H.q("mAh", 0x0600, 6, UNIT_MILLIAMPERE_HOUR, 0), H.q("Cells", 0x0300, 1, UNIT_VOLT, 0) zelle.z, zelle.x = { 4.15, 4.15, 4.14 }, 12.4
+  local st, upm, n = 3, 0, 0
+  local function je() n = n + 1 if n % 4 == 0 then for a, v in pairs({ [0x4400] = upm > 0 and 650 or 60, [0x4401] = upm, [0x4403] = 82, [0x4404] = 30, [0x4405] = 80, [0x4406] = st }) do H.sende(a, 0x1B, v) end end end
+  local function steht(s) alt.x, vs.x = 0, 0 H.lauf({ w }, s, je) end
+  local function fes(an) strom.x = an and 35 or 0 if an then zelle.z = { 3.8, 3.8, 3.79 } else zelle.z = { 4.0, 4.0, 3.99 } end end
+  local function turbine(an) st, upm = an and 7 or 11, an and 10500 or 0 end
+  H.liste = { alt, vs, vfr, strom, mah, zelle }
+  w = H.start() steht(40) gleich(w.cfg.strom, strom, "Strom gefunden") gleich(x("motorState"), 0, "FES aus") gleich(x("turbineState"), 1, "Turbine bereit")
+  fes(true) flug(20, 100, je) gleich(x("motorState"), 2, "FES läuft") gleich(x("thermalGain"), nil, "Steigen mit FES ist keine Thermik") mah.x = 200
+  fes(false) vs.x = -1 H.lauf({ w }, 1, je) nah(x("releaseHeight"), 100, 2, "FES aus") nah(x("engineTime"), 0, 0.1, "Turbine noch nie gelaufen")
+  flug(10, -5, je) local z, th = x("flightTime"), x("thermalGain")
+  turbine(true) flug(20, 100, je) gleich(x("motorState"), 0, "Turbine ist nicht der FES") gleich(x("thermalGain"), th, "Steigen mit Turbine ist keine Thermik") assert(x("flightTime") > z + 18, "derselbe Flug") nah(x("engineTime"), 20, 1.5, "Turbinenlaufzeit")
+  fes(true) H.lauf({ w }, 5, je) gleich(x("motorState"), 2, "beide laufen") turbine(false) H.lauf({ w }, 5, je) fes(false) flug(10, -5, je) nah(x("engineTime"), 25, 2, "ohne FES gezählt")
+  flug(16, 32, je) nah(x("thermalGain"), 32, 2, "Thermik") nah(x("releaseHeight"), 100, 2, "bleibt") gleich(x("usedMah"), 200, "Verbrauch") nah(x("altitudeMax"), 222, 6, "höchste Höhe")
+  turbine(true) flug(5, 5, je) turbine(false) flug(40, -222, je) steht(20) gleich(x("flights"), 1, "ein Flug") nah(x("engineTime"), 30, 3, "beide Läufe der Turbine")
+  -- zweiter Flug nur mit FES: die alte Laufzeit der Turbine gehört nicht dazu
+  fes(true) flug(20, 100, je) fes(false) flug(20, -20, je) gleich(x("flights"), 2, "zweiter Flug") nah(x("engineTime"), 0, 0.1, "Turbine blieb aus") nah(x("releaseHeight"), 100, 2, "neue Ausklinkhöhe")
+  flug(20, -80, je) steht(20)
+  -- dritter Flug: Turbine am Boden angelassen und lange genug gelaufen, zählt einmal
+  local l = x("turbineRuns") turbine(true) steht(40) flug(20, 100, je) turbine(false) flug(20, -100, je) steht(20) gleich(x("turbineRuns"), l + 1, "ein Lauf") nah(x("engineTime"), 60, 3, "Lauf am Boden zählt mit") gleich(x("flights"), 3, "dritter Flug") fehlerlos()
 elseif fall == "dlg" then
   H.liste = { alt, vs, vfr }
   w = H.start() boden(25) gleich(x("launches"), 0, "Starts") gleich(x("workingTime"), 600, "Arbeitszeit steht")

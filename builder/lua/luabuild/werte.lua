@@ -171,7 +171,7 @@ function M.neu(w)
   w.neuS, w.anWeg, w.leistVor = (w.neuS or 0) + 1, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
   if w.sg and not w.L.equipment.glider then w.sg.letzt = w.sg.f end   -- ohne Segler gehört die höchste Höhe zum Akku
-  if w.tu then w.tu.absch, w.tu.zeit, w.tu.gezaehlt, w.tu.tZaehl = nil, 0, nil, nil end
+  if w.tu then w.tu.absch, w.tu.zeit, w.tu.vorher, w.tu.gezaehlt, w.tu.tZaehl = nil, 0, 0, nil, nil end
 end
 local function sekunden()
   local ok, u = pcall(os.time)
@@ -536,8 +536,11 @@ function M.lesen(w, now, dt)
   end
   local function ab(id, x) setze(w, id, x) end
   local hoehe, speed, vario = s("hoehe"), s("speed"), s("vario")
+  local turbo = w.tu ~= nil and w.tu.dreht == true
   local eq, treibt = w.L.equipment, nil            -- treibt: Segler, DLG und Verbrenner bestimmen selbst, wann geflogen wird
-  if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 or (nurTurbine and w.tu.dreht) or false end
+  if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 or (nurTurbine and turbo) or false end
+  local anE = an                                   -- der Elektromotor allein, für «Motor»
+  if turbo and motorAus == nil then an = true end  -- FES und Turbine: geflogen wird, solange einer von beiden läuft
   local gps = hoehe and gpsHoehe(c.hoehe)          -- GPS: Höhe über Meer, vor dem ersten Fix eine glatte 0
   if hoehe and tele and w.hStart == nil and not (gps and hoehe == 0) then w.hStart = hoehe end
   local hS = gps and hoehe - (w.hStart or hoehe) or hoehe
@@ -551,13 +554,19 @@ function M.lesen(w, now, dt)
   local motorzeit
   if w.sg then
     local motor = nil                              -- nil = Segler ohne Motor
-    if treibt == "gas" or nurTurbine then motor = an
-    elseif (eq.glider or {}).kind ~= 1 and (c.swMotor or c.gas or c.strom) then motor = an end
+    if treibt == "gas" then motor = an
+    elseif (eq.glider or {}).kind ~= 1 and (c.swMotor or c.gas or c.strom) then motor = an or turbo
+    elseif w.tu then motor = turbo end
     local fliegt, ende, neu, mot, fort = w.SEGL.lesen(w, now, dt, hS, vario, motor, aktiv(c.swAus), w.zeit or 0, ab)
     motorzeit = motor ~= nil and (mot or 0) or nil
     if eq.glider and not eq.dlg then
-      w.motorAn = an
-      if neu then neuerFlug(w) mitVorlauf(w, neu) end
+      w.motorAn = treibt == "gas" and an or anE
+      if neu then
+        local lauf, zaehlt = turbo and w.tu.zeit or 0, turbo and w.tu.gezaehlt   -- am Boden angelassen: die Turbine läuft schon eine Weile
+        neuerFlug(w) mitVorlauf(w, neu)
+        if w.tu then w.tu.zeit, w.tu.gezaehlt, w.tu.imFlug = lauf, zaehlt, nil end
+      end
+      if w.tu then w.tu.imFlug = w.sg.f ~= nil and (w.tu.imFlug or turbo) end   -- turbine.lua: weitere Läufe im selben Flug zählen dazu
       if fort and not w.fl then w.zeit, w.gezaehlt = fort, (d.sgT or 0) >= 30 or nil end   -- mit Flugliste setzt sie den Flug fort
       if ende then w.zeit = ende end
       an, treibt = fliegt, "segler"
@@ -596,11 +605,6 @@ function M.lesen(w, now, dt)
     if c.hoehe == nil then hoehe = h end
     if c.speed == nil then speed = sp end
     if gas == nil then gas = g end
-    -- Segler mit Turbine: die Laufzeit gilt für den ganzen Flug, auch wenn sie in der Luft neu gestartet wird
-    if treibt == "segler" and nurTurbine and (w.sg.f or w.sg.letzt and not w.tu.dreht) then
-      setze(w, "engineTime", motorzeit)
-      if w.D.engineTime then w.D.engineTime.alarm = tele and motorzeit or false end
-    end
   end
   -- Zuletzt am Boden? In der Luft heisst: Motor an oder mehr als 15 m über dem Start
   if tele then

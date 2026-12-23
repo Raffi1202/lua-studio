@@ -113,6 +113,11 @@ for (const [m, ausr] of [['electric', { batteries: '2' }], ['heli', {}], ['jet',
 test('Ganze Flüge auf der Funke: Segler mit Turbine', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   assert.equal(funke('modelle', funkeLayout(['glider', 'jet'], ['altitude', 'releaseHeight', 'thermalGain', 'altitudeMax', 'engineTime', 'flightTime', 'flights', 'fuelPct', 'turbineState', 'turbineRpm', 'egt']), 'turbosegler'), 'gut')
 })
+test('Ganze Flüge auf der Funke: Segler mit FES und Turbine, der Builder setzt den Motor selbst', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  const models = ['glider', 'electric', 'jet'], { equipment } = models.reduce((p, m) => K.toggleModel(p, m), { ...K.newProject('T'), models: [] })
+  assert.equal(equipment.gliderKind, '2')
+  assert.equal(funke('modelle', funkeLayout(models, ['altitude', 'releaseHeight', 'thermalGain', 'altitudeMax', 'engineTime', 'flightTime', 'flights', 'fuelPct', 'turbineState', 'turbineRpm', 'turbineRuns', 'motorState', 'current', 'usedMah', 'cellVoltage'], equipment), 'fes'), 'gut')
+})
 test('Sensorspeicher der Funke: höchstens 51 Einträge, alte Formate lesbar', { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('speicher'), 'gut') })
 
 test('Ausrüstungsfragen wirken auf der Funke: zweiter Akku, Vergaser, Flugphasen, Poker', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {

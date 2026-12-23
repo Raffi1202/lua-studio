@@ -206,7 +206,11 @@ export function toggleModel(project: Project, model: ModelType): Project {
   const on = project.models.includes(model)
   if (model === 'free') return { ...project, models: on ? [] : ['free'] }
   const models = on ? project.models.filter((m) => m !== model) : [...project.models.filter((m) => m !== 'free'), model]
-  return { ...project, models }
+  return withDrive({ ...project, models })
+}
+/** Segler und Electric zusammen (FES, auch mit Turbine): der Segler hat einen Motor, solange nichts anderes angegeben ist */
+export function withDrive(project: Project): Project {
+  return project.models.includes('glider') && project.models.includes('electric') && project.equipment['gliderKind'] === undefined ? { ...project, equipment: { ...project.equipment, gliderKind: '2' } } : project
 }
 /** Vorlage auf die erste Seite legen; null = leer starten. Weitere Seiten bleiben. */
 export function applyTemplate(project: Project, id: string | null): Project {
@@ -324,7 +328,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
     if (r) { saves.push({ id: s.id, at: s.at, state: { ...stateOf(r.project), id: o.id } }); dropped += r.dropped } else dropped++
   }
   return {
-    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(phases ? { phases } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) },
+    project: withDrive({ schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(phases ? { phases } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) }),
     dropped,
   }
 }
