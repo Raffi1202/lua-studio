@@ -89,8 +89,8 @@ export function drawTile(i: DrawInput): DrawItem[] {
       out.push({ t: 'text', x: cx, y: h - 12, text: `${Math.round(x - k * 4)}°`, size: Math.min(18, b * 0.45), fill: C.text, anchor: 'middle', max: step })
     }
   } else if (low) {
-    // Wenig Höhe: die Zahl nutzt alles zwischen Titel und Balken (Ziffern sind rund 0,75 der Schriftgrösse hoch)
-    const bar = i.view === 'bar', bh = bar ? Math.max(4, h * 0.14) : 0, base = h - 4 - (bar ? bh + 3 : 0), s = fit(full, Math.min(64, (base - (label ? label + 6 : 3)) / 0.76), w - 34)
+    // Wenig Höhe: die Zahl nutzt alles zwischen Titel und Balken (Ziffern sind rund 0,74 der Schriftgrösse hoch)
+    const bar = i.view === 'bar', bh = bar ? Math.max(4, h * 0.14) : 0, base = h - 4 - (bar ? bh + 3 : 0), s = fit(full, Math.min(64, (base - (label ? label + 5 : 3)) / 0.74), w - 34)
     out.push({ t: 'text', x: w - 12, y: base, text: full, size: s, fill: color, anchor: 'end', max: w - 28 })
     if (bar) out.push({ t: 'rect', x: 14, y: h - bh - 3, w: w - 26, h: bh, r: 2, fill: C.track }, { t: 'rect', x: 14, y: h - bh - 3, w: (w - 26) * part, h: bh, r: 2, fill: color })
   } else {

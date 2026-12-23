@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, viewChild } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
 import { TranslatePipe } from '@ngx-translate/core'
 import { HEADER_EXTRAS, HEADER_PLACES, canBar, headerOf, libraryGroups, setHeader, valueDef, type HeaderField } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
@@ -9,7 +9,7 @@ import { CARD_STYLES } from './styles'
   selector: 'lb-header-panel', imports: [TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [CARD_STYLES, `:host { display: block; background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); padding: 12px; margin-top: 12px; } h3 { border: 0; padding: 0; margin: 0 0 8px; } .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 14px; } .line label { display: flex; align-items: center; gap: 8px; } .line label span { width: 96px; } select { width: 210px; } .chip { padding: 7px 11px; font-size: 13px; }`],
   template: `<h3>{{ 'LuaBuilder.Header.Title' | translate }}</h3>
-    <div #box>@for (p of places; track p; let i = $index) { @let f = fields()[i];
+    <div>@for (p of places; track p; let i = $index) { @let f = fields()[i];
       <div class="line"><label><span>{{ 'LuaBuilder.Header.' + p | translate }}</span><select (change)="choose(i, $any($event.target).value)">
         <option value="" [selected]="!f">{{ 'LuaBuilder.Header.None' | translate }}</option>
         <optgroup [label]="'LuaBuilder.Header.General' | translate">@for (e of extras; track e.id) { <option [value]="e.id" [selected]="f?.source === e.id">{{ state.text(e.name) }}</option> }<option value="radioVoltage" [selected]="f?.source === 'radioVoltage'">{{ radio() }}</option></optgroup>
@@ -24,7 +24,6 @@ export class HeaderPanel {
   protected readonly places = HEADER_PLACES
   protected readonly extras = HEADER_EXTRAS
   protected readonly bar = canBar
-  private readonly box = viewChild.required<ElementRef<HTMLElement>>('box')
   protected readonly fields = computed(() => headerOf(this.state.project()))
   protected readonly radio = computed(() => this.state.text(valueDef('radioVoltage')!.name))
   /** Jeder Wert nur einmal, auch wenn ihn mehrere Modellarten kennen */
@@ -34,7 +33,6 @@ export class HeaderPanel {
   })
   /** Belegter Wert, den die Ausrüstung gerade nicht anbietet, z. B. nach einem Wechsel des Funkbands */
   protected other(id: string) { return id === 'radioVoltage' || this.groups().some((g) => g.values.some((v) => v.id === id)) ? undefined : valueDef(id) }
-  focus(): void { const el = this.box().nativeElement.querySelector('select'); el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el?.focus({ preventScroll: true }) }
   protected choose(i: number, source: string): void { this.set(i, source ? { source, bar: false } : null) }
   protected set(i: number, change: Partial<HeaderField> | null): void { this.state.change((p) => setHeader(p, i, change)) }
 }
