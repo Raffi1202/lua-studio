@@ -180,7 +180,7 @@ end
 -- Der Startwert für Akku % kommt in die Modelldatei: startet die Funke im Flug neu, geht die Rechnung dort weiter
 local function ankerMerken(w)
   local a, d = w.anker, w.dauer
-  if a and a[2] and not w.ankerAlt then d.ankP, d.ankM, w.dateiOffen = floor(a[1] * 10 + 0.5), max(0, floor((d.mahNull or 0) + a[2] + 0.5)), true end
+  if a and a[2] and w.mahHoch and not w.ankerAlt then d.ankP, d.ankM, w.dateiOffen = floor(a[1] * 10 + 0.5), max(0, floor((d.mahNull or 0) + a[2] + 0.5)), true end
 end
 local function ankerHolen(w, roh)
   local d = w.dauer
@@ -231,37 +231,35 @@ function M.ausruestung(w)
     typ2 = e.type2, zellen2 = e.cells2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 or V.cell2Voltage ~= nil or V.pack2Voltage ~= nil or V.battery2Pct ~= nil }
 end
 
--- Je Akkuart und Zelle (LiPo, LiHV, LiFe, Li-Ion, NiMH): leer, voll, Fuss und Kopf der Säulen, Warnung, Alarm; wie im Builder (catalog.ts)
-local ZELLE = { { 3.3, 4.2, 3, 4.2, 3.5, 3.3 }, { 3.3, 4.35, 3, 4.35, 3.5, 3.3 }, { 2.8, 3.6, 2.5, 3.6, 3.1, 2.9 }, { 2.8, 4.2, 2.5, 4.2, 3.2, 3 }, { 1, 1.4, 0.9, 1.45, 1.1, 1 } }
--- Andere Angaben im Widget-Menü als im Builder: Bereiche und Vorgabe-Grenzen folgen. Eigene Grenzen (own) bleiben, 0 stellt den Builder wieder her.
+-- Je Akkuart und Zelle (LiPo, LiHV, LiFe, Li-Ion, NiMH): leer, voll, Fuss und Kopf der Säulen; wie im Builder (catalog.ts)
+local ZELLE = { { 3.3, 4.2, 3, 4.2 }, { 3.3, 4.35, 3, 4.35 }, { 2.8, 3.6, 2.5, 3.6 }, { 2.8, 4.2, 2.5, 4.2 }, { 1, 1.4, 0.9, 1.45 } }
+-- Andere Angaben im Widget-Menü als im Builder: Bereiche, Säulen und Vorgabe-Grenzen folgen, 0 stellt den Builder wieder her.
+-- Die Grenzen je Akkuart (rules.cellVoltage.types) rechnet der Builder; bei eigenen Grenzen und in alten Layouts fehlen sie, dann bleibt es dabei.
 function M.anpassen(w)
   local L, c, e = w.L, w.cfg, w.L.equipment
-  local o = L.vorher
+  local r, o = L.rules.cellVoltage, L.vorher
   if o == nil then
-    o = { v = {}, r = {}, s = {} }
+    o = { v = {}, t = {} }
     for _, id in ipairs({ "cellVoltage", "packVoltage", "usedMah", "fuelMl", "fuelUsed" }) do local v = L.values[id] if v then o.v[id] = { v.lo, v.hi } end end
-    local r = L.rules.cellVoltage
-    if r and not r.own and #r.warns == 1 and r.alarm then o.r = { r.warns[1].at, r.alarm.at } end
-    for _, s in ipairs(L.pages) do for _, t in ipairs(s.tiles) do if t.scale and (t.value == "cellVoltage" or t.value == "packVoltage") then o.s[t] = t.scale end end end
+    if r and r.types and #r.warns == 1 and r.alarm then o.r = { r.warns[1].at, r.alarm.at } end
+    for _, s in ipairs(L.pages) do for _, t in ipairs(s.tiles) do if t.scale and (t.value == "cellVoltage" or t.value == "packVoltage") then o.t[t] = { t.scale, t.slots } end end end
     L.vorher = o
   end
   for id, x in pairs(o.v) do L.values[id].lo, L.values[id].hi = x[1], x[2] end
-  for t, s in pairs(o.s) do t.scale = s end
-  local r = L.rules.cellVoltage
-  if o.r[1] then r.warns[1].at, r.alarm.at = o.r[1], o.r[2] end
+  for t, x in pairs(o.t) do t.scale, t.slots = x[1], x[2] end
+  if o.r then r.warns[1].at, r.alarm.at = o.r[1], o.r[2] end
   local function bereich(id, lo, hi) local v = L.values[id] if v then v.lo, v.hi = lo, hi end end
-  local typ, Z = c.akkuart or 0, nil
-  if typ > 0 and typ ~= (e.type or 1) then
+  local typ, art, Z = c.akkuart or 0, e.cellType or e.type or 1, nil
+  if typ > 0 and typ ~= art then
     Z = ZELLE[typ]
     bereich("cellVoltage", Z[1], Z[2])
-    for t in pairs(o.s) do t.scale = { Z[3], Z[4] } end
-    if o.r[1] then
-      r.warns[1].at, r.alarm.at = Z[5], Z[6]
-      if L.heli and typ <= 2 then r.warns[1].at, r.alarm.at = 3.6, 3.5 end
-    end
+    for t in pairs(o.t) do t.scale = { Z[3], Z[4] } end
+    if o.r then r.warns[1].at, r.alarm.at = r.types[typ][1], r.types[typ][2] end
   end
-  local n = (c.zellenzahl or 0) > 0 and c.zellenzahl or e.cells
-  if n and (Z or (c.zellenzahl or 0) > 0) then Z = Z or ZELLE[e.type or 1] bereich("packVoltage", Z[1] * n, Z[2] * n) end
+  local zahl = (c.zellenzahl or 0) > 0 and c.zellenzahl or nil
+  if zahl then for t in pairs(o.t) do t.slots = zahl end end
+  local n = zahl or e.cells
+  if n and (Z or zahl) then Z = Z or ZELLE[art] bereich("packVoltage", Z[1] * n, Z[2] * n) end
   if (c.kapaz or 0) > 0 then bereich("usedMah", 0, c.kapaz) end
   if (c.tank or 0) > 0 then bereich("fuelMl", 0, c.tank) bereich("fuelUsed", 0, c.tank) end
   w.bild, w.job = nil, nil
@@ -434,6 +432,10 @@ function M.lesen(w, now, dt)
     if now - w.tSprung < 2 then roh = w.mahHoch end
   elseif roh then w.tSprung = nil end
   if roh then
+    if w.mahHoch == nil and w.stand then           -- erster Wert: Nullpunkt und Startwert des Modells, vielleicht hat sie ein anderes Widget gesetzt
+      local s = w.stand(w)
+      d.mahNull, d.ankP, d.ankM = s.mahNull, s.ankP, s.ankM
+    end
     local hoch = w.mahHoch or ((d.mahNull or 0) > 0 and d.mahNull or nil)
     if hoch and roh < hoch - 5 then
       w.tFall = w.tFall or now

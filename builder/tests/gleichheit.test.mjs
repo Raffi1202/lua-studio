@@ -129,7 +129,7 @@ for (const [fall, m, values, ausr] of [
   ['neustart', ['glider'], ['flightTime', 'altitudeMax', 'engineTime'], { gliderKind: '2' }], ['vorlauf', ['glider'], ['flightTime', 'altitudeMax', 'current', 'energy'], { gliderKind: '2' }], ['schnell', ['electric'], ['altitudeMax', 'current', 'usedMah'], {}],
   ['anker', ['electric'], ['batteryPct', 'usedMah', 'energy', 'flightTime'], {}], ['gps', ['electric'], ['altitude'], {}], ['stumm', ['gas'], ['fuelPct', 'rpm'], { gasTank: 1000 }], ['stumm2', ['glider'], ['thermalGain', 'altitudeMax', 'flightTime'], {}],
   ['neuwidget', ['electric'], ['batteryPct', 'signalPct'], {}], ['zweilayouts', ['electric'], ['batteryPct', 'signalPct'], {}], ['leer', ['gas'], ['fuelPct', 'rpm'], { gasTank: 1000 }],
-  ['erstmenue', ['electric'], ['batteryPct', 'current', 'throttle'], {}], ['zweizaehler', ['gas'], ['fuelPct', 'fuelUsed', 'rpm'], { gasTank: 1000 }], ['akkumenue', ['electric'], ['cellVoltage', 'packVoltage', 'usedMah'], { capacity: 2200 }],
+  ['erstmenue', ['electric'], ['batteryPct', 'current', 'throttle'], {}], ['zweizaehler', ['gas'], ['fuelPct', 'fuelUsed', 'rpm'], { gasTank: 1000 }], ['zweitakt', ['electric'], ['usedMah', 'flights', 'current'], {}], ['akkumenue', ['electric'], ['cellVoltage', 'packVoltage', 'usedMah'], { capacity: 2200 }],
   ['fotos', ['electric'], ['signalPct'], {}], ['boden', ['electric'], ['current', 'packVoltage', 'flightTime'], {}], ['tippen', ['electric'], ['signalPct'], {}]])
   test(`Prüfbefund bleibt behoben: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
     // Der Zähler «flights» gehört auch ohne Flugliste dazu
@@ -141,7 +141,8 @@ for (const [fall, m, values, ausr] of [
       for (let i = 1; i <= 5; i++) { p = K.addPhoto(p, { id: `b${i}`, name: 'B', w: 10, h: 10, data: 'data:image/png;base64,AAA' + 'ABCDE'[i - 1] }); const s = K.addPage(p); p = K.addTile(s.project, s.pageId, 'photo', 'photo', `b${i}`).project }
       p = { ...p, pages: p.pages.slice(1) }
     }
-    assert.equal(funke('befunde', fall, K.layoutLua(p), ...(fall === 'zweizaehler' ? [funkeLayout(['electric'], ['current', 'packVoltage'])] : [])), 'gut')
+    if (fall === 'akkumenue') p = K.addTile(p, p.pages[0].id, 'cellVoltage', 'cells').project
+    assert.equal(funke('befunde', fall, K.layoutLua(p), ...(['zweizaehler', 'zweitakt'].includes(fall) ? [funkeLayout(['electric'], ['current', 'packVoltage'])] : [])), 'gut')
   })
 test('Widget-Menü: nur Zeilen, mit denen Layout und Modell etwas anfangen', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   const menue = (m, v, e) => funke('befunde', 'menue', funkeLayout(m, v, e)).split('|')

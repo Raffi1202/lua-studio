@@ -155,7 +155,7 @@ function M.schreibe(w)
   pcall(storage.write, "ende", 4711)
   return weg
 end
-function M.text(w)
+function M.text(w, dauer)                            -- dauer: Zähler aller Widgets des Modells
   local c, z = w.cfg, { "# Lua Builder: Einstellungen dieses Modells", "layout=" .. (w.layout or ""):gsub("[\r\n]", "") }
   for _, f in ipairs(M.ZAHLEN) do z[#z + 1] = f[1] .. "=" .. string.format("%d", math.floor(c[f[1]] or f[2])) end
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
@@ -167,7 +167,7 @@ function M.text(w)
   if #l > 0 then z[#z + 1] = "leer=" .. table.concat(l, ",") end
   z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
-  for k, x in pairs(w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
+  for k, x in pairs(dauer or w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
   return table.concat(z, "\n") .. "\n"
 end
 local function da(p)

@@ -645,3 +645,16 @@ test('ZIP trägt das Datum des Exports', () => {
   const z = K.zip([{ path: 'a', data: new Uint8Array([1]) }], new Date(2026, 11, 23, 19, 50, 10)), n = (i) => z[i] | (z[i + 1] << 8)
   assert.equal(n(10), (19 << 11) | (50 << 5) | 5); assert.equal(n(12), (46 << 9) | (12 << 5) | 23)
 })
+
+test('Akkuart im Widget-Menü: dieselben Grenzen, die der Builder mit dieser Akkuart setzt', () => {
+  const frage = { electric: ['batteryType'], heli: ['heliBatteryType'], glider: ['gliderBatteryType', 'rxPack'] }
+  for (const models of [['electric'], ['heli'], ['glider'], ['electric', 'heli'], ['heli', 'electric'], ['glider', 'heli'], ['glider', 'electric'], ['gas', 'heli']]) for (const kind of models.includes('glider') ? ['1', '2'] : ['1']) {
+    const p0 = { ...K.newProject('T'), models, equipment: { gliderKind: kind } }, l = K.cellLimits(p0), first = models.find((m) => K.valueDef('cellVoltage').models.includes(m)), sail = first === 'glider' && kind === '1'
+    for (let t = 1; t <= 5; t++) {
+      const q = sail ? 'rxPack' : ['batteryType', 'heliBatteryType', 'gliderBatteryType'].find((x) => K.equipmentQuestions(p0).some((y) => y.id === x)); if (!q) continue
+      const wahl = K.equipmentQuestions(p0).find((x) => x.id === q).options.map((o) => String(o.value)), v = q === 'rxPack' ? wahl.find((x) => x.startsWith(t + ':')) : q === 'heliBatteryType' ? { 1: '1', 2: '2', 4: '3' }[t] : wahl.find((x) => x === String(t)); if (!v) continue
+      const r = K.alarmRule({ ...p0, equipment: { ...p0.equipment, [q]: v } }, 'cellVoltage'); assert.deepEqual([r.warns[0].at, r.alarm.at], l[t - 1], `${models} ${kind} Art ${t}`)
+    }
+  }
+  assert.ok(!K.layoutLua(K.setAlarm({ ...K.newProject('T'), models: ['electric'] }, K.alarmRule({ ...K.newProject('T'), models: ['electric'] }, 'cellVoltage'))).includes('types='), 'eigene Grenzen bleiben')
+})

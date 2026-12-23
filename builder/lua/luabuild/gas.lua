@@ -43,6 +43,7 @@ local function kraftstoff(w, t, now, dt, s, lauf)
   t.ml = t.ml or w.dauer.gasMl or 0
   if zu and zu > 0 then t.ml, t.flug = min(t.ml + zu, 1e6), t.flug + zu end   -- flug: nur dieser Flug, für die Flugliste
   if imp or fs then
+    if t.tQ == nil and w.stand then local n = w.stand(w).gasMl if n and n ~= w.dauer.gasMl then t.ml, w.dauer.gasMl = n, n end end   -- Sensor kam später dazu: Stand des Modells
     if t.tQ and now - t.tQ > LUECKE_S and not imp then t.pt, t.pv, t.mittel, t.ring, t.rest = {}, {}, nil, nil, nil end
     t.tQ = now
   end

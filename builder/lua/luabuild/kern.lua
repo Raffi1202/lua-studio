@@ -360,10 +360,27 @@ local function fehlendeSuchen(w, now)
   if n > 0 and (n ~= w.nSens or w.sensL ~= w.L) then w.nSens, w.sensL, w.suche = n, w.L, "fehlt" end
 end
 local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» und «Tank voll» gelten für alle desselben Modells
+-- Zwei Widgets im selben Modell schreiben dieselbe Datei, zählen aber je nach Layout Verschiedenes. Darum gibt es je Modell einen
+-- gemeinsamen Stand: Jedes Widget meldet nur, was es selbst geändert hat, und nur dieser Stand kommt in die Datei. In die Zähler eines
+-- laufenden Widgets schreibt niemand hinein, sonst zählt es denselben Flug nochmals.
+local STAND = {}
+local function stand(w)
+  local s = STAND[w.pfad] or {}
+  STAND[w.pfad] = s
+  local function melden(x)
+    local g = x.gelesen or {}
+    x.gelesen = g
+    for k, v in pairs(x.dauer) do if g[k] ~= v then s[k], g[k] = v, v end end
+    for k in pairs(g) do if x.dauer[k] == nil then s[k], g[k] = nil, nil end end
+  end
+  for x in pairs(ALLE) do if x ~= w and x.pfad == w.pfad then melden(x) end end
+  melden(w)
+  return s
+end
 function K.neu()
   Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
   local w = { cfg = { teiler = 1 }, dauer = {}, layout = "", rssiAuto = 0, D = {}, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {},
-    seite = 1, alle = ALLE, bilder = {}, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
+    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, bilder = {}, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
   local function quelle(kat, m)
     if kat == nil or m == nil then return nil end
     local ok, q = pcall(system.getSource, { category = kat, member = m })
@@ -384,34 +401,13 @@ local function rest(w, now)                        -- alle 2 s: Name, Uhr, Flugp
   if TEST and TEST.modell then w.modell = TEST.modell end
   w.uhr = TEST and TEST.uhr or uhrzeit()
 end
--- Zwei Widgets im selben Modell schreiben dieselbe Datei, zählen aber je nach Layout Verschiedenes: Was ein Widget seit dem Lesen
--- geändert hat (eigen), gilt; das Übrige übernimmt es von den anderen.
-local function abgleich(w)
-  local function neu(x)
-    local g, e = x.gelesen or {}, x.eigen or {}
-    for k, v in pairs(x.dauer) do if g[k] ~= v then e[k] = true end end
-    for k in pairs(g) do if x.dauer[k] == nil then e[k] = true end end
-    x.eigen = e
-    return e
-  end
-  if w.pfad == nil then return end
-  local mein = neu(w)
-  for x in pairs(ALLE) do
-    if x ~= w and x.pfad == w.pfad then
-      local e = neu(x)
-      for k in pairs(e) do if not mein[k] then w.dauer[k] = x.dauer[k] w.gelesen = w.gelesen or {} w.gelesen[k] = x.dauer[k] end end
-      for k in pairs(mein) do if not e[k] then x.dauer[k] = w.dauer[k] x.gelesen = x.gelesen or {} x.gelesen[k] = w.dauer[k] end end
-    end
-  end
-end
 local function speichern(w, now)
-  if not w.alt then abgleich(w) end
   local a = w.alt or w
   local text = w.alt and w.alt.text or nil
   if not w.alt then w.dateiOffen = false end
   local ok, F = pcall(lade, "speicher.lua")
   if ok and w.pfad == nil then w.pfad = F.pfad() end
-  local gut = ok and F.datei(text or F.text(w), a.pfad)
+  local gut = ok and F.datei(text or F.text(w, stand(w)), a.pfad)
   w.alt = nil
   if gut then
     if w.fehler == "Datei schreiben" then w.fehler = nil end
@@ -807,10 +803,13 @@ function K.menue(w)
       end
       dreckig(w)
     end,
-    suchen = function() w.suche, w.suchJob, w.leerF = "menue", nil, {} end,
+    suchen = function()
+      w.suche, w.suchJob = "menue", nil
+      for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then x.leerF = {} end end
+    end,
     auf0 = function()
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad and x.L then
-        x.dauer.mahNull = x.mahHoch and floor(x.mahHoch + 0.5) or 0
+        if x.mahHoch then x.dauer.mahNull = floor(x.mahHoch + 0.5) end   -- ohne eigenen Sensor gilt der Nullpunkt der anderen
         WERTE.neu(x)
         WERTE.ankerMit(x)
         if x.dl then WERTE.zurueck(x, "starts") end
@@ -824,20 +823,29 @@ function K.menue(w)
     hand = function(f)
       local bit = (f == "rssi" or f == "vfr" or f == "rxvfr") and 1 or (f == "rssi2" or f == "vfr2") and 2 or 0
       w.autoOffen, w.rssiAuto = false, w.rssiAuto & ~bit
-      w.leerF = w.leerF or {}
-      w.leerF[f] = w.cfg[f] == nil or nil
+      for x in pairs(ALLE) do                      -- steht in der Modelldatei, gilt also für alle Widgets des Modells
+        if x == w or x.pfad == w.pfad then x.leerF = x.leerF or {} x.leerF[f] = w.cfg[f] == nil or nil end
+      end
     end,
   })
 end
 
 function K.lies(w, neu)                          -- neu: Widget ohne eigenen Speicher
   local F = lade("speicher.lua")
-  if w.pfad and w.dateiOffen then abgleich(w) w.alt = { pfad = w.pfad, text = F.text(w) } end   -- noch nicht Gesichertes des vorigen Modells
+  if w.pfad then local s = stand(w) if w.dateiOffen then w.alt = { pfad = w.pfad, text = F.text(w, s) } end end   -- noch nicht Gesichertes des vorigen Modells
   local vor = w.pfad
   if w.alt and w.alt.pfad == F.pfad() then speichern(w, os.clock()) end
   local da = F.lies(w, neu)
-  w.gelesen, w.eigen = {}, {}
-  for k, v in pairs(w.dauer) do w.gelesen[k] = v end
+  w.gelesen = {}
+  local mit, lebt = nil, {}                      -- läuft schon ein Widget dieses Modells, ist sein Stand neuer als die Datei
+  for x in pairs(ALLE) do if x.pfad then lebt[x.pfad] = true mit = mit or x ~= w and x.pfad == w.pfad and x or nil end end
+  for p in pairs(STAND) do if not lebt[p] then STAND[p] = nil end end
+  if mit then
+    local s = stand(mit)
+    w.dauer = {}
+    for k, v in pairs(s) do w.dauer[k] = v end
+  else STAND[w.pfad] = {} end
+  for k, v in pairs(w.dauer) do w.gelesen[k], STAND[w.pfad][k] = v, v end
   w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = false, not da, 0, 0
   w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
   w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil

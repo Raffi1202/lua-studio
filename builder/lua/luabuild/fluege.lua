@@ -53,7 +53,7 @@ function M.oeffne(w)
 end
 local function uhr() local ok, t = pcall(os.time) return ok and type(t) == "number" and t or nil end
 -- Der Flugzähler gehört zum Modell: für alle Widgets gleich
-local function zaehler(B, n) for w in pairs(B.alle) do if w.pfad == B.modell then w.dauer.fluege, w.dateiOffen = n, true end end end
+local function zaehler(B, n) for y in pairs(B.alle) do for w in pairs(y.alle or { [y] = true }) do if w.pfad == B.modell then w.dauer.fluege, w.dateiOffen = n, true end end end end
 -- Für den Neustart im Flug steht beim Eintrag, solange der Motor läuft: Uhrzeit, Motorlaufzeit, Wh, mAh-Sensor, mAh vor «Auf 0», Turbinenzeit
 local function merke(w, e)
   local j = w.tu and w.tu.gezaehlt and w.tu.zeit or nil

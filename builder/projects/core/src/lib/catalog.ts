@@ -32,7 +32,7 @@ const RPM_SAMPLE: Readonly<Record<string, number>> = { heli: 1650, gas: 5200 }
 const cents = (x: number) => Math.round(x * 100) / 100
 const rxPack = (project: Fitted): readonly [number, number] => { const [type, n] = String(equipmentValue(EQUIPMENT.glider.find((q) => q.id === 'rxPack')!, project?.equipment?.['rxPack'])).split(':').map(Number); return [type, n] }
 /** Akkuart hinter einem Zellenwert, 1 bis 5; ohne Frage dazu LiPo */
-function cellType(project: Fitted, value: string): number {
+export function cellType(project: Fitted, value: string): number {
   const p = { models: project?.models ?? [], equipment: project?.equipment ?? {} }, second = value === 'cell2Voltage' || value === 'pack2Voltage'
   // Der Segler ohne Motor hat nur seinen Empfängerakku
   if (!second && p.models.find((m) => BY_ID.get('cellVoltage')!.models.includes(m)) === 'glider' && isSailplane(p.equipment)) return rxPack(project)[0]
@@ -42,14 +42,23 @@ function cellType(project: Fitted, value: string): number {
 }
 /** Fuss und Kopf der Zellensäulen für die Akkuart des Projekts */
 export function cellScale(project: Fitted, value: string): readonly [number, number] { const c = CELL[cellType(project, value) - 1]; return [c[2], c[3]] }
+/** Warnung und Alarm der Zellenspannung für eine Akkuart; null = es bleibt bei der Grenze des Werts */
+function cellLimit(project: Fitted, id: string, type: number): readonly [number, number] | null {
+  const models = project?.models ?? [], glider = id === 'cellVoltage' && models.find((m) => BY_ID.get(id)!.models.includes(m)) === 'glider'
+  return glider && isSailplane(project!.equipment ?? {}) ? RX_LIMIT[type - 1] : DRIVE_LIMIT[type] ?? (glider ? [3.5, 3.3] : null)
+}
+/** Warnung und Alarm der Zellenspannung je Akkuart (LiPo, LiHV, LiFe, Li-Ion, NiMH), falls das Widget-Menü eine andere wählt */
+export function cellLimits(project: Pick<Project, 'equipment' | 'models'>): readonly (readonly [number, number])[] | null {
+  const value = BY_ID.get('cellVoltage')!, own = project.models.find((m) => value.models.includes(m)) ?? project.models[0], b = limitsOf(value, [own])
+  return b?.warn == null || b.alarm == null ? null : CELL.map((_, i) => cellLimit(project, 'cellVoltage', i + 1) ?? [b.warn as number, b.alarm as number])
+}
 /** Wert mit Grenzen, Bereich und Beispiel nach der Ausrüstung: Akkuart, Zellenzahl, Kapazität, Tank. Ohne Angabe bleibt er, wie er ist. */
 export function withEquipment(value: ValueDef, project: Fitted): ValueDef {
   const models = project?.models?.length ? project.models : null; if (!models) return value
   const id = value.id, every = <T>(x: T): Record<string, T> => Object.fromEntries(models.map((m) => [m, x])), own = models.find((m) => value.models.includes(m)) ?? models[0]
   const limits = (from: ValueDef, l: readonly [number, number] | null) => Object.fromEntries(models.map((m) => { const b = limitsOf(from, [m]) ?? limitsOf(from, [own]); return [m, b && l ? { ...b, warn: cents(l[0]), alarm: cents(l[1]) } : b] }).filter(([, b]) => b)) as ValueDef['limits']
   if (id === 'cellVoltage' || id === 'cell2Voltage') {
-    const first = BY_ID.get('cellVoltage')!, type = cellType(project, id), [empty, full] = CELL[type - 1], sail = own === 'glider' && isSailplane(project!.equipment ?? {})
-    const l = sail && id === 'cellVoltage' ? RX_LIMIT[type - 1] : DRIVE_LIMIT[type] ?? (own === 'glider' && id === 'cellVoltage' ? [3.5, 3.3] as const : null)
+    const first = BY_ID.get('cellVoltage')!, type = cellType(project, id), [empty, full] = CELL[type - 1], l = cellLimit(project, id, type)
     // Der zweite Antriebsakku warnt wie der erste
     const base = limitsOf(value, [own])?.warn == null ? first : value
     return { ...value, limits: limits(base, l), ...(type === 1 ? {} : { ranges: every([empty, full]), sample: cents(empty + (full - empty) * 0.56) }) }

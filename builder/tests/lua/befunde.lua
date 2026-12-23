@@ -133,7 +133,22 @@ elseif fall == "akkumenue" then                    -- Angaben im Widget-Menü ä
   z("Akkuart").setze(3) z("Zellenzahl (0 = wie im Builder)").setze(4) z("Kapazität (0 = wie im Builder)").setze(5000) H.lauf({ w }, 3)
   gleich(R.warns[1].at, 3.1, "Warnung LiFe") gleich(R.alarm.at, 2.9, "Alarm LiFe") gleich(V.cellVoltage.hi, 3.6, "voll") nah(V.packVoltage.hi, 14.4, 0.01, "Gesamt") gleich(V.usedMah.hi, 5000, "Kapazität") assert(w.bild, "neu gezeichnet")
   z("Akkuart").setze(0) z("Zellenzahl (0 = wie im Builder)").setze(0) z("Kapazität (0 = wie im Builder)").setze(0) gleich(R.warns[1].at, 3.5, "wie im Builder") gleich(V.cellVoltage.hi, 4.2, "Bereich zurück") gleich(V.usedMah.hi, 2200, "Kapazität zurück")
-  R.own, w.L.vorher = true, nil z("Akkuart").setze(3) gleich(R.warns[1].at, 3.5, "eigene Grenze bleibt")
+  local s for _, k in ipairs(w.L.pages[1].tiles) do if k.view == "cells" then s = k end end local vorher = s.slots z("Zellenzahl (0 = wie im Builder)").setze(4) gleich(s.slots, 4, "Säulen") z("Zellenzahl (0 = wie im Builder)").setze(0) gleich(s.slots, vorher, "Säulen zurück")
+  for i, g in ipairs(R.types) do z("Akkuart").setze(i) gleich(R.warns[1].at, g[1], "Warnung " .. i) gleich(R.alarm.at, g[2], "Alarm " .. i) end z("Akkuart").setze(0)
+  R.types, w.L.vorher = nil, nil z("Akkuart").setze(3) gleich(R.warns[1].at, 3.5, "eigene Grenze bleibt")
+elseif fall == "zweitakt" then                     -- zwei Widgets im selben Modell, nicht im Gleichtakt: ein Flug zählt einmal, Knöpfe gelten nach dem Neustart
+  local strom, v, mah = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0), H.q("Pack", 0x0210, 2, UNIT_VOLT, 12), H.q("Verbrauch", 0x0B60, 2, UNIT_MILLIAMPERE_HOUR, 0)
+  H.liste = { vfr, strom, v, mah } H.dateien["layouts/lb-2.lua"] = arg[4] math.randomseed(7)
+  local function lauf(ws, s) local e = H.t + s while H.t < e do for _, y in ipairs(ws) do H.t, H.uhr = H.t + 0.02 + math.random() * 0.06, H.uhr + 0.05 if math.random() < 0.7 then H.K.wecke(y) end end end end
+  for n = 1, 8 do
+    H.aus() H.kern() strom.x, mah.x = 0, 0 local a, b = H.start({ strom = strom, uGes = v, mah = mah, vfr = vfr }, true), H.start({ strom = strom, uGes = v, vfr = vfr }, true) a.layout, b.layout = "lb-1", "lb-2"
+    lauf({ a, b }, 8) strom.x = 20 lauf({ a, b }, 45) strom.x = 0 lauf({ a, b }, 12) gleich(a.dauer.fluege, n, "erstes Widget") gleich(b.dauer.fluege, n, "zweites Widget")
+    gleich(tonumber(H.dateien["daten/a.txt"]:match("d_fluege=(%d+)")), n, "Datei")
+  end
+  H.aus() H.kern() mah.x = 1500 local c = { strom = strom, uGes = v, mah = mah, vfr = vfr } local a, b = H.start(c, true), H.start({ strom = strom, uGes = v, vfr = vfr }, true) a.layout, b.layout = "lb-1", "lb-2" lauf({ a, b }, 8)
+  H.menue(a)("Verbrauch, Flugzeit, Min/Max").knopf.press() for _, k in ipairs(H.dialog.buttons) do if k.label == "Auf 0" then k.action() end end lauf({ a, b }, 8) gleich(a.D.usedMah.x, 0, "nach «Auf 0»")
+  H.menue(a)("Strom").setze(nil) lauf({ a, b }, 5) b.dateiOffen = true lauf({ a, b }, 5) assert(H.dateien["daten/a.txt"]:find("leer=strom"), "geleertes Feld fehlt in der Datei") a, b = nil, nil
+  H.aus() H.kern() a = H.start(c, true) a.layout = "lb-1" lauf({ a }, 8) gleich(a.D.usedMah.x, 0, "nach dem Neustart")
 elseif fall == "zweilayouts" then                  -- zwei Widgets im selben Modell: jedes behält sein Layout, die Angaben gelten für beide
   H.dateien["layouts/lb-2.lua"] = arg[3]:gsub("^%-%- Lua Builder: [^\n]*", "-- Lua Builder: Zwei") H.liste = { vfr }
   local a, b = H.start(), H.start() local function waehle(z, n) local f = H.menue(z)("Layout") for i, l in ipairs(f.wahl) do if l[1] == n then f.setze(l[2]) end end end
