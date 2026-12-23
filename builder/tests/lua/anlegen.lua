@@ -14,6 +14,10 @@ gleich(#H.angelegt, 7, "Xicoy angelegt") gleich(H.angelegt[1]:physId(), 0x0B, "P
 H.lauf({ w }, 40, xicoy(0x0B)) gleich(#H.angelegt, 7, "keine Doppelten") fehlerlos()
 -- Menü: kein Knopf und keine Frage mehr, nur der Stand
 local z = H.menue(w)("Turbinen-Sensoren") gleich(z.knopf, nil, "kein Knopf") gleich(z.text, "angelegt", "Stand")
+-- in Ethos alle gelöscht: das Lua legt sie gleich wieder an, einmal
+for _, s in ipairs(H.angelegt) do s.name, s.appId = function() return "---" end, function() return nil end end
+H.lauf({ w }, 40, xicoy(0x0B)) gleich(#H.angelegt, 14, "nach dem Löschen wieder angelegt") gleich(feld(w, "tEgt"), "Xicoy EGT", "wieder zugeordnet") gleich(feld(w, "tRpm"), "Xicoy RPM", "Drehzahl")
+H.lauf({ w }, 40, xicoy(0x0B)) gleich(#H.angelegt, 14, "keine Doppelten danach") fehlerlos()
 
 -- Zwei Widgets, Widget neu gebaut, Kern verworfen, ohne dass Ethos die Liste nachführt: es bleibt bei sieben, beide haben die Sensoren
 frisch() local a, b = H.start(), H.start() H.lauf({ a, b }, 25, xicoy(0x1B)) gleich(#H.angelegt, 7, "zwei Widgets") gleich(feld(a, "tRpm"), "Xicoy RPM", "Widget 1") gleich(feld(b, "tRpm"), "Xicoy RPM", "Widget 2")

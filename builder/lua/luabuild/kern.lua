@@ -310,6 +310,7 @@ local function geloeschtPruefen(w)
   if okN and n == "---" and okA and id == nil then
     c[f] = nil
     w.nSens = nil                                  -- gleiche Sensoren neu gesucht: die Liste sieht aus wie vorher, trotzdem suchen
+    if w.tu and f:find("^t%u") then w.tu.anFertig, w.tu.anN, w.tu.anOhne, w.tu.tOhne = nil, nil, nil, nil end   -- Turbinen-Sensoren wieder anlegen
     if f == "rssi" then w.rssiAuto = w.rssiAuto & ~1
     elseif f == "rssi2" then w.rssiAuto = w.rssiAuto & ~2
     elseif (f == "vfr" or f == "rxvfr") and c.rssi ~= nil and c.vfr == nil and c.rxvfr == nil then w.rssiAuto = w.rssiAuto | 1
