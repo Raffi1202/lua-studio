@@ -1,8 +1,9 @@
-import { limitsOf, templateById, templateTiles, valueDef, viewsFor } from './catalog'
+import { limitsOf, partsOf, templateById, templateTiles, valueDef, viewsFor } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { PHOTO_VALUE, readPhotos } from './photo'
-import { GRID, readScreen, screenLayout, screenOf } from './screen'
+import { readPhases, replaceTiles } from './phase-bar'
+import { GRID, barAreas, firstRow, overlaps, readScreen, screenLayout, screenOf } from './screen'
 import type { AlarmRule, AlarmStep, Area, ModelType, Page, Project, ProjectSave, ProjectState, Screen, Stat, Tile, ViewKind } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
@@ -24,8 +25,8 @@ const CELL_H = 33
 const cellOf = (p: Pick<Project, 'screen'>) => screenLayout(screenOf(p)).cell.h
 /** Höhe eines Felds im gewählten Fenster */
 export const startCell = cellOf
-/** Fenster oder Leisten ändern. Die Kacheln bleiben, wo sie sind, nur ihre Höhe in Pixeln ändert sich. */
-export function setScreen(project: Project, change: Partial<Screen>): Project { return { ...project, screen: { ...screenOf(project), ...change } } }
+/** Fenster ändern. Die Kacheln bleiben, wo sie sind, nur ihre Höhe in Pixeln ändert sich. */
+export function setScreen(project: Project, change: Pick<Screen, 'size'>): Project { return { ...project, screen: { ...screenOf(project), ...change } } }
 /** Kacheln, die im gewählten Fenster zu niedrig sind, um gut lesbar zu sein */
 export function tooSmall(project: Project, page: Page): readonly Tile[] { const c = cellOf(project); return page.tiles.filter((t) => t.h < minSize(t, c)[1]) }
 function baseSize(t: Look): readonly [number, number] {
@@ -46,20 +47,21 @@ export function newProject(name: string): Project {
 }
 export function emptyPage(): Page { return { id: newId('s'), name: '', tiles: [] } }
 
-export function overlaps(a: Area, b: Area): boolean { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h }
-export function fits(area: Area, look: Look, cell = CELL_H): boolean {
+/** `first`: oberste Zeile, siehe firstRow */
+export function fits(area: Area, look: Look, cell = CELL_H, first = 0): boolean {
   const [w, h] = minSize(look, cell)
-  return [area.x, area.y, area.w, area.h].every(Number.isInteger) && area.x >= 0 && area.y >= 0 && area.w >= w && area.h >= h && area.x + area.w <= GRID.columns && area.y + area.h <= GRID.rows
+  return [area.x, area.y, area.w, area.h].every(Number.isInteger) && area.x >= 0 && area.y >= first && area.w >= w && area.h >= h && area.x + area.w <= GRID.columns && area.y + area.h <= GRID.rows
 }
-export function isFree(page: Page, area: Area, except?: string): boolean { return page.tiles.every((t) => t.id === except || !overlaps(t, area)) }
+/** Frei von anderen Kacheln und, mit `screen`, von den Leisten */
+export function isFree(page: Page, area: Area, except?: string, screen?: Screen): boolean { return page.tiles.every((t) => t.id === except || !overlaps(t, area)) && !(screen && barAreas(screen).some((b) => overlaps(b, area))) }
 
 const startSize = (view: ViewKind, cell: number): readonly [number, number] => [START_SIZE[view][0], Math.max(START_SIZE[view][1], minSize({ view }, cell)[1])]
 /** Erster freier Platz in Leserichtung; passt die Startgrösse nicht mehr, wird die Mindestgrösse versucht */
-export function findFree(page: Page, view: ViewKind, cell = CELL_H, size?: { readonly w: number; readonly h: number }): Area | null {
+export function findFree(page: Page, view: ViewKind, cell = CELL_H, size?: { readonly w: number; readonly h: number } | null, screen?: Screen): Area | null {
   for (const [w, h] of size ? [[size.w, size.h]] : [startSize(view, cell), minSize({ view }, cell)]) {
-    for (let y = 0; y + h <= GRID.rows; y++) for (let x = 0; x + w <= GRID.columns; x++) {
+    for (let y = screen ? firstRow(screen) : 0; y + h <= GRID.rows; y++) for (let x = 0; x + w <= GRID.columns; x++) {
       const a = { x, y, w, h }
-      if (isFree(page, a)) return a
+      if (isFree(page, a, undefined, screen)) return a
     }
   }
   return null
@@ -71,7 +73,7 @@ export interface AddResult { readonly project: Project; readonly pageId: string;
 /** Kachel auf den nächsten freien Platz setzen. Ist die Seite voll, kommt sie auf eine neue Seite direkt danach. */
 export function addTile(project: Project, pageId: string, value: string, view: ViewKind, photo?: string): AddResult {
   const page = project.pages.find((s) => s.id === pageId) ?? project.pages[0]
-  const free = findFree(page, view, cellOf(project))
+  const free = findFree(page, view, cellOf(project), null, screenOf(project))
   return withTile(project, page.id, { value, view, ...(photo ? { photo } : {}), w: startSize(view, cellOf(project))[0], h: startSize(view, cellOf(project))[1] }, free)
 }
 /** Kachel an die freie Stelle setzen; ohne Platz auf eine neue Seite direkt nach dieser */
@@ -80,13 +82,15 @@ export function withTile(project: Project, pageId: string, look: Omit<Tile, 'id'
     const tile: Tile = { ...look, id: newId('k'), ...free }
     return { project: withPage(project, pageId, (s) => ({ ...s, tiles: [...s.tiles, tile] })), pageId, tileId: tile.id }
   }
-  const tile: Tile = { ...look, id: newId('k'), x: 0, y: 0 }, next: Page = { ...emptyPage(), tiles: [tile] }, i = project.pages.findIndex((s) => s.id === pageId)
+  // Eine Flugphasenleiste mitten auf der Seite lässt vielleicht weniger Höhe übrig
+  let at: Area | null = null; for (let h = look.h; h > 0 && !at; h--) at = findFree(emptyPage(), look.view, CELL_H, { w: look.w, h }, screenOf(project))
+  const tile: Tile = { ...look, id: newId('k'), x: 0, y: 0, ...at }, next: Page = { ...emptyPage(), tiles: [tile] }, i = project.pages.findIndex((s) => s.id === pageId)
   return { project: { ...project, pages: [...project.pages.slice(0, i + 1), next, ...project.pages.slice(i + 1)] }, pageId: next.id, tileId: tile.id }
 }
 /** Verschieben oder Grösse ändern. Unmögliche Lagen (Rand, Überlappung, zu klein) lassen das Projekt unverändert. */
 export function placeTile(project: Project, pageId: string, tileId: string, area: Area): Project {
   const page = project.pages.find((s) => s.id === pageId), tile = page?.tiles.find((t) => t.id === tileId)
-  if (!page || !tile || !fits(area, tile, area.h < tile.h || area.w < tile.w ? cellOf(project) : CELL_H) || !isFree(page, area, tileId)) return project
+  if (!page || !tile || !fits(area, tile, area.h < tile.h || area.w < tile.w ? cellOf(project) : CELL_H, firstRow(screenOf(project))) || !isFree(page, area, tileId, screenOf(project))) return project
   if (tile.x === area.x && tile.y === area.y && tile.w === area.w && tile.h === area.h) return project
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...t, x: area.x, y: area.y, w: area.w, h: area.h } : t)) }))
 }
@@ -142,7 +146,7 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
   const [w, h] = minSize(next, cellOf(project))
   const nw = Math.max(tile.w, w), nh = Math.max(tile.h, h)
   const area = { x: Math.min(tile.x, GRID.columns - nw), y: Math.min(tile.y, GRID.rows - nh), w: nw, h: nh }
-  if (!isFree(page, area, tileId)) return project
+  if (area.y < firstRow(screenOf(project)) || !isFree(page, area, tileId, screenOf(project))) return project
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...next, ...area } : t)) }))
 }
 export function removeTile(project: Project, pageId: string, tileId: string): Project {
@@ -171,16 +175,17 @@ export function applyTemplate(project: Project, id: string | null): Project {
   const tiles: Tile[] = (template ? templateTiles(template, project.equipment) : []).map((t) => ({ id: newId('k'), value: t.value, view: t.view as ViewKind, x: t.x, y: t.y, w: t.w, h: t.h }))
   // Eine Vorlage mit «Aktiver Empfänger» setzt mehrere Empfänger voraus
   const several = tiles.some((t) => t.value === 'activeReceiver') && String(project.equipment['receivers'] ?? '1') === '1'
-  return { ...project, ...(several ? { equipment: { ...project.equipment, receivers: '2' } } : {}), template: id, pages: project.pages.map((s, i) => (i === 0 ? { ...s, tiles } : s)) }
+  const next = replaceTiles(project, (p) => ({ ...p, pages: p.pages.map((s, i) => (i === 0 ? { ...s, tiles } : s)) }))
+  return { ...next, ...(several ? { equipment: { ...project.equipment, receivers: '2' } } : {}), template: id }
 }
 
-/** Werte aller Seiten und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */
+/** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */
 export function alarmValues(project: Project): string[] {
-  const ids = [...project.pages.flatMap((s) => s.tiles.map((t) => t.value)), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
+  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(project, t.value, t.view)])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
   return [...new Set(ids)].filter((id) => { const v = valueDef(id); return !!v && !!limitsOf(v, project.models) })
 }
 /** Alarmregel eines Werts: die eigene, sonst die Voreinstellung aus dem heutigen Lua */
-export function alarmRule(project: Project, value: string): AlarmRule | undefined {
+export function alarmRule(project: Pick<Project, 'alarms' | 'models'>, value: string): AlarmRule | undefined {
   const own = project.alarms.find((a) => a.value === value)
   if (own) return own
   const v = valueDef(value), l = v && limitsOf(v, project.models)
@@ -234,14 +239,14 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   const o = data as Partial<Project> | null
   if (!o || typeof o !== 'object' || o.schema !== 1 || typeof o.id !== 'string' || typeof o.name !== 'string' || !Array.isArray(o.pages)) return null
   let dropped = 0
-  const photos = readPhotos(o.photos)
+  const photos = readPhotos(o.photos), screen = readScreen(o.screen), first = firstRow(screen ?? screenOf(null))
   const pages: Page[] = []
   for (const s of o.pages) {
     if (!s || typeof s.id !== 'string' || !Array.isArray(s.tiles)) { dropped++; continue }
     let page: Page = { id: s.id, name: typeof s.name === 'string' ? s.name : '', tiles: [] }
     for (const t of s.tiles) {
       if (t && t.view === 'photo') {
-        if (typeof t.id !== 'string' || !fits(t, { view: 'photo' }) || !isFree(page, t)) { dropped++; continue }
+        if (typeof t.id !== 'string' || !fits(t, { view: 'photo' }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
         const known = photos.some((x) => x.id === t.photo)
         if (t.photo !== undefined && !known) dropped++ // die Kachel bleibt, leer
         page = { ...page, tiles: [...page.tiles, { id: t.id, value: PHOTO_VALUE, view: 'photo', x: t.x, y: t.y, w: t.w, h: t.h, ...(known ? { photo: t.photo! } : {}), ...(t.whole === true ? { whole: true } : {}) }] }
@@ -250,7 +255,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       const v = t && valueDef(t.value)
       if (v && t.photo !== undefined && !photos.some((x) => x.id === t.photo)) dropped++ // nur der Hintergrund geht verloren
       const stats = v && Array.isArray(t.stats) && hasStats(t.value, t.view) ? STATS.filter((x) => t.stats!.includes(x)) : []
-      if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }) || !isFree(page, t)) { dropped++; continue }
+      if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
       page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
     }
     pages.push(page)
@@ -263,7 +268,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   const { link, ...answers } = equipment
   if (link === '24+900') answers['band'] ??= link
   if (link === 'two') answers['receivers'] ??= '2'
-  const colors = readColors(o.colors), screen = readScreen(o.screen), header = readHeader(o.header)
+  const colors = readColors(o.colors), phases = readPhases(o.phases), header = readHeader(o.header)
   if (header) dropped += (o.header as readonly unknown[]).slice(0, header.length).filter((f, i) => f && !header[i]).length
   const saves: ProjectSave[] = []
   for (const s of Array.isArray(o.saves) ? o.saves : []) {
@@ -271,7 +276,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
     if (r) { saves.push({ id: s.id, at: s.at, state: { ...stateOf(r.project), id: o.id } }); dropped += r.dropped } else dropped++
   }
   return {
-    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) },
+    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(phases ? { phases } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) },
     dropped,
   }
 }

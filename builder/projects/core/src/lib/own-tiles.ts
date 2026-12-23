@@ -1,4 +1,5 @@
 import { findFree, fits, newId, withTile, type AddResult } from './project'
+import { screenOf } from './screen'
 import { addPhoto, photoFits, photoOf, readPhotos } from './photo'
 import { readProject } from './project'
 import type { OwnTile, Project, Tile } from './types'
@@ -17,7 +18,7 @@ export function addOwnTile(project: Project, pageId: string, own: OwnTile, cell?
     look = { ...look, photo: photo.id }
   }
   const page = p.pages.find((s) => s.id === pageId) ?? p.pages[0]
-  return withTile(p, page.id, look, findFree(page, look.view, cell, look))
+  return withTile(p, page.id, look, findFree(page, look.view, cell, look, screenOf(p)))
 }
 /** Gespeicherte eigene Kacheln prüfen. Unlesbare Einträge kommen unverändert in `rest`, damit sie beim Speichern erhalten bleiben. */
 export function readOwnTiles(data: unknown): { readonly tiles: OwnTile[]; readonly rest: unknown[] } | null {

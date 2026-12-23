@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { BAR_MIN, GRID, barSpan, setBarSpan, type BarId, type Span, addPreset, presetsOf, tileName, type Preset, savedOnlyPhotos, searchShelves, shelves, PHOTO_VALUE, STATS, addPage, addPhoto, addTile, newId, photoFits, photoOf, setMark, tidyPhotos, setWhole, TITLE_MAX, addOwnTile, ownTile, setClear, setTilePhoto, setTitleText, colorsOf, fits, hasColor, hasStats, isFree, libraryGroups, placeTile, removePage, removeTile, TILE_COLORS, screenOf, setTileColor, setTitle, setView, toggleStat, tooSmall, valueDef, viewsFor, type Area, type ModelType, type OwnTile, type Photo, type Project, type Stat, type Tile, type ValueDef, type ViewKind } from '@lua-builder/core'
+import { BAR_MIN, GRID, barSpan, boxOf, movePhase, placeOf, placePhase, rowAt, screenLayout, setBarSpan, setPhaseHeight, type Bar, type BarId, type Span, addPreset, presetsOf, tileName, type Preset, savedOnlyPhotos, searchShelves, shelves, PHOTO_VALUE, STATS, addPage, addPhoto, addTile, newId, photoFits, photoOf, setMark, tidyPhotos, setWhole, TITLE_MAX, addOwnTile, ownTile, setClear, setTilePhoto, setTitleText, colorsOf, fits, hasColor, hasStats, isFree, libraryGroups, placeTile, removePage, removeTile, TILE_COLORS, screenOf, setTileColor, setTitle, setView, toggleStat, tooSmall, valueDef, viewsFor, type Area, type ModelType, type OwnTile, type Photo, type Project, type Stat, type Tile, type ValueDef, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ColorPanel } from './color-panel'
 import { HeaderPanel } from './header-panel'
@@ -14,6 +14,7 @@ import { CARD_STYLES } from './styles'
 type Tab = 'tiles' | 'mine'
 /** Einstellungen unter dem Display; eine angeklickte Leiste gehört zum Reiter «Anzeige» */
 type Panel = 'view' | 'header' | 'colors' | BarId
+interface Pull { readonly id: BarId; readonly part: 'move' | 'left' | 'right' | 'low'; readonly px: number; readonly py: number; readonly from: Project; readonly ghost: Bar | null }
 interface Drag { readonly id: string; readonly resize: boolean; readonly px: number; readonly py: number; readonly from: Area; readonly to: Area; readonly ok: boolean }
 
 @Component({
@@ -23,7 +24,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
     .head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; } .pages { display: flex; flex-wrap: wrap; border: 1px solid var(--fs-border, #d9d9d9); border-radius: 6px; overflow: hidden; background: var(--fs-bg-card, #fff); } .pages button { font: 13px/1.2 inherit; font-family: inherit; padding: 8px 13px; border: 0; background: none; color: inherit; cursor: pointer; } .pages button + button { border-left: 1px solid var(--fs-border, #d9d9d9); } .pages .on { background: var(--fs-brand, #2563EB); color: #fff; } .pages button:focus-visible { outline: 3px solid var(--fs-brand-hover, #5FA0F8); outline-offset: -3px; } .chip.plain { border-color: transparent; background: none; }
     .display { position: relative; border-radius: 8px; overflow: hidden; } .hint.tight { margin: 6px 0 0; }
     .screen { position: absolute; left: 0; right: 0; touch-action: none; user-select: none; outline-offset: 2px; }
-    .screen.grid { background-image: linear-gradient(to right, rgba(128, 140, 152, .28) 1px, transparent 1px), linear-gradient(to bottom, rgba(128, 140, 152, .28) 1px, transparent 1px); background-size: calc(100% / 24) calc(100% / 12); }
+    .screen.grid { background-image: linear-gradient(to right, rgba(128, 140, 152, .28) 1px, transparent 1px), linear-gradient(to bottom, rgba(128, 140, 152, .28) 1px, transparent 1px); }
     .tile { position: absolute; box-sizing: border-box; padding: 3px; border: 0; background: none; cursor: grab; } .tile lb-tile { width: 100%; height: 100%; } .tile.on lb-tile { outline: 2px solid var(--fs-brand-hover, #5FA0F8); border-radius: 6px; } .tile:focus-visible { outline: 2px solid #fff; }
     .tile.bad lb-tile { outline: 2px solid var(--fs-error-fg, #DC2626); opacity: .7; } .tile.drag { z-index: 2; cursor: grabbing; }
     .corner { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; border-right: 4px solid var(--fs-brand-hover, #5FA0F8); border-bottom: 4px solid var(--fs-brand-hover, #5FA0F8); border-radius: 0 0 8px 0; }
@@ -36,7 +37,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
     .top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; } .panel .top h3 { margin: 0 auto 0 0; } .line { display: grid; grid-template-columns: 104px 1fr; gap: 8px; align-items: center; padding: 6px 0; font-size: 13px; } .line > span { color: var(--fs-text-secondary, #5A7292); }
     .tabs { display: flex; margin: -12px -12px 12px; border-bottom: 1px solid var(--fs-border, #d9d9d9); } .tabs button { flex: 1; font: 500 14px/1.2 inherit; font-family: inherit; padding: 12px 6px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--fs-text-secondary, #5A7292); cursor: pointer; } .tabs .on { border-color: var(--fs-brand, #2563EB); color: var(--fs-text-primary, #1B2844); }
     .shelf h4 { grid-column: 1 / -1; margin: 6px 2px 0; font-size: 12px; font-weight: 500; } .shelf h4:first-child { margin-top: 0; } .shelf .wide { grid-column: 1 / -1; margin: 4px; } .headhit { position: absolute; left: 0; right: 0; top: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; } .tools { display: flex; gap: 6px; margin-left: auto; } .headhit:hover, .headhit.on { box-shadow: inset 0 0 0 2px var(--fs-brand-hover, #5FA0F8); }
-    .barhit { position: absolute; cursor: grab; touch-action: none; user-select: none; border-radius: 5px; } .barhit:hover, .barhit.on { box-shadow: 0 0 0 2px var(--fs-brand-hover, #5FA0F8); } .barhit:focus-visible { outline: 2px solid #fff; } .end { position: absolute; top: 0; bottom: 0; width: 16px; cursor: ew-resize; } .end::after { content: ''; position: absolute; top: 15%; bottom: 15%; width: 6px; border-radius: 3px; background: var(--fs-brand-hover, #5FA0F8); } .end.left { left: -3px; } .end.left::after { left: 0; } .end.right { right: -3px; } .end.right::after { right: 0; }
+    .barhit { position: absolute; cursor: grab; touch-action: none; user-select: none; border-radius: 5px; } .barhit:hover, .barhit.on { box-shadow: 0 0 0 2px var(--fs-brand-hover, #5FA0F8); } .barhit:focus-visible { outline: 2px solid #fff; } .barhit.fixed { cursor: pointer; } .barhit.drag { z-index: 3; cursor: grabbing; background: rgba(95, 160, 248, .45); } .low { position: absolute; left: 20px; right: 20px; bottom: -5px; height: 14px; cursor: ns-resize; } .low::after { content: ''; position: absolute; left: calc(50% - 22px); width: 44px; bottom: 5px; height: 6px; border-radius: 3px; background: var(--fs-brand-hover, #5FA0F8); } .end { position: absolute; top: 0; bottom: 0; width: 16px; cursor: ew-resize; } .end::after { content: ''; position: absolute; top: 15%; bottom: 15%; width: 6px; border-radius: 3px; background: var(--fs-brand-hover, #5FA0F8); } .end.left { left: -3px; } .end.left::after { left: 0; } .end.right { right: -3px; } .end.right::after { right: 0; }
     .photos { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; } .pick { position: relative; overflow: hidden; } .pick input[type=file] { position: absolute; inset: 0; opacity: 0; width: 100%; margin: 0; padding: 0; cursor: pointer; } .pick:focus-within { outline: 3px solid var(--fs-brand-hover, #5FA0F8); } .thumb { padding: 0; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; } .thumb.on { border-color: var(--fs-brand, #2563EB); } .thumb img { display: block; width: 46px; height: 30px; object-fit: cover; border-radius: 4px; } .words { width: 170px; padding: 6px 8px; font-size: 13px; }
     .mine { position: relative; display: block; } .shelf .mine > button:first-child { width: 100%; } .mine img { display: block; width: 100%; height: 78px; object-fit: cover; border-radius: 5px; } .shelf .mine small { display: block; padding: 3px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .shelf .mine .x { position: absolute; top: 0; right: 0; width: 20px; height: 20px; border-radius: 50%; background: #1B2844; color: #fff; }
     @media (max-width: 980px) { :host { grid-template-columns: 1fr; } }`],
@@ -48,18 +49,19 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
     @if (askDrop()) { <div class="note" role="alert"><span>{{ (state.page()!.tiles.length === 1 ? 'LuaBuilder.Build.RemovePageAskOne' : 'LuaBuilder.Build.RemovePageAsk') | translate: { count: state.page()!.tiles.length } }}</span><button mat-flat-button type="button" (click)="dropPage()">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="askDrop.set(false)">{{ 'LuaBuilder.No' | translate }}</button></div> }
     <div class="display" [style.aspect-ratio]="state.layout().w / state.layout().h" [style.background-color]="colors().background"><lb-screen-bars [layout]="state.layout()" [title]="state.project()!.name" [colors]="colors()" [page]="pageNumber()" />
     <button type="button" class="headhit" [style.height.%]="state.layout().header.h / state.layout().h * 100" [title]="'LuaBuilder.Header.Edit' | translate" [attr.aria-label]="'LuaBuilder.Header.Edit' | translate" [attr.aria-expanded]="panel() === 'header'" [class.on]="panel() === 'header'" (click)="toggle('header')"></button>
-    @for (b of bars(); track b.id) { <div class="barhit" role="button" tabindex="0" [class.on]="panel() === b.id" [style.left.%]="b.at.x / state.layout().w * 100" [style.width.%]="b.at.w / state.layout().w * 100" [style.top.%]="b.at.y / state.layout().h * 100" [style.height.%]="b.at.h / state.layout().h * 100" [title]="'LuaBuilder.View.Edit' | translate" [attr.aria-label]="(b.id === 'alarm' ? 'LuaBuilder.View.alarm' : 'LuaBuilder.View.phase') | translate" [attr.aria-expanded]="panel() === b.id"
-        (pointerdown)="grabBar($event, b.id, 'move')" (pointermove)="moveBar($event)" (pointerup)="pull = null" (pointercancel)="pull = null" (keydown)="barKey($event, b.id)">@if (panel() === b.id) { <i class="end left" (pointerdown)="grabBar($event, b.id, 'left')"></i><i class="end right" (pointerdown)="grabBar($event, b.id, 'right')"></i> }</div> }
-    <div #screen class="screen" [style.top.%]="state.layout().area.y / state.layout().h * 100" [style.height.%]="state.layout().area.h / state.layout().h * 100" [class.grid]="drag()" [style.background-color]="colors().background" (pointerdown)="state.tileId.set(null); panel.set(null)" (pointermove)="move($event)" (pointerup)="drop()" (pointercancel)="drag.set(null)">
-      @for (t of state.page()!.tiles; track t.id) { @let a = areaOf(t);
+    <div #screen class="screen" [style.top.%]="state.layout().area.y / state.layout().h * 100" [style.height.%]="state.layout().area.h / state.layout().h * 100" [class.grid]="drag()" [style.background-size]="'calc(100% / 24) calc(100% / ' + state.layout().rows + ')'" (pointerdown)="state.tileId.set(null); panel.set(null)" (pointermove)="move($event)" (pointerup)="drop()" (pointercancel)="drag.set(null)">
+      @for (t of state.page()!.tiles; track t.id) { @let a = areaOf(t); @let b = at(state.layout(), a);
         <div class="tile" role="button" tabindex="0" [attr.aria-label]="label(t)" [class.on]="t.id === state.tileId()" [class.drag]="drag()?.id === t.id" [class.bad]="drag()?.id === t.id && !drag()!.ok"
-          [style.left.%]="a.x / grid.columns * 100" [style.top.%]="a.y / grid.rows * 100" [style.width.%]="a.w / grid.columns * 100" [style.height.%]="a.h / grid.rows * 100"
+          [style.left.%]="b.left" [style.top.%]="b.top" [style.width.%]="b.width" [style.height.%]="b.height"
           (pointerdown)="grab($event, t, false)" (focus)="panel() || state.tileId.set(t.id)" (keydown)="key($event, t)">
-          <lb-tile [value]="t.value" [view]="t.view" [w]="a.w * cell().w - 6" [h]="a.h * cell().h - 6" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(state.project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!state.project()!.hideMarks" [hintText]="'LuaBuilder.Photo.Blank' | translate" />
+          <lb-tile [value]="t.value" [view]="t.view" [w]="b.w" [h]="b.h" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(state.project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!state.project()!.hideMarks" [hintText]="'LuaBuilder.Photo.Blank' | translate" />
           @if (t.id === state.tileId()) { <span class="corner" (pointerdown)="grab($event, t, true)"></span> }
         </div> }
       @if (!state.page()!.tiles.length) { <div class="empty" [style.color]="colors().label">{{ 'LuaBuilder.Build.Empty' | translate }}</div> }
-    </div></div>
+    </div>
+    @for (b of bars(); track b.id) { <div class="barhit" role="button" tabindex="0" [class.fixed]="b.id === 'alarm'" [class.on]="panel() === b.id" [class.drag]="b.moving" [style.left.%]="b.at.x / state.layout().w * 100" [style.width.%]="b.at.w / state.layout().w * 100" [style.top.%]="b.at.y / state.layout().h * 100" [style.height.%]="b.at.h / state.layout().h * 100" [title]="(b.id === 'alarm' ? 'LuaBuilder.View.Edit' : 'LuaBuilder.View.EditPhase') | translate" [attr.aria-label]="(b.id === 'alarm' ? 'LuaBuilder.View.alarm' : 'LuaBuilder.View.phase') | translate" [attr.aria-expanded]="panel() === b.id"
+        (pointerdown)="grabBar($event, b.id, 'move')" (pointermove)="moveBar($event)" (pointerup)="dropBar()" (pointercancel)="pull.set(null)" (keydown)="barKey($event, b.id)">@if (panel() === b.id) { <i class="end left" (pointerdown)="grabBar($event, b.id, 'left')"></i><i class="end right" (pointerdown)="grabBar($event, b.id, 'right')"></i>@if (b.id === 'phase') { <i class="low" (pointerdown)="grabBar($event, b.id, 'low')"></i> } }</div> }
+    </div>
     @if (small()) { <p class="hint tight" role="status">{{ (small() === 1 ? 'LuaBuilder.Build.SmallOne' : 'LuaBuilder.Build.Small') | translate: { count: small() } }}</p> }
     @if (state.load(); as l) { <div class="load"><b>{{ 'LuaBuilder.Build.Load' | translate }}</b><div class="rail"><div [class]="l.level" [style.width.%]="l.percent > 100 ? 100 : l.percent"></div></div><span>{{ l.percent }} % · {{ 'LuaBuilder.Build.' + l.level | translate }} ({{ 'LuaBuilder.Build.LoadHint' | translate }})</span></div>
       @if (l.level === 'over') { <p class="hint">{{ 'LuaBuilder.Build.OverHint' | translate }}</p> } }
@@ -99,7 +101,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
 })
 export class StepBuild {
   protected readonly state = inject(BuilderState)
-  protected readonly grid = GRID
+  protected readonly at = placeOf
   protected readonly cell = computed(() => this.state.layout().cell)
   protected readonly screenSet = computed(() => screenOf(this.state.project()))
   protected readonly small = computed(() => { const p = this.state.project(), s = this.state.page(); return p && s ? tooSmall(p, s).length : 0 })
@@ -111,27 +113,39 @@ export class StepBuild {
   private readonly settings = viewChild.required<ElementRef<HTMLElement>>('settings')
   protected readonly parts = [{ id: 'view', name: 'LuaBuilder.View.Tab' }, { id: 'header', name: 'LuaBuilder.Header.Title' }, { id: 'colors', name: 'LuaBuilder.Colors.Title' }] as const
   protected readonly part = computed(() => { const p = this.panel(); return p === 'header' || p === 'colors' ? p : 'view' })
-  /** Alarm- und Flugphasenleiste: anklicken, verschieben, an den Enden ziehen */
-  protected readonly bars = computed(() => { const l = this.state.layout(); return (['alarm', 'phase'] as const).flatMap((id) => (l[id] ? [{ id, at: l[id] }] : [])) })
-  protected pull: { readonly id: BarId; readonly part: 'move' | 'left' | 'right'; readonly px: number; readonly from: Span } | null = null
-  protected grabBar(e: PointerEvent, id: BarId, part: 'move' | 'left' | 'right'): void {
+  /** Leisten: anklicken und an den Enden ziehen; die Flugphasenleiste lässt sich auch verschieben und unten höher ziehen */
+  protected readonly bars = computed(() => { const l = this.state.layout(), d = this.pull(); return (['alarm', 'phase'] as const).flatMap((id) => (l[id] ? [{ id, at: d?.ghost && d.id === id ? d.ghost : l[id], moving: !!d?.ghost && d.id === id }] : [])) })
+  protected readonly pull = signal<Pull | null>(null)
+  protected grabBar(e: PointerEvent, id: BarId, part: Pull['part']): void {
     if (e.button) return
     e.stopPropagation(); this.state.tileId.set(null); this.panel.set(id)
     const el = e.currentTarget as HTMLElement; (part === 'move' ? el : el.parentElement!).setPointerCapture(e.pointerId)
-    this.pull = { id, part, px: e.clientX, from: barSpan(this.screenSet(), id) }
+    if (part !== 'move' || id === 'phase') this.pull.set({ id, part, px: e.clientX, py: e.clientY, from: this.state.project()!, ghost: null })
   }
   protected moveBar(e: PointerEvent): void {
-    const d = this.pull; if (!d) return
-    this.shift(d.id, d.part, d.from, Math.round(((e.clientX - d.px) / this.screen().nativeElement.getBoundingClientRect().width) * GRID.columns))
+    const d = this.pull(); if (!d) return
+    // Immer vom Stand beim Anfassen aus rechnen, sonst schaukelt sich das Raster beim Ziehen auf
+    const s = screenOf(d.from), l = screenLayout(s), zoom = l.w / this.screen().nativeElement.getBoundingClientRect().width, dx = (e.clientX - d.px) * zoom, dy = (e.clientY - d.py) * zoom, n = Math.round(dx / l.cell.w), f = barSpan(s, d.id)
+    if (d.part === 'move') { const b = l.phase!; if (d.ghost || Math.abs(dx) + Math.abs(dy) > 5) this.pull.set({ ...d, ghost: { ...b, x: Math.min(l.w - b.w, Math.max(0, b.x + dx)), y: Math.min(l.h - b.h, Math.max(l.alarm.y, b.y + dy)) } }) }
+    else if (d.part === 'low') this.state.change(() => setPhaseHeight(d.from, s.phase!.h + Math.round(dy / l.cell.h)))
+    else this.state.change(() => this.widen(d.from, d.id, d.part === 'left', f, n))
   }
-  private shift(id: BarId, part: 'move' | 'left' | 'right', f: Span, n: number): void {
-    const end = f.x + f.w, x = Math.min(end - BAR_MIN, Math.max(0, f.x + n)), w = Math.min(GRID.columns - f.x, Math.max(BAR_MIN, f.w + n))
-    this.state.change((p) => setBarSpan(p, id, part === 'move' ? { x: f.x + n, w: f.w } : part === 'left' ? { x, w: end - x } : { x: f.x, w }))
+  protected dropBar(): void {
+    const d = this.pull(); this.pull.set(null); if (!d?.ghost) return
+    const l = this.state.layout(), g = d.ghost
+    this.state.change((p) => { const a = screenOf(p).phase!; return placePhase(p, { x: Math.round(g.x / l.cell.w), w: a.w, h: a.h, y: rowAt(l, g.y - 3) }) })
+  }
+  private widen(p: Project, id: BarId, left: boolean, f: Span, n: number): Project {
+    const end = f.x + f.w, x = Math.min(end - BAR_MIN, Math.max(0, f.x + n))
+    return setBarSpan(p, id, left ? { x, w: end - x } : { x: f.x, w: Math.min(GRID.columns - f.x, Math.max(BAR_MIN, f.w + n)) })
   }
   protected barKey(e: KeyboardEvent, id: BarId): void {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.toggle(id); return }
-    const n = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if (!n) return
-    e.preventDefault(); this.state.tileId.set(null); this.panel.set(id); this.shift(id, e.shiftKey ? 'right' : 'move', barSpan(this.screenSet(), id), n)
+    const [x, y] = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[e.key] ?? [0, 0]; if (!x && !y) return
+    e.preventDefault(); this.state.tileId.set(null); this.panel.set(id)
+    this.state.change((p) => { const s = screenOf(p), f = barSpan(s, id), a = s.phase
+      if (e.shiftKey) return x ? this.widen(p, id, false, f, x) : id === 'phase' ? setPhaseHeight(p, a!.h + y) : p
+      return id === 'alarm' ? p : x ? setBarSpan(p, id, { x: f.x + x, w: f.w }) : movePhase(p, y) })
   }
   protected readonly colors = computed(() => colorsOf(this.state.project()))
   protected readonly search = signal('')
@@ -226,13 +240,13 @@ export class StepBuild {
   protected move(e: PointerEvent): void {
     const d = this.drag(), t = d && this.state.page()!.tiles.find((x) => x.id === d.id); if (!d || !t) return
     const box = this.screen().nativeElement.getBoundingClientRect()
-    const dx = Math.round(((e.clientX - d.px) / box.width) * GRID.columns), dy = Math.round(((e.clientY - d.py) / box.height) * GRID.rows)
-    const f = d.from, to = this.limit(t, d.resize ? { x: f.x, y: f.y, w: f.w + dx, h: f.h + dy } : { x: f.x + dx, y: f.y + dy, w: f.w, h: f.h }, d.resize)
-    this.drag.set({ ...d, to, ok: fits(to, t, to.h < t.h || to.w < t.w ? this.cell().h : undefined) && isFree(this.state.page()!, to, t.id) })
+    const dx = Math.round(((e.clientX - d.px) / box.width) * GRID.columns), l = this.state.layout(), up = ((e.clientY - d.py) / box.height) * l.area.h, dy = Math.round(up / l.cell.h)
+    const f = d.from, to = this.limit(t, d.resize ? { x: f.x, y: f.y, w: f.w + dx, h: f.h + dy } : { x: f.x + dx, y: rowAt(l, boxOf(l, f).y + up), w: f.w, h: f.h }, d.resize)
+    this.drag.set({ ...d, to, ok: fits(to, t, to.h < t.h || to.w < t.w ? this.cell().h : undefined, this.state.layout().first) && isFree(this.state.page()!, to, t.id, this.screenSet()) })
   }
   private limit(t: Tile, a: Area, resize: boolean): Area {
     const c = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
-    return resize ? { ...a, w: c(a.w, 1, GRID.columns - a.x), h: c(a.h, 1, GRID.rows - a.y) } : { ...a, x: c(a.x, 0, GRID.columns - t.w), y: c(a.y, 0, GRID.rows - t.h) }
+    return resize ? { ...a, w: c(a.w, 1, GRID.columns - a.x), h: c(a.h, 1, GRID.rows - a.y) } : { ...a, x: c(a.x, 0, GRID.columns - t.w), y: c(a.y, this.state.layout().first, GRID.rows - t.h) }
   }
   protected drop(): void { const d = this.drag(); this.drag.set(null); if (d) this.state.change((p) => placeTile(p, this.state.page()!.id, d.id, d.to)) }
   protected key(e: KeyboardEvent, t: Tile): void {

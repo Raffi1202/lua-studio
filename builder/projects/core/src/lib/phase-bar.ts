@@ -1,0 +1,99 @@
+import { BAR_MIN, GRID, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, overlaps, screenLayout, screenOf, type BarId } from './screen'
+import { SIM_PHASES } from './simulate'
+import type { Area, FlightPhase, Language, PhaseBar, Project, Screen, Span } from './types'
+
+/*
+ * Die Flugphasenleiste liegt im selben Raster wie die Kacheln, auf allen Seiten gleich. Ist an der gewünschten Stelle
+ * kein Platz, werden Zeilen eingeschoben: Alles darüber rückt nach oben (negative Zeilen), nichts geht verloren.
+ */
+const between = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)))
+const tilesOf = (p: Project) => p.pages.flatMap((s) => s.tiles)
+function withScreen(p: Project, change: { readonly top?: number; readonly phase?: PhaseBar | null; readonly alarmSpan?: Span | null }): Project {
+  const s = screenOf(p), top = change.top ?? s.top ?? 0, phase = change.phase === undefined ? s.phase : change.phase, alarm = change.alarmSpan === undefined ? s.alarmSpan : change.alarmSpan
+  const screen: Screen = { size: s.size, ...(alarm && alarm.w < GRID.columns ? { alarmSpan: alarm } : {}), ...(phase ? { phase } : {}), ...(top ? { top } : {}) }
+  return { ...p, screen }
+}
+/** Zeilen einschieben (n > 0) oder entfernen (n < 0): alles oberhalb von r rückt mit */
+function shift(p: Project, r: number, n: number): Project {
+  const up = <T extends Area>(a: T): T => (a.y < r ? { ...a, y: a.y - n } : a), s = screenOf(p)
+  return withScreen({ ...p, pages: p.pages.map((x) => ({ ...x, tiles: x.tiles.map(up) })) }, { top: (s.top ?? 0) + n, ...(s.phase ? { phase: up(s.phase) } : {}) })
+}
+const crossed = (p: Project, r: number) => [...tilesOf(p), ...(screenOf(p).phase ? [screenOf(p).phase!] : [])].some((a) => a.y < r && a.y + a.h > r)
+function openRows(p: Project, r: number, n: number): Project | null { return (screenOf(p).top ?? 0) + n > TOP_MAX || crossed(p, r) ? null : shift(p, r, n) }
+/** Leere Zeilen schliessen: die zusätzlichen oben und jene, welche die Leiste bis jetzt belegt hat */
+function closeRows(p: Project, was?: Area): Project {
+  let r = GRID.rows - 1, closed = 0
+  while (r > firstRow(screenOf(p))) {
+    const old = r - closed, s = screenOf(p), empty = [...tilesOf(p), ...(s.phase ? [s.phase] : [])].every((a) => a.y > r || a.y + a.h <= r)
+    if (empty && (s.top ?? 0) > 0 && (old < 0 || (was && old >= was.y && old < was.y + was.h))) { p = shift(p, r, -1); closed++ } else r--
+  }
+  return p
+}
+const freeFor = (p: Project, a: Area) => { const s = screenOf(p); return a.y >= firstRow(s) && a.y + a.h <= GRID.rows && !overlaps(a, barAreas(s)[0]) && !tilesOf(p).some((t) => overlaps(t, a)) }
+/** Leiste so nah wie möglich an dieser Höhe (Pixel) einschieben */
+function insertNear(base: Project, phase: PhaseBar, y: number): Project | null {
+  let best: Project | null = null, off = Infinity
+  for (let r = firstRow(screenOf(base)) + 1; r <= GRID.rows; r++) {
+    const open = openRows(base, r, phase.h), next = open && withScreen(open, { phase: { ...phase, y: r - phase.h } }); if (!next) continue
+    const d = Math.abs(boxOf(screenLayout(screenOf(next)), screenOf(next).phase!).y - y); if (d < off) { best = next; off = d }
+  }
+  return best
+}
+/** Flugphasenleiste an diese Stelle setzen. Auf besetzten Feldern machen die Kacheln Platz. */
+export function placePhase(project: Project, to: Area): Project {
+  const s = screenOf(project), old = s.phase; if (!old) return project
+  const w = between(to.w, BAR_MIN, GRID.columns), h = between(to.h, 1, PHASE_MAX), next: PhaseBar = { ...old, w, h, x: between(to.x, 0, GRID.columns - w), y: between(to.y, firstRow(s), GRID.rows - h) }
+  if (next.x === old.x && next.y === old.y && next.w === old.w && next.h === old.h) return project
+  if (freeFor(project, next)) return closeRows(withScreen(project, { phase: next }), old)
+  return insertNear(closeRows(withScreen(project, { phase: null }), old), next, boxOf(screenLayout(s), next).y) ?? project
+}
+/** Um einen Platz nach oben (-1) oder unten (1): eine Zeile weit, über Kacheln hinweg bis zur nächsten Lücke */
+export function movePhase(project: Project, way: number): Project {
+  const s = screenOf(project), old = s.phase; if (!old) return project
+  const y = (p: Project) => { const q = screenOf(p); return boxOf(screenLayout(q), q.phase!).y }, now = y(project)
+  for (let n = 1; n <= GRID.rows + TOP_MAX; n++) { const p = placePhase(project, { ...old, y: old.y + way * n }); if (p !== project && (y(p) - now) * way > 1) return p }
+  return project
+}
+/** Höhe in Zeilen. Beim Wachsen nimmt sie freien Platz, sonst rückt alles darüber nach oben. */
+export function setPhaseHeight(project: Project, rows: number): Project {
+  const old = screenOf(project).phase, h = between(rows, 1, PHASE_MAX); if (!old || h === old.h) return project
+  const end = old.y + old.h, beside = old.y === firstRow(screenOf(project))
+  if (h < old.h) return closeRows(withScreen(project, { phase: { ...old, h, y: beside || old.y >= 0 ? old.y : end - h } }), old)
+  for (const y of [old.y, end - h]) if (freeFor(project, { ...old, y, h })) return withScreen(project, { phase: { ...old, y, h } })
+  const open = openRows(project, end, h - old.h); return open ? withScreen(open, { phase: { ...old, y: end - h, h } }) : project
+}
+/** Einschalten: über die ganze Breite unter der Alarmleiste. Ausschalten: die Kacheln bekommen den Platz zurück. */
+export function showPhase(project: Project, on: boolean): Project {
+  const s = screenOf(project); if (!!s.phase === on) return project
+  if (!on) return closeRows(withScreen(project, { phase: null }), s.phase)
+  const r = firstRow(s) + 1, open = openRows(project, r, 2)
+  return open ? withScreen(open, { phase: { x: 0, w: GRID.columns, y: r - 2, h: 2 } }) : project
+}
+export function setPhaseText(project: Project, text: number): Project { const p = screenOf(project).phase; if (!p) return project; const { text: _, ...rest } = p; return withScreen(project, { phase: text === 1 ? rest : { ...rest, text } }) }
+/** Breite und Lage einer Leiste. Die Alarmleiste bleibt in der obersten Zeile. */
+export function setBarSpan(project: Project, bar: BarId, span: Span): Project {
+  const w = between(span.w, BAR_MIN, GRID.columns), x = between(span.x, 0, GRID.columns - w), s = screenOf(project), was = barSpan(s, bar)
+  if (was.x === x && was.w === w) return project
+  if (bar === 'phase') return s.phase ? beside(placePhase(project, { ...s.phase, x, w })) : project
+  const next = withScreen(project, { alarmSpan: { x, w } }), alarm = barAreas(screenOf(next))[0], hit = [...tilesOf(project), ...(s.phase ? [s.phase] : [])].some((a) => overlaps(a, alarm))
+  // Steht dort schon etwas, bekommt die Alarmleiste eine eigene Zeile darüber
+  return !hit ? beside(next) : (s.top ?? 0) < TOP_MAX ? closeRows(withScreen(next, { top: (s.top ?? 0) + 1 })) : project
+}
+/** Steht die Flugphasenleiste direkt darunter und ist neben der Alarmleiste Platz, teilen sie sich die oberste Zeile */
+function beside(p: Project): Project { const s = screenOf(p), a = s.phase, up = a && { ...a, y: a.y - 1 }; return up && up.y === firstRow(s) && freeFor(p, up) ? closeRows(withScreen(p, { phase: up }), a) : p }
+/** Kacheln einer Seite ersetzen; die Flugphasenleiste behält ihre Höhe auf dem Display */
+export function replaceTiles(project: Project, change: (p: Project) => Project): Project {
+  const s = screenOf(project), old = s.phase; if (!old) return change(project)
+  const base = change(closeRows(withScreen(project, { phase: null }), old)), y = boxOf(screenLayout(s), old).y
+  return insertNear(base, old, y) ?? base
+}
+
+export const PHASES_MAX = 20, PHASE_NAME = 24
+/** Flugphasen mit ihren Farben; ohne eigene Liste die Beispiele */
+export function phasesOf(project: Pick<Project, 'phases'> | null | undefined, language: Language): readonly FlightPhase[] { return project?.phases ?? SIM_PHASES.map((p) => ({ name: p[language] })) }
+export function setPhases(project: Project, phases: readonly FlightPhase[]): Project { return { ...project, phases: phases.slice(0, PHASES_MAX) } }
+/** null-sichere Prüfung der gespeicherten Liste; ohne brauchbaren Eintrag gelten wieder die Beispiele */
+export function readPhases(data: unknown): FlightPhase[] | undefined {
+  const list = (Array.isArray(data) ? data : []).filter((p) => p && typeof p.name === 'string').slice(0, PHASES_MAX).map((p): FlightPhase => ({ name: p.name.slice(0, PHASE_NAME), ...(typeof p.color === 'string' && /^#[0-9a-f]{6}$/.test(p.color) ? { color: p.color } : {}) }))
+  return list.length ? list : undefined
+}

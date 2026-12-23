@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { alarmRule, colorsOf, cellCount, cylinderCount, drawTile, partsOf, valueDef, type DrawItem, type Palette, type Photo, type Stat, type ViewKind } from '@lua-builder/core'
+import { alarmRule, colorsOf, cellCount, cylinderCount, drawTile, partsOf, sampleOf, valueDef, type DrawItem, type Palette, type Photo, type ProjectState, type Stat, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 
 export interface LiveValue { readonly x: number; readonly history: readonly number[]; readonly measured: Readonly<Record<Stat, number>> }
@@ -23,6 +23,8 @@ export class TileView {
   private readonly state = inject(BuilderState)
   readonly value = input.required<string>()
   readonly view = input.required<ViewKind>()
+  /** Ohne Angabe das offene Projekt */
+  readonly project = input<ProjectState>()
   readonly w = input(196)
   readonly h = input(98)
   readonly hideTitle = input(false)
@@ -48,9 +50,9 @@ export class TileView {
   protected readonly items = computed((): DrawItem[] => {
     const photo = this.photo()
     if (this.view() === 'photo') return !photo ? this.blank() : [{ t: 'image', x: 0, y: 0, w: this.w(), h: this.h(), data: photo.data, whole: this.whole() }]
-    const v = valueDef(this.value()), p = this.state.project()
+    const v = valueDef(this.value()), p = this.project() ?? this.state.project()
     if (!v) return []
-    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? v.sample, history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), hideMark: this.hideMark(), title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p), cells: cellCount(p, v.id), cellRule: p ? alarmRule(p, 'cellVoltage') : undefined,
-      parts: partsOf(p, v.id, this.view()).map((id) => ({ id, x: this.others()?.get(id)?.x, rule: p ? alarmRule(p, id) : undefined })) })
+    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? sampleOf(p, v), history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), hideMark: this.hideMark(), title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p), cells: cellCount(p, v.id),
+      parts: partsOf(p, v.id, this.view()).map((id) => ({ id, x: this.others()?.get(id)?.x ?? sampleOf(p, valueDef(id)!), rule: p ? alarmRule(p, id) : undefined })) })
   })
 }

@@ -78,11 +78,27 @@ const BATTERY: readonly string[] = ['batteryPct', 'battery2Pct', 'rxBatteryPct',
 const LINK: readonly string[] = ['linkQuality', 'signalPct']
 /** Werte mit Zellen-Anzeige und die Frage nach der Zellenzahl */
 const CELLS: Readonly<Record<string, readonly string[]>> = { packVoltage: ['cells', 'heliCells'], cellVoltage: ['cells', 'heliCells'], pack2Voltage: ['cells2'], cell2Voltage: ['cells2'] }
+/** Antwort auf eine Frage, die für die gewählten Modellarten gestellt wird; Antworten früherer Modellarten zählen nicht */
+function answered(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, ids: readonly string[]): number | null {
+  const p = { models: project?.models ?? [], equipment: project?.equipment ?? {} }, all = !p.models.length || p.models.includes('free')
+  for (const id of ids) if (all || equipmentQuestions(p).some((q) => q.id === id)) { const n = Number(p.equipment[id]); if (n > 0) return n }
+  return null
+}
 /** Zellenzahl laut Ausrüstung; ohne Angabe sechs wie im Beispielwert */
-export function cellCount(project: Pick<Project, 'equipment'> | null | undefined, value: string): number { const n = (CELLS[value] ?? []).map((q) => Number(project?.equipment[q])).find((x) => x > 0) ?? 6; return Math.min(14, Math.round(n)) }
+export function cellCount(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): number { return Math.min(14, Math.round(answered(project, CELLS[value] ?? []) ?? 6)) }
+/** Werte, die sich aus einem anderen ergeben, damit zusammengehörende Zahlen zusammenpassen */
+export function derivedFrom(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): { readonly from: string; readonly factor: number } | null {
+  if (value === 'packVoltage' || value === 'pack2Voltage') return { from: value === 'packVoltage' ? 'cellVoltage' : 'cell2Voltage', factor: cellCount(project, value) }
+  // Ohne Angabe zur Tankgrösse passt der Inhalt zum Beispielwert
+  if (value === 'fuelMl') return { from: 'fuelPct', factor: (answered(project, ['jetTank', 'gasTank']) ?? 4100) / 100 }
+  return null
+}
+/** Beispielwert der Vorschau, passend zur Ausrüstung */
+export function sampleOf(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: ValueDef): number { const d = derivedFrom(project, value.id); return d ? BY_ID.get(d.from)!.sample * d.factor : value.sample }
 /** Weitere Werte, die eine Anzeige neben ihrem eigenen braucht */
 export function partsOf(project: Pick<Project, 'equipment' | 'models'> | null | undefined, value: string, view: ViewKind): readonly string[] {
   if (view === 'tank') return !project?.models.length || project.models.some((m) => m === 'free' || BY_ID.get('fuelMl')!.models.includes(m)) ? ['fuelMl'] : []
+  if (view === 'cells') return value === 'packVoltage' ? ['cellVoltage'] : value === 'pack2Voltage' ? ['cell2Voltage'] : []
   if (view !== 'link') return []
   const answer = (id: string) => String(equipmentValue(RECEIVER_EQUIPMENT.find((q) => q.id === id)!, project?.equipment[id]))
   return [...answer('band').split('+').flatMap((b) => [`vfr${b}`, `rssi${b}`]), ...(answer('externalModule') === 'yes' ? ['rx2SignalPct'] : [])]

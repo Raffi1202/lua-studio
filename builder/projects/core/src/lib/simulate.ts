@@ -1,4 +1,4 @@
-import { forModels, rangeOf, valueDef } from './catalog'
+import { derivedFrom, forModels, rangeOf, valueDef } from './catalog'
 import { levelOf } from './draw'
 import { alarmRule, alarmValues } from './project'
 import type { AlarmRule, LocalText, Project, ValueDef } from './types'
@@ -16,7 +16,8 @@ export const SIM_PHASES: readonly LocalText[] = [{ de: 'Start', en: 'Launch' }, 
 export interface SimAlarm { readonly value: string; readonly level: 'warn' | 'alarm'; /** Auslösende Grenze */ readonly at: number }
 /** Beispielwert zur Zeit t (Sekunden). Ohne Auslöser bleibt er auf der guten Seite der Grenzen. */
 export function simValue(value: ValueDef, project: Project, t: number, trigger?: SimAlarm | null): number {
-  const v = forModels(value, project.models)
+  const v = forModels(value, project.models), d = derivedFrom(project, v.id)
+  if (d) return simValue(valueDef(d.from)!, project, t, trigger) * d.factor
   if (v.states) return v.states[(v.states.findIndex((s) => s.value === v.sample) + Math.floor(t / 6) + v.states.length) % v.states.length].value
   const [lo, hi] = Object.keys(v.ranges).length ? rangeOf(v, project.models) : [Math.min(0, v.sample), Math.max(1, v.sample * 2)]
   const rule = alarmRule(project, v.id), span = hi - lo, seed = v.id.length * 1.7 + v.id.charCodeAt(0)

@@ -12,7 +12,8 @@ test('Kern importiert nichts von aussen', () => {
     assert.doesNotMatch(text, /\b(document|window|localStorage|process|Buffer|require)\b[.(]/, d)
   }
 })
-const FENSTER = ['normal', 'compact'].flatMap((size) => [true, false].map((phaseBar) => ({ size, phaseBar })))
+const FENSTER = ['normal', 'compact'].flatMap((size) => [true, false].map((phase) => ({ size, phase })))
+const mitFenster = (p, f) => K.showPhase(K.setScreen(p, { size: f.size }), f.phase)
 const FELDER = [33, ...FENSTER.map((f) => K.screenLayout(f).cell.h)]
 test('Katalog: Kennungen eindeutig, Namen in beiden Sprachen, jede Darstellung zeichnet', () => {
   assert.equal(new Set(K.VALUES.map((v) => v.id)).size, K.VALUES.length)
@@ -163,15 +164,15 @@ test('Farbe je Kachel: Alarm geht vor, zurücksetzen ergibt denselben Stand', ()
   assert.ok(f(600).includes('#ff0000')); assert.ok(!f(900).includes('#ff0000')); assert.ok(f(900).includes(K.COLORS.alarm))
 })
 test('Fenster und Leisten: Masse, keine Überschneidung, Kacheln bleiben, alte Projekte', () => {
-  for (const f of FENSTER) { const l = K.screenLayout(f), teile = [l.header, l.alarm, l.phase, l.area].filter(Boolean)
-    assert.ok(l.alarm); assert.equal(!!l.phase, f.phaseBar)
+  for (const f of FENSTER) { const l = K.screenLayout(K.screenOf(mitFenster(K.newProject('x'), f))), teile = [l.header, l.alarm, l.phase ?? l.area].filter(Boolean)
+    assert.ok(l.alarm); assert.equal(!!l.phase, f.phase)
     for (let i = 1; i < teile.length; i++) assert.ok(teile[i].y >= teile[i - 1].y + teile[i - 1].h, JSON.stringify(f)); assert.equal(l.area.y + l.area.h, l.h); assert.ok(l.cell.h > 16, `${JSON.stringify(f)} ${l.cell.h}`)
-    for (const i of K.drawBars(l, KOPF('x'.repeat(60)))) if (i.t === 'text') assert.ok(i.size >= 9 && i.y < l.area.y) }
-  for (const t of K.TEMPLATES) for (const f of FENSTER) { const p = K.setScreen(K.applyTemplate(K.newProject('x'), t.id), f); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }); assert.equal(K.tooSmall(p, p.pages[0]).length, 0, `${t.id} ${JSON.stringify(f)}`) }
-  let p = K.setScreen(K.newProject('x'), { size: 'compact', phaseBar: true }); const s = p.pages[0].id
+    for (const i of K.drawBars(l, KOPF('x'.repeat(60)))) if (i.t === 'text') assert.ok(i.size >= 9 && i.y < l.h) }
+  for (const t of K.TEMPLATES) for (const f of FENSTER) { const p = mitFenster(K.applyTemplate(K.newProject('x'), t.id), f); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }); assert.equal(K.tooSmall(p, p.pages[0]).length, 0, `${t.id} ${JSON.stringify(f)}`) }
+  let p = mitFenster(K.newProject('x'), { size: 'compact', phase: true }); const s = p.pages[0].id
   const a = K.addTile(p, s, 'altitude', 'number'), k = a.project.pages[0].tiles[0]; assert.equal(K.placeTile(a.project, s, k.id, { ...k, h: 2 }), a.project)
   // Zu niedrige Kachel aus dem Vollbild: bleibt, wird gemeldet, lässt sich verschieben und vergrössern
-  let q = K.addTile(K.newProject('x'), s, 'altitude', 'number').project; const z = q.pages[0].id; q = K.placeTile(q, z, q.pages[0].tiles[0].id, { x: 0, y: 0, w: 6, h: 2 }); q = K.setScreen(q, { size: 'compact', phaseBar: true }); const n = q.pages[0].tiles[0]
+  let q = K.addTile(K.newProject('x'), s, 'altitude', 'number').project; const z = q.pages[0].id; q = K.placeTile(q, z, q.pages[0].tiles[0].id, { x: 0, y: 0, w: 6, h: 2 }); q = mitFenster(q, { size: 'compact', phase: true }); const n = q.pages[0].tiles[0]
   assert.equal(K.tooSmall(q, q.pages[0]).length, 1); assert.equal(K.placeTile(q, z, n.id, { ...n, x: 6 }).pages[0].tiles[0].x, 6); assert.equal(K.tooSmall(K.placeTile(q, z, n.id, { ...n, h: 3 }), K.placeTile(q, z, n.id, { ...n, h: 3 }).pages[0]).length, 0)
   assert.deepEqual(K.screenOf(K.readProject(K.newProject('x')).project), K.SCREEN)
 })
@@ -188,11 +189,11 @@ test('Simulation mit eigenen Grenzen: Ruhe ohne Auslöser, nur wirklich erreichb
   for (const v of K.VALUES) for (const m of v.models) { const p0 = K.toggleModel(K.newProject('x'), m), p1 = K.addTile(p0, p0.pages[0].id, v.id, K.viewsFor(v)[0]).project, r = K.alarmRule(p1, v.id); if (!r) continue
     for (const [a, b] of [[0.6, 0.8], [1.2, 1.5], [1, 1], [0.8, 0.6], [1.5, 1.2], [null, 0.7], [0.7, null]]) { const p = K.setAlarm(p1, K.readRule({ value: r.value, below: r.below, warn: a === null ? null : v.sample * a, alarm: b === null ? null : v.sample * b })), q = K.alarmRule(p, v.id), wert = K.valueDef(v.id)
       if (!v.time) for (let s = 0; s < 40; s += 0.7) assert.equal(K.levelOf(K.simValue(wert, p, s), q), 'ok', `${v.id} ${m} ${a} ${b}`)
-      for (const x of K.simAlarms(p)) assert.equal(K.levelOf(K.simValue(wert, p, 3, x), q), x.level) } }
+      for (const x of K.simAlarms(p)) assert.equal(K.levelOf(K.simValue(K.valueDef(x.value), p, 3, x), K.alarmRule(p, x.value)), x.level) } }
 })
 test('Kopfleiste: alle Belegungen passen ins Display, Balken nur bei Messwerten, speichern', () => {
   const alle = [...K.HEADER_EXTRAS.map((e) => e.id), ...K.VALUES.map((v) => v.id)]
-  for (const d of K.DISPLAYS) for (const size of ['normal', 'compact']) if (d[size]) { const l = K.screenLayout({ size, phaseBar: true }, d[size])
+  for (const d of K.DISPLAYS) for (const size of ['normal', 'compact']) if (d[size]) { const l = K.screenLayout(K.screenOf(mitFenster(K.newProject('x'), { size, phase: true })), d[size])
     for (let n = 0; n < alle.length; n++) for (const bar of [false, true]) { const fields = [{ source: 'name' }, ...[0, 7, 19].map((k) => { const source = alle[(n + k) % alle.length]; return { source, ...(bar && K.canBar(source) ? { bar } : {}) } })]
       for (const i of K.drawHeader({ ...KOPF('Mein sehr langer Modellname'), fields, w: l.w, h: l.header.h })) { assert.doesNotMatch(JSON.stringify(i), /NaN|undefined/); assert.ok(i.x >= 0 && i.x <= l.w && (i.w ?? 0) + i.x <= l.w && i.y >= 0 && i.y <= l.header.h, JSON.stringify(i)) } } }
   let p = K.setHeader(K.newProject('x'), 3, { source: 'radioVoltage', bar: true }); assert.deepEqual(p.header, [{ source: 'name' }, null, null, { source: 'radioVoltage', bar: true }]); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 })
@@ -245,7 +246,7 @@ test('Fertige Kacheln: jeder Wert hat Thema und passende Form, Ausrüstung filte
   assert.equal(K.shelves(K.VALUES).flatMap((s) => s.values).length, K.VALUES.length)
   const g = (m, e) => K.libraryGroups([m], e).find((x) => x.id === m).values.map((v) => v.id)
   assert.ok(!g('electric', {}).includes('battery2Pct') && g('electric', { batteries: '2' }).includes('battery2Pct') && g('glider', {}).includes('cell2Voltage')); assert.ok(g('gas', { cylinders: 2 }).includes('cylinder2') && !g('gas', { cylinders: 2 }).includes('cylinder3'))
-  for (const f of FENSTER) { let p = K.setScreen(K.newProject('x'), f), s = p.pages[0].id; for (const v of K.VALUES) { const r = K.addPreset(p, s, v.id); p = r.project; s = r.pageId } assert.equal(p.pages.reduce((n, x) => n + x.tiles.length, 0), K.VALUES.length); assert.ok(p.pages.every((x) => !K.tooSmall(p, x).length)); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }) }
+  for (const f of FENSTER) { let p = mitFenster(K.newProject('x'), f), s = p.pages[0].id; for (const v of K.VALUES) { const r = K.addPreset(p, s, v.id); p = r.project; s = r.pageId } assert.equal(p.pages.reduce((n, x) => n + x.tiles.length, 0), K.VALUES.length); assert.ok(p.pages.every((x) => !K.tooSmall(p, x).length)); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }) }
 })
 
 test('Suche findet auch Themen, Bilder nur im Zwischenstand werden erkannt', () => {
@@ -256,25 +257,68 @@ test('Suche findet auch Themen, Bilder nur im Zwischenstand werden erkannt', () 
   p = K.removeTile(K.saveState(p, 1), a.pageId, a.tileId); assert.equal(K.savedOnlyPhotos(p), true)
 })
 
+const L = (p) => K.screenLayout(K.screenOf(p))
+const heil = (p) => { const s = K.screenOf(p), b = K.barAreas(s); assert.ok(b.every((x) => x.y >= K.firstRow(s) && x.y + x.h <= 12)); if (b[1]) assert.ok(!K.overlaps(b[0], b[1]))
+  for (const page of p.pages) page.tiles.forEach((t, i) => { assert.ok(t.y >= K.firstRow(s) && t.y + t.h <= 12, 'im Raster'); for (const o of [...b, ...page.tiles.slice(i + 1)]) assert.ok(!K.overlaps(t, o), 'überdeckt') })
+  assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }) }
 test('Alarm- und Flugphasenleiste: Breite, Lage, gemeinsame Zeile', () => {
-  let p = K.setScreen(K.newProject('x'), { phaseBar: true }); const l = (x) => K.screenLayout(K.screenOf(x)), voll = l(p)
-  assert.equal(K.setBarSpan(p, 'alarm', { x: 0, w: 24 }), p); assert.deepEqual([voll.alarm.x, voll.alarm.w, voll.alarm.h, voll.phase.h], [6, 788, 26, 48])
-  p = K.setBarSpan(p, 'phase', { x: 20, w: 12 }); assert.deepEqual(K.barSpan(p.screen, 'phase'), { x: 12, w: 12 }); assert.equal(l(p).area.h, voll.area.h)
-  p = K.setBarSpan(p, 'alarm', { x: 0, w: 12 }); const n = l(p); assert.equal(n.alarm.y, n.phase.y); assert.equal(n.alarm.h, n.phase.h); assert(n.area.h > voll.area.h); assert(n.alarm.x + n.alarm.w < n.phase.x)
-  assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))).project.screen, p.screen)
+  let p = K.showPhase(K.newProject('x'), true); const voll = L(p)
+  assert.equal(K.setBarSpan(p, 'alarm', { x: 0, w: 24 }), p); assert.deepEqual([voll.alarm.x, voll.alarm.w, voll.alarm.h, Math.round(voll.phase.h)], [6, 788, 26, 51])
+  p = K.setBarSpan(p, 'phase', { x: 20, w: 12 }); assert.deepEqual(K.barSpan(p.screen, 'phase').x, 12); assert.equal(L(p).area.h, voll.area.h)
+  p = K.setBarSpan(p, 'alarm', { x: 0, w: 12 }); const n = L(p); assert.equal(n.alarm.y, n.phase.y); assert(n.cell.h > voll.cell.h); assert(n.alarm.x + n.alarm.w < n.phase.x); heil(p)
+  // Wird die Alarmleiste wieder breit, rückt alles andere darunter
+  const q = K.setBarSpan(p, 'alarm', { x: 0, w: 24 }); heil(q); assert.ok(L(q).phase.y > L(q).alarm.y + 20); assert.equal(q.screen.alarmSpan, undefined)
   assert.equal(K.readScreen({ alarmSpan: { x: 20, w: 12 } }).alarmSpan, undefined); assert.equal(K.readScreen({ alarmSpan: { x: 0, w: 2 } }).alarmSpan, undefined)
-  assert.deepEqual(K.barSpan(K.setBarSpan(p, 'alarm', { x: 3, w: 1 }).screen, 'alarm'), { x: 3, w: 6 }); assert.equal(K.setBarSpan(p, 'alarm', { x: 0, w: 24 }).screen.alarmSpan, undefined)
+  assert.deepEqual(K.barSpan(K.setBarSpan(p, 'alarm', { x: 3, w: 1 }).screen, 'alarm'), { x: 3, w: 6 })
+  // Frühere Fassungen: unter und neben der Alarmleiste
+  assert.deepEqual(K.readScreen({ size: 'normal', phaseBar: true }), K.showPhase(K.newProject('x'), true).screen)
+  assert.deepEqual(K.readScreen({ size: 'normal', phaseBar: true, alarmSpan: { x: 0, w: 12 }, phaseSpan: { x: 12, w: 12 } }), p.screen); assert.deepEqual(K.readScreen({ size: 'compact', phaseBar: false }), { size: 'compact' })
+})
+test('Flugphasenleiste: überall hin, höher, aus und wieder wie vorher', () => {
+  for (const t of K.TEMPLATES) for (const size of ['normal', 'compact']) {
+    const p0 = K.setScreen(K.applyTemplate(K.newProject('x'), t.id), { size }), p = K.showPhase(p0, true), hoch = L(p).phase.y; heil(p); assert.deepEqual(K.showPhase(p, false), { ...p0, screen: { size } }, t.id)
+    const unten = K.placePhase(p, { ...p.screen.phase, y: 10 }); heil(unten); assert.ok(Math.abs(L(unten).phase.y + L(unten).phase.h + 3 - L(unten).h) < 1, 'ganz unten'); assert.deepEqual(K.showPhase(unten, false).pages, p0.pages)
+    const oben = K.placePhase(unten, { ...unten.screen.phase, y: K.firstRow(unten.screen) }); heil(oben); assert.ok(Math.abs(L(oben).phase.y - hoch) < 1, 'wieder oben'); assert.deepEqual(oben, p)
+    let m = p; for (let n = 0; n < 12; n++) { const x = K.movePhase(m, 1); if (x === m) break; assert.ok(L(x).phase.y > L(m).phase.y); heil(x); m = x } assert.deepEqual(m, unten, 'mit der Taste bis unten')
+    for (const f of [p, unten]) for (const h of [1, 3, 6, 2]) { const g = K.setPhaseHeight(f, h); heil(g); assert.equal(g.screen.phase.h, h); assert.deepEqual(K.setPhaseHeight(g, 2), f, `${t.id} ${h}`) }
+    // Vorlage wechseln, wenn die Leiste unten steht
+    const w = K.applyTemplate(unten, K.TEMPLATES[0].id); heil(w); assert.ok(L(w).phase.y > L(w).h * 0.7)
+  }
+})
+test('Platz neben schmalen Leisten ist für Kacheln frei', () => {
+  let p = K.setBarSpan(K.newProject('x'), 'alarm', { x: 0, w: 12 }); const s = p.pages[0].id; p = K.addTile(p, s, 'altitude', 'number').project; heil(p); const k = p.pages[0].tiles[0]; assert.deepEqual([k.x, k.y], [12, -1])
+  assert.ok(K.boxOf(L(p), k).y >= L(p).header.h); assert.equal(K.placeTile(p, s, k.id, { ...k, x: 6 }), p, 'nicht über die Alarmleiste'); assert.equal(K.placeTile(p, s, k.id, { ...k, y: -2 }), p)
+  const q = K.setBarSpan(p, 'alarm', { x: 0, w: 24 }); heil(q); assert.deepEqual(q.pages[0].tiles[0].h, k.h)
+  // Zufällige Folge: nie eine Überdeckung, keine Kachel geht verloren
+  let z = 7; const w = (n) => { z = (z * 1103515245 + 12345) % 2147483648; return Math.floor((z / 2147483648) * n) }
+  for (let r = 0; r < 40; r++) { let x = K.applyTemplate(K.newProject('x'), K.TEMPLATES[w(K.TEMPLATES.length)].id); x = K.addTile(K.addPage(x).project, 'neu', 'altitude', 'number').project; const n = x.pages.flatMap((y) => y.tiles).length; x = K.showPhase(x, true)
+    for (let i = 0; i < 40; i++) { const a = w(5), f = x.screen.phase, y = K.firstRow(x.screen); x = a === 0 ? K.placePhase(x, { ...f, x: w(20), y: y + w(12 - y) }) : a === 1 ? K.setPhaseHeight(x, 1 + w(6)) : a === 2 ? K.setBarSpan(x, w(2) ? 'alarm' : 'phase', { x: w(20), w: 6 + w(19) }) : a === 3 ? K.movePhase(x, w(2) ? 1 : -1) : (() => { const pg = x.pages[0], t = pg.tiles[w(pg.tiles.length)]; return K.placeTile(x, pg.id, t.id, { ...t, x: w(24), y: y + w(12 - y) }) })(); heil(x); assert.equal(x.pages.flatMap((y) => y.tiles).length, n) } }
+  // Volle Seite: neue Kachel auf neuer Seite liegt nicht unter der Leiste
+  let v = K.showPhase(K.newProject('x'), true); v = K.placePhase(v, { ...v.screen.phase, y: 5 }); for (let i = 0; i < 6; i++) v = K.addTile(v, v.pages.at(-1).id, 'altitude', 'curve').project; heil(v)
+})
+test('Flugphasen: Farbe nach Namen, Textgrösse, Liste', () => {
+  let p = K.showPhase(K.newProject('x'), true); const bild = (q, name) => K.drawBars(L(q), { ...KOPF('x'), phases: K.phasesOf(q, 'de'), now: { phase: name } }), flaeche = (q, n) => bild(q, n).filter((i) => i.t === 'rect').at(-1).fill, gross = (q) => bild(q, 'Speed').filter((i) => i.t === 'text').at(-1).size
+  p = K.setPhases(p, [{ name: 'Start' }, { name: 'Speed', color: '#ff8800' }]); assert.equal(flaeche(p, ' speed'), '#ff8800'); assert.equal(flaeche(p, 'Start'), K.COLORS.ok); assert.equal(flaeche(p, 'Fremd'), K.COLORS.ok)
+  const g = K.setPhaseText(p, 1.5); assert.ok(gross(g) > gross(p)); assert.deepEqual(K.setPhaseText(g, 1), p); assert.ok(gross(K.setPhaseHeight(K.setPhaseText(p, 2.2), 1)) <= L(K.setPhaseHeight(p, 1)).phase.h); heil(g)
+  assert.deepEqual(K.readPhases([{ name: 'A', color: 'rot' }, null, 3]), [{ name: 'A' }]); assert.equal(K.readPhases([]), undefined); assert.equal(K.setPhases(p, Array.from({ length: 30 }, (_, i) => ({ name: `${i}` }))).phases.length, K.PHASES_MAX)
+})
+test('Zusammengehörende Zahlen passen zusammen: Zellen, Tank, Alarme innerhalb einer Anzeige', () => {
+  let p = K.toggleModel(K.newProject('x'), 'electric'); p = { ...p, equipment: { cells: 12, heliCells: 6 } }; const pack = K.valueDef('packVoltage'), zelle = K.valueDef('cellVoltage')
+  assert.equal(K.cellCount(p, 'packVoltage'), 12); assert.equal(K.cellCount({ ...p, models: ['heli'] }, 'packVoltage'), 6); assert.ok(Math.abs(K.sampleOf(p, pack) - 12 * zelle.sample) < 1e-9)
+  p = K.addTile(p, p.pages[0].id, 'packVoltage', 'cells').project; assert.ok(K.alarmValues(p).includes('cellVoltage')); const a = K.simAlarms(p).find((x) => x.value === 'cellVoltage' && x.level === 'alarm')
+  for (let t = 0; t < 60; t += 0.7) { assert.equal(K.simValue(pack, p, t, a), 12 * K.simValue(zelle, p, t, a)); const c = K.simValue(zelle, p, t), bild = JSON.stringify(K.drawTile({ value: pack, view: 'cells', w: 392, h: 200, x: 12 * c, models: p.models, language: 'de', cells: 12, parts: [{ id: 'cellVoltage', x: c, rule: K.alarmRule(p, 'cellVoltage') }] })); assert.ok(!bild.includes(K.COLORS.warn) && !bild.includes(K.COLORS.alarm)); assert.ok(bild.includes(`Min ${c.toFixed(2).replace('.', ',')} V`)) }
+  let j = K.toggleModel(K.newProject('x'), 'jet'); j = { ...j, equipment: { jetTank: 5000 } }; for (const t of [0, 3, 9]) assert.equal(K.simValue(K.valueDef('fuelMl'), j, t), 50 * K.simValue(K.valueDef('fuelPct'), j, t))
 })
 
 test('Gezeichnete Anzeigen: Ausrüstung, weitere Werte, fertige Kacheln', () => {
-  const p = { ...K.toggleModel(K.newProject('x'), 'electric'), equipment: { band: '24+900', cells: 4, cells2: 8 } }
+  const p = { ...K.toggleModel(K.newProject('x'), 'electric'), equipment: { band: '24+900', cells: 4, batteries: '2', cells2: 8 } }
   assert.deepEqual(K.partsOf(p, 'linkQuality', 'link'), ['vfr24', 'rssi24', 'vfr900', 'rssi900']); assert.deepEqual(K.partsOf({ ...p, equipment: { externalModule: 'yes' } }, 'linkQuality', 'link'), ['vfr24', 'rssi24', 'rx2SignalPct']); assert.deepEqual(K.partsOf(p, 'fuelPct', 'tank'), []); assert.deepEqual(K.partsOf(K.toggleModel(K.newProject('x'), 'gas'), 'fuelPct', 'tank'), ['fuelMl'])
   assert.deepEqual([K.cellCount(p, 'packVoltage'), K.cellCount(p, 'pack2Voltage'), K.cellCount(null, 'cellVoltage')], [4, 8, 6])
   for (const v of K.VALUES) { const f = K.presetsOf(v.id); assert.equal(new Set(f.map((x) => x.view)).size, f.length); for (const x of f) { assert.ok(K.viewsFor(v).includes(x.view), v.id + x.view); if (x.stats.length) assert.ok(K.hasStats(v.id, x.view), v.id); const r = K.addPreset(p, p.pages[0].id, v.id, x); assert.equal(r.project.pages[0].tiles[0].view, x.view); assert.equal(K.readProject(JSON.parse(JSON.stringify(r.project))).dropped, 0) } }
   // Alarm: die betroffene Zeile und jede Zelle färben sich nach ihrer eigenen Grenze
   const rot = K.COLORS.alarm, zeichne = (o) => K.drawTile({ view: 'link', value: K.valueDef('linkQuality'), x: 100, w: 400, h: 124, models: [], language: 'de', ...o })
-  assert.equal(zeichne({ parts: [{ id: 'vfr24', x: 20, rule: K.readRule({ below: true, warn: 70, alarm: 50 }) }] }).filter((i) => i.fill === rot).length, 1)
-  assert.ok(zeichne({ view: 'cells', value: K.valueDef('packVoltage'), x: 18, cells: 6, cellRule: K.readRule({ below: true, warn: 3.5, alarm: 3.3 }) }).filter((i) => i.fill === rot).length >= 6)
+  assert.equal(zeichne({ parts: [{ id: 'vfr24', x: 20, rule: K.readRule({ below: true, warn: 70, alarm: 50 }) }] }).filter((i) => i.fill === rot).length, 2, 'Balken und Strich am Rand')
+  assert.ok(zeichne({ view: 'cells', value: K.valueDef('packVoltage'), x: 18, cells: 6, parts: [{ id: 'cellVoltage', x: 3, rule: K.readRule({ below: true, warn: 3.5, alarm: 3.3 }) }] }).filter((i) => i.fill === rot).length >= 6)
 })
 
 test('Mehrere Warnungen je Wert: 400 und 600 mAh orange, 750 mAh rot', () => {

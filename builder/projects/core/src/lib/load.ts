@@ -12,7 +12,7 @@ export type LoadLevel = 'ok' | 'high' | 'over'
 export interface PageLoad { readonly pageId: string; readonly percent: number; readonly level: LoadLevel }
 
 export function pageLoad(page: Page, screen: Screen = SCREEN, cost = COST): PageLoad {
-  const sum = page.tiles.reduce((n, t) => n + cost[t.view] - (t.hideTitle ? TITLE_COST : 0) + (t.stats?.length ?? 0) * STAT_COST, cost.page + (screen.phaseBar ? BAR_COST : 0))
+  const sum = page.tiles.reduce((n, t) => n + cost[t.view] - (t.hideTitle ? TITLE_COST : 0) + (t.stats?.length ?? 0) * STAT_COST, cost.page + (screen.phase ? BAR_COST : 0))
   const percent = Math.round((sum / INSTRUCTION_LIMIT) * 100)
   return { pageId: page.id, percent, level: percent > LOAD_LEVELS.red ? 'over' : percent > LOAD_LEVELS.orange ? 'high' : 'ok' }
 }

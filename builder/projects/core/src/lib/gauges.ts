@@ -36,7 +36,12 @@ export function drawBattery(g: GaugeInput, segments: boolean): DrawItem[] {
     for (let k = 0; k < on; k++) out.push(lying ? rect(bx + p + k * (s + gap), by + p, s, ih, g.color, 2) : rect(bx + p, by + p + ih - (k + 1) * s - k * gap, iw, s, g.color, 2))
   }
   if (!lying) {
-    const bw = Math.min(H * 0.5, W * 0.4), s = fit(g.full, Math.min(56, H * 0.36), W - bw - 14)
+    const bw = Math.min(H * 0.5, W * 0.4), s = fit(g.full, Math.min(56, H * 0.36), W - bw - 14), under = fit(g.full, Math.min(40, H * 0.26), W)
+    if (under > s && s < 16) {
+      // Schmal und hoch: Zahl unter dem Akku
+      const bh = H - pole - under - 4, b = Math.min(W * 0.7, Math.max(12, bh * 0.6))
+      body(x + (W - b) / 2, y + pole, b, bh); out.push(label(x + W / 2, y + H - under * 0.1, g.full, under, g.ink, 'middle', W)); return out
+    }
     body(x, y + pole, bw, H - pole); out.push(label(x + bw + 10 + (W - bw - 10) / 2, y + H / 2 + s * 0.36, g.full, s, g.ink, 'middle', W - bw - 10))
   } else if (H < 56) {
     // Wenig Höhe: Akku links, Zahl rechts daneben
@@ -50,9 +55,9 @@ export function drawBattery(g: GaugeInput, segments: boolean): DrawItem[] {
 }
 
 /** Zellen als Säulen mit Einzelwerten, oben der ganze Wert, unten Differenz und tiefste Zelle */
-export function drawCells(g: GaugeInput, cells: readonly { readonly u: number; readonly part: number; readonly color: string }[]): DrawItem[] {
+export function drawCells(g: GaugeInput & { readonly stacked?: boolean }, cells: readonly { readonly u: number; readonly part: number; readonly color: string }[]): DrawItem[] {
   const { w, h, C, language } = g, n = cells.length, num = (u: number) => (language === 'de' ? u.toFixed(2).replace('.', ',') : u.toFixed(2))
-  const head = Math.max(g.top + 4, Math.min(40, h * 0.24)), foot = h > 96 ? Math.min(20, Math.max(14, h * 0.1)) : 4, big = fit(g.full, Math.min(34, head * 0.95), g.top ? w * 0.34 : w - 24)
+  const head = g.stacked ? g.top + Math.min(26, h * 0.2) + 4 : Math.max(g.top + 4, Math.min(40, h * 0.24)), foot = h > 96 ? Math.min(20, Math.max(14, h * 0.1)) : 4, big = g.stacked ? fit(g.full, Math.min(26, h * 0.2), w - 24) : fit(g.full, Math.min(34, head * 0.95), g.top ? w * 0.34 : w - 24)
   const out: DrawItem[] = [label(w - 12, head - 4, g.full, big, C.text, 'end', w * 0.6)]
   const us = cells.map((c) => c.u), low = Math.min(...us), max = Math.max(...us)
   if (foot > 4) {
@@ -74,7 +79,7 @@ export function drawTank(g: GaugeInput, reserves: readonly { readonly part: numb
   const { w, h, C } = g, y = g.top ? g.top + 6 : 7, H = h - y - 8, tw = Math.min(70, (w - 26) * 0.3, Math.max(30, H * 0.5)), x = 16, out = frame(x, y, tw, H, C), ih = H - 8
   if (g.part > 0) out.push(rect(x + 4, y + 4 + ih * (1 - g.part), tw - 8, ih * g.part, g.color, 2))
   for (const { part, color } of reserves) if (part > 0 && part < 1) for (let k = x - 4; k < x + tw + 4; k += 7) out.push(rect(k, y + 4 + ih * (1 - part), Math.min(4, x + tw + 4 - k), 2, color))
-  const lx = x + tw + 12, lw = w - lx - 10, s = fit(g.full, Math.min(44, H * 0.4), lw), s2 = amount ? fit(amount, Math.max(10, Math.min(18, s * 0.55)), lw) : 0, both = !!amount && H > s + s2 + 10, mid = y + H / 2 - (both ? s2 * 0.6 : 0)
+  const lx = x + tw + 12, lw = w - lx - 10, s = fit(g.full, Math.min(44, H * 0.4), lw), s2 = amount ? fit(amount, Math.max(10, Math.min(18, s * 0.55)), lw) : 0, both = !!amount && s2 >= 9 && H > s + s2 + 10, mid = y + H / 2 - (both ? s2 * 0.6 : 0)
   out.push(label(lx, mid + s * 0.36, g.full, s, g.ink, 'start', lw))
   if (both) out.push(label(lx, mid + s * 0.36 + s2 * 1.25, amount!, s2, C.text, 'start', lw))
   return out
@@ -103,7 +108,7 @@ export function drawLink(g: GaugeInput, rows: readonly LinkRow[]): DrawItem[] {
   const { w, h, C } = g, y0 = g.top ? g.top + 6 : 6, rh = Math.min(38, (h - y0 - 6) / rows.length), start = y0 + (h - y0 - 6 - rh * rows.length) / 2, out: DrawItem[] = []
   const names = Math.max(...rows.map((r) => r.name.length)), values = Math.max(...rows.map((r) => r.text.length)), more = w > 330 ? Math.max(0, ...rows.map((r) => r.extra?.length ?? 0)) : 0
   const s = Math.max(8, Math.min(14, rh * 0.52, (w * 0.3) / (names * 0.52))), v = Math.max(9, Math.min(18, rh * 0.62, (w * 0.26) / (values * 0.52))), e = Math.min(13, s)
-  const bx = 14 + names * 0.52 * s + 6, ex = more ? more * 0.54 * e + 14 : 0, end = w - 12 - ex, bw = end - values * 0.56 * v - 8 - bx, bh = Math.max(5, Math.min(14, rh * 0.42))
+  const bx = 14 + names * 0.58 * s + 8, ex = more ? more * 0.54 * e + 14 : 0, end = w - 12 - ex, bw = end - values * 0.56 * v - 8 - bx, bh = Math.max(5, Math.min(14, rh * 0.42))
   rows.forEach((r, i) => {
     const m = start + rh * (i + 0.5)
     out.push(label(14, m + s * 0.36, r.name, s, C.label, 'start', bx - 14), label(end, m + v * 0.36, r.text, v, C.text, 'end', w * 0.3))

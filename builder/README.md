@@ -18,8 +18,8 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Fenster | Normal oder Kompakt |
 | Farben | fertige Sätze oder jede Farbe frei |
 | Zwischenstände | bis 20 je Projekt, zurückholen |
-| Alarmleiste | immer da; Breite und Lage wählbar |
-| Flugphasenleiste | ein/aus, Breite und Lage; neben der Alarmleiste in einer Zeile |
+| Alarmleiste | immer da, immer oben; Breite wählbar, der Platz daneben ist für Kacheln frei |
+| Flugphasenleiste | ein/aus; im Raster überallhin verschiebbar, auf vollen Seiten machen die Kacheln Platz; Breite, Höhe, Textgrösse, Farbe je Flugphase |
 | Anzeigen aus den bestehenden Luas | Akku liegend/stehend/in Segmenten, Zellen, Tank, Zylinder, Empfang je Funkband |
 | Alarme | je Wert bis 5 Warnungen und ein Alarm, jede Grenze mit eigener Farbe, Ton, Ansage, Vibration |
 | Simulation | laufende Beispielwerte, Alarme, Flugphasen, alle Displaygrössen |

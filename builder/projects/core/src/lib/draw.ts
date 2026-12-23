@@ -34,7 +34,7 @@ const fit = (text: string, size: number, width: number) => Math.min(size, width 
 
 export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly cells?: number;
   /** Weitere Werte einer Anzeige (siehe partsOf) mit Regel, ohne Angabe der Beispielwert */
-  readonly parts?: readonly { readonly id: string; readonly x?: number; readonly rule?: AlarmRule }[]; readonly cellRule?: AlarmRule;
+  readonly parts?: readonly { readonly id: string; readonly x?: number; readonly rule?: AlarmRule }[];
   readonly hideTitle?: boolean; readonly hideMark?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
   readonly title?: string; readonly photo?: Photo; readonly whole?: boolean; readonly clear?: boolean
   /** Nur im Simulator: Verlauf für die Kurve und gemessene Min/Max/Ø */
@@ -49,6 +49,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const stats = i.stats ?? [], foot = stats.length ? Math.min(18, Math.max(13, i.h * 0.15)) : 0
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
   const hit = levelColor(x, i.rule, C), drawn = !['number', 'ring', 'bar', 'curve', 'status'].includes(i.view), color = hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
+  // Anzeigen mit mehreren Werten: der Strich am Rand zeigt den schlimmsten
+  const inner = ['cells', 'link'].includes(i.view) ? (i.parts ?? []).filter((p) => p.x !== undefined && levelColor(p.x, p.rule, C)).sort((a, b) => Number(levelOf(b.x!, b.rule) === 'alarm') - Number(levelOf(a.x!, a.rule) === 'alarm'))[0] : undefined
+  const edge = inner && (!hit || levelOf(x, i.rule) !== 'alarm') ? levelColor(inner.x!, inner.rule, C)! : mark
   const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), part = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
   const low = h < (i.view === 'bar' ? 64 : 44), name = i.title || tileName(v, i.view)[i.language], label = i.hideTitle ? 0 : low ? Math.max(8, h * 0.25) : Math.min(17, Math.max(11, h * 0.17))
@@ -57,8 +60,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
   if (i.photo) out.push({ t: 'image', x: 0, y: 0, w, h: i.h, data: i.photo.data, whole: !!i.whole })
   if (i.photo && !i.clear) out.push({ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile, opacity: 0.75 })
   const number = formatValue(v, x, i.language), unit = v.time ? '' : unitText(v, i.language), full = unit ? `${number} ${unit}` : number
+  const slim = i.view === 'cells' && !!label && fit(name, label, w * 0.62 - 26) < 10 // schmal: Wert unter dem Titel
   // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte und nur so viel, dass der Titel lesbar bleibt
-  const head = label || 14, valueSize = fit(full, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 34 - (label ? name.length * 0.56 * 9 : 0)))), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : i.view === 'cells' ? w * 0.62 - 26 : w - 24
+  const head = label || 14, valueSize = fit(full, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 34 - (label ? name.length * 0.56 * 9 : 0)))), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : i.view === 'cells' && !slim ? w * 0.62 - 26 : w - 24
   const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + (low ? 2 : 6), text: name, size: fit(name, label, room0), fill: C.label, anchor, max: room0 })
 
   if (foot) {
@@ -77,7 +81,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
     if (unit) out.push({ t: 'text', x: w / 2, y: cy + r * 0.72, text: unit, size: Math.max(10, r * 0.2), fill: C.label, anchor: 'middle', max: r })
     return out
   }
-  if (!i.hideMark) out.push({ t: 'rect', x: 4, y: 5, w: 4, h: i.h - 10, r: 2, fill: mark })
+  if (!i.hideMark) out.push({ t: 'rect', x: 4, y: 5, w: 4, h: i.h - 10, r: 2, fill: edge })
   if (label) out.push(title('start'))
   if (i.view === 'status') {
     const s0 = state?.name[i.language] ?? '–', s = fit(s0, h * 0.34, w - 30)
@@ -96,10 +100,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
       out.push(...drawTank(g, marks.map((m) => ({ part: (m.at - lo) / (hi - lo), color: m.color })), m && `${formatValue(m, ml.x ?? m.sample, i.language)} ${m.unit}`))
     } else if (i.view === 'cells') {
       // Einzelne Zellen gibt es erst auf der Funke; hier weichen sie wie bei einem gesunden Akku leicht ab
-      const pack = !v.id.startsWith('cell'), n = Math.max(1, i.cells ?? 6), u = pack ? x / Math.max(1, Math.round(v.sample / 3.78)) : x, [a, b] = [3, 4.2]
-      const us = [...Array(n).keys()].map((k) => u + [0.01, 0.02, 0, 0.01, 0.02, 0.01, 0][k % 7] - (pack ? 0.01 : 0))
-      const sum = pack ? `${formatValue(v, u * n, i.language)} ${unit}` : full
-      out.push(...drawCells({ ...g, full: sum }, us.map((y) => ({ u: y, part: Math.min(1, Math.max(0, (y - a) / (b - a))), color: state(y, pack ? i.cellRule : i.rule) }))))
+      const pack = !v.id.startsWith('cell'), n = Math.max(1, i.cells ?? 6), u = pack ? i.parts?.[0]?.x ?? x / n : x, [a, b] = [3, 4.2]
+      const us = [...Array(n).keys()].map((k) => u + (k === 2 % n ? 0 : [0.01, 0.02, 0.01, 0.01, 0.02, 0.01, 0][k % 7]))
+      out.push(...drawCells({ ...g, stacked: slim }, us.map((y) => ({ u: y, part: Math.min(1, Math.max(0, (y - a) / (b - a))), color: state(y, pack ? i.parts?.[0]?.rule : i.rule) }))))
     } else if (i.view === 'cylinders') {
       const n = Math.min(5, Math.max(1, i.cylinders ?? 2)), top = i.measured?.max ?? x * 1.06, share = (y: number) => Math.min(1, Math.max(0, (y - lo) / (hi - lo)))
       out.push(...drawCylinders(g, [...Array(n).keys()].map((k) => { const y = x - k * 4, c = state(y, i.rule); return { x: y, part: share(y), max: share(top - k * 4), color: c, ink: readable(c, C.tile) } }), `Diff ${(n - 1) * 4} °C | Max ${Math.round(top)} °C`))

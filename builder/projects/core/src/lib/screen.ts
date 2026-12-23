@@ -1,25 +1,26 @@
 import { contrast } from './colors'
 import type { DrawItem } from './draw'
 import { drawHeader, type HeaderInput } from './header'
-import type { Project, Screen, Span } from './types'
+import type { Area, FlightPhase, PhaseBar, Project, Screen, Span } from './types'
 
-/** Seitenraster: 24 × 12 Felder auf der Fläche unter den Leisten. Eine Viertelspalte ist 6 Felder breit. */
+/** Seitenraster: 24 × 12 Felder unter den Leisten. Darüber liegen weitere Zeilen mit negativer Nummer, zuoberst die der Alarmleiste. */
 export const GRID = { columns: 24, rows: 12 } as const
-export const SCREEN: Screen = { size: 'normal', phaseBar: false }
+export const SCREEN: Screen = { size: 'normal' }
 export function screenOf(project: Pick<Project, 'screen'> | null | undefined): Screen { return project?.screen ?? SCREEN }
+
+export function overlaps(a: Area, b: Area): boolean { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h }
 
 export type BarId = 'alarm' | 'phase'
 /** Schmalste Leiste: eine Viertelspalte */
 export const BAR_MIN = 6
+/** Höchste Flugphasenleiste und grösste Zahl zusätzlicher Zeilen */
+export const PHASE_MAX = 6, TOP_MAX = 8
 const FULL: Span = { x: 0, w: GRID.columns }
-export function barSpan(s: Screen, bar: BarId): Span { return s[bar === 'alarm' ? 'alarmSpan' : 'phaseSpan'] ?? FULL }
-/** Breite und Lage einer Leiste, auf das Raster und die Mindestbreite begrenzt */
-export function setBarSpan(project: Project, bar: BarId, span: Span): Project {
-  const w = Math.min(GRID.columns, Math.max(BAR_MIN, Math.round(span.w))), x = Math.min(GRID.columns - w, Math.max(0, Math.round(span.x))), old = screenOf(project), was = barSpan(old, bar)
-  if (was.x === x && was.w === w) return project
-  const { [bar === 'alarm' ? 'alarmSpan' : 'phaseSpan']: _, ...rest } = old
-  return { ...project, screen: w === GRID.columns ? rest : { ...rest, [bar === 'alarm' ? 'alarmSpan' : 'phaseSpan']: { x, w } } }
-}
+export function barSpan(s: Screen, bar: BarId): Span { return (bar === 'alarm' ? s.alarmSpan : s.phase) ?? FULL }
+/** Oberste Zeile: dort steht die Alarmleiste, der Platz daneben ist frei */
+export function firstRow(s: Screen): number { return -1 - (s.top ?? 0) }
+/** Von den Leisten belegte Felder, auf jeder Seite gleich */
+export function barAreas(s: Screen): readonly Area[] { return [{ ...barSpan(s, 'alarm'), y: firstRow(s), h: 1 }, ...(s.phase ? [s.phase] : [])] }
 
 export interface Strip { readonly y: number; readonly h: number }
 export interface Bar extends Strip { readonly x: number; readonly w: number }
@@ -29,39 +30,46 @@ export interface ScreenLayout {
   readonly h: number
   readonly header: Strip
   readonly alarm: Bar
-  readonly phase?: Bar
-  /** Verkleinerung gegenüber 800 × 480 bzw. 784 × 316 und Rand der Leisten */
+  readonly phase?: Bar & { readonly text: number }
+  /** Verkleinerung gegenüber 800 × 480 bzw. 784 × 316 */
   readonly scale: number
-  readonly edge: number
-  /** Fläche für die Kacheln */
+  /** Fläche unter der Zeile der Alarmleiste */
   readonly area: Strip
+  readonly first: number
+  readonly rows: number
   readonly cell: { readonly w: number; readonly h: number }
 }
 /** `size`: Fenster eines anderen Senders in Pixeln; die Leisten werden wie in den heutigen Luas mitverkleinert */
 export function screenLayout(s: Screen, size?: readonly [number, number]): ScreenLayout {
   const compact = s.size === 'compact', w0 = compact ? 784 : 800, h0 = compact ? 316 : 480, [w, h] = size ?? [w0, h0]
   const f = Math.min(w / w0, h / h0), px = (x: number) => Math.floor(x * f), gap = compact ? Math.max(2, px(5 + 0.5 / f)) : Math.max(3, px(6 + 0.5 / f))
-  const header = { y: 0, h: px(compact ? 36 : 44) }
-  let y = compact ? header.h + gap : px(50)
+  const header = { y: 0, h: px(compact ? 36 : 44) }, y = compact ? header.h + gap : px(50), tall = px(compact ? 20 : 26), first = firstRow(s), rows = GRID.rows - 1 - first
   const across = ({ x, w: n }: Span) => { const left = x ? (x * w) / GRID.columns + gap / 2 : gap, end = x + n; return { x: left, w: (end < GRID.columns ? (end * w) / GRID.columns - gap / 2 : w - gap) - left } }
-  const strip = (height: number, span: Span): Bar => { const r = { ...across(span), y, h: height }; y += height + gap; return r }
-  // Stehen beide nebeneinander, teilen sie sich eine Zeile in der Höhe der Flugphasenleiste
-  const a = barSpan(s, 'alarm'), p = barSpan(s, 'phase'), beside = s.phaseBar && (a.x + a.w <= p.x || p.x + p.w <= a.x), tall = px(compact ? 33 : 48)
-  const alarm = strip(beside ? tall : px(compact ? 20 : 26), a); if (beside) y = alarm.y
-  const phase = s.phaseBar ? strip(tall, p) : undefined
-  // Jede Kachel hat 3 Pixel Rand; oben ist er schon im Abstand der Leisten enthalten
-  const area = { y: y - 3, h: h - y + 3 }
-  return { w, h, scale: f, edge: gap, header, alarm, ...(phase ? { phase } : {}), area, cell: { w: w / GRID.columns, h: area.h / GRID.rows } }
+  // Jede Kachel hat 3 Pixel Rand; oben ist er schon im Abstand der Alarmleiste enthalten
+  const top = y + tall + gap - 3, area = { y: top, h: h - top }
+  const l = { w, h, scale: f, header, alarm: { ...across(barSpan(s, 'alarm')), y, h: tall }, area, first, rows, cell: { w: w / GRID.columns, h: area.h / rows } }
+  if (!s.phase) return l
+  const b = boxOf(l, s.phase); return { ...l, phase: { ...across(s.phase), y: b.y + 3, h: b.h - 6, text: s.phase.text ?? 1 } }
 }
+/** Rasterfläche in Pixeln des Displays, mit dem Rand der Kachel */
+export function boxOf(l: Pick<ScreenLayout, 'alarm' | 'area' | 'first' | 'cell'>, a: Area): Bar {
+  const edge = (r: number) => (r <= l.first ? l.alarm.y - 3 : l.area.y + (r - l.first - 1) * l.cell.h), y = edge(a.y)
+  return { x: a.x * l.cell.w, w: a.w * l.cell.w, y, h: edge(a.y + a.h) - y }
+}
+/** Lage in Prozent der Fläche unter der Alarmleiste, dazu die Zeichengrösse einer Kachel in Pixeln */
+export function placeOf(l: ScreenLayout, a: Area): { readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly w: number; readonly h: number } {
+  const b = boxOf(l, a); return { left: (b.x / l.w) * 100, width: (b.w / l.w) * 100, top: ((b.y - l.area.y) / l.area.h) * 100, height: (b.h / l.area.h) * 100, w: b.w - 6, h: b.h - 6 }
+}
+/** Zeile, deren Oberkante dieser Höhe am nächsten liegt */
+export function rowAt(l: ScreenLayout, y: number): number { let best = l.first; for (let r = l.first; r < GRID.rows; r++) if (Math.abs(boxOf(l, { x: 0, w: 1, y: r, h: 1 }).y - y) < Math.abs(boxOf(l, { x: 0, w: 1, y: best, h: 1 }).y - y)) best = r; return best }
 
 export interface BarsNow { readonly alarm?: { readonly text: string; readonly level: 'warn' | 'alarm'; readonly color?: string } | null; readonly phase?: string }
 /** `now` nur im Simulator: laufende Meldung und Flugphase statt der Beispieltexte */
-export type BarsInput = Omit<HeaderInput, 'w' | 'h'> & { readonly now?: BarsNow }
+export type BarsInput = Omit<HeaderInput, 'w' | 'h'> & { readonly now?: BarsNow; readonly phases?: readonly FlightPhase[] }
 /** Kopf-, Alarm- und Flugphasenleiste */
 export function drawBars(l: ScreenLayout, i: BarsInput): DrawItem[] {
   const { colors, now } = i, de = i.language === 'de', out: DrawItem[] = []
   const text = (s: Strip, x: number, value: string, size: number, fill: string, anchor: 'start' | 'middle' | 'end', max = l.w * 0.6): DrawItem => ({ t: 'text', x, y: s.y + s.h / 2 + size * 0.36, text: value, size, fill, anchor, max })
-  const black = contrast(colors.ok, '#000000') >= contrast(colors.ok, '#ffffff'), ink = black ? '#000000' : '#ffffff'
   const alert = now?.alarm, fill = alert ? alert.color ?? colors[alert.level] : colors.tile, on = contrast(fill, '#ffffff') > contrast(fill, '#000000') ? '#ffffff' : '#000000'
   const fitted = (t: string, size: number, room: number) => Math.min(size, room / Math.max(1, t.length * 0.56)), mid = (b: Bar) => b.x + b.w / 2
   // Schrift wie bei der normalen Höhe, auch wenn die Leiste neben der Flugphase höher ist
@@ -71,19 +79,24 @@ export function drawBars(l: ScreenLayout, i: BarsInput): DrawItem[] {
   else if (now) { /* im Flug leer, solange nichts zu melden ist */ }
   else out.push({ t: 'rect', ...l.alarm, r: 4, fill: colors.tile }, { t: 'rect', ...l.alarm, w: 5, r: 2, fill: colors.alarm }, text(l.alarm, mid(l.alarm), de ? 'Alarmleiste' : 'Alarm bar', letters * 0.62, colors.label, 'middle'))
   if (l.phase) {
-    const b = l.phase, name = now?.phase ?? (de ? 'Thermik' : 'Thermal'), pad = (l.h < l.w * 0.5 ? 11 : 14) * l.scale, small = Math.max(9, b.h * 0.28), size = b.h * 0.56
+    const b = l.phase, name = now?.phase ?? (i.phases?.[1] ?? i.phases?.[0])?.name ?? (de ? 'Thermik' : 'Thermal'), pad = (l.h < l.w * 0.5 ? 11 : 14) * l.scale
+    const same = (x: string) => x.trim().toLowerCase(), back = i.phases?.find((x) => same(x.name) === same(name))?.color ?? colors.ok, ink = contrast(back, '#000000') >= contrast(back, '#ffffff') ? '#000000' : '#ffffff'
+    const size = Math.min((l.h < l.w * 0.5 ? 18.5 : 27) * l.scale * b.text, b.h * 0.8), small = Math.max(9, size * 0.5)
     // Reicht die Breite nicht für beides, fällt das Wort «PHASE» weg
     const both = name.length * 0.56 * size <= b.w - 2 * (2 * pad + 5 * 0.62 * small)
-    out.push({ t: 'rect', ...b, r: 8 * l.scale, fill: colors.ok }, ...(both ? [text(b, b.x + pad, 'PHASE', small, ink, 'start')] : []), text(b, mid(b), name, fitted(name, size, room(b)), ink, 'middle', room(b)))
+    out.push({ t: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, r: 8 * l.scale, fill: back }, ...(both ? [text(b, b.x + pad, 'PHASE', small, ink, 'start')] : []), text(b, mid(b), name, fitted(name, size, room(b)), ink, 'middle', room(b)))
   }
   return out
 }
 export function readScreen(data: unknown): Screen | undefined {
   if (!data || typeof data !== 'object') return undefined
-  const o = data as Record<string, unknown>
-  return { size: o['size'] === 'compact' ? 'compact' : 'normal', phaseBar: o['phaseBar'] === true, ...readSpan('alarmSpan', o), ...readSpan('phaseSpan', o) }
-}
-function readSpan(key: 'alarmSpan' | 'phaseSpan', o: Record<string, unknown>): Partial<Screen> {
-  const s = o[key] as Partial<Span> | undefined, whole = Number.isInteger
-  return s && typeof s === 'object' && whole(s.x) && whole(s.w) && s.x! >= 0 && s.w! >= BAR_MIN && s.w! < GRID.columns && s.x! + s.w! <= GRID.columns ? { [key]: { x: s.x!, w: s.w! } } : {}
+  const o = data as Record<string, unknown>, whole = Number.isInteger, size = o['size'] === 'compact' ? 'compact' : 'normal'
+  const span = (x: unknown): Span | null => { const s = x as Partial<Span> | undefined; return s && typeof s === 'object' && whole(s.x) && whole(s.w) && s.x! >= 0 && s.w! >= BAR_MIN && s.x! + s.w! <= GRID.columns ? { x: s.x!, w: s.w! } : null }
+  const a = span(o['alarmSpan']), alarmSpan = a && a.w < GRID.columns ? { alarmSpan: a } : {}
+  // Bis 23.12.2026 stand die Flugphasenleiste fest unter oder neben der Alarmleiste
+  if (o['phaseBar'] === true) { const p = span(o['phaseSpan']) ?? FULL, beside = !!a && (a.x + a.w <= p.x || p.x + p.w <= a.x); return { size, ...alarmSpan, top: beside ? 1 : 2, phase: { ...p, y: -2, h: 2 } } }
+  const t = o['top'], top = whole(t) && (t as number) > 0 && (t as number) <= TOP_MAX ? (t as number) : 0, p = o['phase'] as Partial<PhaseBar> | undefined, at = span(p), s: Screen = { size, ...alarmSpan, ...(top ? { top } : {}) }
+  const phase = at && whole(p!.y) && whole(p!.h) && p!.y! >= firstRow(s) && p!.h! >= 1 && p!.h! <= PHASE_MAX && p!.y! + p!.h! <= GRID.rows ? { ...at, y: p!.y!, h: p!.h!, ...(typeof p!.text === 'number' && p!.text >= 0.5 && p!.text <= 4 && p!.text !== 1 ? { text: p!.text } : {}) } : null
+  const free = phase && !overlaps(phase, barAreas(s)[0])
+  return free ? { ...s, phase } : s
 }

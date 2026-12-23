@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, outpu
 import { CdkTrapFocus } from '@angular/cdk/a11y'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe, TranslateService } from '@ngx-translate/core'
-import { DISPLAYS, GRID, SIM_PHASES, alarmRule, cellCount, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type SimAlarm, type Stat } from '@lua-builder/core'
+import { DISPLAYS, phasesOf, placeOf, sampleOf, alarmRule, cellCount, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type SimAlarm, type Stat } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ScreenBars } from './screen-bars'
 import { TileView, type LiveValue } from './tile-view'
@@ -25,13 +25,13 @@ const TINY = 9
     <div class="top"><h2>{{ 'LuaBuilder.Sim.Title' | translate }}: {{ project().name }}</h2><button mat-flat-button type="button" class="push" (click)="closed.emit()">{{ 'LuaBuilder.Sim.Close' | translate }}</button></div>
     <div class="hold"><div class="display" [style.width]="real() ? layout().w + 'px' : 'calc(100% - 16px)'" [style.aspect-ratio]="layout().w / layout().h" [style.background-color]="colors().background">
       <lb-screen-bars [layout]="layout()" [title]="project().name" [colors]="colors()" [now]="now()" [page]="index() + 1" [live]="live()" />
-      <div class="area" [style.top.%]="layout().area.y / layout().h * 100" [style.height.%]="layout().area.h / layout().h * 100">@for (t of page().tiles; track t.id) {
-        <lb-tile [value]="t.value" [view]="t.view" [w]="t.w * layout().cell.w - 6" [h]="t.h * layout().cell.h - 6" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!project().hideMarks" [live]="live().get(t.value)" [others]="live()"
-          [style.left.%]="t.x / grid.columns * 100" [style.top.%]="t.y / grid.rows * 100" [style.width.%]="t.w / grid.columns * 100" [style.height.%]="t.h / grid.rows * 100" /> }</div>
+      <div class="area" [style.top.%]="layout().area.y / layout().h * 100" [style.height.%]="layout().area.h / layout().h * 100">@for (t of page().tiles; track t.id) { @let b = place(layout(), t);
+        <lb-tile [value]="t.value" [view]="t.view" [w]="b.w" [h]="b.h" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!project().hideMarks" [live]="live().get(t.value)" [others]="live()"
+          [style.left.%]="b.left" [style.top.%]="b.top" [style.width.%]="b.width" [style.height.%]="b.height" /> }</div>
     </div></div>
     <div class="bar"><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Prev' | translate" [disabled]="project().pages.length < 2" (click)="turn(-1)">◀</button><b>{{ 'LuaBuilder.Build.Page' | translate }} {{ index() + 1 }} / {{ project().pages.length }}</b><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Next' | translate" [disabled]="project().pages.length < 2" (click)="turn(1)">▶</button>
       <button type="button" class="chip" (click)="running.set(!running())">{{ (running() ? 'LuaBuilder.Sim.Pause' : 'LuaBuilder.Sim.Run') | translate }}</button><button type="button" class="chip" (click)="restart()">{{ 'LuaBuilder.Sim.Restart' | translate }}</button>
-      @if (screen().phaseBar) { <button type="button" class="chip" (click)="phase.set(phase() + 1)">{{ 'LuaBuilder.Sim.Phase' | translate }}</button> }</div>
+      @if (screen().phase) { <button type="button" class="chip" (click)="phase.set(phase() + 1)">{{ 'LuaBuilder.Sim.Phase' | translate }}</button> }</div>
     <div class="bar">@if (alarms().length) { <label>{{ 'LuaBuilder.Sim.Alarm' | translate }} <select class="sel" (change)="fire($any($event.target).value)"><option value="">{{ 'LuaBuilder.Sim.None' | translate }}</option>@for (a of alarms(); track $index) { <option [value]="$index">{{ name(a) }} · {{ (a.level === 'warn' ? 'LuaBuilder.Alarms.More' : 'LuaBuilder.Alarms.Alarm') | translate }} {{ limit(a) }}</option> }</select></label>
         @if (kinds(); as k) { <span>{{ 'LuaBuilder.Sim.Also' | translate }}: @for (x of k; track x; let last = $last) { {{ 'LuaBuilder.' + x | translate }}{{ last ? '' : ', ' }} }</span> } } @else { <span>{{ 'LuaBuilder.Sim.NoAlarms' | translate }}</span> }
       <label class="push">{{ 'LuaBuilder.Sim.Display' | translate }} <select class="sel" (change)="displayId.set($any($event.target).value)">@for (d of displays(); track d.id) { <option [value]="d.id" [selected]="d.id === display().id">{{ size(d.id) }} · {{ d.radios }}</option> }</select></label>
@@ -43,7 +43,7 @@ export class Simulator {
   protected readonly state = inject(BuilderState)
   private readonly translate = inject(TranslateService)
   readonly closed = output<void>()
-  protected readonly grid = GRID
+  protected readonly place = placeOf
   protected readonly photoOf = photoOf
   protected readonly project = computed(() => this.state.project()!)
   protected readonly screen = computed(() => screenOf(this.project()))
@@ -67,9 +67,10 @@ export class Simulator {
 
   protected readonly now = computed(() => {
     const a = this.trigger(), l = this.state.language(), v = a && valueDef(a.value), x = a && this.live().get(a.value)?.x
-    const alarm = a && v && x !== undefined && x !== null ? { level: a.level, color: this.step()?.color, text: `${v.name[l]}  ${formatValue(forModels(v, this.project().models), x, l)} ${v.time ? '' : unitText(v, l)}`.trim() } : null
-    return { alarm, phase: SIM_PHASES[this.phase() % SIM_PHASES.length][l] }
+    const alarm = a && v && x !== undefined && x !== null ? { level: a.level, color: this.step()?.color, text: this.message(a, x) } : null, phases = phasesOf(this.project(), l)
+    return { alarm, phase: phases[this.phase() % phases.length].name }
   })
+  private message(a: SimAlarm, x: number): string { const v = valueDef(a.value)!, l = this.state.language(); return `${v.name[l]}  ${formatValue(forModels(v, this.project().models), x, l)} ${v.time ? '' : unitText(v, l)}`.trim() }
   private readonly step = computed(() => { const a = this.trigger(), r = a && alarmRule(this.project(), a.value); return !a || !r ? null : a.level === 'alarm' ? r.alarm : r.warns.find((s) => s.at === a.at) ?? null })
   protected readonly kinds = computed(() => {
     const r = this.step(); if (!r) return null
@@ -78,9 +79,11 @@ export class Simulator {
   })
   /** Kacheln der Seite, deren Schrift auf dem gewählten Display zu klein würde */
   protected readonly tiny = computed(() => {
-    const p = this.project(), c = this.layout().cell, l = this.state.language()
-    const bars = drawBars(this.layout(), { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, page: this.index() + 1, pages: p.pages.length, now: { phase: SIM_PHASES[0][l] } }).some((i) => i.t === 'text' && i.size < TINY)
-    return [...(bars ? [this.translate.instant('LuaBuilder.Header.Title') as string] : []), ...this.page().tiles.flatMap((t) => { const v = valueDef(t.value); return v && drawTile({ value: v, view: t.view, w: t.w * c.w - 6, h: t.h * c.h - 6, x: v.sample, models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, cells: cellCount(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id })) }).some((i) => i.t === 'text' && (i.size < TINY || i.y > t.h * c.h - 6 || i.y < i.size * 0.7)) ? [t.title || v.name[l]] : [] })]
+    const p = this.project(), L = this.layout(), l = this.state.language(), named = (k: string) => this.translate.instant('LuaBuilder.' + k) as string
+    const drawn = (now: BarsNow) => drawBars(L, { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, page: this.index() + 1, pages: p.pages.length, now })
+    const small = (now: BarsNow, bar?: { readonly y: number; readonly h: number }) => drawn(now).some((i) => i.t === 'text' && i.size < TINY && (bar ? i.y > bar.y && i.y < bar.y + bar.h : i.y < L.header.h))
+    const bars = [...(small({}) ? [named('Header.Title')] : []), ...(this.alarms().some((a) => small({ alarm: { level: a.level, text: this.message(a, a.at) } }, L.alarm)) ? [named('View.alarm')] : []), ...(L.phase && phasesOf(p, l).some((x) => small({ phase: x.name }, L.phase)) ? [named('View.phase')] : [])]
+    return [...bars, ...this.page().tiles.flatMap((t) => { const v = valueDef(t.value), b = placeOf(L, t); return v && drawTile({ value: v, view: t.view, w: b.w, h: b.h, x: sampleOf(p, v), models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, cells: cellCount(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id, x: sampleOf(p, valueDef(id)!) })) }).some((i) => i.t === 'text' && (i.size < TINY || i.y > b.h || i.y < i.size * 0.7)) ? [t.title || v.name[l]] : [] })]
   })
 
   constructor() {

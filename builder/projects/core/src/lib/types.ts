@@ -97,7 +97,11 @@ export interface AlarmStep {
 export interface AlarmRule { readonly value: string; readonly below: boolean; readonly warns: readonly AlarmStep[]; readonly alarm: AlarmStep | null }
 
 /** Fenster auf der Funke: Vollbild oder kompakt. Die Alarmleiste ist immer da, die Flugphasenleiste wahlweise. */
-export interface Screen { readonly size: 'normal' | 'compact'; readonly phaseBar: boolean; readonly alarmSpan?: Span; readonly phaseSpan?: Span }
+export interface Screen { readonly size: 'normal' | 'compact'; readonly alarmSpan?: Span; readonly phase?: PhaseBar; /** Zusätzliche Rasterzeilen zwischen Alarmleiste und Zeile 0 */ readonly top?: number }
+/** Flugphasenleiste: liegt auf jeder Seite an derselben Stelle im Raster. `text`: Schriftgrösse, 1 = normal */
+export interface PhaseBar extends Area { readonly text?: number }
+/** Flugphase mit dem Namen wie auf der Funke; ohne eigene Farbe das Grün des ganzen Luas */
+export interface FlightPhase { readonly name: string; readonly color?: string }
 /** Lage einer Leiste in Rasterspalten; ohne Angabe über die ganze Breite */
 export interface Span { readonly x: number; readonly w: number }
 
@@ -131,6 +135,7 @@ export interface Project {
   /** Fehlt die Angabe: Vollbild ohne Flugphasenleiste */
   readonly screen?: Screen
   /** true = keine Kachel hat den farbigen Strich am Rand */
+  readonly phases?: readonly FlightPhase[]
   readonly hideMarks?: boolean
   /** Kopfleiste: links, Mitte, rechts, rechts aussen. Fehlt die Angabe: Modellname und VFR */
   readonly header?: readonly (HeaderField | null)[]

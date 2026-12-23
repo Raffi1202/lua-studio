@@ -1,5 +1,6 @@
 import { searchValues } from './catalog'
 import { VALUES } from './catalog.data'
+import { screenOf } from './screen'
 import { START_SIZE, findFree, minSize, startCell, withTile, type AddResult } from './project'
 import type { LocalText, Project, Stat, Tile, ValueDef, ViewKind } from './types'
 
@@ -53,5 +54,5 @@ export function addPreset(project: Project, pageId: string, value: string, prese
   const { view, stats } = preset, page = project.pages.find((s) => s.id === pageId) ?? project.pages[0], cell = startCell(project)
   const look: Pick<Tile, 'value' | 'view' | 'stats'> = { value, view, ...(stats.length ? { stats } : {}) }, [mw, mh] = minSize(look, cell)
   const big = START_SIZE[view], size = { w: Math.max(big[0], mw), h: Math.max(big[1], mh) }
-  return withTile(project, page.id, { ...look, ...size }, findFree(page, view, cell, size) ?? findFree(page, view, cell, { w: mw, h: mh }))
+  return withTile(project, page.id, { ...look, ...size }, findFree(page, view, cell, size, screenOf(project)) ?? findFree(page, view, cell, { w: mw, h: mh }, screenOf(project)))
 }
