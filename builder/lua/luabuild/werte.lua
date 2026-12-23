@@ -531,7 +531,7 @@ function M.lesen(w, now, dt)
   -- Turbine ohne Strom, Gas und Schalter: geflogen wird, solange sie läuft; ein neuer Start ist ein neuer Flug
   local nurTurbine = w.tu and c.swMotor == nil and c.gas == nil and c.strom == nil
   if nurTurbine then
-    if w.tu.dreht and not w.drehVor and w.gezaehlt then M.neu(w) end
+    if w.tu.dreht and not w.drehVor and w.gezaehlt and not w.L.equipment.glider and not w.L.equipment.dlg then M.neu(w) end   -- sonst bestimmt der Segler den Flug
     w.drehVor = w.tu.dreht
   end
   local function ab(id, x) setze(w, id, x) end
@@ -551,7 +551,7 @@ function M.lesen(w, now, dt)
   local motorzeit
   if w.sg then
     local motor = nil                              -- nil = Segler ohne Motor
-    if treibt == "gas" then motor = an
+    if treibt == "gas" or nurTurbine then motor = an
     elseif (eq.glider or {}).kind ~= 1 and (c.swMotor or c.gas or c.strom) then motor = an end
     local fliegt, ende, neu, mot, fort = w.SEGL.lesen(w, now, dt, hS, vario, motor, aktiv(c.swAus), w.zeit or 0, ab)
     motorzeit = motor ~= nil and (mot or 0) or nil
@@ -596,6 +596,11 @@ function M.lesen(w, now, dt)
     if c.hoehe == nil then hoehe = h end
     if c.speed == nil then speed = sp end
     if gas == nil then gas = g end
+    -- Segler mit Turbine: die Laufzeit gilt für den ganzen Flug, auch wenn sie in der Luft neu gestartet wird
+    if treibt == "segler" and nurTurbine and (w.sg.f or w.sg.letzt and not w.tu.dreht) then
+      setze(w, "engineTime", motorzeit)
+      if w.D.engineTime then w.D.engineTime.alarm = tele and motorzeit or false end
+    end
   end
   -- Zuletzt am Boden? In der Luft heisst: Motor an oder mehr als 15 m über dem Start
   if tele then

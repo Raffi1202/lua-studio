@@ -47,6 +47,20 @@ elseif fall == "esegler" then
   an(sw, false) strom.x = 30 flug(20, 160) gleich(x("motorState"), 2, "läuft") an(sw, true) strom.x = 0 H.lauf({ w }, 0.3)
   nah(x("releaseHeight"), 160, 2, "Motor aus") flug(60, -30) nah(x("engineTime"), 19, 2, "Motorlaufzeit") assert(x("flightTime") > 70, "Flugzeit läuft im Segelflug") gleich(x("motorState"), 0, "aus")
   flug(40, -130) boden(20) gleich(x("flights"), 1, "ein Flug") fehlerlos()
+elseif fall == "turbosegler" then
+  -- Segler mit Xicoy-Turbine: Steigen mit Schub ist keine Thermik, Turbine aus = Ausklinkhöhe, Neustart in der Luft bleibt derselbe Flug
+  local st, upm, tank = 3, 0, 100
+  local function sende(_, i) if i and i % 4 ~= 0 then return end for a, v in pairs({ [0x4400] = upm > 0 and 650 or 60, [0x4401] = upm, [0x4402] = 30, [0x4403] = 82, [0x4404] = 30, [0x4405] = tank, [0x4406] = st }) do H.sende(a, 0x1B, v) end end
+  local n = 0 local function je() n = n + 1 sende(nil, n) end
+  local function steht(s) alt.x, vs.x = 0, 0 H.lauf({ w }, s, je) end
+  H.liste = { alt, vs, vfr }
+  w = H.start() steht(40) gleich(x("turbineState"), 1, "bereit") gleich(x("releaseHeight"), nil, "vor dem Flug")
+  st, upm = 7, 10500 steht(5) flug(20, 160, je) gleich(x("thermalGain"), nil, "Steigen mit Schub ist keine Thermik") gleich(x("releaseHeight"), nil, "noch nicht ausgeklinkt")
+  st, upm, tank = 11, 0, 70 vs.x = -1 H.lauf({ w }, 1, je) nah(x("releaseHeight"), 160, 2, "Turbine aus") gleich(x("thermalGain"), nil, "noch keine Thermik")
+  flug(15, -10, je) flug(16, 34, je) nah(x("thermalGain"), 34, 2, "Thermik-Gewinn") nah(x("altitudeMax"), 184, 2, "höchste Höhe") nah(x("engineTime"), 25, 2, "Laufzeit") nah(x("fuelPct"), 70, 1, "Tank")
+  local z = x("flightTime")
+  st, upm = 7, 10500 flug(10, 30, je) assert(x("flightTime") > z + 8, "Neustart in der Luft ist kein neuer Flug") nah(x("engineTime"), 35, 3, "beide Läufe") st, upm = 11, 0
+  vs.x = -1 H.lauf({ w }, 1, je) flug(40, -214, je) steht(20) gleich(x("flights"), 1, "ein Flug") nah(x("altitudeMax"), 214, 2, "nach der Landung sichtbar") nah(x("engineTime"), 35, 3, "Laufzeit bleibt") fehlerlos()
 elseif fall == "dlg" then
   H.liste = { alt, vs, vfr }
   w = H.start() boden(25) gleich(x("launches"), 0, "Starts") gleich(x("workingTime"), 600, "Arbeitszeit steht")
