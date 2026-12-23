@@ -1,18 +1,19 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, linkedSignal, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, linkedSignal, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { colorsOf, removeSave, restoreState, saveState, type Project, type ProjectSave } from '@lua-builder/core'
+import { colorsOf, removeSave, restoreState, saveState, screenOf, type Project, type ProjectSave } from '@lua-builder/core'
 import { BuilderState, STEPS, type Step } from './builder-state'
 import { PagePreview } from './page-preview'
 import { StepEquipment, StepModel, StepTemplate } from './step-start'
 import { StepBuild } from './step-build'
 import { StepAlarms, StepRadio } from './step-finish'
+import { Simulator } from './simulator'
 import { CARD_STYLES } from './styles'
 
 /** Ganze Seite «Lua Builder»: Projektliste und Assistent. Braucht nur provideLuaBuilder(…) und ngx-translate. */
 @Component({
   selector: 'lb-builder-page', providers: [BuilderState], changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio],
+  imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator],
   styles: [CARD_STYLES, `
     :host { display: block; padding: 20px; color: var(--fs-text-primary, #1B2844); font-family: Roboto, Helvetica, Arial, sans-serif; font-size: 15px; }
     .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; } .head h2 { margin: 0; } .head input { font-weight: 500; font-size: 16px; width: 240px; } .push { margin-left: auto; }
@@ -26,18 +27,20 @@ import { CARD_STYLES } from './styles'
   @if (state.project(); as p) {
     <div class="head"><button mat-stroked-button type="button" (click)="state.open(null)">{{ 'LuaBuilder.Projects' | translate }}</button>
       <input [value]="p.name" maxlength="40" [attr.aria-label]="'LuaBuilder.ProjectName' | translate" (input)="rename($event, false)" (change)="rename($event, true)" />
-      <button mat-flat-button type="button" (click)="keep()">{{ 'LuaBuilder.Saves.Save' | translate }}</button>
+      @if (hasTiles()) { <button mat-flat-button type="button" (click)="simulate.set(true)">{{ 'LuaBuilder.Sim.Open' | translate }}</button> }
+      <button mat-stroked-button type="button" (click)="keep()">{{ 'LuaBuilder.Saves.Save' | translate }}</button>
       @if (p.saves?.length) { <button mat-stroked-button type="button" [attr.aria-expanded]="showSaves()" (click)="showSaves.set(!showSaves())">{{ 'LuaBuilder.Saves.List' | translate: { count: p.saves!.length } }}</button> }
       @if (kept()) { <span class="ok" role="status">{{ 'LuaBuilder.Saves.Done' | translate }}</span> }
       <button mat-button type="button" class="push" (click)="ask.set(p.id)">{{ 'LuaBuilder.DeleteProject' | translate }}</button></div>
     @if (ask() === p.id) { <div class="note" role="alert"><span>{{ 'LuaBuilder.DeleteAsk' | translate: { name: p.name } }}</span><button mat-flat-button type="button" (click)="remove(p)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="ask.set(null)">{{ 'LuaBuilder.No' | translate }}</button></div> }
-    @if (showSaves() && p.saves?.length) { <div class="saves"><div class="cards wide">@for (s of p.saves; track s.id) { <div class="save"><lb-page-preview [tiles]="s.state.pages[0].tiles" [colors]="colors(s.state)" /><b>{{ time(s) }}</b><span class="count">{{ s.state.pages.length }} {{ (s.state.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span><span>@if (askSave() === s.id) { <button mat-flat-button type="button" (click)="drop(s)">{{ 'LuaBuilder.Saves.RemoveYes' | translate }}</button><button mat-button type="button" (click)="askSave.set(null)">{{ 'LuaBuilder.No' | translate }}</button> } @else { <button mat-stroked-button type="button" (click)="restore(s)">{{ 'LuaBuilder.Saves.Restore' | translate }}</button><button mat-button type="button" (click)="askSave.set(s.id)">{{ 'LuaBuilder.Saves.Remove' | translate }}</button> }</span></div> }</div><p class="hint">{{ 'LuaBuilder.Saves.Hint' | translate }}</p></div> }
+    @if (showSaves() && p.saves?.length) { <div class="saves"><div class="cards wide">@for (s of p.saves; track s.id) { <div class="save"><lb-page-preview [tiles]="s.state.pages[0].tiles" [colors]="colors(s.state)" [screen]="screen(s.state)" [title]="s.state.name" /><b>{{ time(s) }}</b><span class="count">{{ s.state.pages.length }} {{ (s.state.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span><span>@if (askSave() === s.id) { <button mat-flat-button type="button" (click)="drop(s)">{{ 'LuaBuilder.Saves.RemoveYes' | translate }}</button><button mat-button type="button" (click)="askSave.set(null)">{{ 'LuaBuilder.No' | translate }}</button> } @else { <button mat-stroked-button type="button" (click)="restore(s)">{{ 'LuaBuilder.Saves.Restore' | translate }}</button><button mat-button type="button" (click)="askSave.set(s.id)">{{ 'LuaBuilder.Saves.Remove' | translate }}</button> }</span></div> }</div><p class="hint">{{ 'LuaBuilder.Saves.Hint' | translate }}</p></div> }
+    @if (simulate()) { <lb-simulator (closed)="simulate.set(false)" /> }
     <ol class="steps">@for (s of steps; track s; let i = $index) { <li><button type="button" [class.now]="s === state.step()" [class.past]="i < index()" [attr.aria-current]="s === state.step() ? 'step' : null" (click)="go(s)">{{ i + 1 }}. {{ 'LuaBuilder.Steps.' + s | translate }}</button></li> }</ol>
     @switch (state.step()) { @case ('model') { <lb-step-model /> } @case ('equipment') { <lb-step-equipment /> } @case ('template') { <lb-step-template /> } @case ('build') { <lb-step-build /> } @case ('alarms') { <lb-step-alarms /> } @case ('radio') { <lb-step-radio /> } }
     <div class="foot"><button mat-stroked-button type="button" [disabled]="index() === 0" (click)="go(steps[index() - 1])">{{ 'LuaBuilder.Back' | translate }}</button>@if (index() < steps.length - 1) { <button mat-flat-button type="button" (click)="go(steps[index() + 1])">{{ 'LuaBuilder.Next' | translate }}</button> }</div>
   } @else {
     <div class="head"><h2>{{ 'LuaBuilder.Projects' | translate }}</h2><button mat-flat-button type="button" class="push" (click)="state.create()">+ {{ 'LuaBuilder.NewProject' | translate }}</button></div>
-    @if (state.projects().length) { <div class="cards wide">@for (p of state.projects(); track p.id) { <button type="button" class="card" (click)="state.open(p.id)"><lb-page-preview [tiles]="p.pages[0].tiles" [colors]="colors(p)" /><span class="name">{{ p.name }} <span class="count">· {{ p.pages.length }} {{ (p.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span></span></button> }</div> }
+    @if (state.projects().length) { <div class="cards wide">@for (p of state.projects(); track p.id) { <button type="button" class="card" (click)="state.open(p.id)"><lb-page-preview [tiles]="p.pages[0].tiles" [colors]="colors(p)" [screen]="screen(p)" [title]="p.name" /><span class="name">{{ p.name }} <span class="count">· {{ p.pages.length }} {{ (p.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span></span></button> }</div> }
     @else { <p class="hint">{{ 'LuaBuilder.NoProjects' | translate }}</p> }
   }`,
 })
@@ -48,6 +51,9 @@ export class BuilderPage {
   protected readonly ask = linkedSignal<string | null, string | null>({ source: this.state.openId, computation: () => null })
   protected readonly askSave = linkedSignal<string | null, string | null>({ source: this.state.openId, computation: () => null })
   protected readonly colors = colorsOf
+  protected readonly screen = screenOf
+  protected readonly simulate = linkedSignal<string | null, boolean>({ source: this.state.openId, computation: () => false })
+  protected readonly hasTiles = computed(() => this.state.project()?.pages.some((s) => s.tiles.length) ?? false)
   protected readonly showSaves = linkedSignal<string | null, boolean>({ source: this.state.openId, computation: () => false })
   protected readonly kept = signal(false)
   private keptTimer?: ReturnType<typeof setTimeout>

@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateService } from '@ngx-translate/core'
 import { map, startWith } from 'rxjs'
-import { heaviestPage, newProject, pageLoad, readProject, type Language, type LocalText, type Project } from '@lua-builder/core'
+import { heaviestPage, newProject, pageLoad, readProject, screenLayout, screenOf, type Language, type LocalText, type Project } from '@lua-builder/core'
 import { LUA_BUILDER_STORE } from './providers'
 
 export const STEPS = ['model', 'equipment', 'template', 'build', 'alarms', 'radio'] as const
@@ -28,7 +28,8 @@ export class BuilderState {
   readonly project = computed(() => this.projects().find((p) => p.id === this.openId()) ?? null)
   readonly page = computed(() => { const p = this.project(); return p ? p.pages.find((s) => s.id === this.pageId()) ?? p.pages[0] : null })
   readonly tile = computed(() => this.page()?.tiles.find((t) => t.id === this.tileId()) ?? null)
-  readonly load = computed(() => { const s = this.page(); return s ? pageLoad(s) : null })
+  readonly load = computed(() => { const s = this.page(); return s ? pageLoad(s, screenOf(this.project())) : null })
+  readonly layout = computed(() => screenLayout(screenOf(this.project())))
   readonly heaviest = computed(() => { const p = this.project(); return p ? heaviestPage(p) : null })
 
   private readonly waiting = new Map<string, ReturnType<typeof setTimeout>>()

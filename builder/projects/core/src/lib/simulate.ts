@@ -1,0 +1,40 @@
+import { forModels, rangeOf } from './catalog'
+import { alarmRule, alarmValues } from './project'
+import type { AlarmRule, LocalText, Project, ValueDef } from './types'
+
+/** Displays der Sender mit Ethos: Vollbild und, soweit bekannt, das kompakte Fenster */
+export interface Display { readonly id: string; readonly radios: string; readonly normal: readonly [number, number]; readonly compact?: readonly [number, number] }
+export const DISPLAYS: readonly Display[] = [
+  { id: '800x480', radios: 'X18RS, X20', normal: [800, 480], compact: [784, 316] },
+  { id: '640x360', radios: 'Twin X14', normal: [640, 360], compact: [630, 258] },
+  { id: '480x320', radios: 'X18, Twin X Lite', normal: [480, 320], compact: [472, 210] },
+  { id: '480x272', radios: 'X10, X12S', normal: [480, 272] },
+]
+export const SIM_PHASES: readonly LocalText[] = [{ de: 'Start', en: 'Launch' }, { de: 'Thermik', en: 'Thermal' }, { de: 'Speed', en: 'Speed' }, { de: 'Landung', en: 'Landing' }]
+
+export interface SimAlarm { readonly value: string; readonly level: 'warn' | 'alarm' }
+/** Beispielwert zur Zeit t (Sekunden). Ohne Auslöser bleibt er auf der guten Seite der Grenzen. */
+export function simValue(value: ValueDef, project: Project, t: number, trigger?: SimAlarm | null): number {
+  const v = forModels(value, project.models)
+  if (v.states) return v.states[(v.states.findIndex((s) => s.value === v.sample) + Math.floor(t / 6) + v.states.length) % v.states.length].value
+  if (v.time) return v.sample + Math.floor(t)
+  const [lo, hi] = Object.keys(v.ranges).length ? rangeOf(v, project.models) : [Math.min(0, v.sample), Math.max(1, v.sample * 2)]
+  const rule = alarmRule(project, v.id), span = hi - lo, seed = v.id.length * 1.7 + v.id.charCodeAt(0)
+  if (trigger?.value === v.id && rule) return beyond(rule, trigger.level, span, v.decimals) ?? v.sample
+  const wave = 0.6 * Math.sin(t / 3.1 + seed) + 0.4 * Math.sin(t / 1.3 + seed * 2)
+  let x = Math.min(Math.max(hi, v.sample), Math.max(Math.min(lo, v.sample), v.sample + wave * Math.min(Math.abs(v.sample) * 0.12, span * 0.12)))
+  const limit = rule ? rule.warn ?? rule.alarm : null
+  if (rule && limit !== null && (rule.below ? v.sample >= limit : v.sample <= limit)) x = rule.below ? Math.max(limit, x) : Math.min(limit, x)
+  return x
+}
+/** Wert knapp jenseits der Grenze; Orange liegt zwischen den beiden Grenzen */
+function beyond(rule: AlarmRule, level: 'warn' | 'alarm', span: number, decimals: number): number | null {
+  const g = level === 'alarm' ? rule.alarm : rule.warn; if (g === null) return null
+  const step = Math.max(10 ** -decimals, span * 0.02), other = level === 'warn' ? rule.alarm : null
+  const d = other === null ? step : Math.min(step, Math.abs(other - g) / 2)
+  return rule.below ? g - d : g + d
+}
+/** Was sich auslösen lässt: jeder Wert mit gesetzter Grenze */
+export function simAlarms(project: Project): SimAlarm[] {
+  return alarmValues(project).flatMap((value) => { const r = alarmRule(project, value)!; return (['warn', 'alarm'] as const).filter((l) => r[l] !== null).map((level) => ({ value, level })) })
+}

@@ -12,6 +12,8 @@ test('Kern importiert nichts von aussen', () => {
     assert.doesNotMatch(text, /\b(document|window|localStorage|process|Buffer|require)\b[.(]/, d)
   }
 })
+const FENSTER = ['normal', 'compact'].flatMap((size) => [true, false].flatMap((alarmBar) => [true, false].map((phaseBar) => ({ size, alarmBar, phaseBar }))))
+const FELDER = [33, ...FENSTER.map((f) => K.screenLayout(f).cell.h)]
 test('Katalog: Kennungen eindeutig, Namen in beiden Sprachen, jede Darstellung zeichnet', () => {
   assert.equal(new Set(K.VALUES.map((v) => v.id)).size, K.VALUES.length)
   for (const v of K.VALUES) {
@@ -54,11 +56,13 @@ test('Titel ausblenden: weg aus der Zeichnung, kleinere Mindestgrösse, bleibt g
 })
 test('Jede Kachel in Mindestgrösse: alle Texte lesbar und in der Kachel, mit und ohne Titel, mit und ohne Min/Max/Ø', () => {
   for (const v of K.VALUES) for (const view of K.viewsFor(v)) for (const hideTitle of [false, true]) for (const stats of K.hasStats(v.id, view) ? [[], ['min'], ['min', 'max'], ['min', 'max', 'avg']] : [[]]) for (const language of ['de', 'en']) {
-    const [w, h] = K.minSize({ view, hideTitle, stats }), hh = h * 33 - 6, wo = `${v.id} ${view} ${hideTitle} ${stats}`
+    for (const cell of FELDER) {
+    const [w, h] = K.minSize({ view, hideTitle, stats }, cell), hh = h * cell - 6, wo = `${v.id} ${view} ${hideTitle} ${stats} ${cell}`
     const items = K.drawTile({ value: v, view, w: w * 33 - 6, h: hh, x: v.sample, models: [], language, hideTitle, stats })
     if (hideTitle) assert.ok(!items.some((i) => i.t === 'text' && i.text === v.name[language] && v.name[language] !== v.states?.[0].name[language]), wo)
     if (stats.length) assert.ok(items.some((i) => i.t === 'text' && i.y === hh - 6 && /^(Min|Max|Ø) /.test(i.text)), wo)
     for (const i of items) if (i.t === 'text') assert.ok(i.size >= 7 && i.y <= hh && i.y - i.size * 0.75 >= 0, `${wo} ${JSON.stringify(i)}`)
+    }
   }
 })
 test('Min/Max/Ø: umschalten, Reihenfolge, speichern, nicht bei Zeiten und Zuständen', () => {
@@ -157,4 +161,25 @@ test('Farbe je Kachel: Alarm geht vor, zurücksetzen ergibt denselben Stand', ()
   assert.equal(K.setTileColor(q, s, a.tileId, 'rot'), q); assert.deepEqual(K.setTileColor(q, s, a.tileId, null), a.project)
   const f = (x) => JSON.stringify(K.drawTile({ value: v, view: 'ring', w: 192, h: 192, x, models: ['jet'], language: 'de', color: '#ff0000', rule: K.alarmRule({ ...p, models: ['jet'] }, 'egt') }))
   assert.ok(f(600).includes('#ff0000')); assert.ok(!f(900).includes('#ff0000')); assert.ok(f(900).includes(K.COLORS.alarm))
+})
+test('Fenster und Leisten: Masse, keine Überschneidung, Kacheln bleiben, alte Projekte', () => {
+  for (const f of FENSTER) { const l = K.screenLayout(f), teile = [l.header, l.alarm, l.phase, l.area].filter(Boolean)
+    assert.equal(!!l.alarm, f.alarmBar); assert.equal(!!l.phase, f.phaseBar)
+    for (let i = 1; i < teile.length; i++) assert.ok(teile[i].y >= teile[i - 1].y + teile[i - 1].h, JSON.stringify(f)); assert.equal(l.area.y + l.area.h, l.h); assert.ok(l.cell.h > 16, `${JSON.stringify(f)} ${l.cell.h}`)
+    for (const i of K.drawBars(l, 'x'.repeat(60), 'de')) if (i.t === 'text') assert.ok(i.size >= 11 && i.y < l.area.y) }
+  for (const t of K.TEMPLATES) for (const f of FENSTER) { const p = K.setScreen(K.applyTemplate(K.newProject('x'), t.id), f); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }); assert.equal(K.tooSmall(p, p.pages[0]).length, 0, `${t.id} ${JSON.stringify(f)}`) }
+  let p = K.setScreen(K.newProject('x'), { size: 'compact', phaseBar: true }); const s = p.pages[0].id
+  const a = K.addTile(p, s, 'altitude', 'number'), k = a.project.pages[0].tiles[0]; assert.equal(K.placeTile(a.project, s, k.id, { ...k, h: 2 }), a.project)
+  // Zu niedrige Kachel aus dem Vollbild: bleibt, wird gemeldet, lässt sich verschieben und vergrössern
+  let q = K.addTile(K.newProject('x'), s, 'altitude', 'number').project; const z = q.pages[0].id; q = K.placeTile(q, z, q.pages[0].tiles[0].id, { x: 0, y: 0, w: 6, h: 2 }); q = K.setScreen(q, { size: 'compact', phaseBar: true }); const n = q.pages[0].tiles[0]
+  assert.equal(K.tooSmall(q, q.pages[0]).length, 1); assert.equal(K.placeTile(q, z, n.id, { ...n, x: 6 }).pages[0].tiles[0].x, 6); assert.equal(K.tooSmall(K.placeTile(q, z, n.id, { ...n, h: 3 }), K.placeTile(q, z, n.id, { ...n, h: 3 }).pages[0]).length, 0)
+  assert.deepEqual(K.screenOf(K.readProject(K.newProject('x')).project), K.SCREEN)
+})
+test('Simulation: ohne Auslöser nie Alarm, mit Auslöser genau die gewählte Stufe, alle Displays', () => {
+  for (const t of K.TEMPLATES) { const p = K.applyTemplate(K.toggleModel(K.newProject('x'), t.model), t.id)
+    for (const id of new Set(p.pages[0].tiles.map((k) => k.value))) { const v = K.valueDef(id), r = K.alarmRule(p, id)
+      for (let s = 0; s < 60; s += 0.7) { const x = K.simValue(v, p, s); assert.ok(Number.isFinite(x), id); if (r) for (const g of [r.warn, r.alarm]) if (g !== null) assert.ok(r.below ? x >= g : x <= g, `${id} ${x} ${g}`) } }
+    for (const a of K.simAlarms(p)) { const v = K.valueDef(a.value), r = K.alarmRule(p, a.value), x = K.simValue(v, p, 5, a), ueber = (g) => g !== null && (r.below ? x < g : x > g); assert.equal(ueber(r.alarm) ? 'alarm' : ueber(r.warn) ? 'warn' : '', a.level, `${t.id} ${a.value} ${x}`) } }
+  for (const d of K.DISPLAYS) for (const f of FENSTER) if (d[f.size]) { const l = K.screenLayout(f, d[f.size]); assert.deepEqual([l.w, l.h], [...d[f.size]]); assert.ok(l.cell.h > 9 && l.area.y >= l.header.h)
+    for (const alarm of [null, { text: 'Empfängerakku 2  6,9 V', level: 'alarm' }]) for (const i of K.drawBars(l, 'Modell', 'de', K.COLORS, { alarm, phase: 'Start' })) assert.doesNotMatch(JSON.stringify(i), /NaN|undefined/) }
 })

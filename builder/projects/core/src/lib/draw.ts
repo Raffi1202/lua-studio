@@ -27,7 +27,9 @@ const arc = (cx: number, cy: number, r: number, from: number, to: number) => {
 /** Schriftgrösse, mit der ein Text in die Breite passt (mittlere Zeichenbreite 0,56) */
 const fit = (text: string, size: number, width: number) => Math.min(size, width / Math.max(1, text.length * 0.56))
 
-export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string }
+export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
+  /** Nur im Simulator: Verlauf für die Kurve und gemessene Min/Max/Ø */
+  readonly history?: readonly number[]; readonly measured?: Readonly<Record<Stat, number>> }
 
 const STAT_NAME: Readonly<Record<Stat, string>> = { min: 'Min', max: 'Max', avg: 'Ø' }
 /** Beispielwerte der Vorschau; auf der Funke kommen sie aus dem Flug */
@@ -43,12 +45,12 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const name = v.name[i.language], label = i.hideTitle ? 0 : Math.min(17, Math.max(11, h * 0.17))
   const out: DrawItem[] = [{ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile }]
   const number = formatValue(v, x, i.language), unit = v.time ? '' : unitText(v, i.language), full = unit ? `${number} ${unit}` : number
-  // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte, der Titel den Rest
-  const head = label || 14, valueSize = fit(full, head * 1.15, (w - 34) / 2), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : w - 24
+  // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte und nur so viel, dass der Titel lesbar bleibt
+  const head = label || 14, valueSize = fit(full, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 34 - (label ? name.length * 0.56 * 9 : 0)))), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : w - 24
   const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + 6, text: name, size: fit(name, label, room0), fill: C.label, anchor, max: room0 })
 
   if (foot) {
-    const line = stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, statSample(v, x, s), i.language)}`).join(' · ')
+    const line = stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, i.measured?.[s] ?? statSample(v, x, s), i.language)}`).join(' · ')
     out.push({ t: 'text', x: w / 2 + 3, y: i.h - 6, text: line, size: fit(line, foot * 0.86, w - 24), fill: C.label, anchor: 'middle', max: w - 24 })
   }
   if (i.view === 'ring') {
@@ -70,7 +72,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
     out.push({ t: 'text', x: w / 2, y: (h + label) / 2 + s * 0.42, text: s0, size: s, fill: state ? readable(state.color, C.tile) : C.text, anchor: 'middle', max: w - 24 })
   } else if (i.view === 'curve') {
     const top = head + 16, bottom = h - 12, n = 40
-    const d = [...Array(n + 1).keys()].map((k) => `${k ? 'L' : 'M'} ${(16 + ((w - 30) * k) / n).toFixed(1)} ${(bottom - (bottom - top) * (0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))).toFixed(1)}`).join(' ')
+    const H = i.history, min = H ? Math.min(...H) : 0, max = H ? Math.max(...H) : 1
+    const wave = (k: number) => (H && H.length > 1 ? (max > min ? (H[Math.round((k / n) * (H.length - 1))] - min) / (max - min) : 0.5) : 0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))
+    const d = [...Array(n + 1).keys()].map((k) => `${k ? 'L' : 'M'} ${(16 + ((w - 30) * k) / n).toFixed(1)} ${(bottom - (bottom - top) * wave(k)).toFixed(1)}`).join(' ')
     out.push({ t: 'path', d, stroke: color, width: 2.5 }, { t: 'text', x: w - 12, y: head + 8, text: full, size: valueSize, fill: color, anchor: 'end', max: w / 2 })
   } else if (i.view === 'cylinders') {
     const n = Math.min(5, Math.max(1, i.cylinders ?? 2)), b = Math.min(56, (w - 40) / n - 12), top = label + (label ? 20 : 10), hh = h - top - 34, step = (w - 24) / n

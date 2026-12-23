@@ -75,6 +75,9 @@ export interface AlarmRule {
   readonly vibration: boolean
 }
 
+/** Fenster auf der Funke: Vollbild oder kompakt, und welche Leisten Platz bekommen */
+export interface Screen { readonly size: 'normal' | 'compact'; readonly alarmBar: boolean; readonly phaseBar: boolean }
+
 /** Farben des ganzen Luas, je #rrggbb */
 export interface Palette {
   readonly background: string
@@ -102,6 +105,8 @@ export interface Project {
   readonly template: string | null
   readonly pages: readonly Page[]
   readonly alarms: readonly AlarmRule[]
+  /** Fehlt die Angabe: Vollbild mit Alarmleiste */
+  readonly screen?: Screen
   /** Fehlt die Angabe, gelten die Standardfarben */
   readonly colors?: Palette
   /** Zwischenstände, der neueste zuerst */

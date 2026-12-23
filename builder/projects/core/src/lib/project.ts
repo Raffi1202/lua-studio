@@ -1,9 +1,8 @@
 import { limitsOf, templateById, templateTiles, valueDef, viewsFor } from './catalog'
 import { readColors } from './colors'
-import type { AlarmRule, Area, ModelType, Page, Project, ProjectSave, ProjectState, Stat, Tile, ViewKind } from './types'
+import { GRID, readScreen, screenLayout, screenOf } from './screen'
+import type { AlarmRule, Area, ModelType, Page, Project, ProjectSave, ProjectState, Screen, Stat, Tile, ViewKind } from './types'
 
-/** Seitenraster: 24 × 12 Felder unter der Kopfleiste. Eine Viertelspalte ist 6 Felder breit. */
-export const GRID = { columns: 24, rows: 12 } as const
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
   number: [4, 2], ring: [4, 4], bar: [5, 2], curve: [6, 3], status: [4, 2], cylinders: [6, 6],
 }
@@ -13,7 +12,19 @@ const MIN_SIZE_PLAIN: Readonly<Record<ViewKind, readonly [number, number]>> = {
 }
 export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'>
 /** Die Zeile mit Min/Max/Ø braucht den Platz eines Titels, alle drei zusammen mindestens sechs Felder Breite */
-export function minSize(t: Look): readonly [number, number] {
+export function minSize(t: Look, cell = CELL_H): readonly [number, number] {
+  const [w, h] = baseSize(t)
+  // Kompakt und mit mehreren Leisten sind die Felder niedriger: dann braucht dieselbe Anzeige mehr Felder
+  const need = t.view === 'bar' || (t.view === 'status' && t.hideTitle) ? 0.9 : t.stats?.length ? 0.75 : 0.68
+  return [w, Math.min(GRID.rows, Math.max(h, Math.ceil((h * CELL_H * need) / cell)))]
+}
+const CELL_H = 33
+const cellOf = (p: Pick<Project, 'screen'>) => screenLayout(screenOf(p)).cell.h
+/** Fenster oder Leisten ändern. Die Kacheln bleiben, wo sie sind, nur ihre Höhe in Pixeln ändert sich. */
+export function setScreen(project: Project, change: Partial<Screen>): Project { return { ...project, screen: { ...screenOf(project), ...change } } }
+/** Kacheln, die im gewählten Fenster zu niedrig sind, um gut lesbar zu sein */
+export function tooSmall(project: Project, page: Page): readonly Tile[] { const c = cellOf(project); return page.tiles.filter((t) => t.h < minSize(t, c)[1]) }
+function baseSize(t: Look): readonly [number, number] {
   const n = t.stats?.length ?? 0, [w, h] = (t.hideTitle && !n ? MIN_SIZE_PLAIN : MIN_SIZE)[t.view]
   // Balken mit Titel und Fusszeile: drei Zeilen, sonst bleibt für die Zahl nichts übrig
   return [n > 2 ? Math.max(6, w) : w, t.view === 'bar' && n && !t.hideTitle ? 3 : h]
@@ -32,15 +43,16 @@ export function newProject(name: string): Project {
 export function emptyPage(): Page { return { id: newId('s'), name: '', tiles: [] } }
 
 export function overlaps(a: Area, b: Area): boolean { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h }
-export function fits(area: Area, look: Look): boolean {
-  const [w, h] = minSize(look)
+export function fits(area: Area, look: Look, cell = CELL_H): boolean {
+  const [w, h] = minSize(look, cell)
   return [area.x, area.y, area.w, area.h].every(Number.isInteger) && area.x >= 0 && area.y >= 0 && area.w >= w && area.h >= h && area.x + area.w <= GRID.columns && area.y + area.h <= GRID.rows
 }
 export function isFree(page: Page, area: Area, except?: string): boolean { return page.tiles.every((t) => t.id === except || !overlaps(t, area)) }
 
+const startSize = (view: ViewKind, cell: number): readonly [number, number] => [START_SIZE[view][0], Math.max(START_SIZE[view][1], minSize({ view }, cell)[1])]
 /** Erster freier Platz in Leserichtung; passt die Startgrösse nicht mehr, wird die Mindestgrösse versucht */
-export function findFree(page: Page, view: ViewKind): Area | null {
-  for (const [w, h] of [START_SIZE[view], MIN_SIZE[view]]) {
+export function findFree(page: Page, view: ViewKind, cell = CELL_H): Area | null {
+  for (const [w, h] of [startSize(view, cell), minSize({ view }, cell)]) {
     for (let y = 0; y + h <= GRID.rows; y++) for (let x = 0; x + w <= GRID.columns; x++) {
       const a = { x, y, w, h }
       if (isFree(page, a)) return a
@@ -55,12 +67,12 @@ export interface AddResult { readonly project: Project; readonly pageId: string;
 /** Kachel auf den nächsten freien Platz setzen. Ist die Seite voll, kommt sie auf eine neue Seite direkt danach. */
 export function addTile(project: Project, pageId: string, value: string, view: ViewKind): AddResult {
   const page = project.pages.find((s) => s.id === pageId) ?? project.pages[0]
-  const free = findFree(page, view)
+  const free = findFree(page, view, cellOf(project))
   if (free) {
     const tile: Tile = { id: newId('k'), value, view, ...free }
     return { project: withPage(project, page.id, (s) => ({ ...s, tiles: [...s.tiles, tile] })), pageId: page.id, tileId: tile.id }
   }
-  const [w, h] = START_SIZE[view]
+  const [w, h] = startSize(view, cellOf(project))
   const tile: Tile = { id: newId('k'), value, view, x: 0, y: 0, w, h }
   const next: Page = { ...emptyPage(), tiles: [tile] }
   const i = project.pages.findIndex((s) => s.id === page.id)
@@ -69,7 +81,7 @@ export function addTile(project: Project, pageId: string, value: string, view: V
 /** Verschieben oder Grösse ändern. Unmögliche Lagen (Rand, Überlappung, zu klein) lassen das Projekt unverändert. */
 export function placeTile(project: Project, pageId: string, tileId: string, area: Area): Project {
   const page = project.pages.find((s) => s.id === pageId), tile = page?.tiles.find((t) => t.id === tileId)
-  if (!page || !tile || !fits(area, tile) || !isFree(page, area, tileId)) return project
+  if (!page || !tile || !fits(area, tile, area.h < tile.h || area.w < tile.w ? cellOf(project) : CELL_H) || !isFree(page, area, tileId)) return project
   if (tile.x === area.x && tile.y === area.y && tile.w === area.w && tile.h === area.h) return project
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...t, x: area.x, y: area.y, w: area.w, h: area.h } : t)) }))
 }
@@ -100,7 +112,7 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
   // Nur wirkliche Angaben behalten, damit «aus und wieder ein» denselben Stand ergibt
   const { hideTitle, stats, color, ...rest } = merged
   const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length && hasStats(merged.value, merged.view) ? { stats } : {}), ...(color ? { color } : {}) }
-  const [w, h] = minSize(next)
+  const [w, h] = minSize(next, cellOf(project))
   const nw = Math.max(tile.w, w), nh = Math.max(tile.h, h)
   const area = { x: Math.min(tile.x, GRID.columns - nw), y: Math.min(tile.y, GRID.rows - nh), w: nw, h: nh }
   if (!isFree(page, area, tileId)) return project
@@ -199,14 +211,14 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   const { link, ...answers } = equipment
   if (link === '24+900') answers['band'] ??= link
   if (link === 'two') answers['receivers'] ??= '2'
-  const colors = readColors(o.colors)
+  const colors = readColors(o.colors), screen = readScreen(o.screen)
   const saves: ProjectSave[] = []
   for (const s of Array.isArray(o.saves) ? o.saves : []) {
     const r = s && typeof s.id === 'string' && num(s.at) !== null ? readProject({ ...s.state, saves: undefined }) : null
     if (r) saves.push({ id: s.id, at: s.at, state: { ...stateOf(r.project), id: o.id } }); else dropped++
   }
   return {
-    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) },
+    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) },
     dropped,
   }
 }

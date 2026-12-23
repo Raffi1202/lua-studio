@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { alarmRule, colorsOf, cylinderCount, drawTile, valueDef, type Palette, type Stat, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 
+export interface LiveValue { readonly x: number; readonly history: readonly number[]; readonly measured: Readonly<Record<Stat, number>> }
+
 @Component({
   selector: 'lb-tile', changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.display]': '"block"' },
@@ -24,12 +26,14 @@ export class TileView {
   readonly h = input(98)
   readonly hideTitle = input(false)
   readonly stats = input<readonly Stat[]>([])
+  /** Simulator: laufender Wert statt des Beispielwerts */
+  readonly live = input<LiveValue>()
   readonly color = input<string>()
   /** Ohne Angabe die Farben des offenen Projekts */
   readonly colors = input<Palette>()
   protected readonly items = computed(() => {
     const v = valueDef(this.value()), p = this.state.project()
     if (!v) return []
-    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: v.sample, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p) })
+    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? v.sample, history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p) })
   })
 }

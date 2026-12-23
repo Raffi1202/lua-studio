@@ -23,6 +23,8 @@ export function readable(color: string, tile: string): string {
   for (let k = 0; k <= 10; k++) { const c = `rgb(${from.map((x) => Math.round(x + ((to - x) * k) / 10)).join(',')})`; if (contrast(c, tile) >= 3.5) return c }
   return to ? '#ffffff' : '#000000'
 }
+/** Schnellwahl für die eigene Farbe einer Kachel */
+export const TILE_COLORS: readonly string[] = ['#ffb238', '#5cb8ff', '#5fe39a', '#c39bff', '#ffff00', '#ff4d4d', '#ffffff']
 export function colorsOf(project: Pick<Project, 'colors'> | null | undefined): Palette { return project?.colors ?? COLORS }
 /** Der passende fertige Satz oder undefined bei eigenen Farben */
 export function colorSetOf(colors: Palette): ColorSet | undefined { return COLOR_SETS.find((s) => COLOR_KEYS.every((k) => s.colors[k] === colors[k])) }
