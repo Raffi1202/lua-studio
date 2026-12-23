@@ -127,6 +127,7 @@ local function uebernehmen(w, L)
     end
   end
   w.A = WERTE.ausruestung(w)
+  WERTE.anpassen(w)
   local e = L.equipment.turbine or L.values.egt or L.values.turbineRpm or L.values.turbineState or L.values.shaftRpm or L.values.pump
     or L.values.thrust or L.values.ecuCurrent or L.values.turbineRuns
   TURB = e and (TURB or lade("turbine.lua")) or TURB
@@ -383,7 +384,28 @@ local function rest(w, now)                        -- alle 2 s: Name, Uhr, Flugp
   if TEST and TEST.modell then w.modell = TEST.modell end
   w.uhr = TEST and TEST.uhr or uhrzeit()
 end
+-- Zwei Widgets im selben Modell schreiben dieselbe Datei, zählen aber je nach Layout Verschiedenes: Was ein Widget seit dem Lesen
+-- geändert hat (eigen), gilt; das Übrige übernimmt es von den anderen.
+local function abgleich(w)
+  local function neu(x)
+    local g, e = x.gelesen or {}, x.eigen or {}
+    for k, v in pairs(x.dauer) do if g[k] ~= v then e[k] = true end end
+    for k in pairs(g) do if x.dauer[k] == nil then e[k] = true end end
+    x.eigen = e
+    return e
+  end
+  if w.pfad == nil then return end
+  local mein = neu(w)
+  for x in pairs(ALLE) do
+    if x ~= w and x.pfad == w.pfad then
+      local e = neu(x)
+      for k in pairs(e) do if not mein[k] then w.dauer[k] = x.dauer[k] w.gelesen = w.gelesen or {} w.gelesen[k] = x.dauer[k] end end
+      for k in pairs(mein) do if not e[k] then x.dauer[k] = w.dauer[k] x.gelesen = x.gelesen or {} x.gelesen[k] = w.dauer[k] end end
+    end
+  end
+end
 local function speichern(w, now)
+  if not w.alt then abgleich(w) end
   local a = w.alt or w
   local text = w.alt and w.alt.text or nil
   if not w.alt then w.dateiOffen = false end
@@ -769,17 +791,18 @@ function K.ereignis(w, kat, wert, x, y)
 end
 
 function K.menue(w)
+  if w.pfad == nil then K.lies(w, true) end        -- Ethos öffnet das Menü eines neuen Widgets noch vor dem ersten wakeup
   local F, liste = lade("speicher.lua"), {}
   for i, id in ipairs(dateien()) do if i <= 100 then liste[i] = { id, nameVon(id) } end end
   lade("menue.lua")(w, F, liste, {
     fertig = function()
-      if w.L then w.A = WERTE.ausruestung(w) end
+      if w.L then w.A = WERTE.ausruestung(w) WERTE.anpassen(w) end
       for x in pairs(ALLE) do                      -- die Angaben gehören zum Modell: für alle seine Widgets gleich
         if x ~= w and x.pfad == w.pfad and w.pfad then
           for _, f in ipairs(F.ZAHLEN) do x.cfg[f[1]] = w.cfg[f[1]] end
           for _, k in ipairs(F.KANAL) do x.cfg[k] = w.cfg[k] end
           x.cfg.gasInv = w.cfg.gasInv
-          if x.L then x.A = WERTE.ausruestung(x) end
+          if x.L then x.A = WERTE.ausruestung(x) WERTE.anpassen(x) end
         end
       end
       dreckig(w)
@@ -809,10 +832,12 @@ end
 
 function K.lies(w, neu)                          -- neu: Widget ohne eigenen Speicher
   local F = lade("speicher.lua")
-  if w.pfad and w.dateiOffen then w.alt = { pfad = w.pfad, text = F.text(w) } end   -- noch nicht Gesichertes des vorigen Modells
+  if w.pfad and w.dateiOffen then abgleich(w) w.alt = { pfad = w.pfad, text = F.text(w) } end   -- noch nicht Gesichertes des vorigen Modells
   local vor = w.pfad
   if w.alt and w.alt.pfad == F.pfad() then speichern(w, os.clock()) end
   local da = F.lies(w, neu)
+  w.gelesen, w.eigen = {}, {}
+  for k, v in pairs(w.dauer) do w.gelesen[k] = v end
   w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = false, not da, 0, 0
   w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
   w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil
@@ -828,6 +853,7 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
   end
 end
 function K.schreibe(w)
+  if w.pfad == nil then K.lies(w, true) end
   local F = lade("speicher.lua")
   if w.dateiOffen or w.alt then speichern(w, os.clock()) end
   local weg = F.schreibe(w)

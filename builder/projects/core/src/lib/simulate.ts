@@ -37,7 +37,7 @@ export function simValue(value: ValueDef, project: Project, t: number, trigger?:
   const x = Math.min(Math.max(hi, v.sample), Math.max(Math.min(lo, v.sample), v.sample + wave * Math.min(Math.abs(v.sample) * 0.12, span * 0.12)))
   return Math.min(room.hi, Math.max(room.lo, x))
 }
-const ONE_WAY: Readonly<Record<string, 1 | -1>> = { usedMah: 1, usedPct: 1, energy: 1, fuelUsed: 1, batteryPct: -1, battery2Pct: -1, rxBatteryPct: -1, fuelPct: -1, timeLeft: -1 }
+const ONE_WAY: Readonly<Record<string, 1 | -1>> = { usedMah: 1, usedPct: 1, energy: 1, fuelUsed: 1, batteryPct: -1, battery2Pct: -1, rxBatteryPct: -1, fuelPct: -1, timeLeft: -1, workingTime: -1 }
 const HOLD: readonly string[] = ['flights', 'launches', 'turbineRuns', 'pidProfile', 'rateProfile', 'altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest']
 const bounds = (v: ValueDef, models: Project['models']): readonly number[] => (Object.keys(v.ranges).length ? rangeOf(v, models) : [Math.min(0, v.sample), Math.max(1, v.sample * 2)])
 type Rules = Pick<Project, 'alarms' | 'models' | 'equipment'>

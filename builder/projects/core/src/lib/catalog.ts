@@ -35,7 +35,7 @@ const rxPack = (project: Fitted): readonly [number, number] => { const [type, n]
 function cellType(project: Fitted, value: string): number {
   const p = { models: project?.models ?? [], equipment: project?.equipment ?? {} }, second = value === 'cell2Voltage' || value === 'pack2Voltage'
   // Der Segler ohne Motor hat nur seinen Empfängerakku
-  if (!second && p.models[0] === 'glider' && isSailplane(p.equipment)) return rxPack(project)[0]
+  if (!second && p.models.find((m) => BY_ID.get('cellVoltage')!.models.includes(m)) === 'glider' && isSailplane(p.equipment)) return rxPack(project)[0]
   const id = (second ? ['battery2Type'] : ['batteryType', 'heliBatteryType', 'gliderBatteryType']).find((x) => equipmentQuestions(p).some((q) => q.id === x)); if (!id) return 1
   const q = equipmentQuestions(p).find((x) => x.id === id)!, n = Number(equipmentValue(q, savedAnswer(p.equipment, id)))
   return id === 'heliBatteryType' && n === 3 ? 4 : n

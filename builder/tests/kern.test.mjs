@@ -630,14 +630,16 @@ test('Segler ohne Motor: «Motor aus» steht nicht zur Wahl, mit Motor schon', (
 })
 test('Simulation: Verbrauch steigt, Akku und Tank sinken, Zähler bleiben', () => {
   const p = { ...K.newProject('x'), models: ['electric', 'gas'], alarms: [] }
-  for (const [id, way] of [['usedMah', 1], ['usedPct', 1], ['energy', 1], ['fuelUsed', 1], ['batteryPct', -1], ['fuelPct', -1], ['timeLeft', -1], ['flights', 0], ['launches', 0]]) { const v = K.valueDef(id); let vor = K.simValue(v, p, 0), weg = 0; for (let t = 1; t < 90; t++) { const x = K.simValue(v, p, t); assert.ok(way * (x - vor) >= 0 && (way || x === vor), `${id} ${t}`); weg += Math.abs(x - vor); vor = x } if (way) assert.ok(weg > 0, id) }
+  for (const [id, way] of [['usedMah', 1], ['usedPct', 1], ['energy', 1], ['fuelUsed', 1], ['batteryPct', -1], ['fuelPct', -1], ['timeLeft', -1], ['workingTime', -1], ['flights', 0], ['launches', 0]]) { const v = K.valueDef(id); let vor = K.simValue(v, p, 0), weg = 0; for (let t = 1; t < 90; t++) { const x = K.simValue(v, p, t); assert.ok(way * (x - vor) >= 0 && (way || x === vor), `${id} ${t}`); weg += Math.abs(x - vor); vor = x } if (way) assert.ok(weg > 0, id) }
 })
 test('Farbe geht auch bei niedrigen Kacheln, die Flugliste bekommt eine ganze Seite, Werte der Turbine gelten bei «Alles frei» als vorhanden', () => {
   let p = K.addTile({ ...K.newProject('x'), models: ['electric'] }, '', 'current', 'number').project; const s = p.pages[0], t = s.tiles[0]
   p = { ...p, pages: [{ ...s, tiles: [{ ...t, w: 2, h: 1 }] }] }; const q = K.setTileColor(p, s.id, t.id, '#ff0000'); assert.deepEqual(q.pages[0].tiles[0], { ...t, w: 2, h: 1, color: '#ff0000' }); assert.equal(K.setTileColor(q, s.id, t.id, null).pages[0].tiles[0].color, undefined)
   const f = K.addPreset({ ...p, pages: [{ ...s, tiles: [{ ...t, w: 6, h: 6 }] }] }, s.id, 'flights', { ...K.presetOf('flights'), view: 'list', stats: [] }); assert.notEqual(f.pageId, s.id); const l = f.project.pages.find((x) => x.id === f.pageId).tiles[0]; assert.equal(l.w, 24); assert.ok(l.h >= 10)
+  const z = K.addTile(K.newProject('x'), '', 'flights', 'number').project, zl = K.setView(z, z.pages[0].id, z.pages[0].tiles[0].id, 'list').pages[0].tiles[0]; assert.deepEqual([zl.w >= 24, zl.h >= 10], [true, true])
   const frei = (...ids) => K.missingOnRadio(ids.reduce((x, id) => K.addTile(x, x.pages.at(-1).id, id, K.viewsFor(K.valueDef(id))[0]).project, { ...K.newProject('x'), models: ['free'] })).map((v) => v.id)
-  assert.deepEqual(frei('turbineRpm', 'egt', 'fuelPct', 'ecuBattery'), []); assert.ok(frei('fuelFlow').includes('fuelFlow')); assert.deepEqual(frei('cylinderMax', 'fuelPct'), [])
+  assert.deepEqual(frei('turbineRpm', 'egt', 'fuelPct', 'ecuBattery'), []); assert.ok(frei('fuelFlow').includes('fuelFlow')); assert.deepEqual(frei('cylinderMax', 'fuelPct'), []); assert.deepEqual(frei('rxBatteryPct'), ['rxBatteryPct'])
+  for (const models of [['glider', 'jet'], ['jet', 'glider']]) { const r = K.alarmRule({ ...K.newProject('x'), models, equipment: { rxPack: '3:2' } }, 'cellVoltage'); assert.deepEqual([r.warns[0].at, r.alarm.at], [3.1, 2.9]) }
 })
 test('ZIP trägt das Datum des Exports', () => {
   const z = K.zip([{ path: 'a', data: new Uint8Array([1]) }], new Date(2026, 11, 23, 19, 50, 10)), n = (i) => z[i] | (z[i + 1] << 8)

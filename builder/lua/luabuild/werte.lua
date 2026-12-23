@@ -231,6 +231,42 @@ function M.ausruestung(w)
     typ2 = e.type2, zellen2 = e.cells2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 or V.cell2Voltage ~= nil or V.pack2Voltage ~= nil or V.battery2Pct ~= nil }
 end
 
+-- Je Akkuart und Zelle (LiPo, LiHV, LiFe, Li-Ion, NiMH): leer, voll, Fuss und Kopf der Säulen, Warnung, Alarm; wie im Builder (catalog.ts)
+local ZELLE = { { 3.3, 4.2, 3, 4.2, 3.5, 3.3 }, { 3.3, 4.35, 3, 4.35, 3.5, 3.3 }, { 2.8, 3.6, 2.5, 3.6, 3.1, 2.9 }, { 2.8, 4.2, 2.5, 4.2, 3.2, 3 }, { 1, 1.4, 0.9, 1.45, 1.1, 1 } }
+-- Andere Angaben im Widget-Menü als im Builder: Bereiche und Vorgabe-Grenzen folgen. Eigene Grenzen (own) bleiben, 0 stellt den Builder wieder her.
+function M.anpassen(w)
+  local L, c, e = w.L, w.cfg, w.L.equipment
+  local o = L.vorher
+  if o == nil then
+    o = { v = {}, r = {}, s = {} }
+    for _, id in ipairs({ "cellVoltage", "packVoltage", "usedMah", "fuelMl", "fuelUsed" }) do local v = L.values[id] if v then o.v[id] = { v.lo, v.hi } end end
+    local r = L.rules.cellVoltage
+    if r and not r.own and #r.warns == 1 and r.alarm then o.r = { r.warns[1].at, r.alarm.at } end
+    for _, s in ipairs(L.pages) do for _, t in ipairs(s.tiles) do if t.scale and (t.value == "cellVoltage" or t.value == "packVoltage") then o.s[t] = t.scale end end end
+    L.vorher = o
+  end
+  for id, x in pairs(o.v) do L.values[id].lo, L.values[id].hi = x[1], x[2] end
+  for t, s in pairs(o.s) do t.scale = s end
+  local r = L.rules.cellVoltage
+  if o.r[1] then r.warns[1].at, r.alarm.at = o.r[1], o.r[2] end
+  local function bereich(id, lo, hi) local v = L.values[id] if v then v.lo, v.hi = lo, hi end end
+  local typ, Z = c.akkuart or 0, nil
+  if typ > 0 and typ ~= (e.type or 1) then
+    Z = ZELLE[typ]
+    bereich("cellVoltage", Z[1], Z[2])
+    for t in pairs(o.s) do t.scale = { Z[3], Z[4] } end
+    if o.r[1] then
+      r.warns[1].at, r.alarm.at = Z[5], Z[6]
+      if L.heli and typ <= 2 then r.warns[1].at, r.alarm.at = 3.6, 3.5 end
+    end
+  end
+  local n = (c.zellenzahl or 0) > 0 and c.zellenzahl or e.cells
+  if n and (Z or (c.zellenzahl or 0) > 0) then Z = Z or ZELLE[e.type or 1] bereich("packVoltage", Z[1] * n, Z[2] * n) end
+  if (c.kapaz or 0) > 0 then bereich("usedMah", 0, c.kapaz) end
+  if (c.tank or 0) > 0 then bereich("fuelMl", 0, c.tank) bereich("fuelUsed", 0, c.tank) end
+  w.bild, w.job = nil, nil
+end
+
 local STILL = { cellVoltage = 0.5, cell2Voltage = 0.5, packVoltage = 0.5, pack2Voltage = 0.5, bec = 0.5, rxBattery = 0.5, rxBattery2 = 0.5, ecuBattery = 0.5 }
 local function setze(w, id, x)
   local d = w.D[id]

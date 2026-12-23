@@ -31,7 +31,8 @@ const GAS_ONLY: readonly string[] = ['cylinder1', 'cylinder2', 'cylinder3', 'cyl
 /** Werte des Projekts, für die es auf der Funke noch keine Daten gibt */
 export function missingOnRadio(project: Project): readonly ValueDef[] {
   const used = usedValues(project), turbine = project.models.includes('jet') || used.some((id) => TURBINE_VALUES.includes(id) && !SHARED.includes(id)), gas = project.models.includes('gas') || used.some((id) => GAS_ONLY.includes(id))
-  return used.filter((id) => !RADIO_VALUES.includes(id) && !COMPUTED.includes(id) && !project.models.some((m) => BY_MODEL[m]?.includes(id)) && !(turbine && TURBINE_VALUES.includes(id)) && !(gas && BY_MODEL['gas'].includes(id))).map((id) => valueDef(id)!)
+  // Empfängerakku in % rechnet das Lua aus Art und Zellen, danach fragt nur der Segler
+  return used.filter((id) => id === 'rxBatteryPct' && !project.models.includes('glider') || !RADIO_VALUES.includes(id) && !COMPUTED.includes(id) && !project.models.some((m) => BY_MODEL[m]?.includes(id)) && !(turbine && TURBINE_VALUES.includes(id)) && !(gas && BY_MODEL['gas'].includes(id))).map((id) => valueDef(id)!)
 }
 
 const partsFor = (p: Project, t: Tile) => partsOf(p, t.value, t.view)
@@ -41,7 +42,7 @@ function usedValues(p: Project): string[] {
 }
 type Data = string | number | boolean | null | undefined | readonly Data[] | { readonly [key: string]: Data }
 const rgb = (c: string) => ({ rgb: colorNumber(c) }) as unknown as Data
-const ruleData = (r: AlarmRule): Data => { const step = (s: AlarmStep): Data => ({ at: s.at, show: s.show || undefined, color: s.color && rgb(s.color), sound: s.sound || undefined, speech: s.speech || undefined, vib: s.vibration || undefined }); return { below: r.below || undefined, warns: r.warns.map(step), alarm: r.alarm ? step(r.alarm) : undefined } }
+const ruleData = (r: AlarmRule, own: boolean): Data => { const step = (s: AlarmStep): Data => ({ at: s.at, show: s.show || undefined, color: s.color && rgb(s.color), sound: s.sound || undefined, speech: s.speech || undefined, vib: s.vibration || undefined }); return { own: own || undefined, below: r.below || undefined, warns: r.warns.map(step), alarm: r.alarm ? step(r.alarm) : undefined } }
 
 /** Bild, das der Export passend zuschneidet: Fläche der Kachel, ob ganz sichtbar und ob abgedunkelt */
 export interface PhotoJob { readonly file: string; readonly photo: string; readonly tile: Tile }
@@ -83,9 +84,9 @@ export function layoutData(p: Project): Data {
       parts: parts.length ? parts : undefined, rows, mainGone: gone('main') || undefined, gone: hidden.length ? Object.fromEntries(hidden.map((x) => [x, true])) : undefined, slots: t.view === 'cells' ? cellSlots(p, v.id) : undefined, scale: t.view === 'cells' ? [...cellScale(p, v.id)] : undefined, cylinders: t.view === 'cylinders' ? cylinderCount(p) : undefined,
       reset: t.view === 'button' ? resetOf(t.value) : undefined, cols: t.view === 'list' ? flightCols(p, t.cols).map((c): Data => ({ id: c.value, s: c.stat, de: plain(colName(c, 'de')), en: plain(colName(c, 'en')), lde: plain(colLabel(c, 'de')), len: plain(colLabel(c, 'en')), kde: plain(colShort(c, 'de', p.models)), ken: plain(colShort(c, 'en', p.models)) })) : undefined, back: t.view === 'list' && !p.pages[0].tiles.includes(t) ? true : undefined }
   }
-  const rules = used.flatMap((id) => { const r = alarmRule(p, id); return r ? [[id, ruleData(r)] as const] : [] })
+  const rules = used.flatMap((id) => { const r = alarmRule(p, id); return r ? [[id, ruleData(r, p.alarms.some((a) => a.value === id))] as const] : [] })
   return {
-    format: LAYOUT_FORMAT, id: layoutId(p), name: plain(p.name) || 'Layout',
+    heli: has('heli') || undefined, format: LAYOUT_FORMAT, id: layoutId(p), name: plain(p.name) || 'Layout',
     screen: { top: s.top, alarm: { ...barSpan(s, 'alarm') }, phase: s.phase && { x: s.phase.x, y: s.phase.y, w: s.phase.w, h: s.phase.h, text: s.phase.text } },
     colors: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, rgb(c)])),
     header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(f.source)) || undefined } : false)),

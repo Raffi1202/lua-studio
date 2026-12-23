@@ -182,7 +182,7 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
   const { hideTitle, stats, ...rest } = merged
   const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length ? { stats } : {}) }
   // Anzeigen mit mehreren Werten bekommen beim Umschalten ihre volle Grösse, wenn daneben Platz ist, sonst die kleinste lesbare
-  const min = minSize(next, cellOf(project)), wide = change.view && change.view !== tile.view && ['cells', 'cylinders', 'link'].includes(change.view)
+  const min = minSize(next, cellOf(project)), wide = change.view && change.view !== tile.view && ['cells', 'cylinders', 'link', 'list'].includes(change.view)
   for (const [w, h] of wide ? [START_SIZE[change.view!], min] : [min]) {
     const nw = Math.max(tile.w, w, min[0]), nh = Math.max(tile.h, h, min[1]), area = { x: Math.min(tile.x, GRID.columns - nw), y: Math.min(tile.y, GRID.rows - nh), w: nw, h: nh }
     if (area.y >= firstRow(screenOf(project)) && isFree(page, area, tileId, screenOf(project))) return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...next, ...area } : t)) }))

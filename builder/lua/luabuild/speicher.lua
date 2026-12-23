@@ -11,8 +11,8 @@ M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoeh
 -- FORMAT 4: vor den Sensoren das Layout, damit zwei Widgets im selben Modell je ihr eigenes behalten
 local ANZAHL = { [1] = 20, [2] = 32 }
 -- Ethos nimmt je Widget höchstens 51 Einträge an (gemessen 26.2.0, «Max size reached»). Seit FORMAT 3 stehen darum nur belegte Felder darin; m1 und m2
--- sagen, welche (ein Bit je Feld, je 27). Mit fmt, m1, m2, lay und ende bleiben 46; was darüber liegt, findet die Suche wieder.
-local BITS, HOECHSTENS = 27, 46
+-- sagen, welche (ein Bit je Feld, je 27). Mit fmt, m1, m2, lay und ende und der Länge des Layout-Namens bleiben sicher 42; was darüber liegt, findet die Suche wieder.
+local BITS, HOECHSTENS = 27, 42
 M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
 M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
