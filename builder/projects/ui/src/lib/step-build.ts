@@ -180,7 +180,7 @@ export class StepBuild {
   /** Erst die eigenen Modellarten und Receiver, der Rest auf Wunsch; bei «Alles frei» alle */
   protected readonly more = signal(false)
   protected readonly shownGroups = computed(() => { const m = this.state.project()?.models ?? []; return this.more() || !m.length || m.includes('free') ? this.groups() : this.groups().filter((g) => g.id === 'receiver' || m.includes(g.id as ModelType) || g.id === this.groupId()) })
-  protected readonly shelf = computed(() => (this.search().trim() ? searchShelves(this.search()) : shelves(this.group().values)))
+  protected readonly shelf = computed(() => (this.search().trim() ? searchShelves(this.search()) : shelves(this.group().values, this.group().id)))
   /** Die Flugphasenleiste steht in der Auswahl und wird wie jede Kachel eingesetzt, angewählt und entfernt; es gibt sie nur einmal */
   protected readonly phaseHit = computed(() => { const s = this.search().trim().toLowerCase(); return ['flugphasenleiste', 'leiste', 'phase', 'flight mode bar', 'mode', 'bar'].some((w) => w.includes(s)) })
   protected readonly phaseLook = computed(() => { const l = phasesOf(this.state.project(), this.state.language()), p = l[this.state.phaseShown()] ?? l[1] ?? l[0], color = p?.color ?? this.colors().ok; return { name: p?.name ?? '', color, ink: inkOn(color) } })

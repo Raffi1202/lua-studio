@@ -83,7 +83,7 @@ export function layoutData(p: Project): Data {
     header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(f.source)) || undefined } : false)),
     phases: phasesOf(p, 'de').flatMap((x, i): Data[] => { const c = x.color && rgb(x.color), en = phasesOf(p, 'en')[i].name; return [[x.name, c || false], ...(en === x.name ? [] : [[en, c || false]])] }),
     equipment: { type: packType, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, batteries: answer('batteries'), turbine, tank: answer('jetTank') || answer('gasTank') || undefined,
-      glider: has('glider') ? { kind: answer('gliderKind'), release: answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells } : undefined,
+      glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells } : undefined,
       dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: WORKING_TIMES[(answer('task') ?? 1) - 1] } : undefined,
       gas: has('gas') ? { cylinders: cylinderCount(p) } : undefined },
     values: Object.fromEntries(used.map((id) => [id, value(id)])), rules: Object.fromEntries(rules), alarms: alarmValues(p).filter((id) => { const r = alarmRule(p, id); return !!r && (r.warns.length > 0 || !!r.alarm) }),

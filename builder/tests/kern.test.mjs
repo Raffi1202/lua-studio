@@ -545,3 +545,9 @@ test('Kontrolle aller Kacheln: jede angebotene Einstellung passt zum Wert und ve
   // Der reine Knopf zeigt keinen Wert, also gibt es dafür auch keinen Alarm einzustellen
   const nur = K.addPreset(K.toggleModel(K.newProject('x'), 'jet'), null, 'fuelPct', K.searchButtons('tank voll')[0].preset).project; assert.ok(!K.alarmValues(nur).includes('fuelPct'))
 })
+test('Segler und DLG: Flugwerte zuoberst, ohne Motor keine Kacheln für Antrieb und Antriebsakku', () => {
+  const g = (m, e) => K.libraryGroups([m], e).find((x) => x.id === m).values, ids = (e) => g('glider', e).map((v) => v.id), motor = ['batteryPct', 'packVoltage', 'current', 'usedMah', 'motorState', 'engineTime']
+  assert.equal(K.shelves(g('glider'), 'glider')[0].id, 'flight'); assert.equal(K.shelves(g('dlg'), 'dlg')[0].id, 'flight'); assert.equal(K.shelves(g('electric'), 'electric')[0].id, 'battery')
+  for (const id of motor) { assert.ok(!ids({}).includes(id), id); assert.ok(ids({ gliderKind: '2' }).includes(id), id) }
+  assert.ok(ids({}).includes('releaseHeight')); assert.ok(!K.buttonPresets(g('glider')).some((b) => b.value === 'usedMah'))
+})

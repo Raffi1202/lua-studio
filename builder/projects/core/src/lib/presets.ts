@@ -24,7 +24,7 @@ const P: Readonly<Record<string, readonly [Topic, ViewKind, Stat?]>> = {
   rpm: ['drive', 'ring', 'max'], turbineRpm: ['drive', 'ring', 'max'], shaftRpm: ['drive', 'number', 'max'], current: ['drive', 'number', 'max'], power: ['drive', 'number', 'max'], throttle: ['drive', 'bar'], thrust: ['drive', 'number', 'max'], pump: ['drive', 'number'],
   fuelPct: ['fuel', 'tank'], fuelMl: ['fuel', 'number'], fuelFlow: ['fuel', 'number', 'max'], fuelUsed: ['fuel', 'number'], fuelPressure: ['fuel', 'number', 'min'], timeLeft: ['fuel', 'number'],
   egt: ['heat', 'ring', 'max'], escTemp: ['heat', 'number', 'max'], cylinderMax: ['heat', 'cylinders', 'max'], cylinder1: ['heat', 'number', 'max'], cylinder2: ['heat', 'number', 'max'], cylinder3: ['heat', 'number', 'max'], cylinder4: ['heat', 'number', 'max'], cylinder5: ['heat', 'number', 'max'], cylinderDifference: ['heat', 'number', 'max'],
-  altitude: ['flight', 'number', 'max'], altitudeMax: ['flight', 'number'], vario: ['flight', 'number', 'max'], climbAverage: ['flight', 'number'], speed: ['flight', 'number', 'max'], launchHeight: ['flight', 'number'], launchBest: ['flight', 'number'], releaseHeight: ['flight', 'number'], thermalGain: ['flight', 'number'],
+  altitude: ['flight', 'number', 'max'], releaseHeight: ['flight', 'number'], launchHeight: ['flight', 'number'], launchBest: ['flight', 'number'], altitudeMax: ['flight', 'number'], vario: ['flight', 'number', 'max'], climbAverage: ['flight', 'number'], thermalGain: ['flight', 'number'], speed: ['flight', 'number', 'max'],
   linkQuality: ['link', 'link'], signalPct: ['link', 'ring', 'min'], vfr24: ['link', 'ring', 'min'], vfr900: ['link', 'ring', 'min'], rxVfr: ['link', 'ring', 'min'], rx1SignalPct: ['link', 'ring', 'min'], rx2SignalPct: ['link', 'ring', 'min'],
   signalDb: ['link', 'number', 'min'], signal2Db: ['link', 'number', 'min'], rssi24: ['link', 'number', 'min'], rssi900: ['link', 'number', 'min'], activeReceiver: ['link', 'status'],
   radioVoltage: ['supply', 'battery'], rxBatteryPct: ['supply', 'battery'], rxBattery: ['supply', 'number', 'min'], rxBattery2: ['supply', 'number', 'min'], bec: ['supply', 'number', 'min'], ecuBattery: ['supply', 'number', 'min'], ecuCurrent: ['supply', 'number', 'max'], channelCurrentMax: ['supply', 'number'],
@@ -52,11 +52,15 @@ export function searchButtons(text: string): ReturnType<typeof buttonPresets> {
   const s = text.trim().toLowerCase(), found = searchValues(text), hit = (t: LocalText) => t.de.toLowerCase().includes(s) || t.en.toLowerCase().includes(s)
   return buttonPresets(VALUES).filter((b) => found.some((v) => v.id === b.value) || hit(b.name) || hit(BUTTON_TOPIC) || 'knopf zurücksetzen reset button'.includes(s))
 }
+const rank = (topic: Topic) => ['flight', 'time'].indexOf(topic) + 1 || 9
 export interface Shelf { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
+/** Bei diesen Modellarten zählt der Flug mehr als der Akku: Flug und Zeit stehen zuoberst */
+const FLIGHT_FIRST: readonly string[] = ['glider', 'dlg']
 /** Werte nach Thema geordnet, das Wichtigste zuerst; leere Themen fallen weg */
-export function shelves(values: readonly ValueDef[]): Shelf[] {
+export function shelves(values: readonly ValueDef[], group?: string): Shelf[] {
+  const topics = FLIGHT_FIRST.includes(group ?? '') ? [...TOPICS].sort((a, b) => rank(a.id) - rank(b.id)) : TOPICS
   const sorted = [...values].sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id))
-  return TOPICS.map((t) => ({ ...t, values: sorted.filter((v) => presetOf(v.id).topic === t.id) })).filter((s) => s.values.length)
+  return topics.map((t) => ({ ...t, values: sorted.filter((v) => presetOf(v.id).topic === t.id) })).filter((s) => s.values.length)
 }
 /** Suche nach dem Namen des Werts oder des Themas */
 export function searchShelves(text: string): Shelf[] {

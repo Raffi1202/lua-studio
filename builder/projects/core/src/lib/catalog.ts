@@ -61,6 +61,8 @@ const SECOND_BATTERY: readonly string[] = ['battery2Pct', 'cell2Voltage', 'pack2
 const WORDS: Readonly<Record<string, string>> = { flights: 'flugliste liste flugbuch flight list log' }
 export function searchValues(text: string): readonly ValueDef[] { const s = text.trim().toLowerCase(); return VALUES.filter((v) => (s.length > 2 && WORDS[v.id]?.includes(s)) || v.name.de.toLowerCase().includes(s) || v.name.en.toLowerCase().includes(s)) }
 export interface LibraryGroup { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
+/** Werte eines Seglers, die es nur mit Motor gibt */
+const MOTOR_ONLY: readonly string[] = ['batteryPct', 'packVoltage', 'current', 'usedMah', 'motorState', 'engineTime']
 /** Kachel-Bibliothek: je Modellart eine Gruppe, die eigenen zuerst; Empfangswerte stehen in der Gruppe Receiver */
 export function libraryGroups(models: readonly ModelType[], equipment: Project['equipment'] = {}): LibraryGroup[] {
   const answer = (id: string) => String(equipmentValue(RECEIVER_EQUIPMENT.find((q) => q.id === id)!, equipment[id]))
@@ -68,7 +70,9 @@ export function libraryGroups(models: readonly ModelType[], equipment: Project['
   const offered = (v: ValueDef) => (v.id === 'activeReceiver' || v.id === 'rxBattery2' ? answer('receivers') !== '1' : SECOND_LINK.includes(v.id) ? answer('externalModule') === 'yes' : BAND[v.id] ? answer('band').split('+').includes(BAND[v.id]) : true)
   // Zweiter Antriebsakku und einzelne Zylinder nur, wenn es sie laut Ausrüstung gibt
   const two = String(equipment['batteries'] ?? '1') !== '1', cylinders = cylinderCount({ equipment })
-  const fitted = (v: ValueDef, m: string) => (m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)
+  // Segler ohne Motor: keine Kacheln für Antrieb und Antriebsakku
+  const sailplane = String(equipmentValue(EQUIPMENT.glider.find((q) => q.id === 'gliderKind')!, equipment['gliderKind'])) === '1'
+  const fitted = (v: ValueDef, m: string) => (m === 'glider' && sailplane && MOTOR_ONLY.includes(v.id) ? false : m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)
   const own = MODEL_TYPES.filter((m) => m.id !== 'free').map((m) => ({ id: m.id as string, name: m.name, values: VALUES.filter((v) => !v.receiver && (v.models.includes(m.id) || v.id === 'flights') && fitted(v, m.id)) }))
   const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver && offered(v)) }
   const first = own.filter((g) => models.includes(g.id as ModelType))
