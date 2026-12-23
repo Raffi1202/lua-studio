@@ -7,6 +7,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | `@lua-builder/core` | Katalog, Projekt, Alarme, Auslastung, Zeichnung. Reines TypeScript, keine Abhängigkeiten |
 | `@lua-builder/ui` | Seite und Assistent als Angular-Bibliothek |
 | `projects/app`, `electron/` | eigenes Programm, dünne Hülle um die beiden Pakete |
+| `lua/luabuild` | das Lua für die Funke, für alle Projekte gleich; die Gestaltung liegt je Projekt als Datei in `layouts/` |
 
 ## Was es kann
 
@@ -23,7 +24,8 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Flugphasenleiste | wie jede Kachel aus der Auswahl einsetzen und entfernen; im Raster überallhin verschiebbar, auf vollen Seiten machen die Kacheln Platz; Breite, Höhe, Textgrösse, Farbe je Flugphase |
 | Anzeigen aus den bestehenden Luas | Akku liegend/stehend/in Segmenten, Zellen, Tank, Zylinder, Empfang je Funkband |
 | Alarme | je Wert bis 5 Warnungen und ein Alarm, jede Grenze mit eigener Farbe, Ton, Ansage, Vibration |
-| Simulation | laufende Beispielwerte, Alarme, Flugphasen, alle Displaygrössen |
+| Simulation | laufende Beispielwerte, Alarme, Flugphasen, alle Displaygrössen, mit den Schriftmassen der Funken |
+| Export | ZIP für die FrSky Suite (Lua-Bibliothek, lokale ZIP), samt zugeschnittener Fotos |
 
 | Fotos und Ablage | |
 |---|---|
@@ -32,6 +34,20 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Grenze | rund 1 MB je Bild, rund 2,2 MB je Projekt |
 | Nicht mehr benutzte | bleiben auswählbar, bis ein neues Bild den Platz braucht; dann mit Hinweis entfernt |
 | Ort | eigenes Programm: Datenordner «Lua Builder» (IndexedDB); in der Suite die Ablage der Suite |
+
+## Auf der Funke
+
+| Bereich | Inhalt |
+|---|---|
+| Widget | «Lua Builder» (`luabld`), Vollbild ohne Rand oder kompakt mit Leisten, deutsch und englisch |
+| Werte | Elektro-Antrieb, Zellen, Verbrauch, Empfang, Höhe, Vario, Flugzeit; Werte ohne Daten zeigen «--», der Export nennt sie |
+| Sensoren | werden beim ersten Start gesucht, im Widget-Menü änderbar |
+| Alarme | je Wert die schwerste erreichte Grenze; Warnung einmal, Alarm alle 10 s |
+| Seiten | wischen oder Drehrad |
+| Mehrere Projekte | jedes hat seine Datei; Auswahl im Widget-Menü unter «Layout» |
+| Auslastung | Befehle je Bild, gemessen; Grenze von Ethos 20'000 |
+
+`tests/gleichheit.test.mjs` vergleicht Vorschau und Funke Strich für Strich (braucht Lua 5.4).
 
 ## Starten
 
@@ -46,10 +62,10 @@ npm start
 
 ```ts
 // Provider der Anwendung
-provideLuaBuilder({ store: () => new MyProjectStore(), radio: () => myRadioPort })
+provideLuaBuilder({ store: () => new MyProjectStore(), runtime: () => myLuabuildFiles(), radio: () => myRadioPort })
 
 // Route
 { path: 'lua-builder', loadChildren: () => import('@lua-builder/ui').then((m) => m.LUA_BUILDER_ROUTES) }
 ```
 
-`ProjectStore` und `RadioPort` sind die einzigen Anschlüsse nach aussen (`projects/core/src/lib/ports.ts`). `loadTiles`/`saveTiles` sind freiwillig; ohne sie fehlt die Gruppe «Meine». Texte liegen unter `LuaBuilder.…`, Farben kommen aus den `--fs-…`-Variablen.
+`ProjectStore`, `RadioPort` und `runtime` (Dateien aus `lua/luabuild`) sind die einzigen Anschlüsse nach aussen (`projects/core/src/lib/ports.ts`). `loadTiles`/`saveTiles` sind freiwillig; ohne sie fehlt die Gruppe «Meine». Texte liegen unter `LuaBuilder.…`, Farben kommen aus den `--fs-…`-Variablen.
