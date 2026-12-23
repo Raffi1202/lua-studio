@@ -1,7 +1,7 @@
 import { contrast } from './colors'
 import type { DrawItem } from './draw'
 import { drawHeader, type HeaderInput } from './header'
-import type { Area, FlightPhase, PhaseBar, Project, Screen, Span } from './types'
+import type { Area, FlightPhase, LastBar, PhaseBar, Project, Screen, Span } from './types'
 
 /** Seitenraster: 24 × 12 Felder unter den Leisten. Darüber liegen weitere Zeilen mit negativer Nummer, zuoberst die der Alarmleiste. */
 export const GRID = { columns: 24, rows: 12 } as const
@@ -63,6 +63,10 @@ export function placeOf(l: ScreenLayout, a: Area): { readonly left: number; read
 /** Zeile, deren Oberkante dieser Höhe am nächsten liegt */
 export function rowAt(l: ScreenLayout, y: number): number { let best = l.first; for (let r = l.first; r < GRID.rows; r++) if (Math.abs(boxOf(l, { x: 0, w: 1, y: r, h: 1 }).y - y) < Math.abs(boxOf(l, { x: 0, w: 1, y: best, h: 1 }).y - y)) best = r; return best }
 
+/** Normale Schriftgrösse der Flugphase und wie viel der Leiste sie höchstens füllt */
+export function phaseLetters(l: ScreenLayout): number { return (l.h < l.w * 0.5 ? 18.5 : 27) * l.scale }
+export const PHASE_FILL = 0.8
+
 export interface BarsNow { readonly alarm?: { readonly text: string; readonly level: 'warn' | 'alarm'; readonly color?: string } | null; readonly phase?: string }
 /** `now` nur im Simulator: laufende Meldung und Flugphase statt der Beispieltexte */
 export type BarsInput = Omit<HeaderInput, 'w' | 'h'> & { readonly now?: BarsNow; readonly phases?: readonly FlightPhase[] }
@@ -81,20 +85,23 @@ export function drawBars(l: ScreenLayout, i: BarsInput): DrawItem[] {
   if (l.phase) {
     const b = l.phase, name = now?.phase ?? (i.phases?.[1] ?? i.phases?.[0])?.name ?? (de ? 'Thermik' : 'Thermal')
     const same = (x: string) => x.trim().toLowerCase(), back = i.phases?.find((x) => same(x.name) === same(name))?.color ?? colors.ok, ink = contrast(back, '#000000') >= contrast(back, '#ffffff') ? '#000000' : '#ffffff'
-    const size = Math.min((l.h < l.w * 0.5 ? 18.5 : 27) * l.scale * b.text, b.h * 0.8)
+    const size = Math.min(phaseLetters(l) * b.text, b.h * PHASE_FILL)
     out.push({ t: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, r: 8 * l.scale, fill: back }, text(b, mid(b), name, fitted(name, size, room(b)), ink, 'middle', room(b)))
   }
   return out
 }
-export function readScreen(data: unknown): Screen | undefined {
+/** `tiles`: Kacheln des Projekts. Passen Leiste oder Zeilenzahl nicht zu ihnen, gehen die Kacheln vor. */
+export function readScreen(data: unknown, tiles: readonly Area[] = []): Screen | undefined {
   if (!data || typeof data !== 'object') return undefined
   const o = data as Record<string, unknown>, whole = Number.isInteger, size = o['size'] === 'compact' ? 'compact' : 'normal'
   const span = (x: unknown): Span | null => { const s = x as Partial<Span> | undefined; return s && typeof s === 'object' && whole(s.x) && whole(s.w) && s.x! >= 0 && s.w! >= BAR_MIN && s.x! + s.w! <= GRID.columns ? { x: s.x!, w: s.w! } : null }
+  const letters = (x: unknown) => (typeof x === 'number' && x >= 0.5 && x <= 4 && x !== 1 ? { text: x } : {}), high = (h: unknown) => whole(h) && (h as number) >= 1 && (h as number) <= PHASE_MAX
   const a = span(o['alarmSpan']), alarmSpan = a && a.w < GRID.columns ? { alarmSpan: a } : {}
   // Bis 23.12.2026 stand die Flugphasenleiste fest unter oder neben der Alarmleiste
   if (o['phaseBar'] === true) { const p = span(o['phaseSpan']) ?? FULL, beside = !!a && (a.x + a.w <= p.x || p.x + p.w <= a.x); return { size, ...alarmSpan, top: beside ? 1 : 2, phase: { ...p, y: -2, h: 2 } } }
-  const t = o['top'], top = whole(t) && (t as number) > 0 && (t as number) <= TOP_MAX ? (t as number) : 0, p = o['phase'] as Partial<PhaseBar> | undefined, at = span(p), s: Screen = { size, ...alarmSpan, ...(top ? { top } : {}) }
-  const phase = at && whole(p!.y) && whole(p!.h) && p!.y! >= firstRow(s) && p!.h! >= 1 && p!.h! <= PHASE_MAX && p!.y! + p!.h! <= GRID.rows ? { ...at, y: p!.y!, h: p!.h!, ...(typeof p!.text === 'number' && p!.text >= 0.5 && p!.text <= 4 && p!.text !== 1 ? { text: p!.text } : {}) } : null
-  const free = phase && !overlaps(phase, barAreas(s)[0])
-  return free ? { ...s, phase } : s
+  const t = o['top'], need = Math.min(TOP_MAX, Math.max(0, ...tiles.map((x) => -1 - x.y))), top = whole(t) && (t as number) >= need && (t as number) <= TOP_MAX ? (t as number) : need, l = o['last'] as Partial<LastBar> | undefined, was = span(l)
+  const last = was && high(l!.h) && typeof l!.at === 'number' && l!.at >= 0 && l!.at <= 1 ? { last: { ...was, h: l!.h!, at: l!.at, ...letters(l!.text) } } : {}
+  const p = o['phase'] as Partial<PhaseBar> | undefined, at = span(p), s: Screen = { size, ...alarmSpan, ...(top ? { top } : {}) }
+  const phase = at && whole(p!.y) && high(p!.h) && p!.y! >= firstRow(s) && p!.y! + p!.h! <= GRID.rows ? { ...at, y: p!.y!, h: p!.h!, ...letters(p!.text) } : null
+  return phase && ![barAreas(s)[0], ...tiles].some((x) => overlaps(phase, x)) ? { ...s, phase } : { ...s, ...last }
 }

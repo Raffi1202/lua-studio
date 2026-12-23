@@ -2,7 +2,7 @@ import { limitsOf, linkRows, partsOf, templateById, templateTiles, valueDef, vie
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { PHOTO_VALUE, readPhotos } from './photo'
-import { readPhases, replaceTiles } from './phase-bar'
+import { closeRows, readPhases, replaceTiles } from './phase-bar'
 import { GRID, barAreas, firstRow, overlaps, readScreen, screenLayout, screenOf } from './screen'
 import type { AlarmRule, AlarmStep, Area, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind } from './types'
 
@@ -76,15 +76,16 @@ export function addTile(project: Project, pageId: string, value: string, view: V
   const free = findFree(page, view, cellOf(project), null, screenOf(project))
   return withTile(project, page.id, { value, view, ...(photo ? { photo } : {}), w: startSize(view, cellOf(project))[0], h: startSize(view, cellOf(project))[1] }, free)
 }
-/** Kachel an die freie Stelle setzen; ohne Platz auf eine neue Seite direkt nach dieser */
+/** Kachel an die freie Stelle setzen; ohne Platz auf eine neue Seite direkt nach dieser. Passt sie auch dort nicht, bleibt alles gleich und tileId ist leer. */
 export function withTile(project: Project, pageId: string, look: Omit<Tile, 'id' | 'x' | 'y'>, free: Area | null): AddResult {
   if (free) {
     const tile: Tile = { ...look, id: newId('k'), ...free }
     return { project: withPage(project, pageId, (s) => ({ ...s, tiles: [...s.tiles, tile] })), pageId, tileId: tile.id }
   }
   // Eine Flugphasenleiste mitten auf der Seite lässt vielleicht weniger Höhe übrig
-  let at: Area | null = null; for (let h = look.h; h > 0 && !at; h--) at = findFree(emptyPage(), look.view, CELL_H, { w: look.w, h }, screenOf(project))
-  const tile: Tile = { ...look, id: newId('k'), x: 0, y: 0, ...at }, next: Page = { ...emptyPage(), tiles: [tile] }, i = project.pages.findIndex((s) => s.id === pageId)
+  let at: Area | null = null; for (let h = look.h; h >= Math.min(look.h, minSize(look, cellOf(project))[1]) && !at; h--) at = findFree(emptyPage(), look.view, CELL_H, { w: look.w, h }, screenOf(project))
+  if (!at) return { project, pageId, tileId: '' }
+  const tile: Tile = { ...look, id: newId('k'), ...at }, next: Page = { ...emptyPage(), tiles: [tile] }, i = project.pages.findIndex((s) => s.id === pageId)
   return { project: { ...project, pages: [...project.pages.slice(0, i + 1), next, ...project.pages.slice(i + 1)] }, pageId: next.id, tileId: tile.id }
 }
 /** Verschieben oder Grösse ändern. Unmögliche Lagen (Rand, Überlappung, zu klein) lassen das Projekt unverändert. */
@@ -92,7 +93,7 @@ export function placeTile(project: Project, pageId: string, tileId: string, area
   const page = project.pages.find((s) => s.id === pageId), tile = page?.tiles.find((t) => t.id === tileId)
   if (!page || !tile || !fits(area, tile, area.h < tile.h || area.w < tile.w ? cellOf(project) : CELL_H, firstRow(screenOf(project))) || !isFree(page, area, tileId, screenOf(project))) return project
   if (tile.x === area.x && tile.y === area.y && tile.w === area.w && tile.h === area.h) return project
-  return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...t, x: area.x, y: area.y, w: area.w, h: area.h } : t)) }))
+  return closeRows(withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...t, x: area.x, y: area.y, w: area.w, h: area.h } : t)) })))
 }
 /** Darstellung wechseln; reicht der Platz nicht, wächst die Kachel nach rechts unten oder das Projekt bleibt gleich */
 export function setView(project: Project, pageId: string, tileId: string, view: ViewKind): Project { return restyle(project, pageId, tileId, { view }) }
@@ -258,7 +259,8 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   const o = data as Partial<Project> | null
   if (!o || typeof o !== 'object' || o.schema !== 1 || typeof o.id !== 'string' || typeof o.name !== 'string' || !Array.isArray(o.pages)) return null
   let dropped = 0
-  const photos = readPhotos(o.photos), screen = readScreen(o.screen), first = firstRow(screen ?? screenOf(null))
+  const raw = o.pages.flatMap((s) => (Array.isArray(s?.tiles) ? s.tiles : [])).filter((t) => t && [t.x, t.y, t.w, t.h].every(Number.isInteger))
+  const photos = readPhotos(o.photos), screen = readScreen(o.screen, raw), first = firstRow(screen ?? screenOf(null))
   const pages: Page[] = []
   for (const s of o.pages) {
     if (!s || typeof s.id !== 'string' || !Array.isArray(s.tiles)) { dropped++; continue }

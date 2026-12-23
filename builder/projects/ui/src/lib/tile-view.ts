@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { alarmRule, colorsOf, cellCount, cylinderCount, drawTile, partsOf, sampleOf, valueDef, type DrawItem, type Palette, type Photo, type ProjectState, type Stat, type Tile, type ViewKind } from '@lua-builder/core'
+import { alarmRule, colorsOf, cellCount, cylinderCount, drawTile, partsOf, calmSample, valueDef, type DrawItem, type Palette, type Photo, type ProjectState, type Stat, type Tile, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 
 export interface LiveValue { readonly x: number; readonly history: readonly number[]; readonly measured: Readonly<Record<Stat, number>> }
@@ -53,7 +53,7 @@ export class TileView {
     if (this.view() === 'photo') return !photo ? this.blank() : [{ t: 'image', x: 0, y: 0, w: this.w(), h: this.h(), data: photo.data, whole: this.whole() }]
     const v = valueDef(this.value()), p = this.project() ?? this.state.project()
     if (!v) return []
-    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? sampleOf(p, v), history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), hideMark: this.hideMark(), rows: this.rows(), title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p), cells: cellCount(p, v.id),
-      parts: partsOf(p, v.id, this.view()).map((id) => ({ id, x: this.others()?.get(id)?.x ?? sampleOf(p, valueDef(id)!), min: this.others()?.get(id)?.measured?.min, rule: p ? alarmRule(p, id) : undefined })) })
+    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: this.live()?.x ?? calmSample(p, v), history: this.live()?.history, measured: this.live()?.measured, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), hideMark: this.hideMark(), rows: this.rows(), title: this.title(), photo, whole: this.whole(), clear: this.clear(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p), cells: cellCount(p, v.id),
+      parts: partsOf(p, v.id, this.view()).map((id) => ({ id, x: this.others()?.get(id)?.x ?? calmSample(p, valueDef(id)!), min: this.others()?.get(id)?.measured?.min, rule: p ? alarmRule(p, id) : undefined })) })
   })
 }

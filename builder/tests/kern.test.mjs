@@ -276,13 +276,13 @@ test('Alarm- und Flugphasenleiste: Breite, Lage, gemeinsame Zeile', () => {
 })
 test('Flugphasenleiste: überall hin, höher, aus und wieder wie vorher', () => {
   for (const t of K.TEMPLATES) for (const size of ['normal', 'compact']) {
-    const p0 = K.setScreen(K.applyTemplate(K.newProject('x'), t.id), { size }), p = K.showPhase(p0, true), hoch = L(p).phase.y; heil(p); assert.deepEqual(K.showPhase(p, false), { ...p0, screen: { size } }, t.id)
-    const unten = K.placePhase(p, { ...p.screen.phase, y: 10 }); heil(unten); assert.ok(Math.abs(L(unten).phase.y + L(unten).phase.h + 3 - L(unten).h) < 1, 'ganz unten'); assert.deepEqual(K.showPhase(unten, false).pages, p0.pages)
+    const p0 = K.setScreen(K.applyTemplate(K.newProject('x'), t.id), { size }), p = K.showPhase(p0, true), hoch = L(p).phase.y; heil(p); const aus = K.showPhase(p, false); assert.deepEqual([aus.pages, aus.screen.top, aus.screen.phase], [p0.pages, undefined, undefined], t.id); assert.deepEqual(K.showPhase(aus, true), p); heil(aus)
+    const unten = K.placePhase(p, { ...p.screen.phase, y: 10 }); heil(unten); assert.ok(Math.abs(L(unten).phase.y + L(unten).phase.h + 3 - L(unten).h) < 1, 'ganz unten'); assert.deepEqual(K.showPhase(K.showPhase(unten, false), true), unten, 'aus und ein: wieder dort'); assert.deepEqual(K.showPhase(unten, false).pages, p0.pages)
     const oben = K.placePhase(unten, { ...unten.screen.phase, y: K.firstRow(unten.screen) }); heil(oben); assert.ok(Math.abs(L(oben).phase.y - hoch) < 1, 'wieder oben'); assert.deepEqual(oben, p)
     let m = p; for (let n = 0; n < 12; n++) { const x = K.movePhase(m, 1); if (x === m) break; assert.ok(L(x).phase.y > L(m).phase.y); heil(x); m = x } assert.deepEqual(m, unten, 'mit der Taste bis unten')
     for (const f of [p, unten]) for (const h of [1, 3, 6, 2]) { const g = K.setPhaseHeight(f, h); heil(g); assert.equal(g.screen.phase.h, h); assert.deepEqual(K.setPhaseHeight(g, 2), f, `${t.id} ${h}`) }
-    // Vorlage wechseln, wenn die Leiste unten steht
-    const w = K.applyTemplate(unten, K.TEMPLATES[0].id); heil(w); assert.ok(L(w).phase.y > L(w).h * 0.7)
+    // Vorlage wechseln: die Leiste kommt nach oben zur Alarmleiste
+    const w = K.applyTemplate(unten, K.TEMPLATES[0].id); heil(w); assert.ok(L(w).phase.y < L(w).h * 0.3)
   }
 })
 test('Platz neben schmalen Leisten ist für Kacheln frei', () => {
@@ -299,7 +299,7 @@ test('Platz neben schmalen Leisten ist für Kacheln frei', () => {
 test('Flugphasen: Farbe nach Namen, Textgrösse, Liste', () => {
   let p = K.showPhase(K.newProject('x'), true); const bild = (q, name) => K.drawBars(L(q), { ...KOPF('x'), phases: K.phasesOf(q, 'de'), now: { phase: name } }), flaeche = (q, n) => bild(q, n).filter((i) => i.t === 'rect').at(-1).fill, gross = (q) => bild(q, 'Speed').filter((i) => i.t === 'text').at(-1).size
   p = K.setPhases(p, [{ name: 'Start' }, { name: 'Speed', color: '#ff8800' }]); assert.equal(flaeche(p, ' speed'), '#ff8800'); assert.equal(flaeche(p, 'Start'), K.COLORS.ok); assert.equal(flaeche(p, 'Fremd'), K.COLORS.ok)
-  const g = K.setPhaseText(p, 1.5); assert.ok(gross(g) > gross(p)); assert.deepEqual(K.setPhaseText(g, 1), p); assert.ok(gross(K.setPhaseHeight(K.setPhaseText(p, 2.2), 1)) <= L(K.setPhaseHeight(p, 1)).phase.h); heil(g)
+  const g = K.setPhaseText(p, 1.5); assert.ok(gross(g) > gross(p)); assert.equal(K.setPhaseText(g, 1).screen.phase.text, undefined); { let vor = 0; for (const t of [0.7, 1, 1.5, 2.2]) { const q = K.setPhaseText(K.setPhaseHeight(p, 1), t); heil(q); assert.ok(gross(q) > vor * 1.2, `Textgrösse ${t} wirkt`); vor = gross(q) } } assert.ok(gross(K.setPhaseHeight(K.setPhaseText(p, 2.2), 1)) <= L(K.setPhaseHeight(p, 1)).phase.h); heil(g)
   assert.deepEqual(K.readPhases([{ name: 'A', color: 'rot' }, null, 3]), [{ name: 'A' }]); assert.equal(K.readPhases([]), undefined); assert.equal(K.setPhases(p, Array.from({ length: 30 }, (_, i) => ({ name: `${i}` }))).phases.length, K.PHASES_MAX)
 })
 test('Zusammengehörende Zahlen passen zusammen: Zellen, Tank, Alarme innerhalb einer Anzeige', () => {
@@ -342,4 +342,21 @@ test('Empfangsanzeige: jede Zeile einzeln anpassen', () => {
   assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))), { project: q, dropped: 0 }); assert.ok(K.alarmValues(p).includes('vfr900') && !K.alarmValues(q).includes('vfr900'))
   q = setze(q, 'vfr24', { hide: true }); assert.deepEqual(setze(q, 'main', { hide: true }), q, 'die letzte Zeile bleibt'); assert.equal(K.setView(q, s, k, 'ring').pages[0].tiles[0].rows, undefined)
   assert.deepEqual(setze(setze(p, 'main', { name: 'A' }), 'main', { name: '' }), p); const kaputt = JSON.parse(JSON.stringify(p)); kaputt.pages[0].tiles[0].rows = { main: null, fremd: { hide: true }, vfr24: { color: 'rot', side: 'x' } }; assert.deepEqual(K.readProject(kaputt).project, p)
+})
+test('Leiste an jeder Stelle: jede neue Kachel überlebt das Laden oder wird gar nicht erst angelegt', () => {
+  for (const size of ['normal', 'compact']) for (let h = 1; h <= 6; h++) for (let y = 0; y + h <= 12; y++) { let p = K.setPhaseHeight(K.showPhase(K.setScreen(K.newProject('x'), { size }), true), h); p = { ...p, screen: { size, phase: { x: 0, w: 24, y, h } } }
+    for (const [v, a] of [['cylinderMax', 'cylinders'], ['altitude', 'ring'], ['packVoltage', 'cells'], ['altitude', 'number'], ['altitude', 'curve']]) for (const r of [K.addTile(p, p.pages[0].id, v, a), K.addPreset(p, p.pages[0].id, v, { view: a, stats: [] })]) { heil(r.project); assert.equal(r.project.pages.flatMap((s) => s.tiles).length, r.tileId ? 1 : 0); if (!r.tileId) assert.equal(r.project, p) } }
+})
+test('Flugphasenleiste einschalten geht immer, auch wenn Kacheln in die oberste Zeile ragen; Vorlagenwechsel behält sie', () => {
+  for (const t of K.TEMPLATES) { let p = K.setBarSpan(K.applyTemplate(K.newProject('x'), t.id), 'alarm', { x: 0, w: 6 }); const s = p.pages[0], k = s.tiles.filter((x) => x.y === 0).at(-1); p = K.placeTile(p, s.id, k.id, { ...k, y: -1, h: k.h + 1 }); assert.equal(p.pages[0].tiles.find((x) => x.id === k.id).y, -1, t.id); const q = K.showPhase(p, true); heil(q); assert.ok(q.screen.phase, t.id) 
+    const w = K.applyTemplate({ ...K.setPhaseHeight(q, 6) }, K.TEMPLATES[0].id); heil(w); assert.ok(w.screen.phase) }
+  // neben die schmale Alarmleiste ablegen: ganz oben, ohne leere Zeile
+  let n = K.setBarSpan(K.applyTemplate(K.newProject('x'), K.TEMPLATES[0].id), 'alarm', { x: 0, w: 12 }); n = K.placePhase(K.showPhase(n, true), { x: 12, w: 12, y: 10, h: 2 }); const oben = K.placePhase(n, { ...n.screen.phase, y: K.firstRow(n.screen) }); heil(oben); assert.equal(L(oben).phase.y, L(oben).alarm.y)
+  // Kachel nach oben und zurück: keine leere Zeile bleibt
+  let z = K.setBarSpan(K.newProject('x'), 'alarm', { x: 0, w: 12 }); z = K.addTile(z, z.pages[0].id, 'altitude', 'number').project; z = K.setBarSpan(z, 'alarm', { x: 0, w: 24 }); const k = z.pages[0].tiles[0]; z = K.placeTile(z, z.pages[0].id, k.id, { ...k, y: 4 }); heil(z); assert.equal(z.screen.top, undefined)
+})
+test('Beschädigte Leiste: die Kacheln gehen vor; Beispielwerte im Editor lösen nie Alarm aus', () => {
+  const p = K.applyTemplate(K.newProject('x'), K.TEMPLATES[0].id); for (const screen of [{ size: 'normal', phase: { x: 0, w: 24, y: 0, h: 3 } }, { size: 'normal', top: 99, phase: { x: 0, w: 24, y: 3, h: 1 } }, { top: -3 }, { size: 3, phase: 'x', last: { x: 1 } }]) { const r = K.readProject({ ...p, screen }); assert.equal(r.dropped, 0); assert.deepEqual(r.project.pages, p.pages) }
+  const o = K.showPhase(p, true); o.pages[0].tiles[0].y === 0 && assert.equal(K.readProject({ ...K.placeTile(K.setBarSpan(p, 'alarm', { x: 0, w: 6 }), p.pages[0].id, p.pages[0].tiles.at(-1).id, p.pages[0].tiles.at(-1)), screen: { top: 99 } }).dropped, 0)
+  for (const v of K.VALUES) for (const m of v.models) for (const [a, b] of [[0.2, 0.4], [1.5, 1.2], [1, 1]]) { let q = K.toggleModel(K.newProject('x'), m); const r = K.alarmRule(q, v.id); if (!r || v.states) continue; q = K.setAlarm(q, K.readRule({ value: v.id, below: r.below, warn: v.sample * a, alarm: v.sample * b })); assert.equal(K.levelOf(K.calmSample(q, v), K.alarmRule(q, v.id)), 'ok', `${v.id} ${m}`) }
 })

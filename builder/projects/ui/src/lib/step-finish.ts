@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core'
 import { MatCheckboxModule } from '@angular/material/checkbox'
 import { TranslatePipe } from '@ngx-translate/core'
 import { MODEL_TYPES, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, newStep, setAlarm, unitText, valueDef, type AlarmRule, type AlarmStep, type ValueDef } from '@lua-builder/core'
@@ -14,9 +14,9 @@ const TABLE = `table { width: 100%; border-collapse: collapse; background: var(-
   @if (rows().length) { <p class="hint">{{ 'LuaBuilder.Alarms.Hint' | translate }}</p><div class="wrap"><table><thead><tr><th>{{ 'LuaBuilder.Alarms.Value' | translate }}</th><th></th><th>{{ 'LuaBuilder.Alarms.Limit' | translate }}</th><th>{{ 'LuaBuilder.Alarms.Color' | translate }}</th>@for (k of kinds; track k.key) { <th>{{ k.label | translate }}</th> }<th></th></tr></thead>
     @for (r of rows(); track r.def.id) { <tbody>@for (l of r.lines; track $index; let first = $first) { @let n = state.text(r.def.name) + ' ' + (l.alarm ? ('LuaBuilder.Alarms.Alarm' | translate) : ('LuaBuilder.Alarms.More' | translate) + ' ' + (l.i + 1)); <tr [class.sub]="!first">
       @if (first) { <td [attr.rowspan]="r.lines.length" class="name">{{ state.text(r.def.name) }} <span class="unit">{{ (r.rule.below ? 'LuaBuilder.Alarms.below' : 'LuaBuilder.Alarms.above') | translate }}</span>@if (r.wrong) { <div class="bad" role="alert">{{ 'LuaBuilder.Alarms.Order' | translate }}</div> }
-        @if (r.room) { <div><button type="button" class="more" (click)="extra.set(r.def.id)">+ {{ 'LuaBuilder.Alarms.More' | translate }}</button></div> }</td> }
+        @if (r.room) { <div><button type="button" class="more" (click)="open(r.def.id)">+ {{ 'LuaBuilder.Alarms.More' | translate }}</button></div> }</td> }
       <td>{{ (l.alarm ? 'LuaBuilder.Alarms.Alarm' : 'LuaBuilder.Alarms.More') | translate }}{{ l.alarm ? '' : ' ' + (l.i + 1) }}</td>
-      <td class="nowrap"><input type="number" step="any" [attr.aria-label]="n" [value]="l.step?.at ?? ''" (change)="limit(r.rule, l, $event)" /> <span class="unit">{{ unit(r.def) }}</span></td>
+      <td class="nowrap"><input type="number" step="any" [attr.data-new]="!l.step && extra() === r.def.id && !l.alarm ? '' : null" [attr.aria-label]="n" [value]="l.step?.at ?? ''" (change)="limit(r.rule, l, $event)" /> <span class="unit">{{ unit(r.def) }}</span></td>
       <td class="nowrap"><mat-checkbox [disabled]="!l.step" [checked]="!!l.step?.show" [aria-label]="n + ': ' + ('LuaBuilder.Alarms.Color' | translate)" (change)="edit(r.rule, l, { show: $event.checked })" /><input type="color" [disabled]="!l.step?.show" [attr.aria-label]="n + ': ' + ('LuaBuilder.Alarms.Paint' | translate)" [value]="l.step?.color ?? base(l.alarm)" (input)="paint(r.rule, l, $any($event.target).value)" /></td>
       @for (k of kinds; track k.key) { <td><mat-checkbox [disabled]="!l.step" [checked]="!!l.step?.[k.key]" [aria-label]="n + ': ' + (k.label | translate)" (change)="flip(r.rule, l, k.key, $event.checked)" /></td> }
       <td>@if (!l.alarm && (l.step || l.i > 0)) { <button type="button" class="x" [attr.aria-label]="n + ': ' + ('LuaBuilder.Alarms.Drop' | translate)" (click)="drop(r.rule, l)">×</button> }</td></tr> }</tbody> }
@@ -45,9 +45,14 @@ export class StepAlarms {
   protected edit(rule: AlarmRule, l: Line, change: Partial<AlarmStep>): void { if (l.step) this.put(rule, l, { ...l.step, ...change }) }
   protected flip(rule: AlarmRule, l: Line, key: 'sound' | 'speech' | 'vibration', on: boolean): void { this.edit(rule, l, { [key]: on }) }
   protected paint(rule: AlarmRule, l: Line, color: string): void { if (!l.step) return; const { color: _, ...rest } = l.step; this.put(rule, l, color === this.base(l.alarm) ? rest : { ...rest, color }) }
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
+  private readonly injector = inject(Injector)
+  protected open(id: string): void { this.extra.set(id); afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('[data-new]')?.focus(), { injector: this.injector }) }
   protected drop(rule: AlarmRule, l: Line): void { this.extra.set(null); if (l.step) this.put(rule, l, null) }
   protected limit(rule: AlarmRule, l: Line, e: Event): void {
     const el = e.target as HTMLInputElement, at = el.valueAsNumber, p = this.state.project()!
+    // Zweimal dieselbe Zahl wäre eine Warnung weniger: Eingabe zurücknehmen
+    if (!l.alarm && rule.warns.some((s, i) => i !== l.i && s.at === at)) { el.value = String(l.step?.at ?? ''); return }
     if (!l.alarm) this.extra.set(null)
     this.put(rule, l, !Number.isFinite(at) ? null : l.step ? { ...l.step, at } : newStep(p, rule.value, at))
     // Beim Ordnen kann die Warnung in eine andere Zeile rücken: dieses Feld zeigt dann wieder seine eigene

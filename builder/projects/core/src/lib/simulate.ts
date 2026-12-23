@@ -29,8 +29,20 @@ export function simValue(value: ValueDef, project: Project, t: number, trigger?:
   if (!rule || !set.length) return x
   // Liegt schon das Beispiel jenseits einer eigenen Grenze, rückt es knapp auf die gute Seite
   const limit = rule.below ? Math.max(...set) : Math.min(...set)
-  if (rule.below ? v.sample < limit : v.sample > limit) return limit + (rule.below ? 1 : -1) * span * 0.02 * (1 + wave)
+  if (rule.below ? v.sample < limit : v.sample > limit) return calm(v.sample, rule, span, 1 + wave)
   return rule.below ? Math.max(limit, x) : Math.min(limit, x)
+}
+/** Liegt das Beispiel jenseits einer Grenze, rückt es knapp auf die gute Seite */
+function calm(x: number, rule: AlarmRule, span: number, far = 1): number {
+  const set = limitsIn(rule); if (!set.length) return x
+  const limit = rule.below ? Math.max(...set) : Math.min(...set); return rule.below && x < limit ? limit + span * 0.02 * far : !rule.below && x > limit ? limit - span * 0.02 * far : x
+}
+/** Beispielwert für den Editor: passend zur Ausrüstung und ohne Alarm */
+export function calmSample(project: Pick<Project, 'alarms' | 'models' | 'equipment'> | null | undefined, value: ValueDef): number {
+  const d = derivedFrom(project, value.id); if (d) return calmSample(project, valueDef(d.from)!) * d.factor
+  const rule = project && !value.states ? alarmRule(project, value.id) : undefined; if (!rule) return value.sample
+  const [lo, hi] = Object.keys(value.ranges).length ? rangeOf(value, project!.models) : [0, value.sample * 2]
+  return calm(value.sample, rule, hi - lo)
 }
 const limitsIn = (r: AlarmRule) => [...r.warns, ...(r.alarm ? [r.alarm] : [])].map((s) => s.at)
 /** Wert knapp jenseits der Grenze, aber noch vor der nächsten */

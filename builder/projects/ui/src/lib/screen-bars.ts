@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { alarmRule, drawBars, headerOf, phasesOf, type BarsNow, type Palette, type ProjectState, type ScreenLayout } from '@lua-builder/core'
+import { alarmRule, drawBars, headerOf, phasesOf, calmSample, valueDef, type BarsNow, type Palette, type ProjectState, type ScreenLayout } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 
 /** Kopfleiste und wahlweise Alarm- und Flugphasenleiste, liegt hinter den Kacheln über das ganze Display */
@@ -25,6 +25,6 @@ export class ScreenBars {
   protected readonly items = computed(() => {
     const open = this.state.project(), p = this.project() ?? open, live = this.live()
     return drawBars(this.layout(), { title: this.title(), language: this.state.language(), colors: this.colors(), now: this.now(), fields: headerOf(p), models: p?.models ?? [], page: this.page(), pages: p?.pages?.length ?? 1,
-      phases: phasesOf(p, this.state.language()), rule: p ? (v) => alarmRule(p, v) : undefined, live: live && ((v) => live.get(v)?.x) })
+      phases: phasesOf(p, this.state.language()), rule: p ? (v) => alarmRule(p, v) : undefined, live: (id) => { const v = valueDef(id); return live?.get(id)?.x ?? (v && calmSample(p, v)) } })
   })
 }

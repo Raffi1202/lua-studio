@@ -1,4 +1,4 @@
-import { BAR_MIN, GRID, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, overlaps, screenLayout, screenOf, type BarId } from './screen'
+import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, overlaps, phaseLetters, screenLayout, screenOf, type BarId } from './screen'
 import { SIM_PHASES } from './simulate'
 import type { Area, FlightPhase, Language, PhaseBar, Project, Screen, Span } from './types'
 
@@ -10,7 +10,7 @@ const between = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo,
 const tilesOf = (p: Project) => p.pages.flatMap((s) => s.tiles)
 function withScreen(p: Project, change: { readonly top?: number; readonly phase?: PhaseBar | null; readonly alarmSpan?: Span | null }): Project {
   const s = screenOf(p), top = change.top ?? s.top ?? 0, phase = change.phase === undefined ? s.phase : change.phase, alarm = change.alarmSpan === undefined ? s.alarmSpan : change.alarmSpan
-  const screen: Screen = { size: s.size, ...(alarm && alarm.w < GRID.columns ? { alarmSpan: alarm } : {}), ...(phase ? { phase } : {}), ...(top ? { top } : {}) }
+  const screen: Screen = { size: s.size, ...(alarm && alarm.w < GRID.columns ? { alarmSpan: alarm } : {}), ...(phase ? { phase } : {}), ...(top ? { top } : {}), ...(!phase && s.last ? { last: s.last } : {}) }
   return { ...p, screen }
 }
 /** Zeilen einschieben (n > 0) oder entfernen (n < 0): alles oberhalb von r rückt mit */
@@ -21,7 +21,7 @@ function shift(p: Project, r: number, n: number): Project {
 const crossed = (p: Project, r: number) => [...tilesOf(p), ...(screenOf(p).phase ? [screenOf(p).phase!] : [])].some((a) => a.y < r && a.y + a.h > r)
 function openRows(p: Project, r: number, n: number): Project | null { return (screenOf(p).top ?? 0) + n > TOP_MAX || crossed(p, r) ? null : shift(p, r, n) }
 /** Leere Zeilen schliessen: die zusätzlichen oben und jene, welche die Leiste bis jetzt belegt hat */
-function closeRows(p: Project, was?: Area): Project {
+export function closeRows(p: Project, was?: Area): Project {
   let r = GRID.rows - 1, closed = 0
   while (r > firstRow(screenOf(p))) {
     const old = r - closed, s = screenOf(p), empty = [...tilesOf(p), ...(s.phase ? [s.phase] : [])].every((a) => a.y > r || a.y + a.h <= r)
@@ -45,7 +45,8 @@ export function placePhase(project: Project, to: Area): Project {
   const w = between(to.w, BAR_MIN, GRID.columns), h = between(to.h, 1, PHASE_MAX), next: PhaseBar = { ...old, w, h, x: between(to.x, 0, GRID.columns - w), y: between(to.y, firstRow(s), GRID.rows - h) }
   if (next.x === old.x && next.y === old.y && next.w === old.w && next.h === old.h) return project
   if (freeFor(project, next)) return closeRows(withScreen(project, { phase: next }), old)
-  return insertNear(closeRows(withScreen(project, { phase: null }), old), next, boxOf(screenLayout(s), next).y) ?? project
+  const placed = insertNear(closeRows(withScreen(project, { phase: null }), old), next, boxOf(screenLayout(s), next).y)
+  return !placed ? project : next.y === firstRow(s) ? beside(placed) : placed
 }
 /** Um einen Platz nach oben (-1) oder unten (1): eine Zeile weit, über Kacheln hinweg bis zur nächsten Lücke */
 export function movePhase(project: Project, way: number): Project {
@@ -62,14 +63,23 @@ export function setPhaseHeight(project: Project, rows: number): Project {
   for (const y of [old.y, end - h]) if (freeFor(project, { ...old, y, h })) return withScreen(project, { phase: { ...old, y, h } })
   const open = openRows(project, end, h - old.h); return open ? withScreen(open, { phase: { ...old, y: end - h, h } }) : project
 }
-/** Einschalten: über die ganze Breite unter der Alarmleiste. Ausschalten: die Kacheln bekommen den Platz zurück. */
+/** Einschalten: wo und wie sie zuletzt war, sonst über die ganze Breite unter der Alarmleiste. Ausschalten: die Kacheln bekommen den Platz zurück. */
 export function showPhase(project: Project, on: boolean): Project {
   const s = screenOf(project); if (!!s.phase === on) return project
-  if (!on) return closeRows(withScreen(project, { phase: null }), s.phase)
-  const r = firstRow(s) + 1, open = openRows(project, r, 2)
-  return open ? withScreen(open, { phase: { x: 0, w: GRID.columns, y: r - 2, h: 2 } }) : project
+  if (!on) { const { x, w, h, text } = s.phase!, l = screenLayout(s), p = closeRows(withScreen(project, { phase: null }), s.phase); return { ...p, screen: { ...screenOf(p), last: { x, w, h, at: Math.min(1, boxOf(l, s.phase!).y / l.h), ...(text ? { text } : {}) } } } }
+  const l = screenLayout(s), { at, ...old } = s.last ?? { x: 0, w: GRID.columns, h: 2, at: l.area.y / l.h }
+  // Mit weniger Höhe, falls die zusätzlichen Zeilen ausgehen
+  for (let h = old.h; h > 0; h--) { const p = insertNear(project, { ...old, y: 0, h }, at * l.h); if (p) return beside(p) }
+  return project
 }
-export function setPhaseText(project: Project, text: number): Project { const p = screenOf(project).phase; if (!p) return project; const { text: _, ...rest } = p; return withScreen(project, { phase: text === 1 ? rest : { ...rest, text } }) }
+/** Schriftgrösse der Phase; ist die Leiste dafür zu niedrig, wächst sie mit */
+export function setPhaseText(project: Project, text: number): Project {
+  const s = screenOf(project), p = s.phase; if (!p) return project
+  const { text: _, ...rest } = p; let next = withScreen(project, { phase: text === 1 ? rest : { ...rest, text } })
+  const low = (q: Project) => { const l = screenLayout(screenOf(q)); return l.phase!.h * PHASE_FILL < phaseLetters(l) * text - 0.5 }
+  while (low(next)) { const higher = setPhaseHeight(next, screenOf(next).phase!.h + 1); if (higher === next) break; next = higher }
+  return next
+}
 /** Breite und Lage einer Leiste. Die Alarmleiste bleibt in der obersten Zeile. */
 export function setBarSpan(project: Project, bar: BarId, span: Span): Project {
   const w = between(span.w, BAR_MIN, GRID.columns), x = between(span.x, 0, GRID.columns - w), s = screenOf(project), was = barSpan(s, bar)
@@ -81,11 +91,12 @@ export function setBarSpan(project: Project, bar: BarId, span: Span): Project {
 }
 /** Steht die Flugphasenleiste direkt darunter und ist neben der Alarmleiste Platz, teilen sie sich die oberste Zeile */
 function beside(p: Project): Project { const s = screenOf(p), a = s.phase, up = a && { ...a, y: a.y - 1 }; return up && up.y === firstRow(s) && freeFor(p, up) ? closeRows(withScreen(p, { phase: up }), a) : p }
-/** Kacheln einer Seite ersetzen; die Flugphasenleiste behält ihre Höhe auf dem Display */
+/** Kacheln einer Seite durch eine Vorlage ersetzen; die Flugphasenleiste kommt nach oben zur Alarmleiste, nicht mitten hinein */
 export function replaceTiles(project: Project, change: (p: Project) => Project): Project {
-  const s = screenOf(project), old = s.phase; if (!old) return change(project)
-  const base = change(closeRows(withScreen(project, { phase: null }), old)), y = boxOf(screenLayout(s), old).y
-  return insertNear(base, old, y) ?? base
+  const s = screenOf(project), old = s.phase; if (!old) return closeRows(change(project))
+  const base = closeRows(change(closeRows(withScreen(project, { phase: null }), old))), y = screenLayout(s).area.y
+  for (let h = old.h; h > 0; h--) { const p = insertNear(base, { ...old, h }, y); if (p) return beside(p) }
+  return base
 }
 
 export const PHASES_MAX = 20, PHASE_NAME = 24

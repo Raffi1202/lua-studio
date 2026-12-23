@@ -7,7 +7,7 @@ export const CARD_STYLES = `
   .cards.wide { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
   .card { display: flex; flex-direction: column; gap: 8px; justify-content: space-between; padding: 10px; font: inherit; color: var(--fs-text-primary, #1B2844); text-align: center; background: var(--fs-bg-card, #fff); border: 2px solid transparent; border-radius: var(--fs-radius-md, 8px); box-shadow: 0 1px 3px rgba(27, 40, 68, .16); cursor: pointer; }
   .card:hover { border-color: var(--fs-text-muted, #9AB0CA); } .card.on { border-color: var(--fs-brand, #2563EB); background: var(--fs-primary-soft, #EDF1F7); }
-  .pic { height: 104px; display: grid; place-items: center; } .pic lb-tile { height: 104px; max-width: 100%; } .plus { font-size: 54px; line-height: 1; color: var(--fs-text-secondary, #5A7292); }
+  .card.word { padding: 22px 10px; } .card.word .name { font-size: 17px; }
   .name { font-weight: 500; font-size: 14px; }
   button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--fs-brand-hover, #5FA0F8); outline-offset: 2px; }
   fieldset { border: 0; padding: 0; margin: 0 0 18px; } legend { padding: 0; margin-bottom: 6px; font-weight: 500; font-size: 14px; }

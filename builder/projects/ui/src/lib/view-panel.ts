@@ -39,16 +39,16 @@ export class ViewPanel {
   protected readonly green = computed(() => colorsOf(this.state.project()).ok)
   protected text(x: number): void { this.state.change((p) => setPhaseText(p, x)) }
   protected phase(i: number, c: Partial<FlightPhase>): void { const list = this.phases(); this.state.change((p) => setPhases(p, list.map((x, k) => (k === i ? { ...x, ...c } : x)))) }
-  protected rename(i: number, e: Event): void { const el = e.target as HTMLInputElement, name = el.value.trim(); if (name) this.phase(i, { name }); else el.value = this.phases()[i].name }
+  protected rename(i: number, e: Event): void { const el = e.target as HTMLInputElement, name = el.value.trim(), same = this.phases().some((x, k) => k !== i && x.name.trim().toLowerCase() === name.toLowerCase()); if (name && !same) this.phase(i, { name }); else el.value = this.phases()[i].name }
   protected drop(i: number): void { const list = this.phases(); this.state.change((p) => setPhases(p, list.filter((_, k) => k !== i))) }
-  protected add(): void { const list = this.phases(); this.state.change((p) => setPhases(p, [...list, { name: `${this.state.text({ de: 'Phase', en: 'Mode' })} ${list.length + 1}` }])) }
+  protected add(): void { const list = this.phases(), word = this.state.text({ de: 'Phase', en: 'Mode' }); let n = list.length + 1; while (list.some((x) => x.name.toLowerCase() === `${word} ${n}`.toLowerCase())) n++; this.state.change((p) => setPhases(p, [...list, { name: `${word} ${n}` }])) }
   protected change(c: Pick<Screen, 'size'>): void { this.state.change((p) => setScreen(p, c)) }
   protected marks(on: boolean): void { this.state.change((p) => setMarks(p, on)) }
   protected placeX(p: 'Left' | 'Middle' | 'Right', w: number): number { const r = GRID.columns - w; return p === 'Left' ? 0 : p === 'Right' ? r : Math.round(r / 2) }
   protected put(id: BarId, x: number, w: number): void { this.state.change((p) => setBarSpan(p, id, { x, w })) }
   /** Die Alarmleiste ist Pflicht. Flugphasenleiste ausschalten oder mit dieser Breite zeigen; rechts angelegte Leisten bleiben rechts, mittige in der Mitte */
   protected show(id: BarId, w: number | null): void {
-    if (id === 'phase') this.state.change((p) => showPhase(p, w !== null)); if (w === null) return
+    if (id === 'phase') this.state.change((p) => showPhase(p, w !== null)); if (w === null || (id === 'phase' && !this.screen().phase)) return
     const s = barSpan(this.screen(), id); this.put(id, !s.x ? 0 : s.x + s.w === GRID.columns ? GRID.columns - w : Math.round(s.x + (s.w - w) / 2), w)
   }
 }
