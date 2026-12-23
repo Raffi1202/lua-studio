@@ -34,11 +34,12 @@ local RANG = {
   rssi = { "rssi", "rx_rssi1", "d_rssi" },
   lq = { "rx_qualitaet" },
   rssi2 = { "rssi_b2" }, vfr = { "vfr" }, vfr2 = { "vfr_b2" }, rxvfr = { "rx_vfr" },   -- 0.10.0: zwei Bänder
+  zellen3 = { "zellen" }, rx2 = { "vfr" }, rssiX = { "rssi" },   -- dritter Zellensensor, zweiter Empfänger im selben Band
   zellen2 = { "zellen" }, bec2 = { "rx_batt2" },     -- 0.10.0: zweiter Zellensensor (andere Physical ID), RxBatt 2
   rxNr = { "rx_nr" },                                -- Nummer des aktiven Empfängers
 }
 local FOLGE = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq",
-  "rssi2", "vfr", "vfr2", "rxvfr", "zellen2", "bec2", "rxNr" }
+  "rssi2", "vfr", "vfr2", "rxvfr", "zellen2", "bec2", "rxNr", "zellen3", "rx2", "rssiX" }
 
 -- Turbine (nur mit Turbinen-Layout, vor allen anderen Feldern; Rangfolge aus Jet 0.13). AppIDs von JetCat Slave 1, Xicoy
 -- und SportECU gehören immer der Turbine. Allgemeine AppIDs (0x0500 Drehzahl, 0x0400 Temperatur …) nur von Physical ID
@@ -54,6 +55,14 @@ local TRANG = { tRpm = { "jc_rpm", "xc_rpm", "rpm" }, tEgt = { "jc_egt", "xc_egt
   tStrom = { "strom", "jc_strom" }, tGas = { "xc_gas" } }
 local TFOLGE = { "tRpm", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tWelle", "tStrom", "tGas" }
 local PHYS_TURBINE = 0x1B
+-- Verbrenner (aus Gas Engine ECU und Carb): Zylinder der Reihe nach, zuerst Gas Suite und AES II, dann Temp. 1/2 nach Physical ID
+local GRANG = { rpm = { "gas_rpm", "aes_rpm1" }, ecuV = { "adc3" }, fluss = { "gas_fluss", "aes_fluss" } }
+for i = 1, 8 do GRANG["kanal" .. i] = { "rb35_k" .. i .. "_i", "rb_k" .. i .. "_i" } end
+local GFOLGE = { "rpm", "ecuV", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7", "kanal8" }
+local ZYL = { gas_temp1 = 1, gas_temp2 = 2, aes_temp1 = 3, aes_temp2 = 4, aes_temp3 = 5, aes_temp4 = 6, aes_temp5 = 7, aes_temp6 = 8, aes_temp7 = 9, temp1 = 10, temp2 = 10 }
+local GALLE = { "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7", "kanal8" }
+local GNAMEN = { { "druck", { "druck", "press" }, { "baro", "luft", "air" } } }
+local HNAMEN = { { "pid", { "pid prof", "pid_prof", "pidprof" }, {} }, { "rate", { "rate prof", "rate_prof", "rateprof", "rates prof" }, {} } }
 -- allgemeiner Schlüssel -> Werte des Layouts, die ihn sonst brauchen; true = nie von einer anderen Physical ID
 local KONKURRENZ = { rpm = { "rpm" }, temp1 = { "escTemp" }, temp2 = true, strom = true, akku_u = { "packVoltage", "cellVoltage", "batteryPct" },
   adc3 = {}, adc4 = {}, kraftstoff_proz = { "batteryPct", "usedMah" }, kraftstoff_ml = { "batteryPct", "usedMah" } }
@@ -87,14 +96,21 @@ local BRAUCHT = { batteryPct = "proz uGes zellen", cellVoltage = "zellen uGes", 
   signalPct = "vfr vfr2 rxvfr lq", linkQuality = "lq vfr vfr2 rxvfr", rssi24 = "rssi", rssi900 = "rssi2", vfr24 = "vfr", vfr900 = "vfr2", rxVfr = "rxvfr",
   bec = "bec", rxBattery = "bec", rxBattery2 = "bec2", activeReceiver = "rxNr",
   turbineRpm = "tRpm", shaftRpm = "tWelle", egt = "tEgt", fuelPct = "tProz tMl", fuelMl = "tMl tProz", fuelFlow = "tFluss", pump = "tPumpe",
-  thrust = "tSchub", ecuBattery = "tEcu", ecuCurrent = "tStrom", turbineState = "tStatus tRpm" }
+  thrust = "tSchub", ecuBattery = "tEcu", ecuCurrent = "tStrom", turbineState = "tStatus tRpm",
+  cell3Voltage = "zellen3", pack3Voltage = "zellen3", signal2Db = "rssiX rssi2", rx1SignalPct = "vfr vfr2 rxvfr", rx2SignalPct = "rx2 vfr2", rxBatteryPct = "bec",
+  pidProfile = "pid", rateProfile = "rate", altitudeMax = "hoehe", releaseHeight = "hoehe", launchHeight = "hoehe vario", launchBest = "hoehe vario", climbAverage = "vario",
+  thermalGain = "hoehe vario", thermalTime = "vario", cylinder1 = "cht1", cylinder2 = "cht2", cylinder3 = "cht3", cylinder4 = "cht4", cylinder5 = "cht5",
+  cylinderMax = "cht1 cht2 cht3 cht4 cht5", cylinderDifference = "cht1 cht2 cht3 cht4 cht5", fuelUsed = "impulse fluss", fuelPressure = "druck",
+  timeLeft = "impulse fluss", channelCurrentMax = "kanal1 kanal2 kanal3 kanal4 kanal5 kanal6 kanal7 kanal8", engineState = "rpm" }
+-- beim Verbrenner kommt der Kraftstoff aus Impulszähler oder Durchfluss
+local GBRAUCHT = { fuelPct = "impulse fluss", fuelMl = "impulse fluss", fuelFlow = "fluss impulse", ecuBattery = "ecuV" }
 local function gesperrte(w, modus)                   -- Feld -> true: diese Suche fasst es nicht an
   local z = {}
   if modus ~= "menue" then for f in pairs(w.leerF or {}) do z[f] = true end end
   if modus ~= "fehlt" then return z end
   local ja = {}
   for id, d in pairs(w.D) do
-    if d.x == nil then for f in (BRAUCHT[id] or ""):gmatch("%w+") do ja[f] = true end end
+    if d.x == nil then for f in (w.gs and not w.tu and GBRAUCHT[id] or BRAUCHT[id] or ""):gmatch("%w+") do ja[f] = true end end
   end
   return setmetatable({}, { __index = function(_, f) return z[f] or not ja[f] end })
 end
@@ -277,7 +293,7 @@ return function(w)
       if da[k] == nil then da[k] = s end
     end
     local alle = {}
-    for _, l in ipairs(w.tu and { FOLGE, TFOLGE } or { FOLGE }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
+    for _, l in ipairs({ FOLGE, w.tu and TFOLGE or {}, w.gs and GALLE or {}, w.he and { "pid", "rate" } or {} }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
     for _, feld in ipairs(#J.S > 0 and alle or {}) do      -- ohne Sensorliste nichts leeren
       local q = c[feld]
       local kat = q ~= nil and rufe(q, "category") or nil
@@ -344,13 +360,47 @@ return function(w)
       end
     end
     if J.modus == "turb" then w.suchJob = nil return J.n end             -- nur die Turbine kam dazu: der Rest bleibt
+    local function nimm(feld, s) c[feld], s.vergeben, J.n = s.q, true, J.n + 1 end
+    if w.gs then
+      local l, zyl = {}, (w.L.equipment.gas or {}).cylinders or 5
+      local ecu = J.nach.adc3 or J.nach.adc4                             -- SportECU, Hornet: 0x0410 ist der Status, keine Temperatur
+      for k in pairs(ZYL) do
+        if not (k == "temp2" and ecu) then for _, s in ipairs(J.nach[k] or {}) do if not s.vergeben then l[#l + 1] = s end end end
+      end
+      table.sort(l, function(a, b)
+        if ZYL[a.key] ~= ZYL[b.key] then return ZYL[a.key] < ZYL[b.key] end
+        if (a.phys or 99) ~= (b.phys or 99) then return (a.phys or 99) < (b.phys or 99) end
+        return (a.id or 0) < (b.id or 0)
+      end)
+      for _, s in ipairs(J.S) do if not s.key and not s.vergeben and s.einheit == UNIT_CELSIUS and hat(s.name, { "cht", "zyl", "cyl" }) then l[#l + 1] = s end end
+      local n = 1
+      for i = 1, zyl do
+        local feld = "cht" .. i
+        if c[feld] == nil and not J.sperre[feld] and l[n] then nimm(feld, l[n]) n = n + 1 end
+      end
+      for _, feld in ipairs(GFOLGE) do
+        for _, key in ipairs(c[feld] == nil and not J.sperre[feld] and GRANG[feld] or {}) do
+          local beste = nil
+          for _, s in ipairs(J.nach[key] or {}) do if not s.vergeben and (beste == nil or vor(s, beste)) then beste = s end end
+          if beste then nimm(feld, beste) break end
+        end
+      end
+      for _, s in ipairs(c.impulse == nil and not J.sperre.impulse and J.S or {}) do if s.id == 0x5102 and not s.vergeben then nimm("impulse", s) break end end
+    end
+    for _, r in ipairs(w.gs and GNAMEN or w.he and HNAMEN or {}) do
+      for _, s in ipairs(c[r[1]] == nil and not J.sperre[r[1]] and J.S or {}) do
+        if not s.key and not s.vergeben and hat(s.name, r[2]) and not hat(s.name, r[3]) then nimm(r[1], s) break end
+      end
+    end
     for _, feld in ipairs(FOLGE) do
       if c[feld] == nil and not J.sperre[feld] then
         for _, key in ipairs(RANG[feld]) do
           local beste, anz = nil, 0
-          local physZ = feld == "zellen2" and c.zellen and rufe(c.zellen, "physId") or nil
+          local physZ = c.zellen and rufe(c.zellen, "physId") or nil
+          local phys2 = c.zellen2 and rufe(c.zellen2, "physId") or nil
           for _, s in ipairs(J.nach[key] or {}) do
-            if not s.vergeben and not (feld == "zellen2" and (c.zellen == nil or s.phys == physZ)) then
+            if not s.vergeben and not (feld == "zellen2" and (c.zellen == nil or s.phys == physZ))
+              and not (feld == "zellen3" and (c.zellen2 == nil or s.phys == physZ or s.phys == phys2)) and not (feld == "rx2" and c.vfr == nil) and not (feld == "rssiX" and c.rssi == nil) then
               anz = anz + 1
               if beste == nil or vor(s, beste) then beste = s end
             end

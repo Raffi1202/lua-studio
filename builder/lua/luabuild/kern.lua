@@ -4,6 +4,13 @@
 local K = {}
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local Z, WERTE, ALARM, TURB, FLUG
+-- Rechenteile je Modellart: Datei, Feld des Moduls, Feld seines Zustands. Geladen nur, wenn das Layout sie braucht.
+local TEILE = { { "segler.lua", "SEGL", "sg" }, { "dlg.lua", "DLG", "dl" }, { "heli.lua", "HELI", "he" }, { "gas.lua", "GAS", "gs" } }
+local TEIL = {}
+local WANN = { ["segler.lua"] = { "glider", "altitudeMax", "releaseHeight", "climbAverage", "thermalGain", "thermalTime", "phaseTime" },
+  ["dlg.lua"] = { "dlg", "launchHeight", "launchBest", "launches", "workingTime" }, ["heli.lua"] = { "", "governor", "armed", "pidProfile", "rateProfile" },
+  ["gas.lua"] = { "gas", "cylinder1", "cylinder2", "cylinder3", "cylinder4", "cylinder5", "cylinderMax", "cylinderDifference", "fuelUsed", "fuelPressure",
+    "timeLeft", "channelCurrentMax", "engineState", "ignition" } }
 local TEST = nil  -- TESTHAKEN: der Simulator-Ablauf ersetzt genau diese Zeile
 
 local DT = 0.2          -- s: Werte lesen
@@ -126,6 +133,13 @@ local function uebernehmen(w, L)
   TURB = e and (TURB or lade("turbine.lua")) or TURB
   w.TURB = e and TURB.braucht(L) and TURB or nil
   w.tu = w.TURB and (w.tu or TURB.neu()) or nil
+  for _, x in ipairs(TEILE) do
+    local ja = L.equipment[WANN[x[1]][1]] ~= nil
+    for i = 2, #WANN[x[1]] do ja = ja or L.values[WANN[x[1]][i]] ~= nil end
+    TEIL[x[1]] = ja and (TEIL[x[1]] or lade(x[1])) or TEIL[x[1]]
+    w[x[2]] = ja and TEIL[x[1]] or nil
+    w[x[3]] = ja and (w[x[3]] or TEIL[x[1]].neu()) or nil
+  end
   local altFl = w.fl                               -- hält die Liste fest, bis die neue Gestaltung sie wieder nimmt
   w.fl = nil
   for _, s in ipairs(L.pages) do for _, t in ipairs(s.tiles) do if t.cols then w.flug = true end end end
@@ -264,7 +278,9 @@ end
 
 -- ===== Leben des Widgets =====
 local GELOESCHT = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
-  "rxvfr", "zellen2", "bec2", "rxNr", "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas" }
+  "rxvfr", "zellen2", "bec2", "rxNr", "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",
+  "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7",
+  "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX" }
 local function dreckig(w)
   w.dateiOffen = true
   if model and model.dirty then pcall(model.dirty) end
@@ -362,6 +378,15 @@ local function speichern(w, now)
   w.tDatei = now + (gut and 2 or 10)
 end
 
+-- Zustand von Segler und Verbrenner: der schwerste Alarm, den das Layout gerade meldet
+local function zustaende(w)
+  local g = w.D.gliderState
+  if not (g or w.D.engineState) then return end
+  local s = 0
+  for _, m in pairs(w.meld) do if m.s > 0 then s = max(s, m.s > #w.L.rules[m.id].warns and 2 or 1) end end
+  if g then g.x = not w.tele and 0 or s + 1 end
+  if w.gs then w.GAS.zustand(w, s) end
+end
 function K.wecke(w)
   local now = os.clock()
   if w.tL == nil then w.tL, w.tR = now - DT, now - DT end
@@ -392,7 +417,7 @@ function K.wecke(w)
     w.zeitU = (w.zeitU or now) + min(dt, 1)        -- Uhr für Entprellungen: eine Lücke zählt höchstens 1 s
     if now - (w.tRest or -10) >= 2 then w.tRest = now rest(w, now) end
     w.phase = nil
-    if w.L.screen.phase and w.qPhase then
+    if (w.L.screen.phase or w.sg or w.dl or w.D.flightPhase) and w.qPhase then
       local ok, t = pcall(w.qPhase.stringValue, w.qPhase)
       if ok and type(t) == "string" and t ~= "" then w.phase = t end
     end
@@ -400,6 +425,7 @@ function K.wecke(w)
     WERTE.lesen(w, w.zeitU, dt)
     if TEST and TEST.werte then TEST.werte(w, w.zeitU) end
     ALARM.alle(w, w.zeitU, Z)
+    zustaende(w)
     if w.hinweis then                              -- Ergebnis von «Sensoren anlegen», kurz in der Alarmleiste
       if now > w.hinweis.bis then w.hinweis = nil
       elseif w.meldung == nil then w.meldung = w.hinweis end
@@ -540,6 +566,16 @@ local function tun(w, e)
     frage(w, de and "Flug " .. n .. " löschen?" or "Delete flight " .. n .. "?", de and "Spätere Nummern rücken nach." or "Later numbers move up.", de and "Löschen" or "Delete", function()
       if FLUG.loeschen(w, e.flug) then dreckig(w) end
     end)
+  elseif e.t.reset == "starts" then
+    frage(w, de and "Starts auf 0?" or "Reset launches?", de and "Zahl der Starts und beste Wurfhöhe beginnen neu." or "Launch count and best height start over.", de and "Auf 0" or "Reset", function()
+      WERTE.zurueck(w, "starts") dreckig(w) hinweis(w, "Starts auf 0", "Launches reset", true)
+    end)
+  elseif e.t.reset == "time" then                  -- Arbeitszeit: starten sofort, beenden nur mit Frage
+    if not w.dl then return end
+    local function los() for x in pairs(ALLE) do if x.pfad == w.pfad and x.dl and x.dl ~= w.dl then x.dl.az = w.dl.az and { an = w.dl.az.an, rest = w.dl.az.rest, t0 = w.dl.az.t0, tT = w.dl.az.tT } end end end
+    if w.dl.az and w.dl.az.an then
+      frage(w, de and "Arbeitszeit beenden?" or "Stop working time?", de and "Die Zeit bleibt stehen." or "The time stops.", de and "Beenden" or "Stop", function() if w.dl.az.an then w.DLG.arbeitszeit(w, os.clock()) los() end end)
+    else w.DLG.arbeitszeit(w, os.clock()) los() end
   elseif e.t.reset == "tank" then
     local p = w.TURB and w.tu and w.TURB.stand(w)
     p = p and p < 95 and string.format("%d", floor(p + 0.5))
@@ -717,6 +753,7 @@ function K.menue(w)
         x.dauer.mahNull = x.mahHoch and floor(x.mahHoch + 0.5) or 0
         WERTE.neu(x)
         WERTE.ankerMit(x)
+        if x.dl then WERTE.zurueck(x, "starts") end
         dreckig(x)
       end end
     end,
@@ -749,6 +786,7 @@ function K.lies(w)
     w.nSens, w.sensL, w.tFehlt = nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     w.hStart, w.tTeleDa, w.boden, w.prozJetzt = nil, nil, nil, nil
+    w.sg, w.dl, w.he, w.gs = nil, nil, nil, nil
     WERTE.neu(w)
   end
 end

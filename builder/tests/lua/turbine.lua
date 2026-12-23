@@ -82,13 +82,13 @@ LISTE = angelegt x, n = los(w, 1) gleich(n, nil, "kein zweites Mal") gleich(#ang
 t = 0 lauf(5, 7) gleich(name(w, "tEgt"), "Xicoy EGT", "bleibt") gleich(w.cfg.tEgt:rawValue(), 610, "Wert von 0x0B im Sensor") los(w, 1) gleich(#angelegt, 7, "auch mit ECU keine Doppelten")
 LISTE, angelegt = {}, {} w = neu(JET) x, n = los(w, 2) gleich(n, 11, "JetCat ohne ECU")
 
--- Speicher: Format 1 (20 Sensoren, ohne Turbine) wird gelesen, danach als Format 2 geschrieben und gleich wieder gelesen
+-- Speicher: Format 1 (20 Sensoren, ohne Turbine) wird gelesen, danach als Format 3 geschrieben und gleich wieder gelesen
 local SP, lager, folge = dofile(ordner .. "/speicher.lua"), {}, {}
 io.open = function() return nil end
 model = { path = function() return "test.bin" end }
 storage = { read = function(n) local e = table.remove(folge, 1) assert(e and e[1] == n, "Reihenfolge: " .. n) return e[2] end, write = function(n, v) lager[#lager + 1] = { n, v } end }
 folge = { { "fmt", 1 } } for i = 1, 20 do folge[#folge + 1] = { "q" .. i, i == 6 and ecu[2] or 0 } end folge[#folge + 1] = { "ende", 4711 }
 w = {} assert(SP.lies(w), "schon eingerichtet") gleich(name(w, "rpm"), "RPM", "alter Sensor bleibt") gleich(w.cfg.tRpm, nil, "Turbine leer") gleich(w.turbDa, nil, "Turbine noch suchen")
-w.cfg.tEgt = ecu[3] SP.schreibe(w) gleich(lager[1][2], 2, "Format") folge = lager lager = {}
+w.cfg.tEgt = ecu[3] SP.schreibe(w) gleich(lager[1][2], 3, "Format") folge = lager lager = {}
 local w2 = {} SP.lies(w2) gleich(name(w2, "rpm"), "RPM", "nach dem Update") gleich(name(w2, "tEgt"), "Temp1", "Turbine gespeichert") gleich(#folge, 0, "alles gelesen")
 print("gut")

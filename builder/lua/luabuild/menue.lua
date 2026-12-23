@@ -9,7 +9,24 @@ local SENS = {
   tPumpe = { "Pumpe", "Pump" }, tStatus = { "Turbine Status", "Turbine status" }, tMl = { "Kraftstoff ml", "Fuel ml" }, tProz = { "Kraftstoff %", "Fuel %" },
   tFluss = { "Kraftstofffluss", "Fuel flow" }, tSchub = { "Schub", "Thrust" }, tStrom = { "ECU-Strom", "ECU current" }, tGas = { "Gas % (Xicoy)", "Throttle % (Xicoy)" },
   zellen2 = { "Zellen 2", "Cells 2" }, bec2 = { "Empfängerakku 2", "Receiver battery 2" }, rxNr = { "Aktiver Empfänger", "Active receiver" },
+  zellen3 = { "Zellen 3", "Cells 3" }, rx2 = { "VFR Empfänger 2", "VFR receiver 2" }, rssiX = { "RSSI Empfänger 2", "RSSI receiver 2" },
+  pid = { "PID-Profil", "PID profile" }, rate = { "Raten-Profil", "Rate profile" }, druck = { "Kraftstoffdruck", "Fuel pressure" }, ecuV = { "ECU-Akku", "ECU battery" },
+  impulse = { "Kraftstoff-Impulse", "Fuel pulses" }, fluss = { "Kraftstofffluss", "Fuel flow" },
 }
+for i = 1, 5 do SENS["cht" .. i] = { "Zylinder " .. i, "Cylinder " .. i } end
+for i = 1, 8 do SENS["kanal" .. i] = { "Kanalstrom " .. i, "Channel current " .. i } end
+-- Felder, die nur dastehen, wenn das Layout einen dieser Werte zeigt
+local NUR = { zellen3 = { "cell3Voltage", "pack3Voltage" }, rx2 = { "rx2SignalPct" }, rssiX = { "signal2Db" }, pid = { "pidProfile" }, rate = { "rateProfile" }, druck = { "fuelPressure" }, ecuV = { "ecuBattery" } }
+local function zeigt(w, k)
+  local n, D = tonumber(k:match("^cht(%d)$")), w.D
+  if n then return w.gs ~= nil and n <= ((w.L.equipment.gas or {}).cylinders or 5) and (D["cylinder" .. n] or D.cylinderMax or D.cylinderDifference) ~= nil end
+  if k:find("^kanal%d$") then return D.channelCurrentMax ~= nil end
+  if k == "impulse" or k == "fluss" then return w.gs ~= nil and (D.fuelPct or D.fuelMl or D.fuelFlow or D.fuelUsed or D.timeLeft) ~= nil end
+  if k == "ecuV" and (w.gs == nil or w.tu) then return false end
+  if NUR[k] == nil then return true end
+  for _, id in ipairs(NUR[k]) do if D[id] then return true end end
+  return false
+end
 -- a: { fertig, suchen, auf0, layout(id), hand(feld) }, liste: { { id, Name }, … }
 return function(w, F, liste, a)
   local c, de = w.cfg, w.de
@@ -51,7 +68,7 @@ return function(w, F, liste, a)
   for _, k in ipairs(F.SENS) do
     local s, turb = SENS[k], k:find("^t%u") ~= nil
     local p = turb and tp or p
-    if turb and not tp then goto weiter end
+    if turb and not tp or not zeigt(w, k) then goto weiter end
     form.addSourceField(form.addLine(de and s[1] or s[2], p), nil, function() return c[k] end, function(v)
       c[k] = F.istTelemetrie(v) and v or nil       -- nur Telemetrie; eine andere Quelle leert die Zeile
       a.hand(k)
@@ -83,6 +100,26 @@ return function(w, F, liste, a)
     form.addChoiceField(form.addLine(t("Drehzahl mal", "RPM times"), tp), nil, { { "1", 1 }, { "10", 10 }, { "100", 100 } }, function() return c.rpmMal or 1 end, function(v) c.rpmMal = v a.fertig() end)
   end
 
+  local function schalter(p, name, feld) form.addSourceField(form.addLine(name, p), nil, function() return c[feld] end, function(v) c[feld] = F.istQuelle(v) and v or nil a.fertig() end) end
+  local eg, ed = w.L and w.L.equipment.glider, w.L and w.L.equipment.dlg
+  local E = {}                                     -- Schalter von Segler, DLG und Verbrenner: nur, was das Modell braucht
+  if eg and ((eg.release or 1) <= 2) then E[#E + 1] = { t("Schleppkupplung offen bei", "Tow release open at"), "swAus" } end
+  if ed and ed.start == 2 then E[#E + 1] = { t("Start bei", "Launch at"), "swStart" } end
+  if ed and ed.throwEnd == 2 then E[#E + 1] = { t("Wurf läuft bei", "Throw active at"), "swWurf" } end
+  if ed and ed.land == 2 then E[#E + 1] = { t("Landung bei", "Landing at"), "swLand" } end
+  if w.gs and w.D.ignition then E[#E + 1] = { t("Choke bei", "Choke at"), "swChoke" } end
+  local tank = w.gs and not tp and zeigt(w, "impulse")
+  if #E > 0 or tank then
+    p = form.addExpansionPanel(eg and t("Segler", "Glider") or ed and t("Wurfgleiter", "DLG") or t("Verbrenner", "Gas engine"))
+    pcall(p.open, p, false)
+    for _, x in ipairs(E) do schalter(p, x[1], x[2]) end
+    if tank then
+      local f = form.addNumberField(form.addLine(t("Tankgrösse (0 = wie im Builder)", "Tank size (0 = as in Builder)"), p), nil, 0, 50000, function() return c.tank or 0 end, function(v) c.tank = v a.fertig() end)
+      if f then pcall(f.step, f, 50) pcall(f.suffix, f, " ml") pcall(f.default, f, 0) end
+      f = form.addNumberField(form.addLine(t("ml je Impuls (0 = 0,100)", "ml per pulse (0 = 0.100)"), p), nil, 0, 10000, function() return c.mlImp or 0 end, function(v) c.mlImp = v a.fertig() end)
+      if f then pcall(f.decimals, f, 3) pcall(f.suffix, f, " ml") pcall(f.default, f, 0) end
+    end
+  end
   p = form.addExpansionPanel(t("Akku und Motor dieses Modells", "Battery and motor of this model"))
   pcall(p.open, p, false)
   form.addChoiceField(form.addLine(t("Akkuart", "Battery type"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },

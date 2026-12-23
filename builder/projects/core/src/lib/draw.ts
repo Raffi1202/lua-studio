@@ -185,9 +185,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
 /** Wert mit Einheit; ohne Wert nur der Strich */
 function withUnit(before: string, d: ValueDef, y: number | null, language: Language): string { return y === null ? before + NO_VALUE : `${before}${formatValue(d, y, language)} ${unitText(d, language)}` }
 /** Beschriftung des Knopfs, wenn die Kachel keine Zahl zeigt: dann sagt er selbst, was er zurücksetzt */
-export const ONLY_TEXT = { mah: { de: 'mAh auf 0', en: 'Reset mAh' }, tank: { de: 'Tank voll', en: 'Tank full' } } as const
+export const ONLY_TEXT = { mah: { de: 'mAh auf 0', en: 'Reset mAh' }, tank: { de: 'Tank voll', en: 'Tank full' }, starts: { de: 'Starts auf 0', en: 'Reset launches' }, time: { de: 'Arbeitszeit', en: 'Working time' } } as const
 /** Beschriftung des Knopfs */
-export const RESET_TEXT = { mah: { de: 'Auf 0', en: 'Reset' }, tank: { de: 'Tank voll', en: 'Tank full' } } as const
+export const RESET_TEXT = { mah: { de: 'Auf 0', en: 'Reset' }, tank: { de: 'Tank voll', en: 'Tank full' }, starts: { de: 'Auf 0', en: 'Reset' }, time: { de: 'Start / Stopp', en: 'Start / stop' } } as const
 /** Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst. Zeilen bleiben so hoch, dass man sie antippen kann. */
 /** Flüge wie in den bestehenden Luas: links der gewählte Flug, rechts die Liste, unten die Knopfreihe. Gleich gerechnet in lua/luabuild/zeichnen.lua */
 function drawFlightPage(F: FontSet, C: Palette, i: DrawInput, w: number, h: number): DrawItem[] {

@@ -122,6 +122,8 @@ for (const [id, warn, alarm] of [['vfr24', einst('glider', 'vfr_w'), null], ['vf
   const v = values.find((x) => x.id === id); if (!v) throw new Error(id + ' fehlt')
   v.limits.glider = { below: true, warn, alarm, vibration: vibriert('glider') }
 }
+// Flugphase: die Namen kommen aus dem Modell. Der Builder zeigt die Phasen des Projekts, ohne eigene Liste diese Beispiele. Jedes Modell kennt Flugphasen.
+Object.assign(values.find((v) => v.id === 'flightPhase'), { sample: 2, models: [...new Set(Object.values(ART))], states: [['Start', 'Launch'], ['Thermik', 'Thermal'], ['Speed', 'Speed'], ['Landung', 'Landing']].map(([de, en], i) => ({ value: i + 1, name: { de, en }, color: 'rgb(46,204,113)' })) })
 // Neu im Lua Builder: Ethos-Sensor «RX» sagt, welcher Empfänger gerade Telemetrie sendet (0, 1, 2)
 values.splice(values.findLastIndex((v) => v.receiver) + 1, 0, { id: 'activeReceiver', name: { de: 'Aktiver Empfänger', en: 'Active receiver' }, unit: '', decimals: 0, sample: 0, models: Object.values(ART).filter((x, i, l) => l.indexOf(x) === i), receiver: true, ranges: {}, limits: {}, legacy: {}, sensor: { appId: 0xf101, subId: 1 }, states: [0, 1, 2].map((n) => ({ value: n, name: { de: `RX ${n + 1}`, en: `RX ${n + 1}` }, color: ['rgb(64,220,110)', 'rgb(92,184,255)', 'rgb(195,155,255)'][n] })) })
 // Neu im Lua Builder: Spannung des Senders. Der Bereich gilt für 2 Zellen; auf der Funke kommt er aus system.voltageRange()
@@ -153,7 +155,8 @@ const equipment = {
   jet: [{ id: 'turbine', name: t('Turbine / ECU', 'Turbine / ECU'), kind: 'choice', initial: 'maker:0', options: turbinen, legacy: { jet: 'hersteller' } },
     { id: 'turbines', name: t('Anzahl Turbinen', 'Number of turbines'), kind: 'choice', initial: '1', options: opt([['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']]), legacy: {} },
     wahl('ecuBatteryType', 'jet', 'ecu_art'), wahl('ecuCells', 'jet', 'ecu_zellen'), wahl('jetTank', 'jet', 'tank', { step: 100 })],
-  glider: [wahl('gliderKind', 'glider', 'modell'), wahl('releaseSource', 'glider', 'ak_quelle'), wahl('gliderCapacity', 'glider', 'kap', { step: 100, when: ['gliderKind', '2'] })],
+  glider: [wahl('gliderKind', 'glider', 'modell'), wahl('releaseSource', 'glider', 'ak_quelle'), wahl('gliderCapacity', 'glider', 'kap', { step: 100, when: ['gliderKind', '2'] }),
+    { id: 'rxPack', name: t('Empfängerakku', 'Receiver battery'), kind: 'choice', initial: '1:2', options: opt([['1:2', '2S LiPo'], ['2:2', '2S LiHV'], ['3:2', '2S LiFe'], ['4:2', '2S Li-Ion'], ['1:1', '1S LiPo'], ['5:4', '4 Zellen NiMH', '4 cells NiMH'], ['5:5', '5 Zellen NiMH', '5 cells NiMH']]), legacy: {} }],
   dlg: [wahl('launchDetection', 'dlg', 'start_art'), wahl('landingDetection', 'dlg', 'land_art'), wahl('launchEnd', 'dlg', 'wurf_ende'), wahl('launchPhase', 'dlg', 'wurf_phase', { when: ['launchEnd', '3'] }), wahl('task', 'dlg', 'aufgabe'), wahl('pokerTarget', 'dlg', 'poker_ziel', { step: 5 }),
     ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ ...wahl('phaseColor' + n, 'dlg', 'fp' + n, { name: t(`Phase ${n}: Farbe`, `Mode ${n}: colour`) }), compact: true })),
     ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ ...wahl('phaseVoice' + n, 'dlg', 'pa' + n, { name: t(`Phase ${n}: Ansage`, `Mode ${n}: voice`) }), compact: true }))],

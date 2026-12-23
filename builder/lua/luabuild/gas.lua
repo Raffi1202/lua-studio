@@ -1,0 +1,104 @@
+-- Lua Builder: Verbrenner. Übernommen aus Gas Engine ECU 1.15 und Carb 0.15 (kern.lua): Zylinder, Kraftstoff aus Impulszähler oder
+-- Durchfluss, Restzeit, Zündung, Zustand. Nur geladen bei einem Layout mit Verbrenner oder einem dieser Werte.
+local M = {}
+local floor, max, min = math.floor, math.max, math.min
+local LAEUFT = 300               -- U/min: ab hier läuft der Motor
+local MAX_SCHRITT, MAX_ML_S = 20, 10   -- ml: grösster glaubhafter Sprung des Zählers, dazu je Sekunde Lücke
+local REST_AB, RING_S = 30, 5    -- s: Restzeit erst nach so viel Motorlauf; Abstand der Messpunkte
+local LUECKE_S = 3
+function M.neu() return { pt = {}, pv = {}, vorl = 0 } end
+local function tank(w) return (w.cfg.tank or 0) > 0 and w.cfg.tank or (w.L.equipment.tank or 0) > 0 and w.L.equipment.tank or nil end
+-- Knopf «Tank voll». false, Grund: die Tankgrösse fehlt
+function M.voll(w)
+  if not tank(w) then return false, "groesse" end
+  local t = w.gs
+  t.ml, t.pt, t.pv, t.rest, w.dauer.gasMl, w.dateiOffen = 0, {}, {}, nil, 0, true
+  for _, id in ipairs({ "fuelMl", "fuelPct", "fuelUsed" }) do local e = w.D[id] if e then e.m, e.n, e.summe = {}, 0, 0 end end
+  return true
+end
+
+local function kraftstoff(w, t, now, dt, s, lauf)
+  local zu, imp, fs = nil, s("impulse"), s("fluss")
+  if t.impQ ~= w.cfg.impulse then t.impQ, t.imp, t.tImp, t.vorl = w.cfg.impulse, nil, nil, 0 end
+  if imp then
+    imp = floor(imp)
+    if t.imp then
+      local d, dz = imp - t.imp, now - t.tImp
+      if d < 0 then d = imp end                    -- Zähler neu gestartet
+      zu = d * ((w.cfg.mlImp or 0) > 0 and w.cfg.mlImp or 100) / 1000
+      if zu > MAX_SCHRITT + min(dz, 120) * MAX_ML_S then zu = 0 end
+      zu = max(0, zu - t.vorl)                     -- in der Lücke schon aus dem Durchfluss gezählt
+      if zu > 0 and dz > 1 then for i = 1, #t.pt do if t.pt[i] > t.tImp then t.pv[i] = t.pv[i] + zu * min(1, (t.pt[i] - t.tImp) / dz) end end end
+    end
+    t.imp, t.tImp, t.vorl = imp, now, 0
+  elseif fs and dt <= 5 then
+    zu = fs * dt / 60
+    t.vorl = t.vorl + zu
+  end
+  t.ml = t.ml or w.dauer.gasMl or 0
+  if zu and zu > 0 then t.ml = min(t.ml + zu, 1e6) end
+  if imp or fs then
+    if t.tQ and now - t.tQ > LUECKE_S and not imp then t.pt, t.pv, t.mittel, t.ring, t.rest = {}, {}, nil, nil, nil end
+    t.tQ = now
+  end
+  local gr = tank(w)
+  local rest = gr and max(0, gr - t.ml) or nil
+  local n = #t.pt
+  if n == 0 or now - t.pt[n] >= RING_S then        -- 13 Punkte = 60 s
+    if n == 13 then table.remove(t.pt, 1) table.remove(t.pv, 1) n = 12 end
+    n = n + 1
+    t.pt[n], t.pv[n] = now, t.ml
+    local spanne = now - t.pt[1]
+    t.mittel = spanne >= 20 and max(0, (t.ml - t.pv[1]) / spanne * 60) or nil
+    if n >= 3 then t.ring = max(0, (t.ml - t.pv[n - 2]) / (now - t.pt[n - 2]) * 60) end
+    t.rest = lauf and t.seit and now - t.seit >= REST_AB and rest and t.mittel and t.mittel > 0.5 and min(rest / t.mittel, 999) or nil
+  end
+  if not lauf then t.rest = nil end
+  local da = t.tQ ~= nil and now - t.tQ < LUECKE_S
+  if not da then t.rest = nil end
+  -- sichern: beim Abstellen und jede Minute
+  if floor(t.ml) ~= (w.dauer.gasMl or 0) and (t.liefVor and not lauf or now - (t.tSich or now) >= 60) then w.dauer.gasMl, w.dateiOffen, t.tSich = floor(t.ml), true, now end
+  t.tSich = t.tSich or now
+  return rest, rest and gr and rest / gr * 100 or nil, fs or (da and t.ring) or nil, t.tQ ~= nil and t.ml or nil
+end
+
+-- rpm = Drehzahl, motorAus = Schalter «Motor aus» (nil = keiner), choke. Rückgabe: läuft der Motor (nil = unbekannt), eben angelassen
+function M.lesen(w, now, dt, rpm, motorAus, choke, s, setze)
+  local t, lauf, start = w.gs, nil, nil
+  if w.tele and rpm then
+    lauf = rpm >= LAEUFT
+    if lauf and not t.lauf then t.seit = now end
+    if lauf and t.steht then start = true end      -- wieder angelassen: neuer Flug
+    t.steht = not lauf
+    t.lauf, t.tRpm = lauf, now
+  elseif t.tRpm and now - t.tRpm < LUECKE_S then lauf = t.lauf
+  elseif w.cfg.rpm then lauf, t.lauf = false, false end
+  local zyl, hi, lo = (w.L.equipment.gas or {}).cylinders or 5, nil, nil
+  for i = 1, 5 do
+    local x = i <= zyl and s("cht" .. i) or nil
+    setze("cylinder" .. i, x)
+    if x then hi, lo = max(hi or x, x), min(lo or x, x) end
+  end
+  setze("cylinderMax", hi) setze("cylinderDifference", hi and zyl > 1 and s("cht2") and hi - lo or nil)
+  local kmax = nil
+  for i = 1, 8 do local x = s("kanal" .. i) if x then kmax = max(kmax or x, x) end end
+  setze("channelCurrentMax", kmax) setze("fuelPressure", s("druck"))
+  local rest, proz, fluss, verbr = kraftstoff(w, t, now, dt, s, lauf)
+  setze("fuelUsed", verbr) setze("timeLeft", t.rest)
+  if not w.tu then setze("fuelMl", rest) setze("fuelPct", proz) setze("fuelFlow", fluss) setze("ecuBattery", s("ecuV")) end
+  setze("ignition", motorAus ~= nil and (motorAus and 0 or choke and 2 or 1) or nil)
+  t.liefVor = lauf
+  return lauf, start
+end
+-- Zustand des Motors, nach den Alarmen: 0 keine Daten, 2 läuft, 3 Warnung, 4 Alarm; steht er, «AUS»
+function M.zustand(w, stufe)
+  local d = w.D.engineState
+  if not d then return end
+  d.text = nil
+  if not w.tele then d.x = 0
+  elseif stufe >= 2 then d.x = 4
+  elseif stufe == 1 then d.x = 3
+  elseif w.gs.lauf then d.x = 2
+  else d.x, d.text = 0, w.de and "AUS" or "OFF" end
+end
+return M

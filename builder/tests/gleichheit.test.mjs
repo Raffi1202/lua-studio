@@ -52,13 +52,13 @@ test('Funke und Vorschau zeichnen dasselbe', { skip: !LUA && 'Lua 5.4 fehlt' }, 
       const rund = (x) => Math.round(x * 1000) / 1000 + 0.0001234, live = {}
       const ids = new Set([...p.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...K.partsOf(p, t.value, t.view)])), ...K.headerOf(p).flatMap((f) => (f ? [f.source] : []))])
       for (const id of ids) { const v0 = K.valueDef(id); if (!v0 || r() < 0.12) continue
-        const v = K.forModels(v0, p.models), [lo, hi] = K.rangeOf(v, p.models), x = v.states ? v.states[Math.floor(r() * v.states.length)].value : rund(lo + (hi - lo) * (r() * 1.2 - 0.1)), m = r() < 0.2 ? {} : { min: rund(lo), max: rund(hi), avg: rund((lo + hi) / 2) }
+        const v = K.withPhases(K.forModels(v0, p.models), p), [lo, hi] = K.rangeOf(v, p.models), x = v.states ? v.states[Math.floor(r() * v.states.length)].value : rund(lo + (hi - lo) * (r() * 1.2 - 0.1)), m = r() < 0.2 ? {} : { min: rund(lo), max: rund(hi), avg: rund((lo + hi) / 2) }
         live[id] = { x, m, liste: /^cylinder/.test(id) ? Array.from({ length: Number(p.equipment.cylinders ?? 2) }, () => rund(80 + r() * 100)) : /voltage/i.test(id) ? Array.from({ length: Math.floor(r() * 9) }, () => rund(3.2 + r())) : [], verlauf: Array.from({ length: Math.floor(r() * 45) }, () => rund(lo + (hi - lo) * r())) } }
       const colors = K.colorsOf(p), regel = (id) => K.alarmRule(p, id), phasen = K.phasesOf(p, language), meldung = r() < 0.6 ? { t: 'Zelle  3,31 V', c: farbe(r() < 0.5 ? colors.warn : colors.alarm) } : null, phase = phasen[Math.floor(r() * phasen.length)].name
       const basis = { layout: datei, fonts: d.fonts, w, h, de, live, name: 'Mein Modell W' }
       faelle.push({ ...basis, seite: 0, phase, meldung }); soll.push([`${n} Leisten ${d.id}`, bausteine(K.drawBars(L, { title: 'Mein Modell W', language, colors, fields: K.headerOf(p), models: p.models, page: 1, pages: p.pages.length, phases: phasen, rule: regel, live: (id) => live[id]?.x ?? null, now: { phase, alarm: meldung && { text: meldung.t, level: 'warn', color: '#' + meldung.c.toString(16).padStart(6, '0') } } }))])
       p.pages.forEach((s, si) => s.tiles.forEach((t, ti) => {
-        const v = K.valueDef(t.value), b = K.boxOf(L, t), q = live[t.value], cols = K.flightCols(p, t.cols), flights = t.view === 'list' && n % 3 ? K.sampleFlights(p, cols, (n * 7) % 30).map((e) => ({ ...e, v: e.v.map((x, k) => (k === n % 7 ? null : typeof x === 'number' ? rund(x) : x)) })) : []
+        const v = K.withPhases(K.valueDef(t.value), p), b = K.boxOf(L, t), q = live[t.value], cols = K.flightCols(p, t.cols), flights = t.view === 'list' && n % 3 ? K.sampleFlights(p, cols, (n * 7) % 30).map((e) => ({ ...e, v: e.v.map((x, k) => (k === n % 7 ? null : typeof x === 'number' ? rund(x) : x)) })) : []
         const liste = t.view === 'list' ? { fluege: flights.map((e) => ({ n: e.n, ...Object.fromEntries(cols.map((c, k) => [`${c.value}.${c.stat}`, e.v[k]])) })) } : undefined
         const shown = flights.length ? { from: n % 4 ? 0 : Math.min(3, flights.length - 1), pick: flights[n % flights.length].n, running: n % 2 ? flights[0].n : undefined } : {}
         if (liste) Object.assign(liste, { oben: shown.from ?? 0, wahl: flights.length ? (n % flights.length) + 1 : undefined, laeuft: shown.running ? 1 : undefined })
@@ -100,3 +100,9 @@ test('Turbinen-Sensoren entstehen von selbst, fehlende Sensoren werden laufend g
   const jet = (e) => funkeLayout(['jet'], ['turbineRpm', 'egt', 'fuelPct', 'ecuBattery', 'turbineState'], e)
   assert.equal(funke('anlegen', jet({}), funkeLayout(['electric'], ['rpm', 'current', 'packVoltage']), jet({ turbine: 'maker:2' }), jet({ turbine: 'maker:1' })), 'gut')
 })
+/** Alle Werte einer Modellart auf ihren fertigen Kacheln */
+const alleWerte = (m) => K.VALUES.filter((v) => v.models.includes(m)).map((v) => v.id).concat(m === 'heli' ? [] : ['flights'])
+for (const [fall, m, ausr] of [['segler', 'glider', {}], ['esegler', 'glider', { gliderKind: '2' }], ['dlg', 'dlg', { task: '2' }], ['gas', 'gas', { gasTank: 1000 }], ['heli', 'heli', {}]])
+  test(`Ganze Flüge auf der Funke: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('modelle', funkeLayout([m], alleWerte(m), ausr), fall), 'gut') })
+for (const [m, ausr] of [['electric', { batteries: '2' }], ['heli', {}], ['jet', {}], ['glider', { gliderKind: '2' }], ['dlg', {}], ['gas', { gasTank: 1000, cylinders: '5' }]])
+  test(`Jede fertige Kachel bekommt auf der Funke einen Wert: ${m}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('modelle', funkeLayout([m], alleWerte(m), ausr), 'alles'), 'gut') })

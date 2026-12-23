@@ -1,16 +1,18 @@
 -- Lua Builder: Einstellungen. Die Sensoren stehen im Widget-Speicher von Ethos (feste Reihenfolge, unabhängig vom Layout),
 -- alles andere in daten/<Modell>.txt: Layout, Zahlen, Schalter, Zähler. Aufbau wie in den anderen Luas (Speicher-Aufbau Linie).
 local M = {}
-local FORMAT = 2
+local FORMAT = 3
 -- Reihenfolge der Sensoren im Speicher. Neue kommen ans Ende, dann FORMAT erhöhen und die alte Anzahl hier behalten.
 M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
   "rxvfr", "zellen2", "bec2", "rxNr",
-  "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas" }   -- FORMAT 2: Turbine
-local ANZAHL = { [1] = 20, [2] = 32 }
-M.KANAL = { "swMotor", "gas" }
+  "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",                                                                                 -- FORMAT 2: Turbine
+  "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7",
+  "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX" }   -- FORMAT 3: Verbrenner, Heli, dritter Akku, zweiter Empfänger
+local ANZAHL = { [1] = 20, [2] = 32, [3] = 54 }
+M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
 M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
-  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 } }
+  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 } }
 
 local function istQuelle(v)
   local t = type(v)
@@ -120,7 +122,7 @@ function M.lies(w)
     for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
     local a = tonumber(Z.auto or "")
     if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
-    for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz" }) do
+    for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl" }) do
       local x = tonumber(Z["d_" .. k] or "")
       if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
     end

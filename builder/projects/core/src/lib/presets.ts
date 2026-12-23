@@ -29,18 +29,20 @@ const P: Readonly<Record<string, readonly [Topic, ViewKind, Stat?]>> = {
   signalDb: ['link', 'number', 'min'], signal2Db: ['link', 'number', 'min'], rssi24: ['link', 'number', 'min'], rssi900: ['link', 'number', 'min'], activeReceiver: ['link', 'status'],
   radioVoltage: ['supply', 'battery'], rxBatteryPct: ['supply', 'battery'], rxBattery: ['supply', 'number', 'min'], rxBattery2: ['supply', 'number', 'min'], bec: ['supply', 'number', 'min'], ecuBattery: ['supply', 'number', 'min'], ecuCurrent: ['supply', 'number', 'max'], channelCurrentMax: ['supply', 'number'],
   flightTime: ['time', 'number'], engineTime: ['time', 'number'], workingTime: ['time', 'number'], thermalTime: ['time', 'number'], phaseTime: ['time', 'number'], flights: ['time', 'number'], launches: ['time', 'number'], turbineRuns: ['time', 'number'],
-  motorState: ['state', 'status'], turbineState: ['state', 'status'], engineState: ['state', 'status'], ignition: ['state', 'status'], governor: ['state', 'status'], armed: ['state', 'status'], gliderState: ['state', 'status'], flightPhase: ['state', 'number'], pidProfile: ['state', 'number'], rateProfile: ['state', 'number'],
+  motorState: ['state', 'status'], turbineState: ['state', 'status'], engineState: ['state', 'status'], ignition: ['state', 'status'], governor: ['state', 'status'], armed: ['state', 'status'], gliderState: ['state', 'status'], flightPhase: ['state', 'status'], pidProfile: ['state', 'number'], rateProfile: ['state', 'number'],
 }
 const ORDER = Object.keys(P)
 export function presetOf(id: string): Preset { const [topic, view, stat] = P[id] ?? ['state', 'number']; return { topic, view, stats: stat ? [stat] : [] } }
 /** Weitere fertige Kacheln desselben Werts */
 const MORE: Readonly<Record<string, readonly (readonly [ViewKind, Stat?])[]>> = {
   batteryPct: [['segments'], ['ring']], packVoltage: [['cells', 'min']], pack2Voltage: [['cells', 'min']], fuelPct: [['ring']], cylinderMax: [['ring', 'max']], linkQuality: [['ring', 'min']], signalPct: [['link']], usedMah: [['button']], fuelMl: [['button']], flights: [['list']],
+  altitude: [['curve']], vario: [['curve']], climbAverage: [['curve']], rpm: [['number', 'max']], current: [['curve', 'max']], speed: [['ring', 'max']], egt: [['number', 'max']], turbineRpm: [['number', 'max']],
+  timeLeft: [['ring']], launches: [['button']], workingTime: [['ring'], ['button']], rxBatteryPct: [['segments']], rxBattery: [['curve', 'min']],
 }
 /** Alle fertigen Kacheln eines Werts, der Vorschlag zuerst */
 export function presetsOf(id: string): Preset[] { const p = presetOf(id); return [p, ...(MORE[id] ?? []).map(([view, stat]): Preset => ({ topic: p.topic, view, stats: stat ? [stat] : [] }))] }
-/** Knöpfe als eigene Kachel, ohne Zahl und Titel: Verbrauch auf 0, Tank voll */
-const BUTTONS = ['usedMah', 'fuelPct']
+/** Knöpfe als eigene Kachel, ohne Zahl und Titel: Verbrauch auf 0, Tank voll, Starts auf 0, F3K-Arbeitszeit */
+const BUTTONS = ['usedMah', 'fuelPct', 'launches', 'workingTime']
 export const BUTTON_TOPIC: LocalText = { de: 'Knöpfe', en: 'Buttons' }
 export function buttonPresets(values: readonly ValueDef[]): readonly { readonly value: string; readonly preset: Preset; readonly name: LocalText }[] {
   return BUTTONS.filter((id) => values.some((v) => v.id === id)).map((value) => ({ value, name: ONLY_TEXT[resetOf(value)!], preset: { topic: presetOf(value).topic, view: 'button', stats: [], off: ['value'], hideTitle: true } }))

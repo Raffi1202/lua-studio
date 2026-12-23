@@ -2564,16 +2564,55 @@ export const VALUES: readonly ValueDef[] = [
   },
   "unit": "",
   "decimals": 0,
-  "sample": 1,
+  "sample": 2,
   "models": [
-   "dlg"
+   "electric",
+   "heli",
+   "jet",
+   "glider",
+   "dlg",
+   "gas"
   ],
   "receiver": false,
   "ranges": {},
   "limits": {},
   "legacy": {
    "dlg": "flight_phase"
-  }
+  },
+  "states": [
+   {
+    "value": 1,
+    "name": {
+     "de": "Start",
+     "en": "Launch"
+    },
+    "color": "rgb(46,204,113)"
+   },
+   {
+    "value": 2,
+    "name": {
+     "de": "Thermik",
+     "en": "Thermal"
+    },
+    "color": "rgb(46,204,113)"
+   },
+   {
+    "value": 3,
+    "name": {
+     "de": "Speed",
+     "en": "Speed"
+    },
+    "color": "rgb(46,204,113)"
+   },
+   {
+    "value": 4,
+    "name": {
+     "de": "Landung",
+     "en": "Landing"
+    },
+    "color": "rgb(46,204,113)"
+   }
+  ]
  },
  {
   "id": "workingTime",
@@ -3576,6 +3615,67 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
     "gliderKind",
     "2"
    ]
+  },
+  {
+   "id": "rxPack",
+   "name": {
+    "de": "Empfängerakku",
+    "en": "Receiver battery"
+   },
+   "kind": "choice",
+   "initial": "1:2",
+   "options": [
+    {
+     "value": "1:2",
+     "name": {
+      "de": "2S LiPo",
+      "en": "2S LiPo"
+     }
+    },
+    {
+     "value": "2:2",
+     "name": {
+      "de": "2S LiHV",
+      "en": "2S LiHV"
+     }
+    },
+    {
+     "value": "3:2",
+     "name": {
+      "de": "2S LiFe",
+      "en": "2S LiFe"
+     }
+    },
+    {
+     "value": "4:2",
+     "name": {
+      "de": "2S Li-Ion",
+      "en": "2S Li-Ion"
+     }
+    },
+    {
+     "value": "1:1",
+     "name": {
+      "de": "1S LiPo",
+      "en": "1S LiPo"
+     }
+    },
+    {
+     "value": "5:4",
+     "name": {
+      "de": "4 Zellen NiMH",
+      "en": "4 cells NiMH"
+     }
+    },
+    {
+     "value": "5:5",
+     "name": {
+      "de": "5 Zellen NiMH",
+      "en": "5 cells NiMH"
+     }
+    }
+   ],
+   "legacy": {}
   }
  ],
  "dlg": [

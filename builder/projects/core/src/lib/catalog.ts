@@ -147,10 +147,11 @@ export function tileName(value: ValueDef, view: ViewKind): LocalText { return vi
 
 /** Darstellungen, die zu einem Wert passen; die erste ist der Vorschlag */
 export function viewsFor(value: ValueDef): ViewKind[] { return [...measuredViews(value), ...(resetOf(value.id) ? ['button' as const] : value.id === 'flights' ? ['list' as const] : [])] }
-/** Was der Knopf dieser Kachel auf der Funke zurücksetzt: die verbrauchten mAh oder den Tank */
-export function resetOf(value: string): 'mah' | 'tank' | null { return value === 'usedMah' || value === 'usedPct' ? 'mah' : value === 'fuelPct' || value === 'fuelMl' ? 'tank' : null }
+/** Was der Knopf dieser Kachel auf der Funke tut: verbrauchte mAh, Tank oder Starts zurücksetzen, die F3K-Arbeitszeit starten */
+export function resetOf(value: string): ResetKind | null { return value === 'usedMah' || value === 'usedPct' ? 'mah' : value === 'fuelPct' || value === 'fuelMl' ? 'tank' : value === 'launches' || value === 'launchBest' ? 'starts' : value === 'workingTime' ? 'time' : null }
+export type ResetKind = 'mah' | 'tank' | 'starts' | 'time'
 /** Zähler und Nummern: nur die Zahl. Füllstand, Verlauf, Min/Max und Alarm sagen dort nichts aus */
-const COUNTS = ['flights', 'launches', 'turbineRuns', 'pidProfile', 'rateProfile', 'flightPhase']
+const COUNTS = ['flights', 'launches', 'turbineRuns', 'pidProfile', 'rateProfile']
 /** Festgehaltene Höhen: ein Wert je Start oder Flug, kein Verlauf */
 const HELD = ['altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest']
 /** Läuft im Flug nur in eine Richtung: Min und Max wären bloss Anfang und jetzt, der Verlauf eine Gerade */

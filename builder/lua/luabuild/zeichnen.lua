@@ -475,8 +475,8 @@ end
 local STAT = { min = "Min", max = "Max", avg = "Ø" }
 local NICHTS = {}
 local EIGEN = { number = true, ring = true, bar = true, curve = true, status = true, button = true, list = true }
-local KNOPF1 = { mah = { "mAh auf 0", "Reset mAh" }, tank = { "Tank voll", "Tank full" } }   -- ohne Zahl
-local KNOPF = { mah = { "Auf 0", "Reset" }, tank = { "Tank voll", "Tank full" } }
+local KNOPF1 = { mah = { "mAh auf 0", "Reset mAh" }, tank = { "Tank voll", "Tank full" }, starts = { "Starts auf 0", "Reset launches" }, time = { "Arbeitszeit", "Working time" } }   -- ohne Zahl
+local KNOPF = { mah = { "Auf 0", "Reset" }, tank = { "Tank voll", "Tank full" }, starts = { "Auf 0", "Reset" }, time = { "Start / Stopp", "Start / stop" } }
 -- Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst (d.fluege), ab d.oben + 1
 local function gemerkt(F0)                          -- jede Breite nur einmal messen
   local B = { {}, {}, {}, {}, {}, {}, {} }
@@ -759,7 +759,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   if art == "status" then
     local st
     for _, s in ipairs(v.st or NICHTS) do if s[1] == x then st = s end end
-    text(P, F, w / 2, titel > 0 and (h + titel + 4) / 2 or h / 2, d and d.text or st and (de and st[2] or st[3]) or KEIN, h * 0.34, st and lesbar(st[4], C.tile) or C.label, 1, w - 30)
+    text(P, F, w / 2, titel > 0 and (h + titel + 4) / 2 or h / 2, d and d.text or st and (de and st[2] or st[3]) or KEIN, h * 0.34, st and lesbar(st[4], C.tile) or d and d.farbe and lesbar(d.farbe, C.tile) or C.label, 1, w - 30)
   elseif art == "curve" then
     local H = d.verlauf or NICHTS
     if #H > 1 then

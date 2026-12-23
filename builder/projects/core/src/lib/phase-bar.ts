@@ -1,6 +1,7 @@
 import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, overlaps, phaseLetters, screenLayout, screenOf, type BarId } from './screen'
+import { colorsOf } from './colors'
 import { SIM_PHASES } from './simulate'
-import type { Area, FlightPhase, Language, PhaseBar, Project, Screen, Span } from './types'
+import type { Area, FlightPhase, Language, PhaseBar, Project, Screen, Span, ValueDef } from './types'
 
 /*
  * Die Flugphasenleiste liegt im selben Raster wie die Kacheln, auf allen Seiten gleich. Ist an der gewünschten Stelle
@@ -98,6 +99,12 @@ export function replaceTiles(project: Project, change: (p: Project) => Project):
 export const PHASES_MAX = 20, PHASE_NAME = 24
 /** Flugphasen mit ihren Farben; ohne eigene Liste die Beispiele */
 export function phasesOf(project: Pick<Project, 'phases'> | null | undefined, language: Language): readonly FlightPhase[] { return project?.phases ?? SIM_PHASES.map((p) => ({ name: p[language] })) }
+/** Die Flugphase zeigt als Kachel die Phasen des Projekts in ihren Farben, wie die Leiste */
+export function withPhases(value: ValueDef, project: Pick<Project, 'phases' | 'colors'> | null | undefined): ValueDef {
+  if (value.id !== 'flightPhase') return value
+  const de = phasesOf(project, 'de'), en = phasesOf(project, 'en'), ok = colorsOf(project).ok
+  return { ...value, sample: Math.min(value.sample, de.length), states: de.map((p, i) => ({ value: i + 1, name: { de: p.name, en: en[i].name }, color: p.color ?? ok })) }
+}
 export function setPhases(project: Project, phases: readonly FlightPhase[]): Project { return { ...project, phases: phases.slice(0, PHASES_MAX) } }
 /** null-sichere Prüfung der gespeicherten Liste; ohne brauchbaren Eintrag gelten wieder die Beispiele */
 export function readPhases(data: unknown): FlightPhase[] | undefined {

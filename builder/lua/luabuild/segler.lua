@@ -1,0 +1,127 @@
+-- Lua Builder: Segler. Übernommen aus Glider 0.10 (kern.lua): Flug über die Höhe erkennen, Ausklinkhöhe, höchste Höhe, Steigen
+-- über 20 s, Thermik, Zeit in der Flugphase. Nur geladen, wenn das Layout einen dieser Werte zeigt oder das Modell ein Segler ist.
+local M = {}
+local floor, max, abs = math.floor, math.max, math.abs
+local START_H, END_H = 10, 5     -- m: ab dieser Höhe beginnt der Flug, darunter und ruhig endet er
+local RUHIG_S = 10               -- s: so lange ruhig am Boden
+local SINK_S = 3                 -- s: so lange gesunken, dann war der höchste Punkt die Ausklinkhöhe (Hand, Winde)
+local LUECKE_S = 3               -- s: kurzer Aussetzer, alles bleibt stehen
+local STILL_S, STILL_M, STILL_SINK, STILL_AB = 20, 5, 15, 45   -- Kupplung nur am Boden bewegt: so wird trotzdem der höchste Punkt genommen
+local TH_AB, TH_S, TH_AUS, TH_DELLE = 1.0, 3, 10, 2            -- Thermik: ab m/s, so viele s; Ende nach s unter der halben Schwelle; Delle
+
+function M.neu() return { ring = {}, thT = 0, thU = 0 } end
+
+-- Ausklinkhöhe; art: 1 Schleppkupplung, 2 Motor aus, 3 höchster Punkt. In der Datei als Höhe + 1, damit sie einen Neustart im Flug
+-- übersteht; 0 = kein Flug offen.
+local function ausgeklinkt(w, f, h, art, fest, still)
+  if h == nil then return end
+  f.ak, f.art, f.fest, f.still = h, art, fest, still or nil
+  w.dauer.ak, w.dateiOffen = max(0, floor(h + 0.5)) + 1, true
+end
+
+local function thermik(t, vs, h, laeuft, now, dt)
+  local th = t.th
+  local an = th ~= nil and th.an
+  if vs and not laeuft and vs >= TH_AB then
+    if t.kand == nil and not an then t.kand = { h, now } end
+    t.thT, t.thU = t.thT + dt, 0
+  else
+    t.thU = t.thU + dt
+    if laeuft or vs == nil or vs < 0 or t.thU >= TH_DELLE then t.thT, t.kand = 0, nil end
+  end
+  if not an and t.kand and t.thT >= TH_S then
+    th = { an = true, h0 = t.kand[1] or h, t0 = t.kand[2], sink = 0 }
+    t.th, t.kand = th, nil
+  end
+  if th and th.an then
+    if h and th.h0 == nil then th.h0, th.t0 = h, now end
+    if h then                                      -- der Gewinn ist der höchste Stand, nie negativ
+      local g = h - th.h0
+      if th.gew == nil then th.gew, th.dauer = max(0, g), g > 0 and now - th.t0 or 0
+      elseif g > th.gew then th.gew, th.dauer = g, now - th.t0 end
+    end
+    if vs and vs >= TH_AB then th.sink = 0 elseif vs == nil or vs < TH_AB * 0.5 then th.sink = th.sink + dt end
+    if laeuft or th.sink >= TH_AUS then th.an = false end
+  end
+end
+
+-- h = Höhe über dem Start, vs = Steigen, motor = läuft er (nil = keiner), kupplung = ausgeklinkt (nil = kein Schalter), zeit = Flugzeit
+-- bisher. Rückgabe: fliegt es, und bei der Landung die Flugzeit bis zum Aufsetzen.
+function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
+  local t, e = w.sg, w.L.equipment.glider or {}
+  local quelle, laeuft, ende = e.release or 1, motor == true, nil
+  dt = math.min(dt, 1)
+  if h and h < START_H then t.boden = true end     -- vom Boden an dabei, nicht erst im Flug eingeschaltet
+  local kommt = w.tele and h ~= nil
+  if kommt then t.tDa = now end
+  local luecke = not kommt and t.tDa ~= nil and now - t.tDa < LUECKE_S
+  if kupplung ~= nil then
+    if t.kAlt ~= nil and t.kAlt ~= kupplung then t.bewegt = true end
+    t.kAlt = kupplung
+  end
+  local f = t.f
+  if f == nil and w.tele and h and h > START_H then
+    f = { hmax = h, peak = h, t = 0, unterT = 0, sinkS = 0, sinkT = 0, ruhig = 0, mot = 0, ph = {}, art = 0 }
+    if not t.boden then                            -- Funke im Flug neu gestartet
+      f.mitten = true
+      if (w.dauer.ak or 0) > 0 then f.ak, f.art, f.fest = w.dauer.ak - 1, 1, true end
+    elseif (w.dauer.ak or 0) > 0 then w.dauer.ak, w.dateiOffen = 0, true end
+    t.f, t.letzt, t.th, t.kand, t.thT = f, f, nil, nil, 0
+    t.kVor, t.mVor = kupplung, motor
+    t.neu = true
+  end
+  if f and w.tele then
+    f.t = f.t + dt
+    if laeuft then f.mot, f.lief = f.mot + dt, true end
+    if w.phase then f.ph[w.phase] = (f.ph[w.phase] or 0) + dt end
+    f.phase = w.phase
+    if not luecke and h then
+      if h > f.hmax then f.hmax = h end
+      if kupplung and t.kVor == false and quelle <= 2 and f.art ~= 1 then ausgeklinkt(w, f, h, 1, true) end
+      if t.mVor and motor == false and (quelle == 1 or quelle == 3) and not f.fest then ausgeklinkt(w, f, h, 2, true) end
+      local hoch = not f.mitten and ((quelle == 4 and not f.fest) or (quelle == 1 and not f.lief and (f.art == 0 or f.still)))
+      if hoch then
+        if h > f.peak then f.peak, f.unterT, f.sinkS, f.peakT = h, 0, 0, f.t else f.unterT = f.unterT + dt end
+        local sinkt = (vs ~= nil and vs < -0.3) or (vs == nil and h < f.peak - 1)
+        if sinkt then f.sinkS = f.sinkS + dt end
+        f.sinkT = sinkt and f.sinkT + dt or 0
+        if f.sinkT >= SINK_S and not (f.still and f.ak == f.peak) then
+          -- noch eingeklinkt und die Kupplung wird benutzt: Sinken im Schlepp, nur merken
+          ausgeklinkt(w, f, f.peak, 3, quelle == 4, quelle == 1 and kupplung == false and t.bewegt)
+        elseif f.still and f.unterT >= STILL_S and h <= f.peak - STILL_M and f.sinkS >= STILL_SINK and (f.peakT or 1e9) <= STILL_AB then
+          ausgeklinkt(w, f, f.peak, 3, false)
+        end
+      end
+      thermik(t, vs, h, laeuft, now, dt)
+      if h < END_H and (vs == nil or abs(vs) < 0.5) and not laeuft then
+        if f.ruhig == 0 then f.zeitB = zeit end
+        f.ruhig = f.ruhig + dt
+      else f.ruhig = 0 end
+      f.unten = h < END_H and not laeuft
+      if f.ruhig >= RUHIG_S then
+        ende = f.zeitB
+        t.f, t.bewegt = nil, nil
+        w.dauer.ak, w.dateiOffen = 0, true
+        if t.th then t.th.an = false end
+      end
+    end
+  end
+  if not luecke then t.kVor, t.mVor = kupplung, motor end
+  if now - (t.tRing or -10) >= 1 then
+    t.tRing = now
+    local r, s, n = t.ring, 0, 0
+    r[#r + 1] = w.tele and vs or false
+    if #r > 20 then table.remove(r, 1) end
+    for _, x in ipairs(r) do if x then s, n = s + x, n + 1 end end
+    t.mittel = n > 0 and s / n or nil
+  end
+  local l = t.letzt                                -- nach der Landung bleiben die Werte bis zum nächsten Flug stehen
+  setze("altitudeMax", l and l.hmax) setze("releaseHeight", l and l.ak) setze("climbAverage", w.tele and t.mittel or nil)
+  setze("thermalGain", t.th and t.th.gew) setze("thermalTime", t.th and t.th.dauer)
+  setze("phaseTime", l and l.phase and l.ph[l.phase] or nil)
+  local neu = t.neu
+  t.neu = nil
+  return t.f ~= nil, ende, neu, l and l.mot
+end
+
+return M

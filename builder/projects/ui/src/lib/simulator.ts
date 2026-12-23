@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, outpu
 import { CdkTrapFocus } from '@angular/cdk/a11y'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe, TranslateService } from '@ngx-translate/core'
-import { DISPLAYS, crowded, fontsOf, phasesOf, placeOf, sampleOf, alarmRule, cellCount, cellSlots, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type SimAlarm, type Stat } from '@lua-builder/core'
+import { DISPLAYS, crowded, fontsOf, phasesOf, withPhases, placeOf, sampleOf, alarmRule, cellCount, cellSlots, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type SimAlarm, type Stat } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ScreenBars } from './screen-bars'
 import { TileView, type LiveValue } from './tile-view'
@@ -30,7 +30,7 @@ const STEP = 0.25, HISTORY = 120
     </div></div>
     <div class="bar"><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Prev' | translate" [disabled]="project().pages.length < 2" (click)="turn(-1)">◀</button><b>{{ 'LuaBuilder.Build.Page' | translate }} {{ index() + 1 }} / {{ project().pages.length }}</b><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Next' | translate" [disabled]="project().pages.length < 2" (click)="turn(1)">▶</button>
       <button type="button" class="chip" (click)="running.set(!running())">{{ (running() ? 'LuaBuilder.Sim.Pause' : 'LuaBuilder.Sim.Run') | translate }}</button><button type="button" class="chip" (click)="restart()">{{ 'LuaBuilder.Sim.Restart' | translate }}</button>
-      @if (screen().phase) { <button type="button" class="chip" (click)="phase.set(phase() + 1)">{{ 'LuaBuilder.Sim.Phase' | translate }}</button> }</div>
+      @if (screen().phase || values().includes('flightPhase')) { <button type="button" class="chip" (click)="phase.set(phase() + 1)">{{ 'LuaBuilder.Sim.Phase' | translate }}</button> }</div>
     <div class="bar">@if (alarms().length) { <label>{{ 'LuaBuilder.Sim.Alarm' | translate }} <select class="sel" (change)="fire($any($event.target).value)"><option value="">{{ 'LuaBuilder.Sim.None' | translate }}</option>@for (a of alarms(); track $index) { <option [value]="$index">{{ name(a) }} · {{ (a.level === 'warn' ? 'LuaBuilder.Alarms.More' : 'LuaBuilder.Alarms.Alarm') | translate }} {{ limit(a) }}</option> }</select></label>
         @if (kinds(); as k) { <span>{{ 'LuaBuilder.Sim.Also' | translate }}: @for (x of k; track x; let last = $last) { {{ 'LuaBuilder.' + x | translate }}{{ last ? '' : ', ' }} }</span> } } @else { <span>{{ 'LuaBuilder.Sim.NoAlarms' | translate }}</span> }
       <label class="push">{{ 'LuaBuilder.Sim.Display' | translate }} <select class="sel" (change)="displayId.set($any($event.target).value)">@for (d of displays(); track d.id) { <option [value]="d.id" [selected]="d.id === display().id">{{ size(d.id) }} · {{ d.radios }}</option> }</select></label>
@@ -58,7 +58,7 @@ export class Simulator {
   protected readonly display = computed(() => this.displays().find((d) => d.id === this.displayId()) ?? this.displays()[0])
   protected readonly layout = computed(() => screenLayout(this.screen(), this.display()[this.screen().size], fontsOf(this.display().fonts)))
   protected readonly alarms = computed(() => simAlarms(this.project()))
-  private readonly values = computed(() => [...new Set([...this.project().pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(this.project(), t.value, t.view)])), ...this.alarms().map((a) => a.value), ...headerOf(this.project()).flatMap((f) => (f ? [f.source] : []))])])
+  protected readonly values = computed(() => [...new Set([...this.project().pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(this.project(), t.value, t.view)])), ...this.alarms().map((a) => a.value), ...headerOf(this.project()).flatMap((f) => (f ? [f.source] : []))])])
   private time = 0
   private readonly sums = new Map<string, { min: number; max: number; sum: number; n: number }>()
   private readonly past = new Map<string, number[]>()
@@ -82,7 +82,7 @@ export class Simulator {
     const drawn = (now: BarsNow) => drawBars(L, { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, page: this.index() + 1, pages: p.pages.length, now })
     const small = (now: BarsNow, bar?: { readonly y: number; readonly h: number }) => crowded(drawn(now).filter((i) => i.t === 'text' && (bar ? i.y > bar.y && i.y < bar.y + bar.h : i.y < L.header.h)), L.w, L.h)
     const bars = [...(small({}) ? [named('Header.Title')] : []), ...(this.alarms().some((a) => small({ alarm: { level: a.level, text: this.message(a, a.at) } }, L.alarm)) ? [named('View.alarm')] : []), ...(L.phase && phasesOf(p, l).some((x) => small({ phase: x.name }, L.phase)) ? [named('View.phase')] : [])]
-    return [...bars, ...this.page().tiles.flatMap((t) => { const v = valueDef(t.value), b = placeOf(L, t); return v && crowded(drawTile({ fonts: L.fonts, value: v, view: t.view, w: b.w, h: b.h, x: sampleOf(p, v), models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, rows: t.rows, off: t.off, cells: cellCount(p, v.id), slots: cellSlots(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id, x: sampleOf(p, valueDef(id)!) })) }), b.w, b.h) ? [t.title || v.name[l]] : [] })]
+    return [...bars, ...this.page().tiles.flatMap((t) => { const def = valueDef(t.value), v = def && withPhases(def, p), b = placeOf(L, t); return v && crowded(drawTile({ fonts: L.fonts, value: v, view: t.view, w: b.w, h: b.h, x: sampleOf(p, v), models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, rows: t.rows, off: t.off, cells: cellCount(p, v.id), slots: cellSlots(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id, x: sampleOf(p, valueDef(id)!) })) }), b.w, b.h) ? [t.title || v.name[l]] : [] })]
   })
 
   constructor() {
@@ -94,8 +94,8 @@ export class Simulator {
     this.time += STEP
     const p = this.project(), out = new Map<string, LiveValue>()
     for (const id of this.values()) {
-      const v = valueDef(id); if (!v) continue
-      const x = simValue(v, p, this.time, this.trigger()), s = this.sums.get(id) ?? { min: x, max: x, sum: 0, n: 0 }
+      const def = valueDef(id); if (!def) continue
+      const v = withPhases(def, p), x = id === 'flightPhase' ? (this.phase() % v.states!.length) + 1 : simValue(v, p, this.time, this.trigger()), s = this.sums.get(id) ?? { min: x, max: x, sum: 0, n: 0 }
       const next = { min: Math.min(s.min, x), max: Math.max(s.max, x), sum: s.sum + x, n: s.n + 1 }, history = [...(this.past.get(id) ?? []), x].slice(-HISTORY)
       this.sums.set(id, next); this.past.set(id, history)
       out.set(id, { x, history, measured: { min: next.min, max: next.max, avg: next.sum / next.n } satisfies Record<Stat, number> })

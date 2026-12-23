@@ -47,6 +47,9 @@ local function ausgefallen(q)
   local okK, k = pcall(q.category, q)
   return okK and k == CATEGORY_TELEMETRY_SENSOR
 end
+for i = 1, 5 do BEREICH["cht" .. i] = { -60, 1300 } end
+for i = 1, 8 do BEREICH["kanal" .. i] = { -50, 500 } end
+for k, b in pairs({ druck = { -100, 5000 }, ecuV = { 0, 40 }, impulse = { 0, 1e7 }, fluss = { 0, 10000 }, pid = { 0, 20 }, rate = { 0, 20 }, rx2 = { 0, 100 }, rssiX = { -150, 150 } }) do BEREICH[k] = b end
 local UM = {}
 for _, e in ipairs({ { "temp", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "tEgt", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "hoehe", "UNIT_FOOT", 0.3048 },
   { "vario", "UNIT_FOOT_PER_SECOND", 0.3048 }, { "vario", "UNIT_FOOT_PER_MINUTE", 0.00508 }, { "vario", "UNIT_KNOT", 0.514444 },
@@ -59,6 +62,7 @@ for _, e in ipairs({ { "temp", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "tEgt", "
     UM[e[1]][k] = { e[3], e[4] or 0 }
   end
 end
+for i = 1, 5 do UM["cht" .. i] = UM.temp end
 -- Einheit, die am Sender eingestellt ist (Grad F, Fuss, Knoten …), auf jene des Builders umrechnen; alle 2 s nachsehen
 local function umgerechnet(w, feld, q, x, now)
   if x == nil then return nil end
@@ -180,8 +184,14 @@ function M.zurueck(w, was)
 end
 function einzeln(w, was)
   if was == "tank" then
-    if not w.tu then return false end
-    return w.TURB.voll(w)                          -- false, Grund
+    if w.tu then return w.TURB.voll(w) end         -- false, Grund
+    if w.gs then return w.GAS.voll(w) end
+    return false
+  end
+  if was == "starts" then
+    w.dauer.starts, w.dauer.wurfBest = 0, 0
+    if w.dl then w.dl.wurf = nil end
+    return true
   end
   if w.mahHoch == nil then return false end
   if w.gezaehlt then w.mahVor = (w.mahVor or 0) + max(0, w.mahHoch - (w.dauer.mahNull or 0)) end   -- nur im laufenden Flug
@@ -194,9 +204,9 @@ end
 
 -- Ausrüstung: Angabe des Modells im Menü, sonst jene des Builders
 function M.ausruestung(w)
-  local e, c = w.L and w.L.equipment or {}, w.cfg
+  local e, c, V = w.L and w.L.equipment or {}, w.cfg, w.L and w.L.values or {}
   return { typ = (c.akkuart or 0) > 0 and c.akkuart or e.type or 1, zellen = (c.zellenzahl or 0) > 0 and c.zellenzahl or e.cells,
-    zellen2 = e.cells2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 }
+    zellen2 = e.cells2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 or V.cell2Voltage ~= nil or V.pack2Voltage ~= nil or V.battery2Pct ~= nil }
 end
 
 local STILL = { cellVoltage = 0.5, cell2Voltage = 0.5, packVoltage = 0.5, pack2Voltage = 0.5, bec = 0.5, rxBattery = 0.5, rxBattery2 = 0.5, ecuBattery = 0.5 }
@@ -218,12 +228,34 @@ local function alsDbm(w, id, an)
   local d = w.D[id]
   if d and d.v then d.v.u, d.v.ab = an and "dBm" or "dB", an and 120 or nil end
 end
+-- Neuer Flug bei Segler, DLG und Verbrenner, der Akku ist derselbe: Verbrauch, Wh und Akku % laufen weiter.
+-- ende: Flugzeit des vorigen Flugs bis zum Aufsetzen, falls der neue Wurf ihn erst jetzt abschliesst
+local function neuerFlug(w, ende)
+  if not (w.gezaehlt or (w.zeit or 0) > 0) then return end
+  local e = ende and w.fl and w.fl.akt
+  if e and e["flightTime.last"] then e["flightTime.last"] = ende end
+  local wh = w.wh
+  M.neu(w)
+  M.ankerMit(w)
+  w.wh = wh
+end
+-- Lange ohne Telemetrie: ein angefangener Flug gilt als beendet
+local function abbruch(w)
+  if w.sg then w.sg.f, w.sg.boden = nil, nil end
+  if w.dl then w.dl.f = nil end
+end
+local function gpsHoehe(q)
+  if q == nil or type(q.appId) ~= "function" then return false end
+  local ok, a = pcall(q.appId, q)
+  return ok and type(a) == "number" and a >= 0x0820 and a <= 0x082F
+end
 local VFR_F = { vfr = true, vfr2 = true, rxvfr = true, rssi = false, rssi2 = false }
+local function D_st(w, id) local v = w.L.values[id] return v and v.st end
 function M.lesen(w, now, dt)
   local c, d, A = w.cfg, w.dauer, w.A
   local tele = M.telemetrie(w)
   if tele then
-    if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and (w.boden ~= false or now - w.tTeleWeg > LUFT_S) then w.hStart = nil M.neu(w) end   -- in der Luft nur eine Lücke im Empfang
+    if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and (w.boden ~= false or now - w.tTeleWeg > LUFT_S) then w.hStart = nil abbruch(w) M.neu(w) end   -- in der Luft nur eine Lücke im Empfang
     if w.tTeleWeg then w.tTeleDa = now end
     w.tTeleWeg = nil
   elseif w.tTeleWeg == nil then w.tTeleWeg, w.anWeg = now, w.anVor end
@@ -388,7 +420,40 @@ function M.lesen(w, now, dt)
     if w.tu.dreht and not w.drehVor and w.gezaehlt then M.neu(w) end
     w.drehVor = w.tu.dreht
   end
+  local function ab(id, x) setze(w, id, x) end
+  local hoehe, speed, vario = s("hoehe"), s("speed"), s("vario")
+  local eq, treibt = w.L.equipment, nil            -- treibt: Segler, DLG und Verbrenner bestimmen selbst, wann geflogen wird
   if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 or (nurTurbine and w.tu.dreht) or false end
+  if hoehe and tele and w.hStart == nil then w.hStart = hoehe end
+  local hS = hoehe and gpsHoehe(c.hoehe) and hoehe - (w.hStart or hoehe) or hoehe   -- GPS: Höhe über Meer
+  if w.gs then
+    local lauf, start = w.GAS.lesen(w, now, dt, rpm, motorAus, aktiv(c.swChoke), s, ab)
+    if eq.gas and lauf ~= nil then
+      an, treibt = lauf, "gas"
+      if start then neuerFlug(w) end
+    end
+  end
+  local motorzeit
+  if w.sg then
+    local motor = nil                              -- nil = Segler ohne Motor
+    if (eq.glider or {}).kind ~= 1 and (c.swMotor or c.gas or c.strom) then motor = an end
+    local fliegt, ende, neu, mot = w.SEGL.lesen(w, now, dt, hS, vario, motor, aktiv(c.swAus), w.zeit or 0, ab)
+    motorzeit = motor ~= nil and (mot or 0) or nil
+    if eq.glider and not eq.dlg then
+      w.motorAn = an
+      if neu then neuerFlug(w) end
+      if ende then w.zeit = ende end
+      an, treibt = fliegt, "segler"
+    end
+  end
+  if w.dl then
+    local fliegt, ende, neu = w.DLG.lesen(w, now, dt, hS, vario, { start = aktiv(c.swStart), land = aktiv(c.swLand), wurf = aktiv(c.swWurf) }, w.zeit or 0, ab)
+    if eq.dlg then
+      if neu then neuerFlug(w, ende) elseif ende then w.zeit = ende end
+      an, treibt = fliegt, "dlg"
+    end
+  end
+  if w.he then w.HELI.lesen(w, now, zahl, s, ab) end
   -- Lief der Motor vor und gleich nach einer Empfangslücke, zählt die Lücke zur Flugzeit
   if tele and w.anWeg and w.tTeleDa and w.tZaehl then
     if an and w.gezaehlt and now - w.tTeleDa < 3 then
@@ -399,14 +464,13 @@ function M.lesen(w, now, dt)
   if an and tele and w.teleDa then w.tZaehl = now end
   if an and w.anVor and dt <= 5 and tele and w.teleDa then   -- ohne Modell zählt Knüppelbewegen nicht als Flug
     w.zeit = (w.zeit or 0) + dt
-    if not w.gezaehlt and w.zeit >= 30 then
+    if not w.gezaehlt and w.zeit >= (treibt == "dlg" and 1 or 30) then   -- beim Wurfgleiter zählt jeder Wurf
       w.gezaehlt = true
       d.fluege, w.dateiOffen = (d.fluege or 0) + 1, true
     end
   end
   w.anVor = an
 
-  local hoehe, speed = s("hoehe"), s("speed")
   if w.tu then                                      -- Turbine (turbine.lua): eigene Rahmen und Sensorfelder
     local h, sp, g = w.TURB.lesen(w, now, dt, s, function(id, x) setze(w, id, x) end)
     if c.hoehe == nil then hoehe = h end
@@ -416,16 +480,56 @@ function M.lesen(w, now, dt)
   -- Zuletzt am Boden? In der Luft heisst: Motor an oder mehr als 15 m über dem Start
   if tele then
     if hoehe and w.hStart == nil then w.hStart = hoehe end
-    w.boden = not (an or (w.tu and w.tu.dreht) or (hoehe and hoehe - w.hStart > 15))
+    local f = treibt == "segler" and w.sg.f or treibt == "dlg" and w.dl.f or nil
+    if treibt == "segler" or treibt == "dlg" then w.boden = f == nil or f.unten == true
+    else w.boden = not (an or (w.tu and w.tu.dreht) or (hoehe and hoehe - w.hStart > 15)) end
   end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)
   setze(w, "packVoltage", uGes) setze(w, "pack2Voltage", u2)
   setze(w, "current", strom) setze(w, "power", leistung) setze(w, "energy", (leistung or (w.wh or 0) > 0) and w.wh or nil)
   setze(w, "usedMah", mah) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "escTemp", s("temp"))
-  setze(w, "altitude", hoehe) setze(w, "vario", s("vario")) setze(w, "speed", speed)
+  setze(w, "altitude", hoehe) setze(w, "vario", vario) setze(w, "speed", speed)
   setze(w, "flightTime", w.zeit or 0) setze(w, "flights", d.fluege or 0)
-  setze(w, "throttle", gas) setze(w, "motorState", (motorAus ~= nil or gas or strom3) and (an and 1 or 0) or nil)
+  local mot, st = an, D_st(w, "motorState")
+  if treibt == "segler" then mot = w.motorAn end
+  local zust = mot and 1 or 0
+  if st and #st > 2 then zust = motorAus and 0 or mot and 2 or motorAus == false and 1 or 0 end   -- Segler: aus, ein, läuft
+  setze(w, "throttle", gas) setze(w, "motorState", (motorAus ~= nil or gas or strom3) and zust or nil)
+  if not w.tu then
+    local x = treibt == "gas" and (w.zeit or 0) or motorzeit
+    setze(w, "engineTime", x)
+    if w.D.engineTime then w.D.engineTime.alarm = tele and x or false end
+  end
+  local fp = w.D.flightPhase
+  if fp then                                       -- Name aus Ethos, Farbe aus der Phasenliste des Projekts
+    local nr, gleich = w.phase and 0 or nil, w.phase and w.phase:lower()
+    for _, x in ipairs(gleich and fp.v.st or {}) do if x[2]:lower() == gleich or x[3]:lower() == gleich then nr = x[1] break end end
+    setze(w, "flightPhase", nr)
+    fp.text, fp.farbe = w.phase, w.phase and w.L.colors.ok or nil
+  end
+  -- dritter Akku (eigener Zellensensor), Empfängerakku in %, zweiter Empfänger
+  if w.D.cell3Voltage or w.D.pack3Voltage then
+    local z3 = w.zn3 or {}
+    w.zn3 = z3
+    local n3 = tele and liesZellen(c.zellen3, z3) or 0
+    local lo, _, summe = spanne(z3)
+    if n3 == 0 or summe < 0.5 then lo, summe = nil, nil end
+    setze(w, "cell3Voltage", lo) setze(w, "pack3Voltage", summe)
+  end
+  if w.D.rxBatteryPct then
+    local r = eq.rxPack
+    setze(w, "rxBatteryPct", r and bec and bec > 1 and klammer(zelleProzent(bec / r.cells, r.type), 0, 100) or nil)
+  end
+  -- Empfänger 2: eigener Sensor, sonst das zweite Band. Welcher zählt, hängt an den Feldern, nicht am Aussetzer
+  local rx2 = s("rx2")
+  if c.rx2 == nil and c.vfr and c.vfr2 then setze(w, "rx1SignalPct", v24) setze(w, "rx2SignalPct", v900)
+  else setze(w, "rx1SignalPct", (v24 or v900) and max(v24 or -1, v900 or -1) or (c.vfr == nil and c.vfr2 == nil and rxv) or nil) setze(w, "rx2SignalPct", rx2) end
+  local r2 = s("rssiX")
+  if c.rssiX == nil and c.rssi and e900 then r2 = dbm9 and e900 - 120 or e900 end
+  if r2 == 0 then r2 = nil end
+  if r2 then alsDbm(w, "signal2Db", r2 < 0) end
+  setze(w, "signal2Db", r2 and (r2 < 0 and r2 + 120 or r2))
   setze(w, "signalDb", besser) setze(w, "signalPct", prozE) setze(w, "linkQuality", lq or (c.lq == nil and prozE) or nil)
   setze(w, "rssi24", e24) setze(w, "rssi900", e900) setze(w, "vfr24", v24) setze(w, "vfr900", v900) setze(w, "rxVfr", rxv)
   setze(w, "bec", bec) setze(w, "rxBattery", bec) setze(w, "rxBattery2", bec2)

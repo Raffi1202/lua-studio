@@ -468,7 +468,9 @@ test('Export: Paket für die Suite, gültiges Lua auch bei bösen Namen, feste D
   const lua = K.layoutLua(p); assert.equal(lua.split('\n')[0].slice(0, 16), '-- Lua Builder: '); assert.match(lua, /^[\x20-\x7e\nÄÖÜäöüßéèàç]+$/); assert.equal(lua.split('\n')[1], 'return {')
   // Umbenennen ändert die Datei nicht, ein anderes Projekt bekommt eine andere
   assert.equal(K.layoutId(p), K.layoutId({ ...p, name: 'anders' })); assert.notEqual(K.layoutId(p), K.layoutId({ ...p, id: p.id + '1' })); assert.match(K.layoutId(p), /^lb-[0-9a-z]{7}$/)
-  assert.deepEqual(K.missingOnRadio(p), []); assert.ok(!K.missingOnRadio(K.applyTemplate({ ...p, models: ['jet'] }, 'jet-sport')).some((v) => ['egt', 'turbineState', 'engineTime'].includes(v.id))); assert.ok(K.missingOnRadio(K.applyTemplate({ ...p, models: ['gas'] }, 'gas-single')).length > 0)
+  assert.deepEqual(K.missingOnRadio(p), []); assert.ok(!K.missingOnRadio(K.applyTemplate({ ...p, models: ['jet'] }, 'jet-sport')).some((v) => ['egt', 'turbineState', 'engineTime'].includes(v.id)))
+  // Jede fertige Kachel bekommt auf der Funke Daten, bei jeder Modellart, zu der sie gehört
+  for (const v of K.VALUES) for (const m of v.models) { let q = { ...K.newProject('x'), models: [m] }; q = K.addPreset(q, q.pages[0].id, v.id).project; assert.deepEqual(K.missingOnRadio(q).map((x) => x.id), [], `${v.id} ${m}`) }
   const jet = (turbine, jetTank) => /turbine=(\{[^}]*\})(?:,tank=(\d+))?/.exec(K.layoutLua(K.applyTemplate({ ...p, models: ['jet'], equipment: { turbine, jetTank } }, 'jet-sport')))?.slice(1)
   assert.deepEqual(jet('maker:2', 3000), ['{maker=2}', '3000']); assert.deepEqual(jet('vspeak:1', 0), ['{vspeak=1}', undefined]); assert.ok(!lua.includes('turbine='))
   const main = new TextEncoder().encode('local VERSION = "1.2.3"'), files = K.radioFiles([{ path: 'main.lua', data: main }, { path: 'audio/de/akku.wav', data: new Uint8Array(3000).fill(7) }], p, [{ path: 'b.png', data: new Uint8Array([1]) }])
@@ -485,7 +487,7 @@ test('Export: Paket für die Suite, gültiges Lua auch bei bösen Namen, feste D
 test('Knöpfe als eigene Kachel: nur der Knopf, ohne Zahl und Titel, je Modellart nur was dazu passt', () => {
   const namen = (m) => K.buttonPresets(K.VALUES.filter((v) => v.models.includes(m))).map((b) => b.value)
   assert.deepEqual(namen('electric'), ['usedMah']); assert.ok(namen('jet').includes('fuelPct'))
-  for (const [s, n] of [['knopf', 2], ['tank voll', 1], ['mAh auf', 1], ['reset', 2], ['gibtsnicht', 0], ['temperatur', 0]]) assert.equal(K.searchButtons(s).length, n, s)
+  for (const [s, n] of [['knopf', 4], ['tank voll', 1], ['mAh auf', 1], ['starts auf', 1], ['arbeitszeit', 1], ['reset', 4], ['gibtsnicht', 0], ['temperatur', 0]]) assert.equal(K.searchButtons(s).length, n, s)
   for (const b of K.searchButtons('knopf')) {
     let p = K.newProject('x'); const r = K.addPreset(p, p.pages[0].id, b.value, b.preset), t = r.project.pages[0].tiles[0]; p = r.project
     assert.deepEqual([t.view, t.off, t.hideTitle], ['button', ['value'], true]); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 })
@@ -510,7 +512,8 @@ test('Flüge-Seite: auf jedem Display mit der Vorgabe jeder Modellart nichts abg
 
 test('Kontrolle aller Kacheln: jede angebotene Einstellung passt zum Wert und verändert das Bild', () => {
   const V = (id) => K.viewsFor(K.valueDef(id))
-  for (const id of ['launches', 'turbineRuns', 'pidProfile', 'rateProfile', 'flightPhase', 'thermalTime', 'phaseTime']) assert.deepEqual(V(id), ['number'], id)
+  for (const id of ['turbineRuns', 'pidProfile', 'rateProfile', 'thermalTime', 'phaseTime']) assert.deepEqual(V(id), ['number'], id)
+  assert.deepEqual(V('launches'), ['number', 'button']); assert.deepEqual(V('flightPhase'), ['status'])
   assert.deepEqual(V('flights'), ['number', 'list'])
   for (const v of K.VALUES) { const stetig = !v.states && !v.time && K.varies(v.id); assert.equal(V(v.id).includes('curve'), stetig, v.id); if (!stetig) assert.deepEqual(K.colStats(v.id).filter((s) => s !== 'last'), [], v.id) }
   for (const id of ['flights', 'usedMah', 'usedPct', 'energy', 'fuelUsed', 'fuelPct', 'fuelMl', 'timeLeft', 'launches', 'turbineRuns', 'altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest']) assert.ok(!K.varies(id), id)

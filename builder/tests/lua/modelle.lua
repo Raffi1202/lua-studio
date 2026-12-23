@@ -1,0 +1,117 @@
+-- Segler, DLG, Verbrenner und Heli ohne Simulator: ganze Flüge mit dem echten Kern. arg: Ordner, Layout, Fall
+local ordner, hier = arg[1], arg[0]:match("^(.*)/")
+local H = dofile(hier .. "/funke.lua")(ordner)
+local gleich, nah = H.gleich, H.nah
+local fall = arg[3]
+H.dateien["layouts/lb-1.lua"] = arg[2]
+local alt, vs = H.q("Altitude", 0x0100, 0, UNIT_METER, 0), H.q("VSpeed", 0x0110, 0, UNIT_METER_PER_SECOND, 0)
+local vfr, sw = H.q("VFR", 0xF010, 1, UNIT_PERCENT, 98), H.q("Schalter", nil, nil, nil, -1024, 7)
+local function an(q, ja) q.an, q.x = ja, ja and 1024 or -1024 end
+H.tele.an, H.tele.x = true, 1
+local w
+local function x(id) return w.D[id] and w.D[id].x end
+-- Welche Werte des Layouts kamen im Lauf der Flüge nie an? Fertige Kacheln dürfen auf der Funke nicht leer bleiben.
+local kam, alle, laufe = {}, {}, H.lauf
+function H.lauf(ws, s, je) laufe(ws, s, je) for id, d in pairs(ws[1].D) do alle[id] = true if d.x ~= nil then kam[id] = true end end end
+-- Höhe in s Sekunden um dh Meter ändern
+local function flug(s, dh, je)
+  local h0 = alt.x
+  vs.x = dh / s
+  H.lauf({ w }, s, function(t) alt.x = h0 + dh * t / s if je then je(t) end end)
+end
+local function boden(s) alt.x, vs.x = 0, 0 H.lauf({ w }, s) end
+local function weg(s) H.tele.an, H.tele.x = false, 0 for _, q in ipairs(H.liste) do q.an = false end H.lauf({ w }, s) H.tele.an, H.tele.x = true, 1 for _, q in ipairs(H.liste) do q.an = true end end
+local function fehlerlos() for _, m in ipairs(H.meldungen) do assert(not m:find("Fehler") and not m:find("error"), m) end end
+
+if fall == "segler" then
+  H.liste = { alt, vs, vfr } H.phase.text = "Thermik"
+  -- Schlepp mit Kupplung: im Schlepp auch kurz gesunken, bei 300 m ausgeklinkt
+  w = H.start({ swAus = sw }) an(sw, false) boden(25)
+  gleich(w.cfg.hoehe, alt, "Höhe gefunden") gleich(x("releaseHeight"), nil, "vor dem Flug") gleich(x("flights"), 0, "Flüge")
+  flug(60, 200) flug(5, -8) flug(40, 108) an(sw, true) H.lauf({ w }, 0.2) nah(x("releaseHeight"), 300, 1, "Schleppkupplung")
+  flug(20, -20) flug(40, 100) nah(x("altitudeMax"), 380, 1, "höchste Höhe") nah(x("climbAverage"), 2.5, 0.2, "Mittel 20 s") assert(x("thermalGain") > 85, "Thermik-Gewinn") assert(x("thermalTime") > 30, "Thermik-Dauer")
+  nah(x("releaseHeight"), 300, 1, "bleibt") assert(x("phaseTime") > 100, "Zeit in der Phase") gleich(x("flights"), 1, "ein Flug")
+  -- Lücke im Empfang: nichts springt
+  local z = x("flightTime") weg(2) H.lauf({ w }, 1) nah(x("releaseHeight"), 300, 1, "nach der Lücke") assert(x("flightTime") >= z, "Zeit")
+  flug(60, -380) boden(30) local fz = x("flightTime") nah(fz, 230, 12, "Flugzeit bis zum Aufsetzen") H.lauf({ w }, 20) gleich(x("flightTime"), fz, "steht") nah(x("releaseHeight"), 300, 1, "nach der Landung sichtbar") gleich(x("motorState"), nil, "ohne Motor")
+  -- zweiter Flug ohne die Kupplung (Handstart oder Winde): höchster Punkt nach dem Start; alles beginnt neu
+  an(sw, false) boden(5) flug(8, 120) flug(20, -20) nah(x("releaseHeight"), 120, 2, "höchster Punkt") nah(x("altitudeMax"), 120, 2, "neu") assert(x("flightTime") < 40, "Flugzeit neu") H.lauf({ w }, 20) gleich(x("flights"), 2, "zweiter Flug")
+  -- Neustart im Flug: die Ausklinkhöhe bleibt
+  H.lauf({ w }, 5) w = nil H.aus() w = H.start() H.lauf({ w }, 25) nah(x("releaseHeight"), 120, 2, "nach dem Neustart")
+  gleich(x("gliderState"), 1, "Zustand gut") weg(6) fehlerlos()
+elseif fall == "esegler" then
+  -- E-Segler: Motor aus = Ausklinkhöhe; Motorlaufzeit und Flugzeit getrennt
+  local strom = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0)
+  H.liste = { alt, vs, vfr, strom }
+  w = H.start({ swMotor = sw }) an(sw, true) boden(25) gleich(x("motorState"), 0, "aus")
+  an(sw, false) strom.x = 30 flug(20, 160) gleich(x("motorState"), 2, "läuft") an(sw, true) strom.x = 0 H.lauf({ w }, 0.3)
+  nah(x("releaseHeight"), 160, 2, "Motor aus") flug(60, -30) nah(x("engineTime"), 19, 2, "Motorlaufzeit") assert(x("flightTime") > 70, "Flugzeit läuft im Segelflug") gleich(x("motorState"), 0, "aus")
+  flug(40, -130) boden(20) gleich(x("flights"), 1, "ein Flug") fehlerlos()
+elseif fall == "dlg" then
+  H.liste = { alt, vs, vfr }
+  w = H.start() boden(25) gleich(x("launches"), 0, "Starts") gleich(x("workingTime"), 600, "Arbeitszeit steht")
+  local function wurf(h, s) flug(3, h) flug(s, -h) end
+  flug(3, 55) flug(1, -1) nah(x("launchHeight"), 55, 1, "Wurfhöhe") gleich(x("launches"), 1, "ein Start") nah(x("launchBest"), 55, 1, "beste")
+  flug(50, -54) boden(8) nah(x("flightTime"), 54, 2, "Flugzeit") gleich(x("flights"), 1, "Flug zählt")
+  -- zwei Würfe direkt hintereinander (gefangen und sofort wieder geworfen)
+  wurf(60, 30) boden(2) wurf(48, 30) gleich(x("launches"), 3, "drei Starts") nah(x("launchHeight"), 48, 1, "letzter") nah(x("launchBest"), 60, 1, "beste bleibt") boden(8) nah(x("flightTime"), 33, 2, "nur der letzte") gleich(x("flights"), 3, "drei Flüge")
+  -- Lücke beim Steigen
+  flug(1, 20) weg(1) flug(1, 20) flug(20, -40) boden(8) gleich(x("launches"), 4, "kein doppelter Start")
+  -- Arbeitszeit
+  w.DLG.arbeitszeit(w, H.t) H.lauf({ w }, 30) nah(x("workingTime"), 570, 1, "läuft rückwärts") w.DLG.arbeitszeit(w, H.t) H.lauf({ w }, 5) nah(x("workingTime"), 570, 1, "angehalten")
+  H.lauf({ w }, 5) w = nil H.aus() w = H.start() H.lauf({ w }, 5) gleich(x("launches"), 4, "nach dem Neustart") nah(x("launchBest"), 60, 1, "beste nach dem Neustart") fehlerlos()
+elseif fall == "gas" then
+  local rpm, t1, t2 = H.q("RPM", 0x0D20, 5, UNIT_RPM, 0), H.q("CHT 1", 0x0D00, 5, UNIT_CELSIUS, 20), H.q("CHT 2", 0x0D10, 5, UNIT_CELSIUS, 20)
+  local imp, k1, k2, druck, ecu = H.q("Impulse", 0x5102, 5, 0, 1000), H.q("K1", 0x0B90, 6, UNIT_AMPERE, 1.2), H.q("K3", 0x0BA0, 6, UNIT_AMPERE, 2.5), H.q("Druck", 0x5180, 5, 0, 2.8), H.q("ADC3", 0x0900, 5, UNIT_VOLT, 7.4)
+  H.liste = { alt, vs, vfr, rpm, t1, t2, imp, k1, k2, druck, ecu }
+  w = H.start({ swMotor = sw }) an(sw, true) boden(25)
+  for _, f in ipairs({ { "cht1", t1 }, { "cht2", t2 }, { "impulse", imp }, { "kanal1", k1 }, { "kanal3", k2 }, { "druck", druck }, { "ecuV", ecu }, { "rpm", rpm } }) do gleich(w.cfg[f[1]], f[2], "Suche " .. f[1]) end
+  gleich(x("engineState"), 0, "steht") gleich(w.D.engineState.text, "AUS", "Text") gleich(x("ignition"), 0, "Zündung aus") nah(x("fuelMl"), 1000, 0.1, "Tank voll")
+  an(sw, false) rpm.x, t1.x, t2.x = 5000, 140, 132
+  H.lauf({ w }, 120, function(_, i) if i % 20 == 0 then imp.x = imp.x + 10 end end)          -- 1 ml/s = 60 ml/min
+  nah(x("fuelUsed"), 120, 2, "verbraucht") nah(x("fuelMl"), 880, 2, "Rest") nah(x("fuelPct"), 88, 0.3, "Prozent") nah(x("fuelFlow"), 60, 3, "Fluss") nah(x("timeLeft"), 14.7, 1, "Restzeit min")
+  gleich(x("cylinderMax"), 140, "wärmster") gleich(x("cylinderDifference"), 8, "Unterschied") gleich(x("channelCurrentMax"), 2.5, "Kanalstrom") gleich(x("engineState"), 2, "läuft") nah(x("engineTime"), 120, 2, "Laufzeit") gleich(x("ignition"), 1, "Zündung") gleich(x("flights"), 1, "Flug")
+  -- Lücke, danach derselbe Flug; abstellen und neu starten: neuer Flug, der Tank zählt weiter
+  weg(2) H.lauf({ w }, 5) gleich(x("flights"), 1, "Lücke ist kein neuer Flug") rpm.x = 0 an(sw, true) H.lauf({ w }, 15) gleich(x("timeLeft"), nil, "steht: keine Restzeit")
+  rpm.x = 5000 an(sw, false) H.lauf({ w }, 40) gleich(x("flights"), 2, "zweiter Flug") nah(x("engineTime"), 40, 2, "von vorn") nah(x("fuelUsed"), 120, 3, "Tank zählt weiter")
+  rpm.x = 0 H.lauf({ w }, 10) w = nil H.aus() w = H.start() H.lauf({ w }, 25) nah(x("fuelUsed"), 120, 3, "nach dem Neustart") fehlerlos()
+elseif fall == "heli" then
+  local pid, rate = H.q("PID Profile", 0x5130, 0x10, nil, 2), H.q("Rate Profile", 0x5131, 0x10, nil, 1)
+  H.liste = { vfr, pid, rate }
+  w = H.start() H.lauf({ w }, 20, function(_, i) if i % 10 == 0 then H.sende(0x5125, 0x10, 5) H.sende(0x5122, 0x10, 1) end end)
+  gleich(x("governor"), 5, "Governor") gleich(x("armed"), 1, "scharf") gleich(x("pidProfile"), 2, "PID") gleich(x("rateProfile"), 1, "Raten") H.lauf({ w }, 6) gleich(x("governor"), nil, "nach 5 s still") fehlerlos()
+end
+-- Ethos bricht paint, event und configure nach 20'000 Befehlen ab; wakeup hat nur eine Zeitgrenze. Beide bleiben im Betrieb darunter
+-- (das einmalige Laden der Gestaltung zählt nicht mit).
+local function befehle(f, ...) local n = 0 debug.sethook(function() n = n + 100 end, "", 100) f(...) debug.sethook() return n end
+-- Volle Ausrüstung: ein Flug, danach hat jede Kachel einmal einen Wert gezeigt
+if fall == "alles" then
+  local function zellen(phys, z) local q = H.q("Cells", 0x0300, phys, UNIT_VOLT, 0) q.z, q.x = z, 8 return q end
+  local band9 = { H.q("RSSI 900", 0xF101, 2, 0, 70), H.q("VFR 900", 0xF010, 2, UNIT_PERCENT, 90) }
+  for _, q in ipairs(band9) do function q:band() return 1 end end
+  local rssi, rssiB, vfrB = H.q("RSSI", 0xF101, 1, 0, 80), H.q("RSSI B", 0xF101, 3, 0, 77), H.q("VFR B", 0xF010, 3, UNIT_PERCENT, 95)
+  for _, q in ipairs({ rssi, rssiB, vfr, vfrB }) do function q:band() return 0 end end
+  local rx = H.q("RX", 0xF101, 1, 0, 1) function rx:subId() return 1 end
+  local gas, spann, rpm = H.q("Gas", nil, nil, nil, 200, 7), H.q("TX", nil, nil, UNIT_VOLT, 7.9, 5), H.q("RPM", 0x0500, 4, UNIT_RPM, 4000)
+  gas.category = function() return 8 end
+  local hol = system.getSource system.getSource = function(s) if type(s) == "table" and s.category == 5 then return spann end return hol(s) end
+  local function sub1(q) function q:subId() return 1 end return q end
+  H.phase.text = "Speed"
+  H.liste = { alt, vs, vfr, vfrB, rssi, rssiB, rx, band9[1], band9[2], H.q("RX VFR", 0xF011, 1, UNIT_PERCENT, 99), zellen(1, { 3.9, 3.85 }), zellen(2, { 3.8, 3.8 }), zellen(3, { 3.7, 3.7 }),
+    H.q("RxBatt", 0xF104, 1, UNIT_VOLT, 7.8), sub1(H.q("ESC I", 0x0B50, 5, UNIT_AMPERE, 20)), sub1(H.q("RxBatt 2", 0xF108, 1, UNIT_VOLT, 7.7)), H.q("mAh", 0x0600, 6, UNIT_MILLIAMPERE_HOUR, 700), rpm, H.q("Speed", 0x0A00, 7, UNIT_KILOMETER_PER_HOUR, 80), H.q("ESC Temp", 0x0B70, 5, UNIT_CELSIUS, 50),
+    H.q("T1", 0x0400, 8, UNIT_CELSIUS, 100), H.q("T2", 0x0400, 9, UNIT_CELSIUS, 110), H.q("T3", 0x0400, 10, UNIT_CELSIUS, 120), H.q("T4", 0x0400, 11, UNIT_CELSIUS, 130), H.q("T5", 0x0400, 12, UNIT_CELSIUS, 140), H.q("Kanal", 0x0B90, 13, UNIT_AMPERE, 2),
+    H.q("Impulse", 0x5102, 13, 0, 0), H.q("Druck", 0x5180, 13, 0, 3), H.q("ECU", 0x0900, 13, UNIT_VOLT, 7.4), H.q("PID Profile", 0x5130, 16, nil, 2), H.q("Rate Profile", 0x5131, 16, nil, 1) }
+  local imp = H.liste[#H.liste - 4]
+  local K, hoch = H.kern(), 0
+  local wecke = K.wecke K.wecke = function(z) local neu, n = z.L == nil, befehle(wecke, z) if not neu then hoch = math.max(hoch, n) end end
+  w = H.start({ gas = gas, swMotor = sw }) an(sw, false) H.lauf({ w }, 25)
+  local function sende(_, i) if i % 10 == 0 then H.sende(0x5125, 16, 5) H.sende(0x5122, 16, 1) for a, v in pairs({ [0x500D] = 90000, [0x500C] = 600, [0x5004] = 13, [0x500E] = 760, [0x5010] = 60, [0x5005] = 1200, [0x5006] = 200, [0x5007] = 100, [0x5001] = 200, [0x5002] = 20, [0x500A] = 5000 }) do H.sende(a, 0x1B, v) end end if i % 20 == 0 then imp.x = imp.x + 10 end end
+  local h0 = 0 vs.x = 5 H.lauf({ w }, 40, function(t, i) alt.x = h0 + 5 * t sende(t, i) end) h0 = 200 vs.x = -2 an(sw, true) H.lauf({ w }, 10, function(t, i) alt.x = h0 - 2 * t sende(t, i) end) vs.x = 2 H.lauf({ w }, 20, function(t, i) alt.x = 180 + 2 * t sende(t, i) end) an(sw, false) H.lauf({ w }, 30, function(t, i) sende(t, i) end)
+  local menue = befehle(H.menue, w)
+  assert(hoch < 18000 and menue < 15000, "Befehle: wecke " .. hoch .. ", Menü " .. menue)
+  if os.getenv("ZAHLEN") then io.stderr:write("wecke ", hoch, ", Menü ", menue, "\n") end
+  local nie = {}
+  for id in pairs(alle) do if not kam[id] then nie[#nie + 1] = id end end
+  table.sort(nie) assert(#nie == 0, "nie ein Wert: " .. table.concat(nie, " ")) fehlerlos()
+end
+io.write("gut\n")
