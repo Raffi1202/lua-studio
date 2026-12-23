@@ -490,6 +490,7 @@ test('Knöpfe als eigene Kachel: nur der Knopf, ohne Zahl und Titel, je Modellar
     let p = K.newProject('x'); const r = K.addPreset(p, p.pages[0].id, b.value, b.preset), t = r.project.pages[0].tiles[0]; p = r.project
     assert.deepEqual([t.view, t.off, t.hideTitle], ['button', ['value'], true]); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 })
     for (const d of K.DISPLAYS) for (const size of ['normal', 'compact']) if (d[size]) for (const language of ['de', 'en']) { const L = K.screenLayout(K.screenOf(K.setScreen(p, { size })), d[size], K.fontsOf(d.fonts)), b = K.boxOf(L, { ...t, w: 5, h: 2 }); assert.deepEqual(K.drawTile({ value: K.valueDef(b.value ?? t.value), view: 'button', w: b.w - 6, h: b.h - 6, x: 5, models: p.models, language, off: t.off, hideTitle: true, fonts: L.fonts }).filter((i) => i.t === 'text').map((i) => i.text.replace(/ +/g, ' ')), [K.ONLY_TEXT[K.resetOf(t.value)][language]], d.id + size) }
+    assert.ok(K.isPlainButton(t)); assert.ok(!K.isPlainButton({ ...t, off: [] })); assert.match(K.layoutLua(p), /noMark\s*=\s*true/)
     assert.match(K.layoutLua(p), /off=\{value=true\}|off\s*=\s*\{\s*value\s*=\s*true/)
   }
 })

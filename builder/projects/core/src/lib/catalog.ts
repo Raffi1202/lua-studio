@@ -110,6 +110,8 @@ const TANKS = ['jetTank', 'gasTank']
 /** Tankgrösse in ml; 0 = nicht angegeben */
 export function tankSize(project: Project | null | undefined): number { return answered(project, TANKS) ?? 0 }
 export function setTank(project: Project, ml: number): Project { return answer(project, TANKS, Math.min(TANK_MAX, Math.max(0, Math.round(ml) || 0))) }
+/** Reiner Knopf ohne Zahl: keine andere Darstellung, kein Strich am Rand */
+export function isPlainButton(t: { readonly view: ViewKind; readonly off?: readonly TilePart[] }): boolean { return t.view === 'button' && !!t.off?.includes('value') }
 /** Teile einer gezeichneten Anzeige, die sich einzeln weglassen lassen */
 export function tileParts(project: Pick<Project, 'equipment' | 'models'> | null | undefined, value: string, view: ViewKind): readonly TilePart[] {
   return view === 'cells' ? ['total', 'values', 'diff'] : view === 'cylinders' ? ['names', 'values', 'diff'] : view === 'tank' && partsOf(project, value, view).length ? ['amount'] : view === 'button' ? ['value'] : []

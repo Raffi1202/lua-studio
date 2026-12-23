@@ -723,8 +723,8 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   if art == "button" and aus.value then            -- nur der Knopf: er füllt die Kachel
     local y = titel > 0 and grund + 5 or 7
     local bho = h - y - 7
-    P.rect(13, y, w - 21, bho, 6, C.track)
-    text(P, F, 13 + (w - 21) / 2, y + bho / 2, KNOPF1[t.reset][de and 1 or 2], min(30, bho * 0.5), C.text, 1, w - 27)
+    P.rect(8, y, w - 16, bho, 6, C.track)
+    text(P, F, w / 2, y + bho / 2, KNOPF1[t.reset][de and 1 or 2], min(30, bho * 0.5), C.text, 1, w - 22)
     return
   end
   if art == "button" then

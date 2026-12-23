@@ -1,5 +1,5 @@
 import { colLabel, colName, colShort, flightCols } from './flights'
-import { chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
+import { isPlainButton, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
 import { colorNumber, colorsOf } from './colors'
 import { plain } from './fonts'
 import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
@@ -61,7 +61,7 @@ export function layoutData(p: Project): Data {
       const own = t.rows?.[r.id], rssi = r.id.replace('vfr', 'rssi'), color = own?.color, name = own?.name ? { name: plain(own.name) } : { de: r.name, en: linkRows(v, parts, 'en').find((x) => x.id === r.id)!.name }
       return { id: r.id, ...name, side: own?.side ?? r.sides[0], rssi: r.id !== 'main' && parts.includes(rssi) && rssi !== r.id ? rssi : undefined, color: color && rgb(color) }
     })
-    return { ...box, value: t.value, ...(t.title ? { title: plain(t.title) } : { de: plain(name.de), en: plain(name.en) }), noTitle: t.hideTitle, noMark: t.hideMark || p.hideMarks || undefined, stats: stats.length ? stats : undefined, color: t.color && rgb(t.color), off, img,
+    return { ...box, value: t.value, ...(t.title ? { title: plain(t.title) } : { de: plain(name.de), en: plain(name.en) }), noTitle: t.hideTitle, noMark: t.hideMark || p.hideMarks || isPlainButton(t) || undefined, stats: stats.length ? stats : undefined, color: t.color && rgb(t.color), off, img,
       parts: parts.length ? parts : undefined, rows, mainGone: gone('main') || undefined, gone: hidden.length ? Object.fromEntries(hidden.map((x) => [x, true])) : undefined, slots: t.view === 'cells' ? cellSlots(p, v.id) : undefined, cylinders: t.view === 'cylinders' ? cylinderCount(p) : undefined,
       reset: t.view === 'button' ? resetOf(t.value) : undefined, cols: t.view === 'list' ? flightCols(p, t.cols).map((c): Data => ({ id: c.value, s: c.stat, de: plain(colName(c, 'de')), en: plain(colName(c, 'en')), lde: plain(colLabel(c, 'de')), len: plain(colLabel(c, 'en')), kde: plain(colShort(c, 'de', p.models)), ken: plain(colShort(c, 'en', p.models)) })) : undefined, back: t.view === 'list' && !p.pages[0].tiles.includes(t) ? true : undefined }
   }

@@ -1,4 +1,4 @@
-import { footStats, forModels, linkRows, rangeOf, resetOf, rowHidden, tileName, valueDef } from './catalog'
+import { isPlainButton, footStats, forModels, linkRows, rangeOf, resetOf, rowHidden, tileName, valueDef } from './catalog'
 import { COLORS, readable } from './colors'
 import { LIST_COLS, colLabel, colShort, colName, flightCols, flightsWide, sampleFlights } from './flights'
 import { FONT, fit, textItem, textWidth, wide, type FontSet } from './fonts'
@@ -106,7 +106,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const us = unit ? cap(fit(F, unit, Math.max(10, r * 0.2))) : 0; if (unit && s * (number.includes(',') ? 0.55 : 0.4) < r * 0.72 - us && textWidth(F, unit, 0) <= r) out.push(textItem(F, w / 2, cy + r * 0.72 - us / 2, unit, Math.max(10, r * 0.2), C.label, 'middle', r))
     return out
   }
-  if (!i.hideMark) out.push({ t: 'rect', x: 4, y: 5, w: 4, h: Math.max(0, i.h - 10), r: 2, fill: edge })
+  if (!i.hideMark && !isPlainButton(i)) out.push({ t: 'rect', x: 4, y: 5, w: 4, h: Math.max(0, i.h - 10), r: 2, fill: edge })
   const bar = i.view === 'bar', plain = i.view === 'number' || bar, bh = !bar ? 0 : low ? Math.max(4, h * 0.14) : Math.max(10, h * 0.2)
   // Sehr niedrig: Titel und Zahl nebeneinander
   const end = h - 4 - (bar ? bh + 3 : 0), line = plain && low && !!label && end - base - 3 < cap(tiny)
@@ -117,7 +117,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
     // Nur der Knopf, ohne Zahl: er füllt die Kachel
     if (!has('value')) {
       const y = label ? base + 5 : 7, bh = h - y - 7
-      out.push({ t: 'rect', x: 13, y, w: w - 21, h: bh, r: 6, fill: C.track }, textItem(F, 13 + (w - 21) / 2, y + bh / 2, ONLY_TEXT[resetOf(v.id) ?? 'mah'][i.language], Math.min(30, bh * 0.5), C.text, 'middle', w - 27))
+      out.push({ t: 'rect', x: 8, y, w: w - 16, h: bh, r: 6, fill: C.track }, textItem(F, w / 2, y + bh / 2, ONLY_TEXT[resetOf(v.id) ?? 'mah'][i.language], Math.min(30, bh * 0.5), C.text, 'middle', w - 22))
       return out
     }
     const tall = h >= 78, bw = tall ? w - 26 : Math.min(w * 0.42, 110), bh = tall ? Math.max(20, Math.min(40, h * 0.3)) : h - 14, bx = w - 12 - bw, by = tall ? h - bh - 8 : 7

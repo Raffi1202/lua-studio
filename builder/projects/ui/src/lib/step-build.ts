@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { BUTTON_TOPIC, buttonPresets, searchButtons, COLS_MAX, COL_NAME, FLIGHT_EXTRAS, colName, colStats, flightCols, setCols, type FlightCol, type FlightStat, CYLINDERS_MAX, TANK_MAX, cylinderCount, setCylinders, setTank, tankSize, tileParts, togglePart, type TilePart, CELLS_MAX, SENSOR_CELLS, chosenCells, setCells, ROW_NAME, inkOn, phasesOf, showPhase, linkRows, rowHidden, partsOf, setRow, type RowLook, BAR_MIN, GRID, barSpan, boxOf, movePhase, placeOf, placePhase, rowAt, screenLayout, setBarSpan, setPhaseHeight, type Bar, type BarId, type Span, addPreset, presetsOf, tileName, type Preset, savedOnlyPhotos, searchShelves, shelves, PHOTO_VALUE, STATS, addPage, addPhoto, addTile, newId, photoFits, photoOf, setMark, tidyPhotos, setWhole, TITLE_MAX, addOwnTile, ownTile, setClear, setTilePhoto, setTitleText, colorsOf, fits, hasColor, hasStats, isFree, libraryGroups, placeTile, removePage, removeTile, TILE_COLORS, screenOf, setTileColor, setTitle, setView, toggleStat, tooSmall, valueDef, viewsFor, type Area, type ModelType, type OwnTile, type Photo, type Project, type Stat, type Tile, type ValueDef, type ViewKind } from '@lua-builder/core'
+import { isPlainButton, ONLY_TEXT, resetOf, BUTTON_TOPIC, buttonPresets, searchButtons, COLS_MAX, COL_NAME, FLIGHT_EXTRAS, colName, colStats, flightCols, setCols, type FlightCol, type FlightStat, CYLINDERS_MAX, TANK_MAX, cylinderCount, setCylinders, setTank, tankSize, tileParts, togglePart, type TilePart, CELLS_MAX, SENSOR_CELLS, chosenCells, setCells, ROW_NAME, inkOn, phasesOf, showPhase, linkRows, rowHidden, partsOf, setRow, type RowLook, BAR_MIN, GRID, barSpan, boxOf, movePhase, placeOf, placePhase, rowAt, screenLayout, setBarSpan, setPhaseHeight, type Bar, type BarId, type Span, addPreset, presetsOf, tileName, type Preset, savedOnlyPhotos, searchShelves, shelves, PHOTO_VALUE, STATS, addPage, addPhoto, addTile, newId, photoFits, photoOf, setMark, tidyPhotos, setWhole, TITLE_MAX, addOwnTile, ownTile, setClear, setTilePhoto, setTitleText, colorsOf, fits, hasColor, hasStats, isFree, libraryGroups, placeTile, removePage, removeTile, TILE_COLORS, screenOf, setTileColor, setTitle, setView, toggleStat, tooSmall, valueDef, viewsFor, type Area, type ModelType, type OwnTile, type Photo, type Project, type Stat, type Tile, type ValueDef, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ColorPanel } from './color-panel'
 import { HeaderPanel } from './header-panel'
@@ -90,7 +90,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
         @if (cols(t).length < colsMax) { <button type="button" class="chip" (click)="addCol(t)">+ {{ 'LuaBuilder.Cols.Add' | translate }}</button> }
         <p class="hint tight">{{ 'LuaBuilder.Cols.Hint' | translate }}</p></div></div> }
       @if (t.view === 'button') { <p class="hint tight">{{ (t.value.startsWith('fuel') ? 'LuaBuilder.Cols.TankHint' : 'LuaBuilder.Cols.MahHint') | translate }}</p> }
-      @if (t.view !== 'photo' && !state.project()!.hideMarks) { <div class="line"><span>{{ 'LuaBuilder.Build.Mark' | translate }}</span><div class="row"><button type="button" class="chip" [class.on]="t.hideMark" [attr.aria-pressed]="!!t.hideMark" (click)="t.hideMark || mark(t)">{{ 'LuaBuilder.View.Off' | translate }}</button><button type="button" class="chip" [class.on]="!t.hideMark" [attr.aria-pressed]="!t.hideMark" (click)="t.hideMark && mark(t)">{{ 'LuaBuilder.View.On' | translate }}</button></div></div> }
+      @if (t.view !== 'photo' && !plainButton(t) && !state.project()!.hideMarks) { <div class="line"><span>{{ 'LuaBuilder.Build.Mark' | translate }}</span><div class="row"><button type="button" class="chip" [class.on]="t.hideMark" [attr.aria-pressed]="!!t.hideMark" (click)="t.hideMark || mark(t)">{{ 'LuaBuilder.View.Off' | translate }}</button><button type="button" class="chip" [class.on]="!t.hideMark" [attr.aria-pressed]="!t.hideMark" (click)="t.hideMark && mark(t)">{{ 'LuaBuilder.View.On' | translate }}</button></div></div> }
       @if (t.view === 'photo') { <div class="line"><span>{{ 'LuaBuilder.Photo.Label' | translate }}</span><div class="row"><label class="chip pick" [class.on]="!t.photo"><input type="file" accept="image/*" (change)="pick($event, t)" />{{ (t.photo ? 'LuaBuilder.Photo.Change' : 'LuaBuilder.Photo.Load') | translate }}</label>
         @for (f of state.project()!.photos ?? []; track f.id) { <button type="button" class="thumb" [class.on]="t.photo === f.id" [attr.aria-pressed]="t.photo === f.id" [title]="f.name" [attr.aria-label]="f.name" (click)="setPhoto(t, f.id)"><img [src]="f.data" alt="" /></button> }
         @if (t.photo) { <button type="button" class="chip" (click)="setPhoto(t, null)">{{ 'LuaBuilder.Photo.None' | translate }}</button> }</div></div>
@@ -214,7 +214,7 @@ export class StepBuild {
   protected setPhoto(t: Tile, id: string | null): void { this.state.change((p) => setTilePhoto(p, this.state.page()!.id, t.id, id)) }
   protected clear(t: Tile, on: boolean): void { this.state.change((p) => setClear(p, this.state.page()!.id, t.id, on)) }
   protected name(t: Tile): string { const v = valueDef(t.value); return v ? this.state.text(tileName(v, t.view)) : t.value }
-  protected label(t: Tile): string { return t.title || t.view !== 'photo' ? t.title || this.name(t) : photoOf(this.state.project(), t)?.name ?? this.state.text({ de: 'Bild', en: 'Picture' }) }
+  protected label(t: Tile): string { return !t.title && isPlainButton(t) ? this.state.text(ONLY_TEXT[resetOf(t.value) ?? 'mah']) : t.title || t.view !== 'photo' ? t.title || this.name(t) : photoOf(this.state.project(), t)?.name ?? this.state.text({ de: 'Bild', en: 'Picture' }) }
   protected readonly photoOf = photoOf
   protected readonly pageNumber = computed(() => (this.state.project()?.pages.findIndex((s) => s.id === this.state.page()?.id) ?? 0) + 1)
   protected readonly photoError = signal<{ readonly tile: string | null; readonly name: string; readonly why: 'BadFile' | 'TooBig' | 'SavedBig' | 'Freed' } | null>(null)
@@ -229,7 +229,9 @@ export class StepBuild {
   protected readonly tank = computed(() => tankSize(this.state.project()))
   protected cylinders(n: number): void { this.state.change((p) => setCylinders(p, n)) }
   protected setTank(ml: number): void { this.state.change((p) => setTank(p, ml)) }
-  protected pieces(t: Tile): readonly TilePart[] { return tileParts(this.state.project(), t.value, t.view) }
+  protected readonly plainButton = isPlainButton
+  /** Knopf mit oder ohne Zahl sind zwei Kacheln der Auswahl, kein Schalter */
+  protected pieces(t: Tile): readonly TilePart[] { return t.view === 'button' ? [] : tileParts(this.state.project(), t.value, t.view) }
   protected togglePart(t: Tile, x: TilePart): void { this.state.change((p) => togglePart(p, this.state.page()!.id, t.id, x)) }
   protected chosen(t: Tile): number | null { return chosenCells(this.state.project(), t.value) }
   protected cells(t: Tile, n: number): void { this.state.change((p) => setCells(p, t.value, n || null)) }
@@ -268,7 +270,7 @@ export class StepBuild {
     this.state.change(() => setWhole(setTilePhoto(addPhoto(base, photo), page, t.id, photo.id), page, t.id, !!now.whole))
     if (!room) this.photoError.set({ tile: t.id, name: file.name, why: 'Freed' })
   }
-  protected views(t: Tile): ViewKind[] { const v = valueDef(t.value); return v ? viewsFor(v) : [] }
+  protected views(t: Tile): ViewKind[] { const v = valueDef(t.value); return v ? isPlainButton(t) ? [] : viewsFor(v) : [] }
   protected areaOf(t: Tile): Area { const d = this.drag(); return d && d.id === t.id ? d.to : t }
 
   protected readonly askDrop = signal(false)
@@ -284,7 +286,7 @@ export class StepBuild {
   }
   protected view(t: Tile, v: ViewKind): void { if (v !== t.view) this.restyle((p) => setView(p, this.state.page()!.id, t.id, v)) }
   protected title(t: Tile): void { this.restyle((p) => setTitle(p, this.state.page()!.id, t.id, !!t.hideTitle)) }
-  protected canColor(t: Tile): boolean { return hasColor(t.view) }
+  protected canColor(t: Tile): boolean { return hasColor(t.view) && !isPlainButton(t) }
   protected paint(t: Tile, c: string | null): void { this.state.change((p) => setTileColor(p, this.state.page()!.id, t.id, c)) }
   protected readonly stats = STATS
   protected canStat(t: Tile): boolean { return hasStats(t.value, t.view) }
