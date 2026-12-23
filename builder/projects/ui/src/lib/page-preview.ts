@@ -1,16 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
-import { colorsOf, photoOf, placeOf, screenLayout, screenOf, type Area, type Palette, type Project, type ProjectState, type Screen, type Stat, type ViewKind } from '@lua-builder/core'
+import { colorsOf, photoOf, placeOf, screenLayout, screenOf, type Area, type Palette, type Project, type ProjectState, type Screen, type Stat, type Tile, type ViewKind } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ScreenBars } from './screen-bars'
 import { TileView } from './tile-view'
 
-export interface PreviewTile extends Area { readonly value: string; readonly view: string; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly color?: string; readonly photo?: string; readonly whole?: boolean; readonly clear?: boolean; readonly title?: string; readonly hideMark?: boolean }
+export interface PreviewTile extends Area { readonly value: string; readonly view: string; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly color?: string; readonly photo?: string; readonly whole?: boolean; readonly clear?: boolean; readonly title?: string; readonly hideMark?: boolean; readonly rows?: Tile['rows'] }
 
 /** Kleine, nicht bedienbare Vorschau einer Seite */
 @Component({
   selector: 'lb-page-preview', imports: [TileView, ScreenBars], changeDetection: ChangeDetectionStrategy.OnPush, host: { '[style.background]': 'used().background', '[style.aspect-ratio]': 'layout().w / layout().h' },
   template: `<lb-screen-bars [layout]="layout()" [title]="title()" [colors]="used()" [project]="project()" /><div class="area" [style.top.%]="layout().area.y / layout().h * 100" [style.height.%]="layout().area.h / layout().h * 100">@for (t of tiles(); track $index) { @let b = place(layout(), t);
-    <lb-tile [project]="project()" [value]="t.value" [view]="kind(t.view)" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(photos(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!marks()" [colors]="used()" [w]="b.w" [h]="b.h" [style.left.%]="b.left" [style.top.%]="b.top" [style.width.%]="b.width" [style.height.%]="b.height" />
+    <lb-tile [project]="project()" [value]="t.value" [view]="kind(t.view)" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(photos(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!marks()" [rows]="t.rows" [colors]="used()" [w]="b.w" [h]="b.h" [style.left.%]="b.left" [style.top.%]="b.top" [style.width.%]="b.width" [style.height.%]="b.height" />
   }</div>`,
   styles: `:host { display: block; position: relative; border-radius: 5px; overflow: hidden; } .area { position: absolute; left: 0; right: 0; } lb-tile { position: absolute; padding: 1px; box-sizing: border-box; }`,
 })

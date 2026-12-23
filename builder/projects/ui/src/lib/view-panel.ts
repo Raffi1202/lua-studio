@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
 import { TranslatePipe } from '@ngx-translate/core'
-import { GRID, PHASES_MAX, PHASE_MAX, PHASE_NAME, barSpan, colorsOf, movePhase, phasesOf, screenOf, setBarSpan, setMarks, setPhaseHeight, setPhaseText, setPhases, setScreen, showPhase, type BarId, type FlightPhase, type Screen } from '@lua-builder/core'
+import { GRID, PHASES_MAX, PHASE_NAME, barSpan, colorsOf, phasesOf, screenOf, setBarSpan, setMarks, setPhaseText, setPhases, setScreen, showPhase, type BarId, type FlightPhase, type Screen } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { CARD_STYLES } from './styles'
 
@@ -13,10 +13,8 @@ import { CARD_STYLES } from './styles'
     @for (b of bars(); track b.id) { <div class="line" role="group" [attr.aria-label]="'LuaBuilder.View.' + b.id | translate"><span>{{ 'LuaBuilder.View.' + b.id | translate }}</span><div class="row">
       @if (b.id === 'phase') { <button type="button" class="chip" [class.on]="!b.shown" [attr.aria-pressed]="!b.shown" (click)="show(b.id, null)">{{ 'LuaBuilder.View.Off' | translate }}</button> }
       @for (w of widths; track w.w) { <button type="button" class="chip" [class.on]="b.shown && b.span.w === w.w" [attr.aria-pressed]="b.shown && b.span.w === w.w" (click)="show(b.id, w.w)">{{ w.name || ('LuaBuilder.View.Full' | translate) }}</button> }
-      @if (b.shown && b.span.w < columns) { @for (p of places; track p; let first = $first) { <button type="button" class="chip" [class.gap]="first" [class.on]="b.span.x === placeX(p, b.span.w)" [attr.aria-pressed]="b.span.x === placeX(p, b.span.w)" (click)="put(b.id, placeX(p, b.span.w), b.span.w)">{{ 'LuaBuilder.View.' + p | translate }}</button> } }</div></div> }
+      @if (b.id === 'alarm' && b.span.w < columns) { @for (p of places; track p; let first = $first) { <button type="button" class="chip" [class.gap]="first" [class.on]="b.span.x === placeX(p, b.span.w)" [attr.aria-pressed]="b.span.x === placeX(p, b.span.w)" (click)="put(b.id, placeX(p, b.span.w), b.span.w)">{{ 'LuaBuilder.View.' + p | translate }}</button> } }</div></div> }
     @if (screen().phase; as f) {
-      <div class="line" role="group" [attr.aria-label]="'LuaBuilder.View.Place' | translate"><span class="sub">{{ 'LuaBuilder.View.Place' | translate }}</span><div class="row"><button type="button" class="chip" (click)="move(-1)">↑ {{ 'LuaBuilder.View.Up' | translate }}</button><button type="button" class="chip" (click)="move(1)">↓ {{ 'LuaBuilder.View.Down' | translate }}</button></div></div>
-      <div class="line" role="group" [attr.aria-label]="'LuaBuilder.View.Height' | translate"><span class="sub">{{ 'LuaBuilder.View.Height' | translate }}</span><div class="row">@for (h of heights; track h) { <button type="button" class="chip" [class.on]="f.h === h" [attr.aria-pressed]="f.h === h" (click)="height(h)">{{ h }}</button> }</div></div>
       <div class="line" role="group" [attr.aria-label]="'LuaBuilder.View.Text' | translate"><span class="sub">{{ 'LuaBuilder.View.Text' | translate }}</span><div class="row">@for (t of texts; track t.x) { <button type="button" class="chip" [class.on]="(f.text ?? 1) === t.x" [attr.aria-pressed]="(f.text ?? 1) === t.x" (click)="text(t.x)">{{ 'LuaBuilder.View.' + t.name | translate }}</button> }</div></div>
       <div class="line top" role="group" [attr.aria-label]="'LuaBuilder.View.Phases' | translate"><span class="sub">{{ 'LuaBuilder.View.Phases' | translate }}</span><div><div class="list">
         @for (p of phases(); track $index; let i = $index) { <div class="phase"><input type="color" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.Alarms.Color' | translate)" [value]="p.color ?? green()" (input)="phase(i, { color: $any($event.target).value })" /><input type="text" [attr.aria-label]="('LuaBuilder.View.PhaseName' | translate) + ' ' + (i + 1)" [attr.maxlength]="nameMax" [value]="p.name" (change)="rename(i, $event)" />@if (phases().length > 1) { <button type="button" class="x" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.View.DropPhase' | translate)" (click)="drop(i)">×</button> }</div> }</div>
@@ -34,14 +32,11 @@ export class ViewPanel {
   protected readonly screen = computed(() => screenOf(this.state.project()))
   protected readonly hidden = computed(() => !!this.state.project()?.hideMarks)
   protected readonly bars = computed(() => { const s = this.screen(); return [{ id: 'alarm' as BarId, shown: true, span: barSpan(s, 'alarm') }, { id: 'phase' as BarId, shown: !!s.phase, span: barSpan(s, 'phase') }] })
-  protected readonly heights = [1, 2, 3, 4, 5, 6].slice(0, PHASE_MAX)
   protected readonly texts = [{ x: 0.7, name: 'Small' }, { x: 1, name: 'Middling' }, { x: 1.5, name: 'Large' }, { x: 2.2, name: 'Huge' }] as const
   protected readonly nameMax = PHASE_NAME
   protected readonly phasesMax = PHASES_MAX
   protected readonly phases = computed(() => phasesOf(this.state.project(), this.state.language()))
   protected readonly green = computed(() => colorsOf(this.state.project()).ok)
-  protected move(way: number): void { this.state.change((p) => movePhase(p, way)) }
-  protected height(h: number): void { this.state.change((p) => setPhaseHeight(p, h)) }
   protected text(x: number): void { this.state.change((p) => setPhaseText(p, x)) }
   protected phase(i: number, c: Partial<FlightPhase>): void { const list = this.phases(); this.state.change((p) => setPhases(p, list.map((x, k) => (k === i ? { ...x, ...c } : x)))) }
   protected rename(i: number, e: Event): void { const el = e.target as HTMLInputElement, name = el.value.trim(); if (name) this.phase(i, { name }); else el.value = this.phases()[i].name }

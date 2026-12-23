@@ -1,10 +1,10 @@
-import { limitsOf, partsOf, templateById, templateTiles, valueDef, viewsFor } from './catalog'
+import { limitsOf, linkRows, partsOf, templateById, templateTiles, valueDef, viewsFor } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { PHOTO_VALUE, readPhotos } from './photo'
 import { readPhases, replaceTiles } from './phase-bar'
 import { GRID, barAreas, firstRow, overlaps, readScreen, screenLayout, screenOf } from './screen'
-import type { AlarmRule, AlarmStep, Area, ModelType, Page, Project, ProjectSave, ProjectState, Screen, Stat, Tile, ViewKind } from './types'
+import type { AlarmRule, AlarmStep, Area, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
   number: [4, 2], ring: [4, 4], bar: [5, 2], curve: [6, 3], status: [4, 2], cylinders: [6, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2],
@@ -122,6 +122,25 @@ function decorate(project: Project, pageId: string, tileId: string, change: Part
     return { ...rest, ...(photo ? { photo } : {}), ...(whole ? { whole } : {}), ...(clear ? { clear } : {}), ...(title ? { title } : {}), ...(hideMark ? { hideMark } : {}) }
   }) }))
 }
+export const ROW_NAME = 12
+/** Eine Zeile der Empfangsanzeige anpassen; die letzte sichtbare Zeile bleibt */
+export function setRow(project: Project, pageId: string, tileId: string, row: string, change: RowLook): Project {
+  return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => {
+    const v = valueDef(t.value); if (t.id !== tileId || t.view !== 'link' || !v) return t
+    const next = readRows({ ...t.rows, [row]: { ...t.rows?.[row], ...change } }), { rows: _, ...rest } = t
+    if (linkRows(v, partsOf(project, t.value, t.view), 'de').every((r) => next?.[r.id]?.hide)) return t
+    return { ...rest, ...(next ? { rows: next } : {}) }
+  }) }))
+}
+/** Nur wirkliche Angaben behalten */
+function readRows(data: unknown): Tile['rows'] {
+  const rows = Object.entries(data && typeof data === 'object' ? (data as Record<string, RowLook | null>) : {}).flatMap(([id, r]): [string, RowLook][] => {
+    if (!r || typeof r !== 'object' || (id !== 'main' && !valueDef(id))) return []
+    const look: RowLook = { ...(r.hide === true ? { hide: true } : {}), ...(typeof r.name === 'string' && r.name.trim() ? { name: r.name.slice(0, ROW_NAME) } : {}), ...(typeof r.color === 'string' && /^#[0-9a-f]{6}$/.test(r.color) ? { color: r.color } : {}), ...(['none', 'min', 'rssi'].includes(r.side!) ? { side: r.side } : {}) }
+    return Object.keys(look).length ? [[id, look]] : []
+  })
+  return rows.length ? Object.fromEntries(rows) : undefined
+}
 /** Eigene Farbe einer Kachel; null = wieder die Farbe des ganzen Luas */
 export function setTileColor(project: Project, pageId: string, tileId: string, color: string | null): Project {
   const c = color?.toLowerCase() ?? null
@@ -141,8 +160,8 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
   if (!page || !tile) return project
   const merged = { ...tile, ...change }
   // Nur wirkliche Angaben behalten, damit «aus und wieder ein» denselben Stand ergibt
-  const { hideTitle, stats, color, ...rest } = merged
-  const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length && hasStats(merged.value, merged.view) ? { stats } : {}), ...(color ? { color } : {}) }
+  const { hideTitle, stats, color, rows, ...rest } = merged
+  const next: Tile = { ...rest, ...(rows && merged.view === 'link' ? { rows } : {}), ...(hideTitle ? { hideTitle } : {}), ...(stats?.length && hasStats(merged.value, merged.view) ? { stats } : {}), ...(color ? { color } : {}) }
   const [w, h] = minSize(next, cellOf(project))
   const nw = Math.max(tile.w, w), nh = Math.max(tile.h, h)
   const area = { x: Math.min(tile.x, GRID.columns - nw), y: Math.min(tile.y, GRID.rows - nh), w: nw, h: nh }
@@ -181,7 +200,7 @@ export function applyTemplate(project: Project, id: string | null): Project {
 
 /** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */
 export function alarmValues(project: Project): string[] {
-  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(project, t.value, t.view)])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
+  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(project, t.value, t.view).filter((id) => !(t.view === 'link' && t.rows?.[id]?.hide))])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
   return [...new Set(ids)].filter((id) => { const v = valueDef(id); return !!v && !!limitsOf(v, project.models) })
 }
 /** Alarmregel eines Werts: die eigene, sonst die Voreinstellung aus dem heutigen Lua */
@@ -256,7 +275,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       if (v && t.photo !== undefined && !photos.some((x) => x.id === t.photo)) dropped++ // nur der Hintergrund geht verloren
       const stats = v && Array.isArray(t.stats) && hasStats(t.value, t.view) ? STATS.filter((x) => t.stats!.includes(x)) : []
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
-      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
+      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(t.view === 'link' && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
     }
     pages.push(page)
   }

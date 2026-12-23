@@ -1,7 +1,7 @@
-import { forModels, rangeOf, tileName, valueDef } from './catalog'
+import { forModels, linkRows, rangeOf, tileName, valueDef } from './catalog'
 import { COLORS, readable } from './colors'
 import { drawBattery, drawCells, drawCylinders, drawLink, drawTank, type LinkRow } from './gauges'
-import type { AlarmRule, AlarmStep, Language, ModelType, Palette, Photo, Stat, ValueDef, ViewKind } from './types'
+import type { AlarmRule, AlarmStep, Language, ModelType, Palette, Photo, Stat, Tile, ValueDef, ViewKind } from './types'
 
 /** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
 export type DrawItem =
@@ -34,7 +34,7 @@ const fit = (text: string, size: number, width: number) => Math.min(size, width 
 
 export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly cells?: number;
   /** Weitere Werte einer Anzeige (siehe partsOf) mit Regel, ohne Angabe der Beispielwert */
-  readonly parts?: readonly { readonly id: string; readonly x?: number; readonly rule?: AlarmRule }[];
+  readonly parts?: readonly { readonly id: string; readonly x?: number; readonly min?: number; readonly rule?: AlarmRule }[]; readonly rows?: Tile['rows'];
   readonly hideTitle?: boolean; readonly hideMark?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
   readonly title?: string; readonly photo?: Photo; readonly whole?: boolean; readonly clear?: boolean
   /** Nur im Simulator: Verlauf für die Kurve und gemessene Min/Max/Ø */
@@ -48,9 +48,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
   const stats = i.stats ?? [], foot = stats.length ? Math.min(18, Math.max(13, i.h * 0.15)) : 0
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
-  const hit = levelColor(x, i.rule, C), drawn = !['number', 'ring', 'bar', 'curve', 'status'].includes(i.view), color = hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
+  const hit = i.rows?.['main']?.hide && i.view === 'link' ? null : levelColor(x, i.rule, C), drawn = !['number', 'ring', 'bar', 'curve', 'status'].includes(i.view), color = hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
   // Anzeigen mit mehreren Werten: der Strich am Rand zeigt den schlimmsten
-  const inner = ['cells', 'link'].includes(i.view) ? (i.parts ?? []).filter((p) => p.x !== undefined && levelColor(p.x, p.rule, C)).sort((a, b) => Number(levelOf(b.x!, b.rule) === 'alarm') - Number(levelOf(a.x!, a.rule) === 'alarm'))[0] : undefined
+  const inner = ['cells', 'link'].includes(i.view) ? (i.parts ?? []).filter((p) => p.x !== undefined && !(i.view === 'link' && i.rows?.[p.id]?.hide) && levelColor(p.x, p.rule, C)).sort((a, b) => Number(levelOf(b.x!, b.rule) === 'alarm') - Number(levelOf(a.x!, a.rule) === 'alarm'))[0] : undefined
   const edge = inner && (!hit || levelOf(x, i.rule) !== 'alarm') ? levelColor(inner.x!, inner.rule, C)! : mark
   const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), part = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
@@ -107,12 +107,13 @@ export function drawTile(i: DrawInput): DrawItem[] {
       const n = Math.min(5, Math.max(1, i.cylinders ?? 2)), top = i.measured?.max ?? x * 1.06, share = (y: number) => Math.min(1, Math.max(0, (y - lo) / (hi - lo)))
       out.push(...drawCylinders(g, [...Array(n).keys()].map((k) => { const y = x - k * 4, c = state(y, i.rule); return { x: y, part: share(y), max: share(top - k * 4), color: c, ink: readable(c, C.tile) } }), `Diff ${(n - 1) * 4} °C | Max ${Math.round(top)} °C`))
     } else {
-      const known = i.parts ?? [{ id: 'vfr24' }, { id: 'rssi24' }], of = (id: string) => known.find((p) => p.id === id), rows: LinkRow[] = [{ name: v.id === 'linkQuality' ? 'LQ' : v.unit === '%' ? 'RX' : v.name[i.language], part, text: full, color: state(x, i.rule), extra: `Min ${formatValue(v, i.measured?.min ?? statSample(v, x, 'min'), i.language)}` }]
-      for (const p of known) {
-        if (p.id.startsWith('rssi')) continue
-        const d = valueDef(p.id)!, y = p.x ?? d.sample, band = p.id.replace('vfr', ''), r = of(`rssi${band}`), rd = r && valueDef(r.id)
-        rows.push({ name: band === '24' ? (i.language === 'de' ? '2,4 GHz' : '2.4 GHz') : band === '900' ? '900 MHz' : 'RX2', part: Math.min(1, Math.max(0, y / 100)), text: `${formatValue(d, y, i.language)} ${d.unit}`, color: state(y, p.rule), ...(rd ? { extra: `RSSI ${formatValue(rd, r.x ?? rd.sample, i.language)} ${rd.unit}` } : {}) })
-      }
+      type Part = NonNullable<DrawInput['parts']>[number]
+      const known: readonly Part[] = i.parts ?? [{ id: 'vfr24' }, { id: 'rssi24' }], of = (id: string) => known.find((p) => p.id === id)
+      const rows = linkRows(v, known.map((p) => p.id), i.language).filter((r) => !i.rows?.[r.id]?.hide).map((r): LinkRow => {
+        const own = i.rows?.[r.id], p = of(r.id), d = p ? valueDef(p.id)! : v, y = p ? p.x ?? d.sample : x, side = own?.side ?? r.sides[0], rssi = of(r.id.replace('vfr', 'rssi')), rd = rssi && valueDef(rssi.id)
+        const extra = side === 'min' ? `Min ${formatValue(d, (p ? p.min : i.measured?.min) ?? statSample(d, y, 'min'), i.language)}` : side === 'rssi' && rd ? `RSSI ${formatValue(rd, rssi.x ?? rd.sample, i.language)} ${rd.unit}` : undefined
+        return { name: own?.name || r.name, part: p ? Math.min(1, Math.max(0, y / 100)) : part, text: `${formatValue(d, y, i.language)} ${d.unit}`, color: levelColor(y, p ? p.rule : i.rule, C) ?? own?.color ?? C.ok, ...(extra ? { extra } : {}) }
+      })
       out.push(...drawLink(g, rows))
     }
   } else if (low) {

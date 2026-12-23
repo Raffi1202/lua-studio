@@ -72,7 +72,12 @@ export interface Tile extends Area {
   readonly whole?: boolean
   /** Hintergrundbild nicht abdunkeln */
   readonly clear?: boolean
+  /** Empfangsanzeige: geänderte Zeilen, Schlüssel «main» oder die Kennung des Werts */
+  readonly rows?: Readonly<Record<string, RowLook>>
 }
+export type RowSide = 'none' | 'min' | 'rssi'
+/** Zeile der Empfangsanzeige; ohne Angabe wie vorgegeben */
+export interface RowLook { readonly hide?: boolean; readonly name?: string; readonly color?: string; /** klein rechts */ readonly side?: RowSide }
 /** Selbst gestaltete Kachel, in allen Projekten verfügbar */
 export interface OwnTile { readonly id: string; readonly name: string; readonly look: Omit<Tile, 'id' | 'x' | 'y'>; readonly photo?: Photo }
 /** Bild im Projekt, schon auf Displaygrösse verkleinert (JPEG, mit Durchsicht PNG) */

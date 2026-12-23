@@ -1,5 +1,5 @@
 import { EQUIPMENT, RECEIVER_EQUIPMENT, TEMPLATES, VALUES } from './catalog.data'
-import type { EquipmentQuestion, LocalText, ModelType, PageTemplate, Project, TemplateTile, ValueDef, ValueLimits, ViewKind } from './types'
+import type { EquipmentQuestion, Language, LocalText, ModelType, PageTemplate, Project, RowSide, TemplateTile, ValueDef, ValueLimits, ViewKind } from './types'
 
 export const MODEL_TYPES: readonly { readonly id: ModelType; readonly name: LocalText }[] = [
   { id: 'electric', name: { de: 'Electric', en: 'Electric' } },
@@ -102,6 +102,11 @@ export function partsOf(project: Pick<Project, 'equipment' | 'models'> | null | 
   if (view !== 'link') return []
   const answer = (id: string) => String(equipmentValue(RECEIVER_EQUIPMENT.find((q) => q.id === id)!, project?.equipment[id]))
   return [...answer('band').split('+').flatMap((b) => [`vfr${b}`, `rssi${b}`]), ...(answer('externalModule') === 'yes' ? ['rx2SignalPct'] : [])]
+}
+/** Zeilen der Empfangsanzeige mit vorgegebenem Namen und dem, was rechts klein stehen kann (das erste ist die Vorgabe) */
+export function linkRows(value: ValueDef, parts: readonly string[], language: Language): readonly { readonly id: string; readonly name: string; readonly sides: readonly RowSide[] }[] {
+  const names: Readonly<Record<string, string>> = { vfr24: language === 'de' ? '2,4 GHz' : '2.4 GHz', vfr900: '900 MHz', rx2SignalPct: 'RX2' }
+  return [{ id: 'main', name: value.id === 'linkQuality' ? 'LQ' : 'RX', sides: ['min', 'none'] }, ...parts.filter((p) => !p.startsWith('rssi')).map((id) => ({ id, name: names[id] ?? id, sides: (parts.includes(id.replace('vfr', 'rssi')) && id.startsWith('vfr') ? ['rssi', 'min', 'none'] : ['none', 'min']) as RowSide[] }))]
 }
 /** Name einer Kachel: Anzeigen mit mehreren Werten heissen nach dem Ganzen */
 export function tileName(value: ValueDef, view: ViewKind): LocalText { return view === 'link' ? { de: 'Empfang', en: 'Reception' } : view === 'cylinders' ? { de: 'Zylinder', en: 'Cylinders' } : value.name }

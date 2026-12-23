@@ -18,6 +18,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Fenster | Normal oder Kompakt |
 | Farben | fertige Sätze oder jede Farbe frei |
 | Zwischenstände | bis 20 je Projekt, zurückholen |
+| Empfang | je Zeile: zeigen, Name, Farbe, rechts klein nichts, Min oder RSSI |
 | Alarmleiste | immer da, immer oben; Breite wählbar, der Platz daneben ist für Kacheln frei |
 | Flugphasenleiste | ein/aus; im Raster überallhin verschiebbar, auf vollen Seiten machen die Kacheln Platz; Breite, Höhe, Textgrösse, Farbe je Flugphase |
 | Anzeigen aus den bestehenden Luas | Akku liegend/stehend/in Segmenten, Zellen, Tank, Zylinder, Empfang je Funkband |

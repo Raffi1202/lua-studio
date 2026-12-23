@@ -333,3 +333,13 @@ test('Mehrere Warnungen je Wert: 400 und 600 mAh orange, 750 mAh rot', () => {
   // Regel aus einer früheren Fassung
   assert.deepEqual(K.readProject({ ...p, alarms: [{ value: 'usedMah', below: false, warn: 400, alarm: null, color: false, sound: false, speech: true, vibration: true }] }).project.alarms, [{ value: 'usedMah', below: false, warns: [{ at: 400, show: false, sound: false, speech: true, vibration: true }], alarm: null }])
 })
+test('Empfangsanzeige: jede Zeile einzeln anpassen', () => {
+  let p = { ...K.toggleModel(K.newProject('x'), 'glider'), equipment: { band: '24+900' } }; const r = K.addTile(p, p.pages[0].id, 'signalPct', 'link'), s = r.pageId, k = r.tileId, v = K.valueDef('signalPct'); p = r.project
+  const teile = K.partsOf(p, 'signalPct', 'link'), texte = (q) => K.drawTile({ value: v, view: 'link', w: 392, h: 130, x: 97, models: p.models, language: 'de', parts: teile.map((id) => ({ id })), rows: q.pages[0].tiles[0].rows }), wort = (q) => texte(q).filter((i) => i.t === 'text').map((i) => i.text)
+  assert.ok(['RX', '2,4 GHz', '900 MHz', 'Min 85', 'RSSI 78 dB', 'RSSI 64 dB'].every((x) => wort(p).includes(x)), wort(p).join())
+  const setze = (q, id, o) => K.setRow(q, s, k, id, o); let q = setze(setze(setze(p, 'main', { name: 'Haupt', side: 'none' }), 'vfr24', { side: 'min', color: '#ff00aa' }), 'vfr900', { hide: true })
+  const w = wort(q); assert.ok(w.includes('Haupt') && !w.includes('RX') && !w.includes('900 MHz') && !w.some((x) => x.startsWith('RSSI')) && w.filter((x) => x.startsWith('Min')).length === 1, w.join()); assert.ok(texte(q).some((i) => i.fill === '#ff00aa'))
+  assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))), { project: q, dropped: 0 }); assert.ok(K.alarmValues(p).includes('vfr900') && !K.alarmValues(q).includes('vfr900'))
+  q = setze(q, 'vfr24', { hide: true }); assert.deepEqual(setze(q, 'main', { hide: true }), q, 'die letzte Zeile bleibt'); assert.equal(K.setView(q, s, k, 'ring').pages[0].tiles[0].rows, undefined)
+  assert.deepEqual(setze(setze(p, 'main', { name: 'A' }), 'main', { name: '' }), p); const kaputt = JSON.parse(JSON.stringify(p)); kaputt.pages[0].tiles[0].rows = { main: null, fremd: { hide: true }, vfr24: { color: 'rot', side: 'x' } }; assert.deepEqual(K.readProject(kaputt).project, p)
+})
