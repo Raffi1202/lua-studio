@@ -309,6 +309,7 @@ local function geloeschtPruefen(w)
   if type(q.appId) == "function" then okA, id = pcall(q.appId, q) end
   if okN and n == "---" and okA and id == nil then
     c[f] = nil
+    w.nSens = nil                                  -- gleiche Sensoren neu gesucht: die Liste sieht aus wie vorher, trotzdem suchen
     if f == "rssi" then w.rssiAuto = w.rssiAuto & ~1
     elseif f == "rssi2" then w.rssiAuto = w.rssiAuto & ~2
     elseif (f == "vfr" or f == "rxvfr") and c.rssi ~= nil and c.vfr == nil and c.rxvfr == nil then w.rssiAuto = w.rssiAuto | 1

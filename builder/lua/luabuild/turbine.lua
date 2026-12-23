@@ -162,6 +162,11 @@ function M.rahmen(w, now)
         if e and (p == nil or p == soll) then
           local wert = imBereich(e[1], x / e[2])
           if wert ~= nil then
+            if herst < 3 then                      -- andere Marke, die bisherige schweigt seit 5 s: ihre Werte gelten nicht mehr
+              if t.marke and t.marke ~= herst and now - t.tMarke > 5 then t.marke, t.n = herst, 1 for k = 1, #t.R do t.R[k] = {} end end
+              t.marke = t.marke or herst
+              if t.marke == herst then t.tMarke = now end
+            end
             local r = t.R[nr]
             r[e[1]], r[e[1] .. "_t"] = wert, now
             if nr > t.n then t.n = nr end

@@ -134,13 +134,15 @@ for (const [fall, m, values, ausr] of [
   ['anker', ['electric'], ['batteryPct', 'usedMah', 'energy', 'flightTime'], {}], ['gps', ['electric'], ['altitude'], {}], ['stumm', ['gas'], ['fuelPct', 'rpm'], { gasTank: 1000 }], ['stumm2', ['glider'], ['thermalGain', 'altitudeMax', 'flightTime'], {}],
   ['neuwidget', ['electric'], ['batteryPct', 'signalPct'], {}], ['zweilayouts', ['electric'], ['batteryPct', 'signalPct'], {}], ['leer', ['gas'], ['fuelPct', 'rpm'], { gasTank: 1000 }],
   ['erstmenue', ['electric'], ['batteryPct', 'current', 'throttle'], {}], ['zweizaehler', ['gas'], ['fuelPct', 'fuelUsed', 'rpm'], { gasTank: 1000 }], ['zweitakt', ['electric'], ['usedMah', 'flights', 'current'], {}], ['zaehler', ['glider'], ['flightTime', 'flights', 'altitudeMax', 'engineTime'], { gliderKind: '2' }], ['wuerfe', ['dlg'], ['launches', 'launchBest', 'flightTime', 'flights'], {}], ['akkumenue', ['electric'], ['cellVoltage', 'packVoltage', 'usedMah'], { capacity: 2200 }],
-  ['fotos', ['electric'], ['signalPct'], {}], ['boden', ['electric'], ['current', 'packVoltage', 'flightTime'], {}], ['tippen', ['electric'], ['signalPct'], {}]])
+  ['fotos', ['electric'], ['signalPct'], {}], ['boden', ['electric'], ['current', 'packVoltage', 'flightTime'], {}], ['tippen', ['electric'], ['signalPct'], {}],
+  ['neusuche', ['electric'], ['signalPct'], {}], ['nachtanken', ['jet'], ['fuelPct', 'turbineRpm'], { turbine: 'maker:0', jetTank: 3000 }]])
   test(`Prüfbefund bleibt behoben: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
     // Der Zähler «flights» gehört auch ohne Flugliste dazu
     let p = { ...K.newProject('T'), models: m, equipment: ausr }
     for (const v of [...new Set([...values, 'flights'])]) p = K.addPreset(p, p.pages.at(-1).id, v).project
-    p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.value === 'flights' ? { ...t, view: ['sprit', 'zwei', 'boden', 'tippen'].includes(fall) ? 'list' : 'number' } : t)) })) }
+    p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.value === 'flights' ? { ...t, view: ['sprit', 'zwei', 'boden', 'tippen', 'nachtanken'].includes(fall) ? 'list' : 'number' } : t)) })) }
     if (fall === 'boden') p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.view === 'list' ? { ...t, cols: [{ value: 'date', stat: 'last' }, { value: 'packVoltage', stat: 'last' }] } : t)) })) }
+    if (fall === 'nachtanken') p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.view === 'list' ? { ...t, cols: [{ value: 'fuelPct', stat: 'last' }] } : t)) })) }
     if (fall === 'fotos') { // fünf Seiten mit je einem eigenen Bild
       for (let i = 1; i <= 5; i++) { p = K.addPhoto(p, { id: `b${i}`, name: 'B', w: 10, h: 10, data: 'data:image/png;base64,AAA' + 'ABCDE'[i - 1] }); const s = K.addPage(p); p = K.addTile(s.project, s.pageId, 'photo', 'photo', `b${i}`).project }
       p = { ...p, pages: p.pages.slice(1) }

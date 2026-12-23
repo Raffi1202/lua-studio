@@ -201,6 +201,21 @@ elseif fall == "boden" then                        -- schwankende Werte am Boden
 elseif fall == "tippen" then                       -- leere Flugliste: Tippen öffnet nicht das Menü von Ethos
   H.liste = { vfr } w = H.start() H.lauf({ w }, 5) for s = 1, #w.L.pages do w.seite = s for _, t in ipairs(w.L.pages[s].tiles) do if t.cols then H.lauf({ w }, 1)
     local bx, by, bb, bh = dofile(ordner .. "/zeichnen.lua").box(w.l, t) for _, p in ipairs({ { bx + bb / 2, by + bh / 2 }, { bx + bb - 20, by + bh - 12 } }) do H.K.ereignis(w, EVT_TOUCH, TOUCH_START, p[1], p[2]) gleich(H.K.ereignis(w, EVT_TOUCH, TOUCH_END, p[1], p[2]), true, "verbraucht") end return io.write("gut\n") end end end error("keine Liste")
+elseif fall == "neusuche" then                     -- in Ethos alle Sensoren gelöscht und dieselben neu gesucht
+  H.liste = { vfr } w = H.start() H.lauf({ w }, 20) gleich(x("signalPct"), 98, "vorher")
+  local neu = H.q("VFR", 0xF010, 1, UNIT_PERCENT, 97)
+  vfr.n, vfr.an, vfr.appId, vfr.x = "---", false, function() return nil end, nil H.liste = { neu }
+  H.lauf({ w }, 40) gleich(w.cfg.vfr or w.cfg.rxvfr, neu, "neuer Sensor") gleich(x("signalPct"), 97, "Wert wieder da")
+elseif fall == "nachtanken" then                   -- nach dem Flug getankt, der Empfänger bleibt an: der Flug behält seinen Rest
+  H.liste = { vfr } w = H.start()
+  local rpm, ml = 0, 3000
+  local function lauf(s, f) H.lauf({ w }, s, function(t, i) if f then f(t) end if i % 3 == 0 then H.sende(0x500D, 0x1B, rpm) H.sende(0x5005, 0x1B, ml) H.sende(0x5004, 0x1B, rpm > 0 and 13 or 0) end end) end
+  lauf(25) rpm = 100000 lauf(60, function(t) ml = 3000 - 30 * t end) rpm = 0 lauf(10)
+  local e = w.fl.liste[#w.fl.liste] or {} nah(e["fuelPct.last"], 40, 2, "Rest nach dem Flug")
+  ml = 3000 lauf(20) nah(e["fuelPct.last"], 40, 2, "Rest nach dem Tanken") nah(x("fuelPct"), 100, 1, "Anzeige voll")
+  -- andere Marke: Werte der alten gelten nicht mehr (Prozent kommt wieder aus den ml)
+  H.lauf({ w }, 30, function(_, i) if i % 3 == 0 then H.sende(0x4405, 0x1B, 50) H.sende(0x4400, 0x1B, 20) end end) nah(x("fuelPct"), 50, 1, "Xicoy")
+  ml = 1500 lauf(30) nah(x("fuelPct"), 50, 1, "JetCat") ml = 1200 lauf(10) nah(x("fuelPct"), 40, 1, "JetCat folgt den ml")
 elseif fall == "menue" then
   H.liste = { vfr } w = H.start() H.lauf({ w }, 20) H.menue(w) local l = {} for _, z in ipairs(H.zeilen) do l[#l + 1] = z.n end io.write(table.concat(l, "|")) return
 end

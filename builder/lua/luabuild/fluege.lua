@@ -87,6 +87,8 @@ local function fuellen(w, e)
       end
       -- nach einem Layoutwechsel beginnen Min und Max von vorn: der Eintrag behält die äussersten Werte
       if x and e[k] and f[2] == "max" then x = math.max(x, e[k]) elseif x and e[k] and f[2] == "min" then x = math.min(x, e[k]) end
+      -- Motor aus und der Tank wird voller: nachgetankt, der Flug behält seinen Rest
+      if x and e[k] and f[2] == "last" and not w.anVor and (f[1] == "fuelPct" or f[1] == "fuelMl") and x > e[k] then x = e[k] end
       if x ~= nil and x ~= e[k] then e[k], neu = x, true end
     end
   end
