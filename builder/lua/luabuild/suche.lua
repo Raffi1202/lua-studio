@@ -276,7 +276,7 @@ return function(w)
       if da[k] == nil then da[k] = s end
     end
     local alle = {}
-    for _, l in ipairs({ FOLGE, w.tu and TFOLGE or {}, w.gs and GALLE or {}, w.he and { "pid", "rate" } or {} }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
+    for _, l in ipairs({ FOLGE, w.tu and TFOLGE or {}, w.gs and GALLE or {}, w.he and { "pid", "rate", "kopf" } or {} }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
     for _, feld in ipairs(#J.S > 0 and alle or {}) do      -- ohne Sensorliste nichts leeren
       local q = c[feld]
       local kat = q ~= nil and rufe(q, "category") or nil
@@ -384,6 +384,14 @@ return function(w)
     end
     -- Heli mit Verbrenner: neben der Motordrehzahl (oben) die Kopfdrehzahl, zuerst nach dem Namen
     local kopf = w.D.headSpeed ~= nil and w.gs ~= nil
+    if kopf and c.kopf == nil and not J.sperre.kopf then
+      local mot = nil
+      -- Der Verbrenner kam später dazu: bisher stand die Kopfdrehzahl im Feld «Drehzahl». Sie zieht um, der Motor bekommt seine eigene.
+      for _, k in ipairs(GRANG.rpm) do for _, x in ipairs(mot == nil and J.nach[k] or {}) do if not x.vergeben then mot = x break end end end
+      for _, x in ipairs(mot and c.rpm ~= nil and J.S or {}) do
+        if x.q == c.rpm and (x.key == "rpm" or hat(x.name, HNAMEN[1][2])) then c.kopf, c.rpm, mot.vergeben, J.n = x.q, mot.q, true, J.n + 2 break end
+      end
+    end
     if kopf and c.kopf == nil and not J.sperre.kopf then
       local beste = nil
       for _, s in ipairs(J.S) do if not s.vergeben and hat(s.name, HNAMEN[1][2]) then beste = s break end end

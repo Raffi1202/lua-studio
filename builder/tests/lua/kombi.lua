@@ -56,5 +56,12 @@ if fall == "electricturbine" or fall == "hybrid" then
   local an = fall == "hybrid" and motor or turbine
   an(true) lauf(40, 100) ist({ flights = 2 }, "zweiter Flug") an(false) lauf(20, 0) an(true) lauf(35, 0) ist({ flights = 2, engineTime = { fall == "hybrid" and 75 or 35, 3 } }, "Neustart in der Luft")
 end
+-- vorher ein Heli ohne Verbrenner: die Kopfdrehzahl stand im Feld «Drehzahl» und zieht um; Löschen und neu suchen ändert nichts mehr
+if fall == "benzinheli" then
+  w = nil H.aus() w = H.start({ rpm = kopf }) lauf(40) H.gleich(w.cfg.kopf, kopf, "Kopfdrehzahl zieht um") H.gleich(w.cfg.rpm, mrpm, "Motordrehzahl")
+  local neu = q("Headspeed", 0x0500, 4, UNIT_RPM, 1200) kopf.name, kopf.appId = function() return "---" end, function() return nil end
+  for i, z in ipairs(H.liste) do if z == kopf then H.liste[i] = neu end end
+  lauf(40) H.gleich(w.cfg.kopf, neu, "nach dem Löschen wieder da") H.gleich(w.cfg.rpm, mrpm, "Motor bleibt") H.gleich(x("headSpeed"), 1200, "Wert")
+end
 fehlerlos()
 io.write("gut\n")
