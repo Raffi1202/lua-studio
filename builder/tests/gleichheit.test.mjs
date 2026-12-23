@@ -72,3 +72,7 @@ test('Funke und Vorschau zeichnen dasselbe', { skip: !LUA && 'Lua 5.4 fehlt' }, 
     assert.ok(soll.length > zahl * 5)
   } finally { rmSync(ordner, { recursive: true, force: true }) }
 })
+
+test('Messwerte und Alarme der Funke', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  assert.equal(execFileSync(LUA, [fileURLToPath(new URL('./lua/laufzeit.lua', import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url))], { encoding: 'utf8' }).trim(), 'gut')
+})

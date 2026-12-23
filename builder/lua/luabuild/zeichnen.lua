@@ -149,7 +149,7 @@ local function wert(v, x, de)
     local s = max(0, floor(x + 0.5))
     return fmt("%d:%02d", s // 60, s % 60)
   end
-  return komma(fmt("%." .. (v.d or 0) .. "f", x), de)
+  return komma(fmt("%." .. (v.d or 0) .. "f", x - (v.ab or 0)), de)   -- ab: dBm-Sensoren rechnen intern um 120 höher
 end
 local function mitEinheit(vor, v, x, de)
   if x == nil then return vor .. KEIN end

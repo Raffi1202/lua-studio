@@ -1,8 +1,11 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core'
+import { MatButtonModule } from '@angular/material/button'
 import { MatCheckboxModule } from '@angular/material/checkbox'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, newStep, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type ValueDef } from '@lua-builder/core'
+import { MODEL_TYPES, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, missingOnRadio, newStep, packageName, radioFiles, suitePackage, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type ValueDef } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
+import { radioPhotos } from './load-photo'
+import { LUA_BUILDER_RUNTIME } from './providers'
 import { CARD_STYLES } from './styles'
 
 interface Line { readonly alarm: boolean; readonly i: number; readonly step: AlarmStep | null }
@@ -74,16 +77,33 @@ export class StepAlarms {
 }
 
 @Component({
-  selector: 'lb-step-radio', imports: [TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush, styles: [CARD_STYLES, TABLE, `table { max-width: 620px; margin-bottom: 14px; } td:first-child { font-weight: 500; width: 40%; } td { padding: 10px 12px; } .info { background: var(--fs-info-bg, #e6f7ff); border: 1px solid var(--fs-info-border, #91caff); border-radius: 8px; padding: 12px 14px; max-width: 592px; font-size: 14px; }`],
+  selector: 'lb-step-radio', imports: [TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: [CARD_STYLES, TABLE, `table { max-width: 620px; margin-bottom: 14px; } td:first-child { font-weight: 500; width: 40%; } td { padding: 10px 12px; } .info { background: var(--fs-info-bg, #e6f7ff); border: 1px solid var(--fs-info-border, #91caff); border-radius: 8px; padding: 12px 14px; max-width: 592px; font-size: 14px; } .err { color: var(--fs-error-fg, #DC2626); } .hint { max-width: 620px; }`],
   template: `<h2>{{ 'LuaBuilder.Radio.Title' | translate }}</h2><table><tbody>
     <tr><td>{{ 'LuaBuilder.Radio.Model' | translate }}</td><td>{{ models() }}</td></tr><tr><td>{{ 'LuaBuilder.Radio.Pages' | translate }}</td><td>{{ state.project()!.pages.length }}</td></tr>
     <tr><td>{{ 'LuaBuilder.Radio.Tiles' | translate }}</td><td>{{ tiles() }}</td></tr><tr><td>{{ 'LuaBuilder.Radio.Alarms' | translate }}</td><td>{{ alarms() }}</td></tr>
     <tr><td>{{ 'LuaBuilder.Radio.Heaviest' | translate }}</td><td>{{ state.heaviest()!.percent }} % · {{ 'LuaBuilder.Build.' + state.heaviest()!.level | translate }} ({{ 'LuaBuilder.Build.LoadHint' | translate }})</td></tr></tbody></table>
-    <p class="info">{{ 'LuaBuilder.Radio.NotYet' | translate }}</p>`,
+    @if (missing()) { <p class="info">{{ 'LuaBuilder.Radio.Missing' | translate: { names: missing() } }}</p> }
+    <p><button mat-flat-button type="button" [disabled]="busy() || !tiles()" (click)="save()">{{ 'LuaBuilder.Radio.Save' | translate }}</button></p>
+    @if (failed()) { <p class="err" role="alert">{{ 'LuaBuilder.Radio.Failed' | translate }}</p> }
+    <p class="hint" role="status">{{ (tiles() ? 'LuaBuilder.Radio.How' : 'LuaBuilder.Radio.Empty') | translate }}</p>`,
 })
 export class StepRadio {
   protected readonly state = inject(BuilderState)
   protected readonly models = computed(() => this.state.project()?.models.map((m) => this.state.text(MODEL_TYPES.find((t) => t.id === m)!.name)).join(', ') || '–')
   protected readonly tiles = computed(() => this.state.project()?.pages.reduce((n, s) => n + s.tiles.length, 0) ?? 0)
   protected readonly alarms = computed(() => { const p = this.state.project(); return p ? alarmValues(p).filter((id) => { const r = alarmRule(p, id); return r && (r.warns.length || r.alarm) }).length : 0 })
+  /** Werte, die es auf der Funke noch nicht gibt */
+  protected readonly missing = computed(() => { const p = this.state.project(); return p ? missingOnRadio(p).map((v) => this.state.text(v.name)).join(', ') : '' })
+  private readonly runtime = inject(LUA_BUILDER_RUNTIME)
+  protected readonly busy = signal(false)
+  protected readonly failed = signal(false)
+  /** Paket für die FrSky Suite als ZIP speichern */
+  protected async save(): Promise<void> {
+    const p = this.state.project(); if (!p || this.busy()) return
+    this.busy.set(true); this.failed.set(false)
+    try {
+      const data = suitePackage(radioFiles(await this.runtime(), p, await radioPhotos(p)), p), url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/zip' })), a = document.createElement('a')
+      a.href = url; a.download = packageName(p); a.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (e) { console.error(e); this.failed.set(true) } finally { this.busy.set(false) }
+  }
 }

@@ -17,7 +17,7 @@ return function(w, F, liste, a)
       { label = ja, action = function() pcall(tat) return true end }, { label = t("Abbrechen", "Cancel"), action = function() return true end } } })
   end
   form.addStaticText(form.addLine("Lua Builder"), nil, "Version " .. tostring(w.version))
-  local wahl, jetzt = { { t("automatisch", "automatic"), 0 } }, 0
+  local wahl, jetzt = { { #liste > 1 and t("bitte wählen", "please choose") or t("automatisch", "automatic"), 0 } }, 0
   for i, l in ipairs(liste) do
     wahl[i + 1] = { l[2], i }
     if l[1] == w.layout then jetzt = i end

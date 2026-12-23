@@ -23,6 +23,6 @@ bootstrapApplication(App, {
     provideZonelessChangeDetection(),
     provideTranslateService({ fallbackLang: 'en' }),
     provideRouter([{ path: '', loadChildren: () => import('@lua-builder/ui').then((m) => m.LUA_BUILDER_ROUTES) }], withHashLocation()),
-    provideLuaBuilder({ store: () => new LocalStore() }),
+    provideLuaBuilder({ store: () => new LocalStore(), runtime: async () => (await import('./laufzeit.data')).LAUFZEIT.map(([path, data]) => ({ path, data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) })) }),
   ],
 }).catch((e) => console.error(e))

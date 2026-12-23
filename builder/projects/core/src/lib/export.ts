@@ -6,6 +6,7 @@ import { photoOf } from './photo'
 import { phasesOf } from './phase-bar'
 import { alarmRule, alarmValues } from './project'
 import { barSpan, screenOf } from './screen'
+import { zip } from './zip'
 import type { AlarmRule, AlarmStep, Project, Tile, ValueDef } from './types'
 
 /*
@@ -33,11 +34,10 @@ export interface PhotoJob { readonly file: string; readonly photo: string; reado
 export function photoJobs(project: Project): readonly PhotoJob[] {
   return project.pages.flatMap((s) => s.tiles).filter((t) => photoOf(project, t)).map((tile, i) => ({ file: `${layoutId(project)}-${i + 1}.png`, photo: tile.photo!, tile }))
 }
-/** Dateiname der Gestaltung: aus dem Namen, dazu ein Stück der Kennung, damit gleiche Namen sich nicht überschreiben */
-export function layoutId(project: Pick<Project, 'id' | 'name'>): string {
-  const name = project.name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20)
+/** Dateiname der Gestaltung: nur aus der Kennung, damit ein umbenanntes Projekt seine Datei auf der Funke überschreibt. Den Namen zeigt das Menü. */
+export function layoutId(project: Pick<Project, 'id'>): string {
   let h = 0; for (const c of project.id) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  return `${name || 'layout'}-${h.toString(36).slice(-4).padStart(4, '0')}`
+  return `lb-${h.toString(36).padStart(7, '0')}`
 }
 
 export function layoutData(p: Project): Data {
@@ -97,8 +97,20 @@ export function layoutLua(project: Project): string {
 }
 /** Eine Datei auf der Funke; `path` ab dem Ordner «scripts» */
 export interface RadioFile { readonly path: string; readonly data: Uint8Array }
-/** Alles, was auf die Funke kommt: das Lua, die Gestaltungen und ihre Bilder */
-export function radioFiles(runtime: readonly RadioFile[], projects: readonly { readonly project: Project; readonly photos: readonly RadioFile[] }[]): readonly RadioFile[] {
-  const at = (n: string) => `${RADIO_FOLDER}/${n}`
-  return [...runtime.map((f) => ({ path: at(f.path), data: f.data })), ...projects.flatMap(({ project, photos }) => [{ path: at(`layouts/${layoutId(project)}.lua`), data: utf8(layoutLua(project)) }, ...photos.map((f) => ({ path: at(`layouts/${f.path}`), data: f.data }))])]
+/** Alles, was auf die Funke kommt: das Lua, die Gestaltung und ihre Bilder */
+export function radioFiles(runtime: readonly RadioFile[], project: Project, photos: readonly RadioFile[]): readonly RadioFile[] {
+  const at = (path: string, data: Uint8Array) => ({ path: `${RADIO_FOLDER}/${path}`, data })
+  return [...runtime.map((f) => at(f.path, f.data)), at(`layouts/${layoutId(project)}.lua`, utf8(layoutLua(project))), ...photos.map((f) => at(`layouts/${f.path}`, f.data))]
+}
+/** Paket für die FrSky Suite («Lua-Bibliothek», lokale ZIP). Die Suite legt nur Dateien ab und löscht keine: Gestaltungen anderer Projekte bleiben auf der Funke. */
+export function suitePackage(files: readonly RadioFile[], project: Project): Uint8Array {
+  const main = files.find((f) => f.path === `${RADIO_FOLDER}/main.lua`), version = main && /local VERSION = "([\d.]+)"/.exec(String.fromCharCode(...main.data))?.[1]
+  const folders = [...new Set(files.map((f) => f.path.split('/')).filter((x) => x.length > 2).map((x) => x[1]))].sort()
+  const manifest = { manifestVersion: 1, name: 'Lua Builder', key: 'local.luabuild', version: version ?? '1.0.0', introduction: `Your own telemetry pages, made with Lua Builder. Layout: ${plain(project.name) || 'Layout'}`, folder: RADIO_FOLDER, files: [`${RADIO_FOLDER}/*`, ...folders.map((x) => `${RADIO_FOLDER}/${x}/**`)] }
+  return zip([{ path: 'ethos_lua_manifest.json', data: utf8(JSON.stringify(manifest, null, 2)) }, ...files])
+}
+/** Name der ZIP, ohne Umlaute und Sonderzeichen */
+export function packageName(project: Pick<Project, 'name'>): string {
+  const name = project.name.replace(/[äöüÄÖÜß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' })[c]!).replace(/[^A-Za-z0-9 _-]+/g, ' ').replace(/ +/g, ' ').trim()
+  return `Lua Builder - ${name || 'Layout'}.zip`
 }

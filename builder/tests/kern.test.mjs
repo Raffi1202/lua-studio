@@ -1,6 +1,10 @@
 // Prüft den gebauten Kern (dist/core), also genau das Paket, das die Suite bekäme
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { readFileSync, readdirSync } from 'node:fs'
 import * as K from '../dist/core/fesm2022/lua-builder-core.mjs'
 
@@ -455,4 +459,23 @@ test('Jede Kachel auf jedem Display: nichts liegt aufeinander, auch ohne Wert', 
     for (const v of K.VALUES) for (const view of K.viewsFor(v)) for (const hideTitle of [false, true]) for (const stats of [[], ['min', 'max', 'avg']]) for (const x of [v.sample, null]) {
       const [a, b] = K.minSize({ view, hideTitle, stats }, basis), w = a * l.cell.w - 6, h = b * l.cell.h - 6
       assert.ok(!eng(K.drawTile({ value: v, view, w, h, x, models: [], language: 'de', hideTitle, stats, fonts: l.fonts }), w, h), `${v.id} ${view} ${hideTitle} ${stats} ${x} ${d.id}`) } }
+})
+
+test('Export: Paket für die Suite, gültiges Lua auch bei bösen Namen, feste Dateinamen', () => {
+  const böse = 'x"]] os.remove("a") --[[\n\\ ß 😀 end', bild = 'data:image/png;base64,iVBORw0KGgo=', utf8 = (d) => Buffer.from(d).toString('utf8')
+  let p = { ...K.newProject(böse), models: ['electric'] }; p = K.applyTemplate(p, 'electric-sport'); const t = p.pages[0].tiles[0]; p = K.setTitleText(p, p.pages[0].id, t.id, böse)
+  p = K.addPhoto(p, { id: 'b1', name: 'Bild', w: 10, h: 10, data: bild }); p = K.addTile(K.addPage(p).project, K.addPage(p).pageId, 'photo', 'photo', 'b1').project
+  const lua = K.layoutLua(p); assert.equal(lua.split('\n')[0].slice(0, 16), '-- Lua Builder: '); assert.match(lua, /^[\x20-\x7e\nÄÖÜäöüßéèàç]+$/); assert.equal(lua.split('\n')[1], 'return {')
+  // Umbenennen ändert die Datei nicht, ein anderes Projekt bekommt eine andere
+  assert.equal(K.layoutId(p), K.layoutId({ ...p, name: 'anders' })); assert.notEqual(K.layoutId(p), K.layoutId({ ...p, id: p.id + '1' })); assert.match(K.layoutId(p), /^lb-[0-9a-z]{7}$/)
+  assert.deepEqual(K.missingOnRadio(p), []); assert.deepEqual(K.missingOnRadio(K.applyTemplate({ ...p, models: ['jet'] }, 'jet-sport')).map((v) => v.id).includes('egt'), true)
+  const main = new TextEncoder().encode('local VERSION = "1.2.3"'), files = K.radioFiles([{ path: 'main.lua', data: main }, { path: 'audio/de/akku.wav', data: new Uint8Array(3000).fill(7) }], p, [{ path: 'b.png', data: new Uint8Array([1]) }])
+  const ordner = mkdtempSync(join(tmpdir(), 'lb-zip-')), datei = join(ordner, 'p.zip')
+  try {
+    writeFileSync(datei, K.suitePackage(files, p)); execFileSync('unzip', ['-q', '-t', datei])
+    const inhalt = (n) => execFileSync('unzip', ['-p', datei, n]), m = JSON.parse(inhalt('ethos_lua_manifest.json'))
+    assert.deepEqual([m.manifestVersion, m.key, m.version, m.folder, m.files], [1, 'local.luabuild', '1.2.3', 'luabuild', ['luabuild/*', 'luabuild/audio/**', 'luabuild/layouts/**']]); assert.ok(m.introduction.length <= 1024)
+    assert.equal(utf8(inhalt(`luabuild/layouts/${K.layoutId(p)}.lua`)), lua); assert.equal(inhalt('luabuild/audio/de/akku.wav').length, 3000); assert.equal(inhalt('luabuild/layouts/b.png').length, 1)
+  } finally { rmSync(ordner, { recursive: true, force: true }) }
+  assert.equal(K.packageName({ name: 'Mein/Flügel: ß?' }), 'Lua Builder - Mein Fluegel ss.zip'); assert.equal(K.packageName({ name: '???' }), 'Lua Builder - Layout.zip')
 })

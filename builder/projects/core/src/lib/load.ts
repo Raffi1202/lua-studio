@@ -4,9 +4,9 @@ import type { Page, Project, ViewKind, Screen } from './types'
 
 /** Ethos bricht ein Lua nach so vielen Befehlen je Zeichenaufruf ab. */
 export const INSTRUCTION_LIMIT = 20000
-/** Schätzwerte, abgeleitet aus der Last der heutigen Luas (volle Seite rund 9'200 Befehle). Werden durch Messungen ersetzt. */
-export const COST: Readonly<Record<'page' | ViewKind, number>> = { page: 2500, number: 450, status: 450, bar: 550, ring: 800, curve: 1100, cylinders: 1900, battery: 600, segments: 750, cells: 1300, tank: 750, link: 1200, photo: 150 }
-const TITLE_COST = 60, STAT_COST = 90, BAR_COST = 200
+/** Gemessen am Lua der Funke (lua/luabuild): Befehle je Bild, für jede Darstellung der höchste Wert aus 400 zufälligen Layouts */
+export const COST: Readonly<Record<'page' | ViewKind, number>> = { page: 500, number: 145, status: 125, bar: 255, ring: 270, curve: 1000, cylinders: 1650, battery: 280, segments: 340, cells: 500, tank: 420, link: 560, photo: 20 }
+const TITLE_COST = 12, STAT_COST = 12, BAR_COST = 100
 export const LOAD_LEVELS = { orange: 50, red: 70 } as const
 
 export type LoadLevel = 'ok' | 'high' | 'over'

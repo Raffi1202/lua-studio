@@ -1,0 +1,41 @@
+-- Messwerte und Alarme der Funke ohne Simulator: Zellen, Verbrauch, dBm, Alarmstufen mit Entprellung
+local ordner = arg[1]
+CATEGORY_TELEMETRY_SENSOR, OPTION_CELL_COUNT, OPTION_CELL_INDEX = 3, 1000, function(i) return i end
+local gesagt = {}
+system = { playTone = function(f) gesagt[#gesagt + 1] = "ton" .. f end, playFile = function(f) gesagt[#gesagt + 1] = f end, playNumber = function(x) gesagt[#gesagt + 1] = x end }
+io.open = function(p) return p:find("^audio/") and { close = function() end } or nil end
+local function q(x, zellen) local s = { x = x, z = zellen, an = true }
+  function s:value(o) if o and self.z then if o.options == 1000 then return #self.z end return self.z[o.options] end return self.x end
+  function s:name() return "S" end function s:state() return self.an end function s:category() return 3 end function s:unit() end
+  function s:minimum() return 0 end function s:maximum() return 100 end return s end
+local W, A, Z = dofile(ordner .. "/werte.lua"), dofile(ordner .. "/alarm.lua"), dofile(ordner .. "/zeichnen.lua")
+local function neu(cfg, werte, regeln, equipment)
+  local L = { equipment = equipment or {}, values = {}, rules = regeln or {}, alarms = {}, colors = { warn = 1, alarm = 2 } }
+  for id in pairs(L.rules) do L.alarms[#L.alarms + 1] = id end
+  local w = { cfg = cfg, dauer = {}, D = {}, L = L, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true }
+  for id, v in pairs(werte) do L.values[id] = v w.D[id] = { m = {}, n = 0, summe = 0, v = v } end
+  w.A = W.ausruestung(w)
+  return w
+end
+local function gleich(a, b, was) if type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1e-6 then return end assert(a == b, was .. ": " .. tostring(a) .. " statt " .. tostring(b)) end
+
+-- Zellensensor: tiefste Zelle, Differenz, Gesamtspannung; Empfang in dBm
+local w = neu({ zellen = q(22.6, { 3.8, 3.7, 3.75, 3.8, 3.75, 3.8 }), rssi = q(-85) }, { cellVoltage = {}, cellDifference = {}, packVoltage = {}, rssi24 = { u = "dB" } })
+W.lesen(w, 1, 0.2)
+gleich(w.D.cellVoltage.x, 3.7, "Zelle") gleich(w.D.cellDifference.x, 0.1, "Differenz") gleich(w.D.packVoltage.x, 22.6, "Summe") gleich(#w.D.packVoltage.liste, 6, "Zellenliste")
+gleich(Z.wert(w.D.rssi24.v, w.D.rssi24.x, true) .. Z.einheit(w.D.rssi24.v, true), "-85dBm", "dBm")
+w.cfg.rssi.x = 70 W.lesen(w, 1.2, 0.2) gleich(Z.wert(w.D.rssi24.v, w.D.rssi24.x, true) .. Z.einheit(w.D.rssi24.v, true), "70dB", "dB")
+w.cfg.zellen.an = false W.lesen(w, 9, 0.2) gleich(w.D.cellVoltage.x, nil, "ausgefallener Sensor")
+
+-- Verbrauch mit drei Stufen, Akkuwechsel beginnt neu
+local stufe = function(at, c) return { at = at, show = true, sound = true, speech = true, color = c } end
+w = neu({ mah = q(100) }, { usedMah = { u = "mAh", de = "Verbraucht" } }, { usedMah = { warns = { stufe(400, 7), stufe(600) }, alarm = stufe(750) } })
+local t = 0
+local function lauf(mah, s) w.cfg.mah.x = mah gesagt = {} for _ = 1, math.floor(s / 0.2 + 0.5) do t = t + 0.2 W.lesen(w, t, 0.2) A.alle(w, t, Z) end return table.concat(gesagt, " ") end
+gleich(lauf(100, 5), "", "ruhig") gleich(w.meldung, nil, "keine Meldung")
+gleich(lauf(450, 5), "ton1200 audio/de/verbraucht.wav 450.0", "Warnung 1 einmal") gleich(w.meldung.c, 7, "eigene Farbe")
+gleich(lauf(650, 5), "ton1200 audio/de/verbraucht.wav 650.0", "Warnung 2 einmal") gleich(w.meldung.c, 1, "Farbe Warnung") gleich(w.meldung.t, "Verbraucht  650 mAh", "Text")
+gleich(select(2, lauf(800, 13):gsub("ton2200", "")), 2, "Alarm wiederholt nach 10 s") gleich(w.meldung.c, 2, "Farbe Alarm")
+lauf(20, 2.6) gleich(w.D.usedMah.x, 20, "neuer Akku") lauf(20, 4) gleich(w.meldung, nil, "Alarm weg")
+gleich(lauf(450, 0.6), "", "kurze Spitze schweigt")
+print("gut")

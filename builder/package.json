@@ -10,7 +10,8 @@
     "daten": "node tools/katalog-erzeugen.mjs",
     "kern": "ng build core",
     "oberflaeche": "ng build ui",
-    "programm": "ng build app",
+    "laufzeit": "node tools/laufzeit-erzeugen.mjs",
+    "programm": "npm run laufzeit && ng build app",
     "bauen": "npm run kern && npm run oberflaeche && npm run programm",
     "test": "node --test tests/*.test.mjs",
     "start": "electron ."

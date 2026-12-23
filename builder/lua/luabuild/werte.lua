@@ -182,6 +182,11 @@ local function setze(w, id, x)
   m.avg = d.summe / d.n
 end
 
+-- Anzeige und Ansage in dBm, wenn der Sensor dBm liefert (v.ab wird beim Schreiben der Zahl abgezogen)
+local function alsDbm(w, id, an)
+  local d = w.D[id]
+  if d and d.v then d.v.u, d.v.ab = an and "dBm" or "dB", an and 120 or nil end
+end
 local VFR_F = { vfr = true, vfr2 = true, rxvfr = true, rssi = false, rssi2 = false }
 function M.lesen(w, now, dt)
   local c, d, A = w.cfg, w.dauer, w.A
@@ -308,7 +313,11 @@ function M.lesen(w, now, dt)
   local e24, e900, v24, v900, rxv, lq = s("rssi"), s("rssi2"), s("vfr"), s("vfr2"), s("rxvfr"), s("lq")
   local dbm = e24 ~= nil and e24 < 0
   if dbm then e24 = e24 + 120 end
-  if e900 == 0 then e900 = nil elseif e900 and e900 < 0 then e900 = e900 + 120 end
+  local dbm9 = e900 ~= nil and e900 < 0
+  if e900 == 0 then e900 = nil elseif dbm9 then e900 = e900 + 120 end
+  if e24 then alsDbm(w, "rssi24", dbm) end
+  if e900 then alsDbm(w, "rssi900", dbm9) end
+  if e24 or e900 then alsDbm(w, "signalDb", dbm or dbm9) end
   local function hat(k) return c[k] ~= nil and da[k] == c[k] end
   if hat("vfr") or hat("rssi") or hat("vfr2") or hat("rssi2") or hat("rxvfr") then
     if v24 == 0 and not hat("vfr") then v24 = nil end

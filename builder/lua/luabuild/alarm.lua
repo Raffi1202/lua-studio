@@ -14,7 +14,7 @@ local WAV = { batteryPct = { "akku" }, battery2Pct = { "akku2" }, cellVoltage = 
   flightTime = { "flugzeit" }, signalDb = { "empfang" }, signalPct = { "empfang" }, linkQuality = { "empfang" }, rxVfr = { "empfang" },
   rssi24 = { "empfang_24" }, vfr24 = { "empfang_24" }, rssi900 = { "empfang_900" }, vfr900 = { "empfang_900" } }
 local EINHEIT = { V = "UNIT_VOLT", A = "UNIT_AMPERE", W = "UNIT_WATT", mAh = "UNIT_MILLIAMPERE_HOUR", ["%"] = "UNIT_PERCENT", ["°C"] = "UNIT_CELSIUS",
-  m = "UNIT_METER", ["m/s"] = "UNIT_METER_PER_SECOND", ["km/h"] = "UNIT_KILOMETER_PER_HOUR", dB = "UNIT_DB", ["U/min"] = "UNIT_RPM" }
+  m = "UNIT_METER", ["m/s"] = "UNIT_METER_PER_SECOND", ["km/h"] = "UNIT_KILOMETER_PER_HOUR", dB = "UNIT_DB", dBm = "UNIT_DBM", ["U/min"] = "UNIT_RPM" }
 
 -- erreichte Stufe: 0 = keine, 1 … n = Warnungen, n + 1 = Alarm
 local function stufe(r, x)
@@ -78,6 +78,7 @@ local function zahlSagen(v, x)
     return
   end
   local f = 10 ^ (v.d or 0)
+  x = x - (v.ab or 0)
   pcall(system.playNumber, floor(x * f + 0.5) / f, _ENV[EINHEIT[v.u] or ""] or 0, v.d or 0)
 end
 

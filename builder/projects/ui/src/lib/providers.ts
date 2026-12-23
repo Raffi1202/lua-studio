@@ -1,17 +1,20 @@
 import { InjectionToken, inject, makeEnvironmentProviders, provideEnvironmentInitializer, type EnvironmentProviders } from '@angular/core'
 import { TranslateService, TranslateStore } from '@ngx-translate/core'
-import type { ProjectStore, RadioPort } from '@lua-builder/core'
+import type { ProjectStore, RadioFile, RadioPort } from '@lua-builder/core'
 import { LUA_BUILDER_TRANSLATIONS } from './translations'
 
 /** Verbindung zur Funke; null, solange keine angeschlossen ist */
 export const LUA_BUILDER_RADIO = new InjectionToken<RadioPort | null>('LUA_BUILDER_RADIO')
 export const LUA_BUILDER_STORE = new InjectionToken<ProjectStore>('LUA_BUILDER_STORE')
+/** Das Lua für die Funke (Inhalt von lua/luabuild, Pfade ab diesem Ordner), erst beim Export geladen */
+export const LUA_BUILDER_RUNTIME = new InjectionToken<() => Promise<readonly RadioFile[]>>('LUA_BUILDER_RUNTIME')
 
-export interface LuaBuilderOptions { readonly store: () => ProjectStore; readonly radio?: () => RadioPort | null }
+export interface LuaBuilderOptions { readonly store: () => ProjectStore; readonly runtime: () => Promise<readonly RadioFile[]>; readonly radio?: () => RadioPort | null }
 /** Einmal in den Providern der Anwendung aufrufen. Die Texte kommen unter «LuaBuilder.…» zu den vorhandenen dazu. */
 export function provideLuaBuilder(options: LuaBuilderOptions): EnvironmentProviders {
   return makeEnvironmentProviders([
     { provide: LUA_BUILDER_STORE, useFactory: options.store },
+    { provide: LUA_BUILDER_RUNTIME, useValue: options.runtime },
     { provide: LUA_BUILDER_RADIO, useFactory: options.radio ?? (() => null) },
     provideEnvironmentInitializer(() => {
       // ngx-translate lädt eine Sprache nur, solange für sie noch gar nichts gesetzt ist. Darum kommen die eigenen Texte erst

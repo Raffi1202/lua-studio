@@ -114,9 +114,6 @@ local function laden(w)
   local l = dateien()
   local id = nil
   for _, n in ipairs(l) do if n == w.layout then id = n end end
-  if not id and w.layout ~= "" then                -- umbenannt im Builder: dieselbe Kennung am Ende
-    for _, n in ipairs(l) do if n:sub(-5) == w.layout:sub(-5) then id = n end end
-  end
   if not id and w.layout == "" and #l == 1 then id = l[1] end
   if not id then
     w.leer = #l == 0 and "keins" or w.layout ~= "" and "fehlt" or "waehlen"
@@ -124,8 +121,8 @@ local function laden(w)
   end
   local ok, L = pcall(lade, "layouts/" .. id .. ".lua")
   if not ok or type(L) ~= "table" or type(L.pages) ~= "table" then
+    if w.leer ~= "kaputt" then print("Lua Builder: Fehler: Layout " .. id .. ": " .. tostring(L)) end
     w.leer = "kaputt"
-    print("Lua Builder: Fehler: Layout " .. id .. ": " .. tostring(L))
     return
   end
   if L.format ~= 1 then w.leer = "zuNeu" return end
@@ -159,7 +156,8 @@ local function schluessel(w, t)
     if (t.view == "ring" or t.view == "bar" or t.view == "tank") and d.x then n = n + 1 z[n] = floor((d.x - d.v.lo) / (d.v.hi - d.v.lo) * 200) end
     if t.view == "curve" then n = n + 1 z[n] = w.verlaufS or 0 end
     if t.view == "cells" and d.liste then for _, u in ipairs(d.liste) do n = n + 1 z[n] = floor(u * 100 + 0.5) end end
-    if d.dbm then n = n + 1 z[n] = "m" end
+    n = n + 1
+    z[n] = d.v.u or ""
   end
   dazu(t.value)
   if t.parts then for _, id in ipairs(t.parts) do dazu(id) end end
