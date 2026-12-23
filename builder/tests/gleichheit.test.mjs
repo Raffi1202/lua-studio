@@ -118,3 +118,22 @@ test('Ausrüstungsfragen wirken auf der Funke: zweiter Akku, Vergaser, Flugphase
   assert.equal(funke('fragen', 'phasen', dlg({}, phasen)), 'gut'); assert.equal(funke('fragen', 'phasen', dlg({ phaseCall: 'no' }, phasen), 'aus'), 'gut')
   assert.equal(funke('fragen', 'poker', dlg({ task: '7', pokerTarget: 30, launchDetection: '2', landingDetection: '2' })), 'gut')
 })
+
+for (const [fall, m, values, ausr] of [
+  ['zylinder', ['gas'], ['cylinderMax', 'rpm'], { cylinders: '3' }], ['uhr', ['dlg'], ['workingTime'], { task: '2' }], ['sprit', ['gas'], ['fuelUsed', 'fuelPct', 'flights', 'rpm'], { gasTank: 1000 }],
+  ['suche', ['dlg'], ['launches', 'workingTime', 'flightTime'], {}], ['drehzahl', ['gas'], ['engineState', 'timeLeft', 'engineTime'], {}], ['empfang', ['electric'], ['signalPct', 'signalDb'], {}],
+  ['esegler', ['glider'], ['engineTime', 'flightTime', 'flights'], { gliderKind: '2' }], ['weiter', ['glider'], ['altitudeMax', 'flightTime', 'releaseHeight'], {}], ['wurf', ['dlg'], ['launchHeight', 'launches'], {}],
+  ['mix', ['glider', 'gas'], ['engineTime', 'flightTime', 'altitudeMax'], {}], ['profile', ['heli', 'gas'], ['pidProfile', 'rpm'], {}]])
+  test(`Prüfbefund bleibt behoben: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+    // Der Zähler «flights» gehört auch ohne Flugliste dazu
+    let p = { ...K.newProject('T'), models: m, equipment: ausr }
+    for (const v of [...new Set([...values, 'flights'])]) p = K.addPreset(p, p.pages.at(-1).id, v).project
+    p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.value === 'flights' ? { ...t, view: fall === 'sprit' ? 'list' : 'number' } : t)) })) }
+    assert.equal(funke('befunde', fall, K.layoutLua(p)), 'gut')
+  })
+test('Widget-Menü: nur Zeilen, mit denen Layout und Modell etwas anfangen', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  const menue = (m, v, e) => funke('befunde', 'menue', funkeLayout(m, v, e)).split('|')
+  for (const [m, v] of [[['glider'], ['altitude', 'flightTime']], [['dlg'], ['launchHeight', 'flightTime']]]) { const z = menue(m, v); for (const n of ['Akkuart', 'Gaskanal', 'Motor aus bei', 'Drehzahl teilen durch', 'Reglertemperatur', 'Zellen 2', 'Strom']) assert.ok(!z.includes(n), `${m}: ${n}`); assert.ok(z.includes('Höhe') && z.includes('Vario')) }
+  const e = menue(['electric'], ['batteryPct', 'rpm', 'flightTime']); for (const n of ['Akkuart', 'Gaskanal', 'Motor aus bei', 'Drehzahl teilen durch', 'Strom', 'Drehzahl', 'Verbraucht (mAh)']) assert.ok(e.includes(n), n); assert.ok(!e.includes('Höhe'))
+  assert.ok(menue(['gas'], ['timeLeft', 'engineState'], {}).includes('Motor aus bei'))
+})

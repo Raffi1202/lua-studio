@@ -15,21 +15,16 @@ local SENS = {
 }
 for i = 1, 5 do SENS["cht" .. i] = { "Zylinder " .. i, "Cylinder " .. i } end
 for i = 1, 8 do SENS["kanal" .. i] = { "Kanalstrom " .. i, "Channel current " .. i } end
--- Felder, die nur dastehen, wenn das Layout einen dieser Werte zeigt
-local NUR = { zellen3 = { "cell3Voltage", "pack3Voltage" }, rx2 = { "rx2SignalPct" }, rssiX = { "signal2Db" }, pid = { "pidProfile" }, rate = { "rateProfile" }, druck = { "fuelPressure" }, ecuV = { "ecuBattery" } }
+-- Nur Felder, mit denen das Layout oder das Modell etwas anfängt
 local function zeigt(w, k)
-  local n, D = tonumber(k:match("^cht(%d)$")), w.D
-  if n then return w.gs ~= nil and n <= ((w.L.equipment.gas or {}).cylinders or 5) and (D["cylinder" .. n] or D.cylinderMax or D.cylinderDifference) ~= nil end
-  if k:find("^kanal%d$") then return D.channelCurrentMax ~= nil end
-  if k == "impulse" or k == "fluss" then return w.gs ~= nil and (D.fuelPct or D.fuelMl or D.fuelFlow or D.fuelUsed or D.timeLeft) ~= nil end
-  if k == "ecuV" and (w.gs == nil or w.tu) then return false end
-  if NUR[k] == nil then return true end
-  for _, id in ipairs(NUR[k]) do if D[id] then return true end end
-  return false
+  local n = tonumber(k:match("^cht(%d)$"))
+  if n and n > ((w.L and w.L.equipment.gas or {}).cylinders or 5) then return false end
+  return w.L == nil or w.felder[k] == true
 end
 -- a: { fertig, suchen, auf0, layout(id), hand(feld) }, liste: { { id, Name }, … }
 return function(w, F, liste, a)
   local c, de = w.cfg, w.de
+  w.felder = w.L and loadfile("bedarf.lua")().felder(w) or {}
   local function t(d, e) return de and d or e end
   local function frage(titel, text, ja, tat)
     if not form.openDialog then return tat() end
@@ -68,7 +63,7 @@ return function(w, F, liste, a)
   for _, k in ipairs(F.SENS) do
     local s, turb = SENS[k], k:find("^t%u") ~= nil
     local p = turb and tp or p
-    if turb and not tp or not zeigt(w, k) then goto weiter end
+    if turb and not tp or not turb and not zeigt(w, k) then goto weiter end
     form.addSourceField(form.addLine(de and s[1] or s[2], p), nil, function() return c[k] end, function(v)
       c[k] = F.istTelemetrie(v) and v or nil       -- nur Telemetrie; eine andere Quelle leert die Zeile
       a.hand(k)
@@ -108,7 +103,7 @@ return function(w, F, liste, a)
   if ed and ed.throwEnd == 2 then E[#E + 1] = { t("Wurf läuft bei", "Throw active at"), "swWurf" } end
   if ed and ed.land == 2 then E[#E + 1] = { t("Landung bei", "Landing at"), "swLand" } end
   if w.gs and w.D.ignition then E[#E + 1] = { t("Choke bei", "Choke at"), "swChoke" } end
-  local tank = w.gs and not tp and zeigt(w, "impulse")
+  local tank = w.gs and not tp and w.felder.impulse
   local poker = ed and ed.poker and w.D.workingTime ~= nil
   if #E > 0 or tank or poker then
     p = form.addExpansionPanel(eg and t("Segler", "Glider") or ed and t("Wurfgleiter", "DLG") or t("Verbrenner", "Gas engine"))
@@ -125,10 +120,19 @@ return function(w, F, liste, a)
       if f then pcall(f.decimals, f, 3) pcall(f.suffix, f, " ml") pcall(f.default, f, 0) end
     end
   end
+  -- Akku und Motor nur, wo es sie gibt
+  local D, eq = w.D or {}, w.L and w.L.equipment or {}
+  local function eins(...) for _, id in ipairs({ ... }) do if D[id] then return true end end return w.L == nil end
+  local akku = eins("batteryPct", "battery2Pct", "usedPct", "cellVoltage", "cell2Voltage", "cellDifference", "packVoltage", "pack2Voltage")
+  local dreh, gas = eins("rpm"), eins("throttle")
+  local motor = gas or eins("motorState", "ignition") or eq.gas ~= nil or w.tu == nil and not eq.dlg and not (eq.glider and (eq.glider.kind or 1) == 1)
+  if not (akku or dreh or motor) then return end
   p = form.addExpansionPanel(t("Akku und Motor dieses Modells", "Battery and motor of this model"))
   pcall(p.open, p, false)
+  if akku then
   form.addChoiceField(form.addLine(t("Akkuart", "Battery type"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
     function() return c.akkuart or 0 end, function(v) c.akkuart = v a.fertig() end)
+  end
   local function nummer(name, feld, lo, hi, stufe, einheit, vorgabe)
     local f = form.addNumberField(form.addLine(name, p), nil, lo, hi, function() return c[feld] or vorgabe end, function(v) c[feld] = v a.fertig() end)
     if f then
@@ -137,9 +141,10 @@ return function(w, F, liste, a)
       pcall(f.default, f, vorgabe)
     end
   end
-  nummer(t("Zellenzahl (0 = wie im Builder)", "Cell count (0 = as in Builder)"), "zellenzahl", 0, 14, nil, " S", 0)
-  nummer(t("Kapazität (0 = wie im Builder)", "Capacity (0 = as in Builder)"), "kapaz", 0, 50000, 100, " mAh", 0)
-  nummer(t("Drehzahl teilen durch", "Divide RPM by"), "teiler", 1, 30, nil, nil, 1)
+  if akku then nummer(t("Zellenzahl (0 = wie im Builder)", "Cell count (0 = as in Builder)"), "zellenzahl", 0, 14, nil, " S", 0)
+  nummer(t("Kapazität (0 = wie im Builder)", "Capacity (0 = as in Builder)"), "kapaz", 0, 50000, 100, " mAh", 0) end
+  if dreh then nummer(t("Drehzahl teilen durch", "Divide RPM by"), "teiler", 1, 30, nil, nil, 1) end
+  if not motor then return end
   form.addSourceField(form.addLine(t("Motor aus bei", "Motor off at"), p), nil, function() return c.swMotor end, function(v) c.swMotor = F.istQuelle(v) and v or nil a.fertig() end)
   form.addSourceField(form.addLine(t("Gaskanal", "Throttle channel"), p), nil, function() return c.gas end, function(v) c.gas = F.istQuelle(v) and v or nil a.fertig() end)
   form.addBooleanField(form.addLine(t("Gas umkehren", "Reverse throttle"), p), nil, function() return c.gasInv == true end, function(v) c.gasInv = v a.fertig() end)

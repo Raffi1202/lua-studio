@@ -1,4 +1,4 @@
-import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEcu } from './catalog'
+import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEcu, isSailplane, needsMotor } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
@@ -215,8 +215,10 @@ export function applyTemplate(project: Project, id: string | null): Project {
   const tiles: Tile[] = (template ? templateTiles(template, project.equipment) : []).map((t) => ({ id: newId('k'), value: t.value, view: t.view as ViewKind, x: t.x, y: t.y, w: t.w, h: t.h }))
   // Eine Vorlage mit «Aktiver Empfänger» setzt mehrere Empfänger voraus
   const several = tiles.some((t) => t.value === 'activeReceiver') && String(project.equipment['receivers'] ?? '1') === '1'
+  // Eine Vorlage für den E-Segler setzt einen Motor voraus
+  const motor = !!template && needsMotor(template) && isSailplane(project.equipment)
   const next = replaceTiles(project, (p) => ({ ...p, pages: p.pages.map((s, i) => (i === 0 ? { ...s, tiles } : s)) }))
-  return { ...next, ...(several ? { equipment: { ...project.equipment, receivers: '2' } } : {}), template: id }
+  return { ...next, ...(several || motor ? { equipment: { ...project.equipment, ...(several ? { receivers: '2' } : {}), ...(motor ? { gliderKind: '2' } : {}) } } : {}), template: id }
 }
 
 /** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */

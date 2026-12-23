@@ -6,7 +6,7 @@ local LAEUFT = 300               -- U/min: ab hier läuft der Motor
 local MAX_SCHRITT, MAX_ML_S = 20, 10   -- ml: grösster glaubhafter Sprung des Zählers, dazu je Sekunde Lücke
 local REST_AB, RING_S = 30, 5    -- s: Restzeit erst nach so viel Motorlauf; Abstand der Messpunkte
 local LUECKE_S = 3
-function M.neu() return { pt = {}, pv = {}, vorl = 0 } end
+function M.neu() return { pt = {}, pv = {}, vorl = 0, flug = 0, lz = 0 } end
 local function tank(w) return (w.cfg.tank or 0) > 0 and w.cfg.tank or (w.L.equipment.tank or 0) > 0 and w.L.equipment.tank or nil end
 -- Knopf «Tank voll». false, Grund: die Tankgrösse fehlt
 function M.voll(w)
@@ -36,7 +36,7 @@ local function kraftstoff(w, t, now, dt, s, lauf)
     t.vorl = t.vorl + zu
   end
   t.ml = t.ml or w.dauer.gasMl or 0
-  if zu and zu > 0 then t.ml = min(t.ml + zu, 1e6) end
+  if zu and zu > 0 then t.ml, t.flug = min(t.ml + zu, 1e6), t.flug + zu end   -- flug: nur dieser Flug, für die Flugliste
   if imp or fs then
     if t.tQ and now - t.tQ > LUECKE_S and not imp then t.pt, t.pv, t.mittel, t.ring, t.rest = {}, {}, nil, nil, nil end
     t.tQ = now
@@ -65,6 +65,7 @@ end
 -- rpm = Drehzahl, motorAus = Schalter «Motor aus» (nil = keiner), choke. Rückgabe: läuft der Motor (nil = unbekannt), eben angelassen
 function M.lesen(w, now, dt, rpm, motorAus, choke, s, setze)
   local t, lauf, start = w.gs, nil, nil
+  now = os.clock()                                 -- echte Uhr: stand das Lua still (Menü), zählt der Verbrauch trotzdem
   if w.tele and rpm then
     lauf = rpm >= LAEUFT
     if lauf and not t.lauf then t.seit = now end
@@ -73,13 +74,19 @@ function M.lesen(w, now, dt, rpm, motorAus, choke, s, setze)
     t.lauf, t.tRpm = lauf, now
   elseif t.tRpm and now - t.tRpm < LUECKE_S then lauf = t.lauf
   elseif w.cfg.rpm then lauf, t.lauf = false, false end
+  if lauf and w.tele then t.lz = t.lz + min(dt, 5) end
   local zyl, hi, lo = (w.L.equipment.gas or {}).cylinders or 5, nil, nil
+  local l, dm = {}, w.D.cylinderMax
+  local hoch = dm and (dm.m.hoch or {}) or {}
   for i = 1, 5 do
     local x = i <= zyl and s("cht" .. i) or nil
     setze("cylinder" .. i, x)
-    if x then hi, lo = max(hi or x, x), min(lo or x, x) end
+    if x then hi, lo, hoch[i] = max(hi or x, x), min(lo or x, x), max(hoch[i] or x, x) end
+    if i <= zyl then l[i] = x or false end
   end
-  setze("cylinderMax", hi) setze("cylinderDifference", hi and zyl > 1 and s("cht2") and hi - lo or nil)
+  setze("cylinderMax", hi)
+  if dm then dm.liste, dm.m.hoch = l, hoch end      -- Einzelwerte und ihre Höchstwerte für die Zylinderanzeige
+  setze("cylinderDifference", hi and zyl > 1 and s("cht2") and hi - lo or nil)
   local kmax = nil
   for i = 1, 8 do local x = s("kanal" .. i) if x then kmax = max(kmax or x, x) end end
   setze("channelCurrentMax", kmax) setze("fuelPressure", s("druck"))

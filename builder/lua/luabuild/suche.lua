@@ -88,30 +88,11 @@ local REGELN = {
   { feld = "lq", teile = { "link q", "rqly", "lq" }, ohne = {} },
 }
 
--- Welche Felder braucht ein Wert? Für die Suche nach fehlenden Sensoren (modus «fehlt»): nur Felder von Werten, die das Layout
--- zeigt und die gerade keinen Wert haben. Was schon läuft, ändert sich dadurch nie.
-local BRAUCHT = { batteryPct = "proz uGes zellen", cellVoltage = "zellen uGes", cellDifference = "zellen", packVoltage = "uGes zellen",
-  battery2Pct = "zellen2", cell2Voltage = "zellen2", pack2Voltage = "zellen2", current = "strom", power = "uGes zellen strom", energy = "uGes zellen strom",
-  usedMah = "mah", usedPct = "mah", rpm = "rpm", escTemp = "temp", altitude = "hoehe", vario = "vario", speed = "speed", signalDb = "rssi rssi2",
-  signalPct = "vfr vfr2 rxvfr lq", linkQuality = "lq vfr vfr2 rxvfr", rssi24 = "rssi", rssi900 = "rssi2", vfr24 = "vfr", vfr900 = "vfr2", rxVfr = "rxvfr",
-  bec = "bec", rxBattery = "bec", rxBattery2 = "bec2", activeReceiver = "rxNr",
-  turbineRpm = "tRpm", shaftRpm = "tWelle", egt = "tEgt", fuelPct = "tProz tMl", fuelMl = "tMl tProz", fuelFlow = "tFluss", pump = "tPumpe",
-  thrust = "tSchub", ecuBattery = "tEcu", ecuCurrent = "tStrom", turbineState = "tStatus tRpm",
-  cell3Voltage = "zellen3", pack3Voltage = "zellen3", signal2Db = "rssiX rssi2", rx1SignalPct = "vfr vfr2 rxvfr", rx2SignalPct = "rx2 vfr2", rxBatteryPct = "bec",
-  pidProfile = "pid", rateProfile = "rate", altitudeMax = "hoehe", releaseHeight = "hoehe", launchHeight = "hoehe vario", launchBest = "hoehe vario", climbAverage = "vario",
-  thermalGain = "hoehe vario", thermalTime = "vario", cylinder1 = "cht1", cylinder2 = "cht2", cylinder3 = "cht3", cylinder4 = "cht4", cylinder5 = "cht5",
-  cylinderMax = "cht1 cht2 cht3 cht4 cht5", cylinderDifference = "cht1 cht2 cht3 cht4 cht5", fuelUsed = "impulse fluss", fuelPressure = "druck",
-  timeLeft = "impulse fluss", channelCurrentMax = "kanal1 kanal2 kanal3 kanal4 kanal5 kanal6 kanal7 kanal8", engineState = "rpm" }
--- beim Verbrenner kommt der Kraftstoff aus Impulszähler oder Durchfluss
-local GBRAUCHT = { fuelPct = "impulse fluss", fuelMl = "impulse fluss", fuelFlow = "fluss impulse", ecuBattery = "ecuV" }
 local function gesperrte(w, modus)                   -- Feld -> true: diese Suche fasst es nicht an
   local z = {}
   if modus ~= "menue" then for f in pairs(w.leerF or {}) do z[f] = true end end
   if modus ~= "fehlt" then return z end
-  local ja = {}
-  for id, d in pairs(w.D) do
-    if d.x == nil then for f in (w.gs and not w.tu and GBRAUCHT[id] or BRAUCHT[id] or ""):gmatch("%w+") do ja[f] = true end end
-  end
+  local ja = loadfile("bedarf.lua")().felder(w, true)
   return setmetatable({}, { __index = function(_, f) return z[f] or not ja[f] end })
 end
 
@@ -197,7 +178,8 @@ local function vfrErlaubt(w, J, c, feld)
   if bit == 1 then rs = c.rssi else rs = c.rssi2 end
   if rs == nil then return true end
   if (J.auto or 0) & bit ~= 0 then return true end
-  if J.modus == "auto" or J.modus == "fehlt" then return false end
+  if J.modus == "fehlt" then return true end       -- hier sind nur Felder von Werten frei, die gerade keine Quelle haben: nichts wechselt
+  if J.modus == "auto" then return false end
   return (w.rssiAuto or 0) & bit ~= 0
 end
 
@@ -388,7 +370,9 @@ return function(w)
       end
       for _, s in ipairs(c.impulse == nil and not J.sperre.impulse and J.S or {}) do if s.id == 0x5102 and not s.vergeben then nimm("impulse", s) break end end
     end
-    for _, r in ipairs(w.gs and GNAMEN or w.he and HNAMEN or {}) do
+    local namen = {}
+    for _, l in ipairs({ w.gs and GNAMEN or {}, w.he and HNAMEN or {} }) do for _, r in ipairs(l) do namen[#namen + 1] = r end end
+    for _, r in ipairs(namen) do
       for _, s in ipairs(c[r[1]] == nil and not J.sperre[r[1]] and J.S or {}) do
         if not s.key and not s.vergeben and hat(s.name, r[2]) and not hat(s.name, r[3]) then nimm(r[1], s) break end
       end

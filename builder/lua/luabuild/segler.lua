@@ -6,6 +6,7 @@ local START_H, END_H = 10, 5     -- m: ab dieser Höhe beginnt der Flug, darunte
 local RUHIG_S = 10               -- s: so lange ruhig am Boden
 local SINK_S = 3                 -- s: so lange gesunken, dann war der höchste Punkt die Ausklinkhöhe (Hand, Winde)
 local LUECKE_S = 3               -- s: kurzer Aussetzer, alles bleibt stehen
+local SICHERN_S, FORT_S = 30, 180   -- s: so oft kommt der laufende Flug in die Modelldatei; so lange geht er nach einem Neustart weiter
 local STILL_S, STILL_M, STILL_SINK, STILL_AB = 20, 5, 15, 45   -- Kupplung nur am Boden bewegt: so wird trotzdem der höchste Punkt genommen
 local TH_AB, TH_S, TH_AUS, TH_DELLE = 1.0, 3, 10, 2            -- Thermik: ab m/s, so viele s; Ende nach s unter der halben Schwelle; Delle
 
@@ -60,13 +61,17 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
     t.kAlt = kupplung
   end
   local f = t.f
-  if f == nil and w.tele and h and h > START_H then
-    f = { hmax = h, peak = h, t = 0, unterT = 0, sinkS = 0, sinkT = 0, ruhig = 0, mot = 0, ph = {}, art = 0 }
-    if not t.boden then                            -- Funke im Flug neu gestartet
+  local fort = nil
+  if f == nil and w.tele and (h and h > START_H or laeuft) then     -- auch der laufende Motor beginnt den Flug
+    f = { hmax = h or 0, peak = h or 0, t = 0, unterT = 0, sinkS = 0, sinkT = 0, ruhig = 0, mot = 0, ph = {}, art = 0 }
+    local d, ok, u = w.dauer, pcall(os.time)
+    if h and h > START_H and not t.boden then      -- Funke im Flug neu gestartet
       f.mitten = true
+      local seit = d.sgU and ok and type(u) == "number" and (floor(u) - d.sgU) % 1000000
+      if seit and seit <= FORT_S then f.hmax, f.mot, fort = max(h, d.sgH or 0), d.sgM or 0, (d.sgT or 0) + seit end
       if (w.dauer.ak or 0) > 0 then f.ak, f.art, f.fest = w.dauer.ak - 1, 1, true end
     elseif (w.dauer.ak or 0) > 0 then w.dauer.ak, w.dateiOffen = 0, true end
-    t.f, t.letzt, t.th, t.kand, t.thT = f, f, nil, nil, 0
+    t.f, t.letzt, t.th, t.kand, t.thT, t.tSich = f, f, nil, nil, 0, now
     t.kVor, t.mVor = kupplung, motor
     t.neu = true
   end
@@ -79,7 +84,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
       if h > f.hmax then f.hmax = h end
       if kupplung and t.kVor == false and quelle <= 2 and f.art ~= 1 then ausgeklinkt(w, f, h, 1, true) end
       if t.mVor and motor == false and (quelle == 1 or quelle == 3) and not f.fest then ausgeklinkt(w, f, h, 2, true) end
-      local hoch = not f.mitten and ((quelle == 4 and not f.fest) or (quelle == 1 and not f.lief and (f.art == 0 or f.still)))
+      local hoch = not f.mitten and f.hmax > START_H and ((quelle == 4 and not f.fest) or (quelle == 1 and not f.lief and (f.art == 0 or f.still)))
       if hoch then
         if h > f.peak then f.peak, f.unterT, f.sinkS, f.peakT = h, 0, 0, f.t else f.unterT = f.unterT + dt end
         local sinkt = (vs ~= nil and vs < -0.3) or (vs == nil and h < f.peak - 1)
@@ -102,8 +107,18 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
         ende = f.zeitB
         t.f, t.bewegt = nil, nil
         w.dauer.ak, w.dateiOffen = 0, true
+        w.dauer.sgT, w.dauer.sgU, w.dauer.sgH, w.dauer.sgM = nil, nil, nil, nil
         if t.th then t.th.an = false end
       end
+    end
+  end
+  if f and h == nil and w.cfg.hoehe == nil then f.unten = not laeuft end   -- ohne Höhensensor: steht der Motor, kann er gelandet sein
+  if t.f and w.tele and now - (t.tSich or now) >= SICHERN_S then
+    local ok, u = pcall(os.time)
+    t.tSich = now
+    if ok and type(u) == "number" then
+      local d = w.dauer
+      d.sgT, d.sgU, d.sgH, d.sgM, w.dateiOffen = floor(zeit), floor(u) % 1000000, max(0, floor(f.hmax)), floor(f.mot), true
     end
   end
   if not luecke then t.kVor, t.mVor = kupplung, motor end
@@ -121,7 +136,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   setze("phaseTime", l and l.phase and l.ph[l.phase] or nil)
   local neu = t.neu
   t.neu = nil
-  return t.f ~= nil, ende, neu, l and l.mot
+  return t.f ~= nil, ende, neu, l and l.mot, fort
 end
 
 return M

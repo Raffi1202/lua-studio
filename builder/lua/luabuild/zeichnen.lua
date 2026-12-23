@@ -694,9 +694,9 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   local liste = mehr and d.liste or NICHTS
   if fuss > 0 then
     local zeile = {}
-    if diff and #liste > 0 then
-      local a, b = liste[1], liste[1]
-      for i = 2, #liste do a, b = min(a, liste[i]), max(b, liste[i]) end
+    local a, b
+    for _, y in ipairs(diff and liste or NICHTS) do if y then a, b = min(a or y, y), max(b or y, y) end end
+    if a then
       zeile[1] = art == "cells" and "Δ " .. komma(fmt("%.2f", b - a), de) .. " V" or fmt("Diff %d °C", floor(b - a + 0.5))
     end
     for _, s in ipairs(stats) do zeile[#zeile + 1] = STAT[s] .. " " .. wert(v, m[s], de) end
@@ -797,9 +797,10 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
       local Q, zeigMax = {}, false
       for _, s in ipairs(stats) do if s == "max" then zeigMax = true end end
       for i = 1, #liste > 0 and #liste or t.cylinders or 2 do
-        local y = liste[i]
+        local y = liste[i] or nil                  -- false: dieser Zylinder meldet nichts
+        local top = m.hoch and m.hoch[i] or not m.hoch and m.max and m.max - (i - 1) * 4
         local c = y == nil and C.label or eigen(y, d.regel)
-        Q[i] = { x = y, teil = anteil(v, y), max = (zeigMax and m.max and x ~= nil) and anteil(v, m.max - (i - 1) * 4) or nil, farbe = c, ink = lesbar(c, C.tile) }
+        Q[i] = { x = y, teil = anteil(v, y), max = (zeigMax and top and x ~= nil) and anteil(v, top) or nil, farbe = c, ink = lesbar(c, C.tile) }
       end
       zylinder(P, F, g, Q, aus)
     else

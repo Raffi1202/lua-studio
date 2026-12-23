@@ -55,9 +55,14 @@ export function templatesFor(models: readonly ModelType[]): PageTemplate[] {
 }
 /** Kacheln einer Vorlage; ohne externes Modul steht statt «Empfang 2» der aktive Empfänger, bei 900 MHz der Wert dieses Bands */
 export function templateTiles(template: PageTemplate, equipment: Project['equipment'] = {}): readonly TemplateTile[] {
-  const other = equipment['band'] === '900'
-  return template.tiles.map((t) => (BATTERY.includes(t.value) && t.view === 'bar' ? { ...t, view: 'battery' } : SECOND_LINK.includes(t.value) && equipment['externalModule'] !== 'yes' ? { ...t, value: 'activeReceiver', view: 'status' } : other && BAND[t.value] === '24' ? { ...t, value: t.value.replace('24', '900') } : t))
+  const other = equipment['band'] === '900', still = isSailplane(equipment)
+  // Ein Segler ohne Motor hat keine Motorlaufzeit: dort steht die Flugphase
+  return template.tiles.map((t) => (template.model === 'glider' && still && t.value === 'engineTime' && !needsMotor(template) ? { ...t, value: 'flightPhase', view: 'status' } : BATTERY.includes(t.value) && t.view === 'bar' ? { ...t, view: 'battery' } : SECOND_LINK.includes(t.value) && equipment['externalModule'] !== 'yes' ? { ...t, value: 'activeReceiver', view: 'status' } : other && BAND[t.value] === '24' ? { ...t, value: t.value.replace('24', '900') } : t))
 }
+/** Segler ohne Motor? */
+export function isSailplane(equipment: Project['equipment']): boolean { return String(equipmentValue(EQUIPMENT.glider.find((q) => q.id === 'gliderKind')!, equipment['gliderKind'])) === '1' }
+/** Vorlage für einen Segler mit Motor: zeigt mehr als die Laufzeit davon */
+export function needsMotor(template: PageTemplate): boolean { return template.model === 'glider' && template.tiles.some((t) => t.value !== 'engineTime' && MOTOR_ONLY.includes(t.value)) }
 export function templateById(id: string): PageTemplate | undefined { return TEMPLATES.find((t) => t.id === id) }
 
 /** Werte, die es nur mit einem zweiten Modul gibt */
@@ -82,7 +87,7 @@ export function libraryGroups(models: readonly ModelType[], equipment: Project['
   // Zweiter Antriebsakku und einzelne Zylinder nur, wenn es sie laut Ausrüstung gibt
   const two = String(equipment['batteries'] ?? '1') !== '1', cylinders = cylinderCount({ equipment })
   // Segler ohne Motor: keine Kacheln für Antrieb und Antriebsakku
-  const sailplane = String(equipmentValue(EQUIPMENT.glider.find((q) => q.id === 'gliderKind')!, equipment['gliderKind'])) === '1'
+  const sailplane = isSailplane(equipment)
   // Vergaser: kein Steuergerät, also weder ECU-Akku noch Kraftstoffdruck
   const carb = String(equipmentValue(EQUIPMENT.gas.find((q) => q.id === 'engineKind')!, equipment['engineKind'])) === 'carb'
   const fitted = (v: ValueDef, m: string) => (m === 'gas' && carb && ECU_ONLY.includes(v.id) ? false : m === 'glider' && sailplane && MOTOR_ONLY.includes(v.id) ? false : m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)

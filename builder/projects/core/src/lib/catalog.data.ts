@@ -2913,14 +2913,6 @@ export const VALUES: readonly ValueDef[] = [
     "color": "rgb(128,128,128)"
    },
    {
-    "value": 1,
-    "name": {
-     "de": "WARMLAUF",
-     "en": "WARM-UP"
-    },
-    "color": "rgb(59,130,246)"
-   },
-   {
     "value": 2,
     "name": {
      "de": "LÄUFT",

@@ -125,6 +125,8 @@ for (const [id, warn, alarm] of [['vfr24', einst('glider', 'vfr_w'), null], ['vf
 // Flugphase: die Namen kommen aus dem Modell. Der Builder zeigt die Phasen des Projekts, ohne eigene Liste diese Beispiele. Jedes Modell kennt Flugphasen.
 Object.assign(values.find((v) => v.id === 'flightPhase'), { sample: 2, models: [...new Set(Object.values(ART))], states: [['Start', 'Launch'], ['Thermik', 'Thermal'], ['Speed', 'Speed'], ['Landung', 'Landing']].map(([de, en], i) => ({ value: i + 1, name: { de, en }, color: 'rgb(46,204,113)' })) })
 // Neu im Lua Builder: Ethos-Sensor «RX» sagt, welcher Empfänger gerade Telemetrie sendet (0, 1, 2)
+// «WARMLAUF» braucht eine Schwelle für kalte Zylinder, die es im Builder nicht gibt
+{ const v = values.find((x) => x.id === 'engineState'); v.states = v.states.filter((x) => x.value !== 1) }
 values.splice(values.findLastIndex((v) => v.receiver) + 1, 0, { id: 'activeReceiver', name: { de: 'Aktiver Empfänger', en: 'Active receiver' }, unit: '', decimals: 0, sample: 0, models: Object.values(ART).filter((x, i, l) => l.indexOf(x) === i), receiver: true, ranges: {}, limits: {}, legacy: {}, sensor: { appId: 0xf101, subId: 1 }, states: [0, 1, 2].map((n) => ({ value: n, name: { de: `RX ${n + 1}`, en: `RX ${n + 1}` }, color: ['rgb(64,220,110)', 'rgb(92,184,255)', 'rgb(195,155,255)'][n] })) })
 // Neu im Lua Builder: Spannung des Senders. Der Bereich gilt für 2 Zellen; auf der Funke kommt er aus system.voltageRange()
 values.push({ id: 'radioVoltage', name: { de: 'Senderakku', en: 'Radio battery' }, unit: 'V', decimals: 1, sample: 7.9, models: Object.values(ART).filter((x, i, l) => l.indexOf(x) === i), receiver: true, ranges: { electric: [6.4, 8.4] }, limits: {}, legacy: {}, system: 'MAIN_VOLTAGE' })

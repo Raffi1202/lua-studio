@@ -578,3 +578,9 @@ test('Entfernte Fragen: alte Projekte öffnen ohne Verlust, Ansage je Flugphase 
   assert.deepEqual(r.project.phases, [{ name: 'A', voice: 8 }, { name: 'B' }, { name: 'C', color: '#112233', voice: 3 }])
   assert.equal(K.phasesSpoken(p), true); assert.equal(K.phasesSpoken({ ...p, models: ['glider'] }), false)
 })
+test('Vorlagen für Segler passen zum Motor', () => {
+  const p = { ...K.newProject('x'), models: ['glider'], equipment: {} }, werte = (q) => q.pages[0].tiles.map((t) => t.value)
+  assert.ok(!werte(K.applyTemplate(p, 'glider-contest')).includes('engineTime')); assert.equal(K.applyTemplate(p, 'glider-contest').equipment.gliderKind, undefined)
+  assert.ok(werte(K.applyTemplate({ ...p, equipment: { gliderKind: '2' } }, 'glider-contest')).includes('engineTime'))
+  const e = K.applyTemplate(p, 'glider-electric'); assert.equal(e.equipment.gliderKind, '2'); assert.ok(werte(e).includes('engineTime'))
+})

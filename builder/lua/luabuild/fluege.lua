@@ -62,6 +62,7 @@ end
 local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j = nil, nil, nil, nil, nil, nil end   -- Motor aus oder Flug abgeschlossen
 local function weiter(w, f, s)
   w.zeit, w.wh, w.mahVor, w.gezaehlt = (f.z or 0) + s, (w.wh or 0) + (f.w or 0), f.v, true
+  if w.gs then w.gs.flug = f["fuelUsed.last"] or 0 end
   if w.tu and f.j then w.tu.zeit, w.tu.gezaehlt, w.tu.dreht, w.drehVor = f.j + s, true, true, true end
 end
 
@@ -77,6 +78,7 @@ local function fuellen(w, e)
     if d then
       local x
       if f[2] == "last" then x = d.l else x = d.m[f[2]] end
+      if f[1] == "fuelUsed" and w.gs and x and f[2] ~= "min" then x = w.gs.flug end   -- je Flug, nicht seit dem Tanken
       -- vor «Auf 0» im selben Flug
       if x and w.mahVor and (f[2] == "last" or f[2] == "max") then
         if f[1] == "usedMah" then x = x + w.mahVor

@@ -17,11 +17,30 @@ function M.poker(w)
 end
 local function gelandet(t, f, zeit) if f.ziel and zeit and zeit >= f.ziel - 0.05 then t.treffer, t.ziel = (t.treffer or 0) + 1, nil end end
 
+-- Laufende Arbeitszeit in der Modelldatei: Uhrzeit (Rest von 1 Mio. s) und Restzeit, bei Aufgabe C die verstrichene Zeit
+local function merke(w, rest)
+  local d, ok, u = w.dauer, pcall(os.time)
+  d.azU, d.azR, d.azC = nil, nil, nil
+  if w.dl.az and w.dl.az.an and ok and type(u) == "number" then d.azU, d.azR, d.azC = floor(u) % 1000000, rest, rest == nil and 0 or nil end
+end
+-- Nach einem Neustart der Funke läuft die Runde weiter, solange noch Zeit übrig ist
+local function weiter(w)
+  local t, d, ok, u = w.dl, w.dauer, pcall(os.time)
+  if d.azU == nil or t.az then return end
+  local seit = ok and type(u) == "number" and (floor(u) - d.azU) % 1000000 or 1e6
+  local now = os.clock()
+  if d.azR and seit < d.azR then t.az = { an = true, rest = d.azR - seit, t0 = now, tT = now }
+  elseif d.azC and seit < 3600 then t.az = { an = true, t0 = now - seit, tT = now }
+  else d.azU, d.azR, d.azC, w.dateiOffen = nil, nil, nil, true end
+end
 -- Arbeitszeit starten oder beenden (Knopf). Aufgabe C hat keine, dort zählt die Zeit vorwärts.
-function M.arbeitszeit(w, now)
+function M.arbeitszeit(w)
   local t, s = w.dl, (w.L.equipment.dlg or {}).work or 600
-  if t.az and t.az.an then t.az.an = false return false end
+  local now = os.clock()                           -- echte Uhr: im Menü oder in einer Rückfrage läuft die Zeit weiter
+  w.dateiOffen = true
+  if t.az and t.az.an then t.az.an = false merke(w) return false end
   t.az = { an = true, rest = s > 0 and s or nil, t0 = now, tT = now }
+  merke(w, s > 0 and s or nil)
   return true
 end
 local function wurfEnde(w, f)
@@ -37,6 +56,7 @@ end
 function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
   local t, e, d = w.dl, w.L.equipment.dlg or {}, w.dauer
   local f, ende, neu = t.f, nil, nil
+  if not t.geladen then t.geladen = true weiter(w) end
   local azAn = t.az ~= nil and t.az.an
   if azAn and not t.azVor then t.treffer, t.ziel = 0, nil end   -- neue Runde
   t.azVor = azAn
@@ -112,15 +132,18 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
   t.lVor = sw.land
   local a, x = t.az, (e.work or 600) > 0 and (e.work or 600) or 0
   if a then
+    local echt = os.clock()
     if a.rest then
-      if a.an then a.rest = max(0, a.rest - max(0, now - a.tT)) if a.rest <= 0 then a.an = false end end
-      a.tT, x = now, a.rest
+      if a.an then a.rest = max(0, a.rest - max(0, echt - a.tT)) if a.rest <= 0 then a.an, w.dateiOffen = false, true merke(w) end end
+      a.tT, x = echt, a.rest
     else
-      if a.an then a.zeit = now - a.t0 end
+      if a.an then a.zeit = echt - a.t0 end
       x = a.zeit or 0
     end
   end
-  setze("launchHeight", t.wurf) setze("launchBest", (d.wurfBest or 0) > 0 and d.wurfBest or nil) setze("launches", d.starts or 0) setze("workingTime", x)
+  -- im Steigen steht noch der vorige Wurf da; in Min/Max zählt er nicht mehr mit
+  if t.f and t.f.w then if w.D.launchHeight then w.D.launchHeight.x = t.wurf end else setze("launchHeight", t.wurf) end
+  setze("launchBest", (d.wurfBest or 0) > 0 and d.wurfBest or nil) setze("launches", d.starts or 0) setze("workingTime", x)
   if w.D.workingTime then w.D.workingTime.alarm = a and a.an and x or false end   -- Warnungen nur, solange die Zeit läuft
   return t.f ~= nil, ende, neu
 end

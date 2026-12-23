@@ -140,6 +140,7 @@ local function uebernehmen(w, L)
     w[x[2]] = ja and TEIL[x[1]] or nil
     w[x[3]] = ja and (w[x[3]] or TEIL[x[1]].neu()) or nil
   end
+  w.basis = lade("bedarf.lua").basis(w)            -- Sensorfelder, die das Modell immer braucht
   local altFl = w.fl                               -- hält die Liste fest, bis die neue Gestaltung sie wieder nimmt
   w.fl = nil
   for _, s in ipairs(L.pages) do for _, t in ipairs(s.tiles) do if t.cols then w.flug = true end end end
@@ -198,7 +199,7 @@ local function schluessel(w, t)
     end
     if (t.view == "ring" or t.view == "bar" or t.view == "tank") and d.x then n = n + 1 z[n] = floor((d.x - d.v.lo) / (d.v.hi - d.v.lo) * 200) end
     if t.view == "curve" then n = n + 1 z[n] = w.verlaufS or 0 end
-    if t.view == "cells" and d.liste then for _, u in ipairs(d.liste) do n = n + 1 z[n] = floor(u * 100 + 0.5) end end
+    if (t.view == "cells" or t.view == "cylinders") and d.liste then for _, u in ipairs(d.liste) do n = n + 1 z[n] = u and floor(u * 100 + 0.5) or "-" end end
     n = n + 1
     z[n] = d.v.u or ""
   end
@@ -319,9 +320,9 @@ local function turbineAnlegen(w, now)
     if t.anOhne then return end
     t.tOhne = t.tOhne or now
     if now - t.tOhne < 6 then return end           -- zuerst die vorhandenen suchen lassen
-    t.anOhne = true
-    if w.TURB.hersteller(w) ~= 2 then return end
+    if w.TURB.hersteller(w) ~= 2 then return end   -- im Menü kann Xicoy auch später gewählt werden
     for _, f in pairs(w.TURB.FELD) do if w.cfg[f] then return end end
+    t.anOhne = true
   end
   w.anlegen, w.anJob, w.anMarke = "los", nil, 1
 end
@@ -334,9 +335,16 @@ local function fehlendeSuchen(w, now)
   w.tFehlt = now + 10
   local leer = false
   for _, d in pairs(w.D) do if d.x == nil then leer = true break end end
+  for _, f in ipairs(w.basis or {}) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer = true end end
   if not leer or not (system.getSources and CATEGORY_TELEMETRY_SENSOR) then return end
   local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
   local n = ok and type(l) == "table" and #l or 0
+  for i = 1, n do                                  -- Prüfzahl über Namen und AppID: auch ein getauschter Sensor fällt auf
+    local o1, a = pcall(l[i].appId, l[i])
+    local o2, s = pcall(l[i].name, l[i])
+    a, s = o1 and type(a) == "number" and floor(a) or 0, o2 and type(s) == "string" and s or ""
+    n = (n * 33 + a + #s * 7 + (s:byte(1) or 0) + (s:byte(-1) or 0)) % 1000003
+  end
   if n > 0 and (n ~= w.nSens or w.sensL ~= w.L) then w.nSens, w.sensL, w.suche = n, w.L, "fehlt" end
 end
 local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» und «Tank voll» gelten für alle desselben Modells
@@ -573,10 +581,10 @@ local function tun(w, e)
     end)
   elseif e.t.reset == "time" then                  -- Arbeitszeit: starten sofort, beenden nur mit Frage
     if not w.dl then return end
-    local function los() for x in pairs(ALLE) do if x.pfad == w.pfad and x.dl and x.dl ~= w.dl then x.dl.az = w.dl.az and { an = w.dl.az.an, rest = w.dl.az.rest, t0 = w.dl.az.t0, tT = w.dl.az.tT } end end end
+    local function los() for x in pairs(ALLE) do if x.pfad == w.pfad and x.dl and x.dl ~= w.dl then x.dl.az = w.dl.az and { an = w.dl.az.an, rest = w.dl.az.rest, t0 = w.dl.az.t0, tT = w.dl.az.tT } x.dauer.azU, x.dauer.azR, x.dauer.azC = w.dauer.azU, w.dauer.azR, w.dauer.azC end end end
     if w.dl.az and w.dl.az.an then
-      frage(w, de and "Arbeitszeit beenden?" or "Stop working time?", de and "Die Zeit bleibt stehen." or "The time stops.", de and "Beenden" or "Stop", function() if w.dl.az.an then w.DLG.arbeitszeit(w, os.clock()) los() end end)
-    else w.DLG.arbeitszeit(w, os.clock()) los() end
+      frage(w, de and "Arbeitszeit beenden?" or "Stop working time?", de and "Die Zeit bleibt stehen." or "The time stops.", de and "Beenden" or "Stop", function() if w.dl.az.an then w.DLG.arbeitszeit(w) los() end end)
+    else w.DLG.arbeitszeit(w) los() end
   elseif e.t.reset == "tank" then
     local p = w.TURB and w.tu and w.TURB.stand(w)
     p = p and p < 95 and string.format("%d", floor(p + 0.5))

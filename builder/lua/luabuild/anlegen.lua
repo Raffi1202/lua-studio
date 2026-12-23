@@ -98,8 +98,8 @@ local function zuordnen(w, neu)
   local c = w.cfg
   for f, e in pairs(neu) do
     local q = c[f]
-    local frei = q == nil
-    if not frei then
+    local frei = q == nil and not (w.leerF and w.leerF[f])   -- im Menü geleert bleibt leer
+    if q ~= nil then
       local a, n = rufe(q, "appId"), rufe(q, "name")
       frei = a == e.a or (a == nil and n == "---")
     end
