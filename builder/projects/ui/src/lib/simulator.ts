@@ -32,7 +32,7 @@ const TINY = 9
     <div class="bar"><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Prev' | translate" [disabled]="project().pages.length < 2" (click)="turn(-1)">◀</button><b>{{ 'LuaBuilder.Build.Page' | translate }} {{ index() + 1 }} / {{ project().pages.length }}</b><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Next' | translate" [disabled]="project().pages.length < 2" (click)="turn(1)">▶</button>
       <button type="button" class="chip" (click)="running.set(!running())">{{ (running() ? 'LuaBuilder.Sim.Pause' : 'LuaBuilder.Sim.Run') | translate }}</button><button type="button" class="chip" (click)="restart()">{{ 'LuaBuilder.Sim.Restart' | translate }}</button>
       @if (screen().phaseBar) { <button type="button" class="chip" (click)="phase.set(phase() + 1)">{{ 'LuaBuilder.Sim.Phase' | translate }}</button> }</div>
-    <div class="bar">@if (alarms().length) { <label>{{ 'LuaBuilder.Sim.Alarm' | translate }} <select class="sel" (change)="fire($any($event.target).value)"><option value="">{{ 'LuaBuilder.Sim.None' | translate }}</option>@for (a of alarms(); track $index) { <option [value]="$index">{{ name(a) }} · {{ (a.level === 'warn' ? 'LuaBuilder.Alarms.Orange' : 'LuaBuilder.Alarms.Red') | translate }}</option> }</select></label>
+    <div class="bar">@if (alarms().length) { <label>{{ 'LuaBuilder.Sim.Alarm' | translate }} <select class="sel" (change)="fire($any($event.target).value)"><option value="">{{ 'LuaBuilder.Sim.None' | translate }}</option>@for (a of alarms(); track $index) { <option [value]="$index">{{ name(a) }} · {{ (a.level === 'warn' ? 'LuaBuilder.Alarms.More' : 'LuaBuilder.Alarms.Alarm') | translate }} {{ limit(a) }}</option> }</select></label>
         @if (kinds(); as k) { <span>{{ 'LuaBuilder.Sim.Also' | translate }}: @for (x of k; track x; let last = $last) { {{ 'LuaBuilder.' + x | translate }}{{ last ? '' : ', ' }} }</span> } } @else { <span>{{ 'LuaBuilder.Sim.NoAlarms' | translate }}</span> }
       <label class="push">{{ 'LuaBuilder.Sim.Display' | translate }} <select class="sel" (change)="displayId.set($any($event.target).value)">@for (d of displays(); track d.id) { <option [value]="d.id" [selected]="d.id === display().id">{{ size(d.id) }} · {{ d.radios }}</option> }</select></label>
       <label><input type="checkbox" [checked]="real()" (change)="real.set($any($event.target).checked)" /> {{ 'LuaBuilder.Sim.Real' | translate }}</label></div>
@@ -67,11 +67,12 @@ export class Simulator {
 
   protected readonly now = computed(() => {
     const a = this.trigger(), l = this.state.language(), v = a && valueDef(a.value), x = a && this.live().get(a.value)?.x
-    const alarm = a && v && x !== undefined && x !== null ? { level: a.level, text: `${v.name[l]}  ${formatValue(forModels(v, this.project().models), x, l)} ${v.time ? '' : unitText(v, l)}`.trim() } : null
+    const alarm = a && v && x !== undefined && x !== null ? { level: a.level, color: this.step()?.color, text: `${v.name[l]}  ${formatValue(forModels(v, this.project().models), x, l)} ${v.time ? '' : unitText(v, l)}`.trim() } : null
     return { alarm, phase: SIM_PHASES[this.phase() % SIM_PHASES.length][l] }
   })
+  private readonly step = computed(() => { const a = this.trigger(), r = a && alarmRule(this.project(), a.value); return !a || !r ? null : a.level === 'alarm' ? r.alarm : r.warns.find((s) => s.at === a.at) ?? null })
   protected readonly kinds = computed(() => {
-    const a = this.trigger(), r = a && alarmRule(this.project(), a.value); if (!r) return null
+    const r = this.step(); if (!r) return null
     const k = [r.sound ? 'Alarms.Sound' : '', r.speech ? 'Alarms.Speech' : '', r.vibration ? 'Alarms.Vibration' : ''].filter(Boolean)
     return k.length ? k : ['Sim.Silent']
   })
@@ -108,5 +109,6 @@ export class Simulator {
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); this.turn(1) } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); this.turn(-1) }
   }
   protected name(a: SimAlarm): string { const v = valueDef(a.value); return v ? this.state.text(v.name) : a.value }
+  protected limit(a: SimAlarm): string { const v = valueDef(a.value), l = this.state.language(); return v ? `${formatValue(forModels(v, this.project().models), a.at, l)} ${unitText(v, l)}` : '' }
   protected size(id: string): string { const s = DISPLAYS.find((d) => d.id === id)?.[this.screen().size]; return s ? `${s[0]} × ${s[1]}` : id }
 }

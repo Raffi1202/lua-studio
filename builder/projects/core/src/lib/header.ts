@@ -1,5 +1,5 @@
 import { forModels, rangeOf, valueDef } from './catalog'
-import { formatValue, levelOf, unitText, type DrawItem } from './draw'
+import { formatValue, levelColor, unitText, type DrawItem } from './draw'
 import type { AlarmRule, HeaderField, Language, LocalText, ModelType, Palette, Project, ValueDef } from './types'
 
 /** Plätze der Kopfleiste: links, Mitte und zwei rechts (der letzte ganz aussen) */
@@ -63,11 +63,11 @@ export function drawHeader(i: HeaderInput): DrawItem[] {
   return parts.flatMap((p, j) => (p ? drawPart(p, x[j], w[j], big * k, small * k, barW * k, i, j >= 2) : []))
 }
 function valuePart(v: ValueDef, f: HeaderField, i: HeaderInput, name: (n: LocalText) => string): Part {
-  const x = i.live?.(v.id) ?? v.sample, C = i.colors, rule = i.rule?.(v.id), st = rule?.color === false ? 'ok' : levelOf(x, rule)
+  const x = i.live?.(v.id) ?? v.sample, C = i.colors, rule = i.rule?.(v.id), hit = levelColor(x, rule, C)
   const state = v.states?.find((s) => s.value === x), [lo, hi] = rangeOf(v, i.models), share = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
   // Senderakku: rot unter einem Viertel, wie das Zeichen in den heutigen Luas
   const low = v.system === 'MAIN_VOLTAGE' && share <= 0.25, unit = v.time ? '' : unitText(v, i.language)
-  const fill = st !== 'ok' ? C[st] : low ? C.alarm : f.bar ? C.ok : C.text
+  const fill = hit ? hit : low ? C.alarm : f.bar ? C.ok : C.text
   return { label: name(v.name), text: state ? state.name[i.language] : v.states ? '–' : `${formatValue(v, x, i.language)}${unit ? ' ' + unit : ''}`, fill, ...(f.bar ? { share, cap: BATTERY.test(v.id) } : {}) }
 }
 function drawPart(p: Part, x: number, w: number, size: number, small: number, barW: number, i: HeaderInput, right: boolean): DrawItem[] {

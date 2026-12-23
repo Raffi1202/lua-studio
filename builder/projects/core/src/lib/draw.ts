@@ -1,7 +1,7 @@
 import { forModels, rangeOf, tileName, valueDef } from './catalog'
 import { COLORS, readable } from './colors'
 import { drawBattery, drawCells, drawCylinders, drawLink, drawTank, type LinkRow } from './gauges'
-import type { AlarmRule, Language, ModelType, Palette, Photo, Stat, ValueDef, ViewKind } from './types'
+import type { AlarmRule, AlarmStep, Language, ModelType, Palette, Photo, Stat, ValueDef, ViewKind } from './types'
 
 /** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
 export type DrawItem =
@@ -17,10 +17,13 @@ export function formatValue(v: ValueDef, x: number, language: Language): string 
   const s = x.toFixed(v.decimals)
   return language === 'de' ? s.replace('.', ',') : s
 }
-export function levelOf(x: number, rule?: AlarmRule): 'ok' | 'warn' | 'alarm' {
-  if (!rule) return 'ok'
-  const over = (g: number | null) => g !== null && (rule.below ? x < g : x > g)
-  return over(rule.alarm) ? 'alarm' : over(rule.warn) ? 'warn' : 'ok'
+const reached = (x: number, rule: AlarmRule, s: AlarmStep | null) => s !== null && (rule.below ? x < s.at : x > s.at)
+export function levelOf(x: number, rule?: AlarmRule): 'ok' | 'warn' | 'alarm' { return !rule ? 'ok' : reached(x, rule, rule.alarm) ? 'alarm' : rule.warns.some((s) => reached(x, rule, s)) ? 'warn' : 'ok' }
+/** Farbe der schwersten erreichten Grenze, die umfärben darf; null = alles in Ordnung */
+export function levelColor(x: number, rule: AlarmRule | undefined, C: Palette): string | null {
+  if (!rule) return null
+  if (rule.alarm?.show && reached(x, rule, rule.alarm)) return rule.alarm.color ?? C.alarm
+  const s = [...rule.warns].reverse().find((w) => w.show && reached(x, rule, w)); return s ? s.color ?? C.warn : null
 }
 const arc = (cx: number, cy: number, r: number, from: number, to: number) => {
   const p = (a: number) => `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`
@@ -45,7 +48,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
   const stats = i.stats ?? [], foot = stats.length ? Math.min(18, Math.max(13, i.h * 0.15)) : 0
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
-  const st = i.rule?.color === false ? 'ok' : levelOf(x, i.rule), drawn = !['number', 'ring', 'bar', 'curve', 'status'].includes(i.view), color = st === 'ok' ? i.color ?? (drawn ? C.ok : C.value) : C[st], mark = st === 'ok' ? C.ok : C[st]
+  const hit = levelColor(x, i.rule, C), drawn = !['number', 'ring', 'bar', 'curve', 'status'].includes(i.view), color = hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
   const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), part = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
   const low = h < (i.view === 'bar' ? 64 : 44), name = i.title || tileName(v, i.view)[i.language], label = i.hideTitle ? 0 : low ? Math.max(8, h * 0.25) : Math.min(17, Math.max(11, h * 0.17))
@@ -86,11 +89,11 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const d = [...Array(n + 1).keys()].map((k) => `${k ? 'L' : 'M'} ${(16 + ((w - 30) * k) / n).toFixed(1)} ${(bottom - (bottom - top) * wave(k)).toFixed(1)}`).join(' ')
     out.push({ t: 'path', d, stroke: color, width: 2.5 }, { t: 'text', x: w - 12, y: head + 8, text: full, size: valueSize, fill: color, anchor: 'end', max: w / 2 })
   } else if (drawn) {
-    const g = { w, h, top: label ? label + (low ? 2 : 6) : 0, part, full, color, ink: readable(color, C.tile), C, language: i.language }, state = (y: number, r?: AlarmRule) => { const l = r?.color === false ? 'ok' : levelOf(y, r); return C[l] }
+    const g = { w, h, top: label ? label + (low ? 2 : 6) : 0, part, full, color, ink: readable(color, C.tile), C, language: i.language }, state = (y: number, r?: AlarmRule) => levelColor(y, r, C) ?? C.ok
     if (i.view === 'battery' || i.view === 'segments') out.push(...drawBattery(g, i.view === 'segments'))
     else if (i.view === 'tank') {
-      const ml = i.parts?.[0], m = ml && valueDef(ml.id), warn = i.rule?.below ? i.rule.warn ?? i.rule.alarm : null
-      out.push(...drawTank(g, warn === null ? null : (warn - lo) / (hi - lo), m && `${formatValue(m, ml.x ?? m.sample, i.language)} ${m.unit}`))
+      const ml = i.parts?.[0], m = ml && valueDef(ml.id), marks = !i.rule?.below ? [] : i.rule.warns.length ? i.rule.warns.map((s) => ({ at: s.at, color: s.color ?? C.warn })) : i.rule.alarm ? [{ at: i.rule.alarm.at, color: i.rule.alarm.color ?? C.alarm }] : []
+      out.push(...drawTank(g, marks.map((m) => ({ part: (m.at - lo) / (hi - lo), color: m.color })), m && `${formatValue(m, ml.x ?? m.sample, i.language)} ${m.unit}`))
     } else if (i.view === 'cells') {
       // Einzelne Zellen gibt es erst auf der Funke; hier weichen sie wie bei einem gesunden Akku leicht ab
       const pack = !v.id.startsWith('cell'), n = Math.max(1, i.cells ?? 6), u = pack ? x / Math.max(1, Math.round(v.sample / 3.78)) : x, [a, b] = [3, 4.2]

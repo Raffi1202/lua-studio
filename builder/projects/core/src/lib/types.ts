@@ -83,16 +83,18 @@ export interface TemplateTile extends Area { readonly value: string; readonly vi
 export interface PageTemplate { readonly id: string; readonly model: string; readonly name: LocalText; readonly tiles: readonly TemplateTile[] }
 
 export interface Page { readonly id: string; readonly name: string; readonly tiles: readonly Tile[] }
-export interface AlarmRule {
-  readonly value: string
-  readonly below: boolean
-  readonly warn: number | null
-  readonly alarm: number | null
-  readonly color: boolean
+/** Eine Grenze und was dabei passiert */
+export interface AlarmStep {
+  readonly at: number
+  /** Anzeige umfärben; ohne eigene Farbe Orange bzw. Rot des ganzen Luas */
+  readonly show: boolean
+  readonly color?: string
   readonly sound: boolean
   readonly speech: boolean
   readonly vibration: boolean
 }
+/** Grenzen eines Werts: mehrere Warnungen, die früheste zuerst, und ein Alarm. Jede meldet sich einzeln. */
+export interface AlarmRule { readonly value: string; readonly below: boolean; readonly warns: readonly AlarmStep[]; readonly alarm: AlarmStep | null }
 
 /** Fenster auf der Funke: Vollbild oder kompakt. Die Alarmleiste ist immer da, die Flugphasenleiste wahlweise. */
 export interface Screen { readonly size: 'normal' | 'compact'; readonly phaseBar: boolean; readonly alarmSpan?: Span; readonly phaseSpan?: Span }

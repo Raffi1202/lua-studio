@@ -15,12 +15,13 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Kacheln | verschieben, Grösse, Darstellung, Titel (auch eigener), Min/Max/Ø, eigene Farbe, Strich am Rand; nach Thema geordnet, dazu eine leere Kachel für ein Bild |
 | Meine | gestaltete Kachel speichern und in allen Projekten wieder einsetzen |
 | Kopfleiste | vier Plätze: Modellname, Uhrzeit, Seite, Senderakku oder ein Messwert, als Zahl oder Balken |
-| Fenster | Normal oder Kompakt, Alarmleiste und Flugphasenleiste wahlweise |
+| Fenster | Normal oder Kompakt |
 | Farben | fertige Sätze oder jede Farbe frei |
 | Zwischenstände | bis 20 je Projekt, zurückholen |
 | Alarmleiste | immer da; Breite und Lage wählbar |
 | Flugphasenleiste | ein/aus, Breite und Lage; neben der Alarmleiste in einer Zeile |
 | Anzeigen aus den bestehenden Luas | Akku liegend/stehend/in Segmenten, Zellen, Tank, Zylinder, Empfang je Funkband |
+| Alarme | je Wert bis 5 Warnungen und ein Alarm, jede Grenze mit eigener Farbe, Ton, Ansage, Vibration |
 | Simulation | laufende Beispielwerte, Alarme, Flugphasen, alle Displaygrössen |
 
 | Fotos und Ablage | |

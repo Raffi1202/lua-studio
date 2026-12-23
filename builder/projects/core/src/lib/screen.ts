@@ -54,7 +54,7 @@ export function screenLayout(s: Screen, size?: readonly [number, number]): Scree
   return { w, h, scale: f, edge: gap, header, alarm, ...(phase ? { phase } : {}), area, cell: { w: w / GRID.columns, h: area.h / GRID.rows } }
 }
 
-export interface BarsNow { readonly alarm?: { readonly text: string; readonly level: 'warn' | 'alarm' } | null; readonly phase?: string }
+export interface BarsNow { readonly alarm?: { readonly text: string; readonly level: 'warn' | 'alarm'; readonly color?: string } | null; readonly phase?: string }
 /** `now` nur im Simulator: laufende Meldung und Flugphase statt der Beispieltexte */
 export type BarsInput = Omit<HeaderInput, 'w' | 'h'> & { readonly now?: BarsNow }
 /** Kopf-, Alarm- und Flugphasenleiste */
@@ -62,7 +62,7 @@ export function drawBars(l: ScreenLayout, i: BarsInput): DrawItem[] {
   const { colors, now } = i, de = i.language === 'de', out: DrawItem[] = []
   const text = (s: Strip, x: number, value: string, size: number, fill: string, anchor: 'start' | 'middle' | 'end', max = l.w * 0.6): DrawItem => ({ t: 'text', x, y: s.y + s.h / 2 + size * 0.36, text: value, size, fill, anchor, max })
   const black = contrast(colors.ok, '#000000') >= contrast(colors.ok, '#ffffff'), ink = black ? '#000000' : '#ffffff'
-  const alert = now?.alarm, fill = alert ? colors[alert.level] : colors.tile, on = contrast(fill, '#ffffff') > contrast(fill, '#000000') ? '#ffffff' : '#000000'
+  const alert = now?.alarm, fill = alert ? alert.color ?? colors[alert.level] : colors.tile, on = contrast(fill, '#ffffff') > contrast(fill, '#000000') ? '#ffffff' : '#000000'
   const fitted = (t: string, size: number, room: number) => Math.min(size, room / Math.max(1, t.length * 0.56)), mid = (b: Bar) => b.x + b.w / 2
   // Schrift wie bei der normalen Höhe, auch wenn die Leiste neben der Flugphase höher ist
   const room = (b: Bar) => b.w - 24 * l.scale, letters = Math.min(l.alarm.h, (l.h < l.w * 0.5 ? 20 : 26) * l.scale * 1.25)

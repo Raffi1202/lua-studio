@@ -69,11 +69,11 @@ export function drawCells(g: GaugeInput, cells: readonly { readonly u: number; r
   return out
 }
 
-/** Tanksäule mit gestrichelter Reserve, daneben der Füllstand und die Menge */
-export function drawTank(g: GaugeInput, reserve: number | null, amount?: string): DrawItem[] {
+/** Tanksäule mit einem gestrichelten Strich je Warnung, daneben der Füllstand und die Menge */
+export function drawTank(g: GaugeInput, reserves: readonly { readonly part: number; readonly color: string }[], amount?: string): DrawItem[] {
   const { w, h, C } = g, y = g.top ? g.top + 6 : 7, H = h - y - 8, tw = Math.min(70, (w - 26) * 0.3, Math.max(30, H * 0.5)), x = 16, out = frame(x, y, tw, H, C), ih = H - 8
   if (g.part > 0) out.push(rect(x + 4, y + 4 + ih * (1 - g.part), tw - 8, ih * g.part, g.color, 2))
-  if (reserve !== null && reserve > 0 && reserve < 1) for (let k = x - 4; k < x + tw + 4; k += 7) out.push(rect(k, y + 4 + ih * (1 - reserve), Math.min(4, x + tw + 4 - k), 2, C.warn))
+  for (const { part, color } of reserves) if (part > 0 && part < 1) for (let k = x - 4; k < x + tw + 4; k += 7) out.push(rect(k, y + 4 + ih * (1 - part), Math.min(4, x + tw + 4 - k), 2, color))
   const lx = x + tw + 12, lw = w - lx - 10, s = fit(g.full, Math.min(44, H * 0.4), lw), s2 = amount ? fit(amount, Math.max(10, Math.min(18, s * 0.55)), lw) : 0, both = !!amount && H > s + s2 + 10, mid = y + H / 2 - (both ? s2 * 0.6 : 0)
   out.push(label(lx, mid + s * 0.36, g.full, s, g.ink, 'start', lw))
   if (both) out.push(label(lx, mid + s * 0.36 + s2 * 1.25, amount!, s2, C.text, 'start', lw))

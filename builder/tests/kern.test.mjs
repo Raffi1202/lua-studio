@@ -84,8 +84,8 @@ test('Alarme: Vorgabe, eigene Grenze, Reihenfolge', () => {
   for (const t of K.TEMPLATES) { const p = K.applyTemplate(K.toggleModel(K.newProject('x'), t.model), t.id); for (const id of K.alarmValues(p)) assert.equal(K.alarmOrderWrong(K.alarmRule(p, id)), false, `${t.id} ${id}`) }
   for (const v of K.VALUES) for (const m of K.MODEL_TYPES) { const l = K.limitsOf(v, [m.id]); if (!l) continue
     for (const g of [l.warn, l.alarm]) if (g !== null) assert.ok(l.below ? v.sample >= g : v.sample <= g, `Beispielwert ${v.id} (${v.sample}) löst bei ${m.id} Alarm aus (${g})`) }
-  assert.equal(K.alarmOrderWrong({ below: true, warn: 20, alarm: 30 }), true)
-  assert.equal(K.alarmOrderWrong({ below: false, warn: 20, alarm: 30 }), false)
+  assert.equal(K.alarmOrderWrong(K.readRule({ below: true, warn: 20, alarm: 30 })), true)
+  assert.equal(K.alarmOrderWrong(K.readRule({ below: false, warn: 20, alarm: 30 })), false)
 })
 test('Kaputte Projektdateien', () => {
   for (const x of [null, 1, 'a', [], {}, { schema: 2 }]) assert.equal(K.readProject(x), null)
@@ -178,15 +178,15 @@ test('Fenster und Leisten: Masse, keine Überschneidung, Kacheln bleiben, alte P
 test('Simulation: ohne Auslöser nie Alarm, mit Auslöser genau die gewählte Stufe, alle Displays', () => {
   for (const t of K.TEMPLATES) { const p = K.applyTemplate(K.toggleModel(K.newProject('x'), t.model), t.id)
     for (const id of new Set(p.pages[0].tiles.map((k) => k.value))) { const v = K.valueDef(id), r = K.alarmRule(p, id)
-      for (let s = 0; s < 60; s += 0.7) { const x = K.simValue(v, p, s); assert.ok(Number.isFinite(x), id); if (r) for (const g of [r.warn, r.alarm]) if (g !== null) assert.ok(r.below ? x >= g : x <= g, `${id} ${x} ${g}`) } }
-    for (const a of K.simAlarms(p)) { const v = K.valueDef(a.value), r = K.alarmRule(p, a.value), x = K.simValue(v, p, 5, a), ueber = (g) => g !== null && (r.below ? x < g : x > g); assert.equal(ueber(r.alarm) ? 'alarm' : ueber(r.warn) ? 'warn' : '', a.level, `${t.id} ${a.value} ${x}`) } }
+      for (let s = 0; s < 60; s += 0.7) { const x = K.simValue(v, p, s); assert.ok(Number.isFinite(x), id); if (r) for (const g of [...r.warns, r.alarm].flatMap((y) => (y ? [y.at] : []))) assert.ok(r.below ? x >= g : x <= g, `${id} ${x} ${g}`) } }
+    for (const a of K.simAlarms(p)) { const v = K.valueDef(a.value), r = K.alarmRule(p, a.value), x = K.simValue(v, p, 5, a), ueber = (g) => !!g && (r.below ? x < g.at : x > g.at); assert.equal(ueber(r.alarm) ? 'alarm' : r.warns.some(ueber) ? 'warn' : '', a.level, `${t.id} ${a.value} ${x}`) } }
   for (const d of K.DISPLAYS) for (const f of FENSTER) if (d[f.size]) { const l = K.screenLayout(f, d[f.size]); assert.deepEqual([l.w, l.h], [...d[f.size]]); assert.ok(l.cell.h > 9 && l.area.y >= l.header.h)
     for (const alarm of [null, { text: 'Empfängerakku 2  6,9 V', level: 'alarm' }]) for (const i of K.drawBars(l, { ...KOPF('Modell'), now: { alarm, phase: 'Start' } })) assert.doesNotMatch(JSON.stringify(i), /NaN|undefined/) }
 })
 const KOPF = (title, fields = K.HEADER) => ({ title, language: 'de', colors: K.COLORS, fields, models: [], page: 1, pages: 4 })
 test('Simulation mit eigenen Grenzen: Ruhe ohne Auslöser, nur wirklich erreichbare Stufen', () => {
   for (const v of K.VALUES) for (const m of v.models) { const p0 = K.toggleModel(K.newProject('x'), m), p1 = K.addTile(p0, p0.pages[0].id, v.id, K.viewsFor(v)[0]).project, r = K.alarmRule(p1, v.id); if (!r) continue
-    for (const [a, b] of [[0.6, 0.8], [1.2, 1.5], [1, 1], [0.8, 0.6], [1.5, 1.2], [null, 0.7], [0.7, null]]) { const p = K.setAlarm(p1, { ...r, warn: a === null ? null : v.sample * a, alarm: b === null ? null : v.sample * b }), q = K.alarmRule(p, v.id), wert = K.valueDef(v.id)
+    for (const [a, b] of [[0.6, 0.8], [1.2, 1.5], [1, 1], [0.8, 0.6], [1.5, 1.2], [null, 0.7], [0.7, null]]) { const p = K.setAlarm(p1, K.readRule({ value: r.value, below: r.below, warn: a === null ? null : v.sample * a, alarm: b === null ? null : v.sample * b })), q = K.alarmRule(p, v.id), wert = K.valueDef(v.id)
       if (!v.time) for (let s = 0; s < 40; s += 0.7) assert.equal(K.levelOf(K.simValue(wert, p, s), q), 'ok', `${v.id} ${m} ${a} ${b}`)
       for (const x of K.simAlarms(p)) assert.equal(K.levelOf(K.simValue(wert, p, 3, x), q), x.level) } }
 })
@@ -273,6 +273,19 @@ test('Gezeichnete Anzeigen: Ausrüstung, weitere Werte, fertige Kacheln', () => 
   for (const v of K.VALUES) { const f = K.presetsOf(v.id); assert.equal(new Set(f.map((x) => x.view)).size, f.length); for (const x of f) { assert.ok(K.viewsFor(v).includes(x.view), v.id + x.view); if (x.stats.length) assert.ok(K.hasStats(v.id, x.view), v.id); const r = K.addPreset(p, p.pages[0].id, v.id, x); assert.equal(r.project.pages[0].tiles[0].view, x.view); assert.equal(K.readProject(JSON.parse(JSON.stringify(r.project))).dropped, 0) } }
   // Alarm: die betroffene Zeile und jede Zelle färben sich nach ihrer eigenen Grenze
   const rot = K.COLORS.alarm, zeichne = (o) => K.drawTile({ view: 'link', value: K.valueDef('linkQuality'), x: 100, w: 400, h: 124, models: [], language: 'de', ...o })
-  assert.equal(zeichne({ parts: [{ id: 'vfr24', x: 20, rule: { below: true, warn: 70, alarm: 50, color: true } }] }).filter((i) => i.fill === rot).length, 1)
-  assert.ok(zeichne({ view: 'cells', value: K.valueDef('packVoltage'), x: 18, cells: 6, cellRule: { below: true, warn: 3.5, alarm: 3.3, color: true } }).filter((i) => i.fill === rot).length >= 6)
+  assert.equal(zeichne({ parts: [{ id: 'vfr24', x: 20, rule: K.readRule({ below: true, warn: 70, alarm: 50 }) }] }).filter((i) => i.fill === rot).length, 1)
+  assert.ok(zeichne({ view: 'cells', value: K.valueDef('packVoltage'), x: 18, cells: 6, cellRule: K.readRule({ below: true, warn: 3.5, alarm: 3.3 }) }).filter((i) => i.fill === rot).length >= 6)
+})
+
+test('Mehrere Warnungen je Wert: 400 und 600 mAh orange, 750 mAh rot', () => {
+  let p = K.toggleModel(K.newProject('x'), 'electric'); p = K.addTile(p, p.pages[0].id, 'usedMah', 'number').project
+  const stufe = (at, o = {}) => ({ ...K.newStep(p, 'usedMah', at), ...o }), C = K.COLORS
+  p = K.setAlarm(p, { ...K.alarmRule(p, 'usedMah'), warns: [stufe(600), stufe(400, { color: '#ffff00', sound: false }), stufe(600)], alarm: stufe(750) }); const r = K.alarmRule(p, 'usedMah')
+  assert.deepEqual(r.warns.map((x) => x.at), [400, 600]); assert.deepEqual([399, 401, 601, 751].map((x) => K.levelOf(x, r)), ['ok', 'warn', 'warn', 'alarm']); assert.deepEqual([399, 401, 601, 751].map((x) => K.levelColor(x, r, C)), [null, '#ffff00', C.warn, C.alarm])
+  assert.equal(K.levelColor(751, { ...r, alarm: stufe(750, { show: false }) }, C), C.warn); assert.equal(K.alarmOrderWrong(r), false); assert.equal(K.alarmOrderWrong({ ...r, warns: [stufe(800)] }), true)
+  const a = K.simAlarms(p); assert.deepEqual(a.map((x) => [x.level, x.at]), [['warn', 400], ['warn', 600], ['alarm', 750]])
+  const x = a.map((y) => K.simValue(K.valueDef('usedMah'), p, 3, y)); assert.ok(x[0] > 400 && x[0] < 600 && x[1] > 600 && x[1] < 750 && x[2] > 750); assert.ok(K.simValue(K.valueDef('usedMah'), p, 3) < 400)
+  assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))).project.alarms, p.alarms); assert.equal(K.setAlarm(p, { ...r, warns: [1, 2, 3, 4, 5, 6].map((y) => stufe(y)) }).alarms[0].warns.length, K.WARN_MAX)
+  // Regel aus einer früheren Fassung
+  assert.deepEqual(K.readProject({ ...p, alarms: [{ value: 'usedMah', below: false, warn: 400, alarm: null, color: false, sound: false, speech: true, vibration: true }] }).project.alarms, [{ value: 'usedMah', below: false, warns: [{ at: 400, show: false, sound: false, speech: true, vibration: true }], alarm: null }])
 })

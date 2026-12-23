@@ -13,32 +13,33 @@ export const DISPLAYS: readonly Display[] = [
 ]
 export const SIM_PHASES: readonly LocalText[] = [{ de: 'Start', en: 'Launch' }, { de: 'Thermik', en: 'Thermal' }, { de: 'Speed', en: 'Speed' }, { de: 'Landung', en: 'Landing' }]
 
-export interface SimAlarm { readonly value: string; readonly level: 'warn' | 'alarm' }
+export interface SimAlarm { readonly value: string; readonly level: 'warn' | 'alarm'; /** Auslösende Grenze */ readonly at: number }
 /** Beispielwert zur Zeit t (Sekunden). Ohne Auslöser bleibt er auf der guten Seite der Grenzen. */
 export function simValue(value: ValueDef, project: Project, t: number, trigger?: SimAlarm | null): number {
   const v = forModels(value, project.models)
   if (v.states) return v.states[(v.states.findIndex((s) => s.value === v.sample) + Math.floor(t / 6) + v.states.length) % v.states.length].value
   const [lo, hi] = Object.keys(v.ranges).length ? rangeOf(v, project.models) : [Math.min(0, v.sample), Math.max(1, v.sample * 2)]
   const rule = alarmRule(project, v.id), span = hi - lo, seed = v.id.length * 1.7 + v.id.charCodeAt(0)
-  if (trigger?.value === v.id && rule) return beyond(rule, trigger.level, span, v.decimals) ?? v.sample
+  if (trigger?.value === v.id && rule) return beyond(rule, trigger, span, v.decimals) ?? v.sample
   if (v.time) return v.sample + Math.floor(t)
   const wave = 0.6 * Math.sin(t / 3.1 + seed) + 0.4 * Math.sin(t / 1.3 + seed * 2)
   const x = Math.min(Math.max(hi, v.sample), Math.max(Math.min(lo, v.sample), v.sample + wave * Math.min(Math.abs(v.sample) * 0.12, span * 0.12)))
-  const set = rule ? [rule.warn, rule.alarm].filter((g) => g !== null) : []
+  const set = rule ? limitsIn(rule) : []
   if (!rule || !set.length) return x
   // Liegt schon das Beispiel jenseits einer eigenen Grenze, rückt es knapp auf die gute Seite
   const limit = rule.below ? Math.max(...set) : Math.min(...set)
   if (rule.below ? v.sample < limit : v.sample > limit) return limit + (rule.below ? 1 : -1) * span * 0.02 * (1 + wave)
   return rule.below ? Math.max(limit, x) : Math.min(limit, x)
 }
-/** Wert knapp jenseits der Grenze; Orange liegt zwischen den beiden Grenzen */
-function beyond(rule: AlarmRule, level: 'warn' | 'alarm', span: number, decimals: number): number | null {
-  const g = level === 'alarm' ? rule.alarm : rule.warn; if (g === null) return null
-  const step = Math.max(10 ** -decimals, span * 0.02), other = level === 'warn' ? rule.alarm : null
-  const d = other === null ? step : Math.min(step, Math.abs(other - g) / 2)
+const limitsIn = (r: AlarmRule) => [...r.warns, ...(r.alarm ? [r.alarm] : [])].map((s) => s.at)
+/** Wert knapp jenseits der Grenze, aber noch vor der nächsten */
+function beyond(rule: AlarmRule, { level, at: g }: SimAlarm, span: number, decimals: number): number | null {
+  const limits = limitsIn(rule); if (!limits.includes(g)) return null
+  const step = Math.max(10 ** -decimals, span * (rule.warns.length > 1 ? 0.002 : 0.02)), next = level === 'warn' ? limits.filter((x) => (rule.below ? x < g : x > g)).map((x) => Math.abs(x - g)) : []
+  const d = Math.min(step, ...next.map((x) => x / 2))
   return rule.below ? g - d : g + d
 }
 /** Was sich auslösen lässt: jede Grenze, hinter der wirklich diese Stufe gilt (nicht Orange hinter Rot) */
 export function simAlarms(project: Project): SimAlarm[] {
-  return alarmValues(project).flatMap((value) => { const r = alarmRule(project, value)!, v = valueDef(value)!; return (['warn', 'alarm'] as const).map((level) => ({ value, level })).filter((a) => r[a.level] !== null && levelOf(simValue(v, project, 0, a), r) === a.level) })
+  return alarmValues(project).flatMap((value) => { const r = alarmRule(project, value)!, v = valueDef(value)!; return [...r.warns.map((s): SimAlarm => ({ value, level: 'warn', at: s.at })), ...(r.alarm ? [{ value, level: 'alarm', at: r.alarm.at } as SimAlarm] : [])].filter((a) => levelOf(simValue(v, project, 0, a), r) === a.level) })
 }

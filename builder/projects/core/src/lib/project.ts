@@ -3,7 +3,7 @@ import { readColors } from './colors'
 import { readHeader } from './header'
 import { PHOTO_VALUE, readPhotos } from './photo'
 import { GRID, readScreen, screenLayout, screenOf } from './screen'
-import type { AlarmRule, Area, ModelType, Page, Project, ProjectSave, ProjectState, Screen, Stat, Tile, ViewKind } from './types'
+import type { AlarmRule, AlarmStep, Area, ModelType, Page, Project, ProjectSave, ProjectState, Screen, Stat, Tile, ViewKind } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
   number: [4, 2], ring: [4, 4], bar: [5, 2], curve: [6, 3], status: [4, 2], cylinders: [6, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2],
@@ -184,14 +184,28 @@ export function alarmRule(project: Project, value: string): AlarmRule | undefine
   const own = project.alarms.find((a) => a.value === value)
   if (own) return own
   const v = valueDef(value), l = v && limitsOf(v, project.models)
-  return l && { value, below: l.below, warn: l.warn, alarm: l.alarm, color: true, sound: true, speech: true, vibration: l.vibration }
+  return l && readRule({ value, ...l })
 }
+/** Neue Grenze mit der Voreinstellung: alles an, Vibration wie im heutigen Lua */
+export function newStep(project: Project, value: string, at: number): AlarmStep { const v = valueDef(value); return { at, show: true, sound: true, speech: true, vibration: !!(v && limitsOf(v, project.models)?.vibration) } }
+/** So viele Warnungen sind je Wert möglich, dazu der Alarm */
+export const WARN_MAX = 5
+/** Regel eintragen: Warnungen geordnet, je Zahl nur eine */
 export function setAlarm(project: Project, rule: AlarmRule): Project {
-  return { ...project, alarms: [...project.alarms.filter((a) => a.value !== rule.value), rule] }
+  return { ...project, alarms: [...project.alarms.filter((a) => a.value !== rule.value), { ...rule, warns: sorted(rule.warns, rule.below) }] }
 }
-/** true, wenn Orange nach Rot käme (z. B. «unter»: Orange 20, Rot 30) */
-export function alarmOrderWrong(rule: AlarmRule): boolean {
-  return rule.warn !== null && rule.alarm !== null && (rule.below ? rule.warn < rule.alarm : rule.warn > rule.alarm)
+function sorted(list: readonly AlarmStep[], below: boolean): AlarmStep[] { return list.filter((s, i) => list.findIndex((x) => x.at === s.at) === i).sort((a, b) => (below ? b.at - a.at : a.at - b.at)).slice(0, WARN_MAX) }
+/** true, wenn eine Warnung erst nach dem Alarm käme (z. B. «unter»: Orange 20, Rot 30) */
+export function alarmOrderWrong(rule: AlarmRule): boolean { const a = rule.alarm; return a !== null && rule.warns.some((w) => (rule.below ? w.at < a.at : w.at > a.at)) }
+/** Regel lesen. Bis 23.12.2026 gab es eine Warnung und einen Alarm als Zahl mit gemeinsamen Schaltern. */
+export function readRule(data: unknown): AlarmRule {
+  const o = data as Record<string, unknown>, num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x), below = !!o['below']
+  const step = (x: unknown): AlarmStep[] => {
+    if (num(x)) return [{ at: x, show: o['color'] !== false, sound: o['sound'] !== false, speech: o['speech'] !== false, vibration: !!o['vibration'] }]
+    const s = x as Partial<AlarmStep> | null; if (!s || typeof s !== 'object' || !num(s.at)) return []
+    return [{ at: s.at, show: s.show !== false, ...(typeof s.color === 'string' && /^#[0-9a-f]{6}$/.test(s.color) ? { color: s.color } : {}), sound: s.sound !== false, speech: s.speech !== false, vibration: !!s.vibration }]
+  }
+  return { value: String(o['value']), below, warns: sorted((Array.isArray(o['warns']) ? o['warns'] : [o['warn']]).flatMap(step), below), alarm: step(o['alarm'])[0] ?? null }
 }
 
 export const MAX_SAVES = 20
@@ -243,7 +257,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   }
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
   const known: readonly string[] = ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas', 'free']
-  const alarms = (Array.isArray(o.alarms) ? o.alarms : []).filter((a) => a && valueDef(a.value)).map((a) => ({ value: a.value, below: !!a.below, warn: num(a.warn), alarm: num(a.alarm), color: a.color !== false, sound: a.sound !== false, speech: a.speech !== false, vibration: !!a.vibration }))
+  const alarms = (Array.isArray(o.alarms) ? o.alarms : []).filter((a) => a && valueDef(a.value)).map(readRule)
   const equipment = Object.fromEntries(Object.entries(o.equipment && typeof o.equipment === 'object' ? o.equipment : {}).filter(([, x]) => typeof x === 'string' || num(x) !== null))
   // Bis 23.12.2026 gab es nur eine Empfangsfrage «link»
   const { link, ...answers } = equipment
