@@ -1,5 +1,5 @@
 import { EQUIPMENT, RECEIVER_EQUIPMENT, TEMPLATES, VALUES } from './catalog.data'
-import type { EquipmentQuestion, Language, LocalText, ModelType, PageTemplate, Project, RowSide, TemplateTile, Tile, TilePart, ValueDef, ValueLimits, ViewKind } from './types'
+import type { EquipmentQuestion, Language, LocalText, ModelType, PageTemplate, Project, RowSide, Stat, TemplateTile, Tile, TilePart, ValueDef, ValueLimits, ViewKind } from './types'
 
 export const MODEL_TYPES: readonly { readonly id: ModelType; readonly name: LocalText }[] = [
   { id: 'electric', name: { de: 'Electric', en: 'Electric' } },
@@ -136,8 +136,10 @@ export function linkRows(value: ValueDef, parts: readonly string[], language: La
 }
 /** Ist diese Zeile ausgeblendet? Bliebe keine übrig (etwa nach einem Wechsel des Funkbands), sind alle zu sehen */
 export function rowHidden(rows: Tile['rows'], parts: readonly string[], id: string): boolean { return !!rows?.[id]?.hide && ['main', ...parts.filter((p) => !p.startsWith('rssi'))].some((x) => !rows[x]?.hide) }
+/** Min/Max/Ø einer Kachel, soweit ihre Darstellung sie zeigt. Gespeichert bleiben sie auch sonst, für den Wechsel zurück. */
+export function footStats(t: Pick<Tile, 'stats'> & { readonly view: ViewKind }): readonly Stat[] { return t.view === 'status' || t.view === 'link' || t.view === 'photo' ? [] : t.stats ?? [] }
 /** Name einer Kachel: Anzeigen mit mehreren Werten heissen nach dem Ganzen */
-export function tileName(value: ValueDef, view: ViewKind): LocalText { return view === 'link' ? { de: 'Empfang', en: 'Reception' } : view === 'cylinders' ? { de: 'Zylinder', en: 'Cylinders' } : value.name }
+export function tileName(value: ValueDef, view: ViewKind): LocalText { return view === 'link' ? { de: 'Empfang', en: 'Reception' } : view === 'cylinders' ? { de: 'Zylinder', en: 'Cylinders' } : value.id === 'cylinderDifference' ? { de: 'Zylinder-Diff.', en: 'Cylinder diff.' } : value.name }
 
 /** Darstellungen, die zu einem Wert passen; die erste ist der Vorschlag */
 export function viewsFor(value: ValueDef): ViewKind[] {
@@ -161,9 +163,13 @@ export function limitsOf(value: ValueDef, models: readonly ModelType[]): ValueLi
   const own = models.find((m) => value.limits[m])
   if (own) return value.limits[own]
   const any = Object.values(value.limits)[0], m = models.find((x) => value.models.includes(x))
+  // Jeder Zahlenwert kann warnen, auch wenn die heutigen Luas dafür keine Grenze haben
+  if (!any) return value.states || !Object.keys(value.ranges).length ? undefined : { below: SINKS.test(value.id), warn: null, alarm: null, vibration: VIBRATION[m ?? models[0]] ?? false }
   // Kennt die gewählte Modellart den Wert, hat aber heute keine Grenze dafür: Alarm möglich, ab Werk aus
   return any && m ? { below: any.below, warn: null, alarm: null, vibration: VIBRATION[m] ?? any.vibration } : any
 }
+/** Werte, bei denen das Absinken die Gefahr ist (Vorgabe, umstellbar) */
+const SINKS = /voltage|battery|^rssi|signal|^fuelMl$/i
 const VIBRATION: Readonly<Record<string, boolean>> = Object.fromEntries(VALUES.flatMap((v) => Object.entries(v.limits).map(([m, l]) => [m, l.vibration])))
 /** Anzahl Säulen der Zylinderanzeige */
 export function cylinderCount(project: Pick<Project, 'equipment'> | null | undefined): number {

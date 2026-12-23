@@ -69,7 +69,7 @@ export const PHASE_FILL = 0.8
 
 export interface BarsNow { readonly alarm?: { readonly text: string; readonly level: 'warn' | 'alarm'; readonly color?: string } | null; readonly phase?: string }
 /** `now` nur im Simulator: laufende Meldung und Flugphase statt der Beispieltexte */
-export type BarsInput = Omit<HeaderInput, 'w' | 'h'> & { readonly now?: BarsNow; readonly phases?: readonly FlightPhase[] }
+export type BarsInput = Omit<HeaderInput, 'w' | 'h'> & { readonly now?: BarsNow; readonly phases?: readonly FlightPhase[]; /** Welche Flugphase der Editor zeigt */ readonly shown?: number }
 /** Schwarz oder Weiss, was auf dieser Farbe besser zu lesen ist */
 export const inkOn = (back: string) => (contrast(back, '#000000') >= contrast(back, '#ffffff') ? '#000000' : '#ffffff')
 /** Kopf-, Alarm- und Flugphasenleiste */
@@ -85,7 +85,7 @@ export function drawBars(l: ScreenLayout, i: BarsInput): DrawItem[] {
   else if (now) { /* im Flug leer, solange nichts zu melden ist */ }
   else out.push({ t: 'rect', ...l.alarm, r: 4, fill: colors.tile }, { t: 'rect', ...l.alarm, w: 5, r: 2, fill: colors.alarm }, text(l.alarm, mid(l.alarm), de ? 'Alarmleiste' : 'Alarm bar', letters * 0.62, colors.label, 'middle'))
   if (l.phase) {
-    const b = l.phase, name = now?.phase ?? (i.phases?.[1] ?? i.phases?.[0])?.name ?? (de ? 'Thermik' : 'Thermal')
+    const b = l.phase, name = now?.phase ?? (i.phases?.[i.shown ?? 1] ?? i.phases?.[1] ?? i.phases?.[0])?.name ?? (de ? 'Thermik' : 'Thermal')
     const same = (x: string) => x.trim().toLowerCase(), back = i.phases?.find((x) => same(x.name) === same(name))?.color ?? colors.ok, ink = inkOn(back)
     const size = Math.min(phaseLetters(l) * b.text, b.h * PHASE_FILL)
     out.push({ t: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, r: 8 * l.scale, fill: back }, text(b, mid(b), name, fitted(name, size, room(b)), ink, 'middle', room(b)))

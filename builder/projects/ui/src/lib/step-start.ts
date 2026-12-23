@@ -46,7 +46,7 @@ export class StepEquipment {
 @Component({
   selector: 'lb-step-template', imports: [PagePreview, TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
   template: `<h2>{{ 'LuaBuilder.Template.Title' | translate }}</h2><p class="hint">{{ 'LuaBuilder.Template.Hint' | translate }}</p>
-  @if (ask() !== undefined) { <div class="note" role="alert"><span>{{ 'LuaBuilder.Template.Replace' | translate }}</span><button mat-flat-button type="button" (click)="apply(ask()!)">{{ 'LuaBuilder.Template.ReplaceYes' | translate }}</button><button mat-button type="button" (click)="ask.set(undefined)">{{ 'LuaBuilder.No' | translate }}</button></div> }
+  @if (ask() !== undefined) { <div class="note" role="alert"><span>@for (k of lost(); track k) { {{ 'LuaBuilder.Template.' + k | translate }} }</span><button mat-flat-button type="button" (click)="apply(ask()!)">{{ 'LuaBuilder.Template.ReplaceYes' | translate }}</button><button mat-button type="button" (click)="ask.set(undefined)">{{ 'LuaBuilder.No' | translate }}</button></div> }
   <div class="cards wide">
     <button type="button" class="card" [class.on]="chosen('')" [attr.aria-pressed]="chosen('')" (click)="choose('')"><lb-page-preview [title]="state.project()!.name" [tiles]="[]" [screen]="plain()" /><span class="name">{{ 'LuaBuilder.Template.Empty' | translate }}</span></button>
     @for (t of templates(); track t.id) { <button type="button" class="card" [class.on]="chosen(t.id)" [attr.aria-pressed]="chosen(t.id)" (click)="choose(t.id)">@let q = with(t.id); <lb-page-preview [title]="state.project()!.name" [tiles]="q.pages[0].tiles" [screen]="screen(q)" [project]="q" /><span class="name">{{ label(t.model) }}{{ state.text(t.name) }}</span></button> }
@@ -63,7 +63,8 @@ export class StepTemplate {
   protected with(id: string): Project { return this.shown().get(id)! }
   protected label(model: string): string { const m = this.state.project()?.models ?? []; return m.length === 1 && m[0] !== 'free' ? '' : `${MODEL_TYPES.find((t) => t.id === model)?.name.de ?? ''} · ` }
   protected chosen(id: string): boolean { return (this.state.project()?.template ?? '') === id }
-  /** Nachfragen, sobald auf Seite 1 schon etwas liegt */
-  protected choose(id: string): void { if (this.state.project()?.pages[0].tiles.length) this.ask.set(id); else this.apply(id) }
+  /** Was beim Einsetzen verloren geht: Kacheln der Seite 1 und die eigenen Leisten, die auf allen Seiten gelten */
+  protected readonly lost = computed(() => { const p = this.state.project(), s = screenOf(p); return [...(p?.pages[0].tiles.length ? ['Replace'] : []), ...(s.phase ? ['DropPhase'] : []), ...(s.alarmSpan ? ['WideAlarm'] : [])] })
+  protected choose(id: string): void { if (this.lost().length) this.ask.set(id); else this.apply(id) }
   protected apply(id: string): void { this.ask.set(undefined); this.state.tileId.set(null); this.state.change((p) => applyTemplate(p, id || null)) }
 }

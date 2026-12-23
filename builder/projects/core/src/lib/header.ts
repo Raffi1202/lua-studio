@@ -22,10 +22,14 @@ export function setHeader(project: Project, place: number, change: Partial<Heade
   const next = clean({ ...old, ...change })
   return next ? { ...project, header: now.map((f, i) => (i === place ? next : f)) } : project
 }
+/** Längster eigener Titel in der Kopfleiste */
+export const HEADER_TITLE = 16
+/** Trägt dieser Platz einen Titel? Modellname und Uhrzeit stehen für sich. */
+export function hasHeaderTitle(source: string): boolean { return source !== 'name' && source !== 'clock' }
 function clean(f: unknown): HeaderField | null {
   const o = f as Partial<HeaderField> | null
   if (!o || typeof o !== 'object' || typeof o.source !== 'string' || !(isExtra(o.source) || valueDef(o.source))) return null
-  return { source: o.source, ...(o.bar === true && canBar(o.source) ? { bar: true } : {}), ...(o.hideTitle === true ? { hideTitle: true } : {}) }
+  return { source: o.source, ...(o.bar === true && canBar(o.source) ? { bar: true } : {}), ...(o.hideTitle === true ? { hideTitle: true } : {}), ...(typeof o.title === 'string' && o.title.trim() ? { title: o.title.slice(0, HEADER_TITLE) } : {}) }
 }
 export function readHeader(data: unknown): readonly (HeaderField | null)[] | undefined { return Array.isArray(data) ? HEADER_PLACES.map((_, i) => clean(data[i])) : undefined }
 
@@ -44,7 +48,7 @@ export function drawHeader(i: HeaderInput): DrawItem[] {
   const C = i.colors, big = i.h * 0.45, edge = Math.min(14, i.h * 0.32), gap = i.h * 0.4, room = i.w - 2 * edge, small = Math.min(big, Math.max(9, big * 0.72)), barW = i.h * 1.9
   const parts = i.fields.map((f): Part | null => {
     if (!f) return null
-    const e = HEADER_EXTRAS.find((x) => x.id === f.source), name = (n: LocalText) => (f.hideTitle ? '' : n[i.language])
+    const e = HEADER_EXTRAS.find((x) => x.id === f.source), name = (n: LocalText) => (f.hideTitle ? '' : f.title?.trim() || n[i.language])
     if (f.source === 'name') return { label: '', text: i.title, fill: C.text }
     if (e) return { label: f.source === 'page' ? name(e.name) : '', text: f.source === 'page' ? `${i.page}/${i.pages}` : '14:32', fill: C.text }
     const d = valueDef(f.source); return d ? valuePart(forModels(d, i.models), f, i, name) : null
@@ -52,7 +56,7 @@ export function drawHeader(i: HeaderInput): DrawItem[] {
   // Reicht der Platz nicht, wird zuerst der Modellname gekürzt, dann alles kleiner
   const width = (p: Part) => (p.label ? p.label.length * WIDE * small + gap * 0.3 : 0) + (p.share === undefined ? p.text.length * WIDE * big : barW)
   const total = (l: readonly (Part | null)[]) => l.reduce((n, p) => n + (p ? width(p) + gap : 0), -gap)
-  if (total(parts) > room) i.fields.forEach((f, j) => { const p = parts[j], s = f && SHORT[f.source]; if (p?.label && s && s.length < p.label.length) parts[j] = { ...p, label: s } })
+  if (total(parts) > room) i.fields.forEach((f, j) => { const p = parts[j], s = f && !f.title && SHORT[f.source]; if (p?.label && s && s.length < p.label.length) parts[j] = { ...p, label: s } })
   const n = i.fields.findIndex((f) => f?.source === 'name'), at = n >= 0 ? parts[n] : null
   if (at && total(parts) > room) { const keep = Math.max(5, Math.floor(at.text.length - (total(parts) - room) / (WIDE * big))); if (keep < at.text.length) parts[n] = { ...at, text: at.text.slice(0, keep - 1).trimEnd() + '…' } }
   const k = Math.min(1, room / Math.max(1, total(parts))), w = parts.map((p) => (p ? width(p) * k : 0)), g = gap * k

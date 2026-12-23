@@ -86,7 +86,7 @@ export interface OwnTile { readonly id: string; readonly name: string; readonly 
 /** Bild im Projekt, schon auf Displaygrösse verkleinert (JPEG, mit Durchsicht PNG) */
 export interface Photo { readonly id: string; readonly name: string; readonly w: number; readonly h: number; readonly data: string }
 /** Platz in der Kopfleiste: Messwert oder «name», «clock», «page» */
-export interface HeaderField { readonly source: string; readonly bar?: boolean; readonly hideTitle?: boolean }
+export interface HeaderField { readonly source: string; readonly bar?: boolean; readonly hideTitle?: boolean; /** Eigener Titel */ readonly title?: string }
 export interface TemplateTile extends Area { readonly value: string; readonly view: string }
 export interface PageTemplate { readonly id: string; readonly model: string; readonly name: LocalText; readonly tiles: readonly TemplateTile[] }
 

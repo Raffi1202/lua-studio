@@ -22,5 +22,3 @@ export interface ProjectStore {
   loadTiles?(): Promise<string | null>
   saveTiles?(text: string): Promise<void>
 }
-/** Eigener Ordner auf der Funke, getrennt von Lua-Studio (dort «/scripts/studio») */
-export const RADIO_FOLDER = '/scripts/luabuilder'

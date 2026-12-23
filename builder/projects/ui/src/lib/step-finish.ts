@@ -1,22 +1,22 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core'
 import { MatCheckboxModule } from '@angular/material/checkbox'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, newStep, setAlarm, unitText, valueDef, type AlarmRule, type AlarmStep, type ValueDef } from '@lua-builder/core'
+import { MODEL_TYPES, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, newStep, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type ValueDef } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { CARD_STYLES } from './styles'
 
 interface Line { readonly alarm: boolean; readonly i: number; readonly step: AlarmStep | null }
-const TABLE = `table { width: 100%; border-collapse: collapse; background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); font-size: 14px; } th { text-align: left; font-weight: 600; padding: 10px 12px; background: var(--fs-table-header-bg, #fafafa); } td { padding: 6px 12px; border-top: 1px solid var(--fs-border-subtle, #f0f0f0); } td input[type=number] { width: 92px; } .unit { color: var(--fs-text-secondary, #5A7292); } .bad { color: var(--fs-error-fg, #DC2626); font-size: 13px; } .wrap { overflow-x: auto; } .nowrap { white-space: nowrap; } .name { vertical-align: top; padding-top: 14px; } .sub td { border-top-color: transparent; } td input[type=color] { width: 34px; height: 26px; padding: 2px; vertical-align: middle; } td input[type=color]:disabled { opacity: .3; } .x, .more { border: 0; background: none; font: inherit; font-size: 13px; cursor: pointer; color: var(--fs-brand, #2563EB); padding: 3px 5px; } .x { font-size: 16px; color: var(--fs-text-secondary, #5A7292); } .x:focus-visible, .more:focus-visible { outline: 3px solid var(--fs-brand-hover, #5FA0F8); }`
+const TABLE = `table { width: 100%; border-collapse: collapse; background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); font-size: 14px; } th { text-align: left; font-weight: 600; padding: 10px 12px; background: var(--fs-table-header-bg, #fafafa); } td { padding: 6px 12px; border-top: 1px solid var(--fs-border-subtle, #f0f0f0); } td .nr { width: 92px; box-sizing: border-box; } td select { padding: 4px 6px; font: inherit; font-size: 13px; } .unit { color: var(--fs-text-secondary, #5A7292); } .bad { color: var(--fs-error-fg, #DC2626); font-size: 13px; } .wrap { overflow-x: auto; } .nowrap { white-space: nowrap; } .name { vertical-align: top; padding-top: 14px; } .sub td { border-top-color: transparent; } td input[type=color] { width: 34px; height: 26px; padding: 2px; vertical-align: middle; } td input[type=color]:disabled { opacity: .3; } .x, .more { border: 0; background: none; font: inherit; font-size: 13px; cursor: pointer; color: var(--fs-brand, #2563EB); padding: 3px 5px; } .x { font-size: 16px; color: var(--fs-text-secondary, #5A7292); } .x:focus-visible, .more:focus-visible { outline: 3px solid var(--fs-brand-hover, #5FA0F8); }`
 
 @Component({
   selector: 'lb-step-alarms', imports: [TranslatePipe, MatCheckboxModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: [CARD_STYLES, TABLE],
   template: `<h2>{{ 'LuaBuilder.Alarms.Title' | translate }}</h2>
   @if (rows().length) { <p class="hint">{{ 'LuaBuilder.Alarms.Hint' | translate }}</p><div class="wrap"><table><thead><tr><th>{{ 'LuaBuilder.Alarms.Value' | translate }}</th><th></th><th>{{ 'LuaBuilder.Alarms.Limit' | translate }}</th><th>{{ 'LuaBuilder.Alarms.Color' | translate }}</th>@for (k of kinds; track k.key) { <th>{{ k.label | translate }}</th> }<th></th></tr></thead>
     @for (r of rows(); track r.def.id) { <tbody>@for (l of r.lines; track $index; let first = $first) { @let n = state.text(r.def.name) + ' ' + (l.alarm ? ('LuaBuilder.Alarms.Alarm' | translate) : ('LuaBuilder.Alarms.More' | translate) + ' ' + (l.i + 1)); <tr [class.sub]="!first">
-      @if (first) { <td [attr.rowspan]="r.lines.length" class="name">{{ state.text(r.def.name) }} <span class="unit">{{ (r.rule.below ? 'LuaBuilder.Alarms.below' : 'LuaBuilder.Alarms.above') | translate }}</span>@if (r.wrong) { <div class="bad" role="alert">{{ 'LuaBuilder.Alarms.Order' | translate }}</div> }
+      @if (first) { <td [attr.rowspan]="r.lines.length" class="name">{{ state.text(r.def.name) }} <select [attr.aria-label]="state.text(r.def.name) + ': ' + ('LuaBuilder.Alarms.When' | translate)" (change)="side(r.def.id, $any($event.target).value === 'below')"><option value="below" [selected]="r.rule.below">{{ 'LuaBuilder.Alarms.below' | translate }}</option><option value="above" [selected]="!r.rule.below">{{ 'LuaBuilder.Alarms.above' | translate }}</option></select>@if (r.wrong) { <div class="bad" role="alert">{{ 'LuaBuilder.Alarms.Order' | translate }}</div> }
         @if (r.room) { <div><button type="button" class="more" (click)="open(r.def.id)">+ {{ 'LuaBuilder.Alarms.More' | translate }}</button></div> }</td> }
       <td>{{ (l.alarm ? 'LuaBuilder.Alarms.Alarm' : 'LuaBuilder.Alarms.More') | translate }}{{ l.alarm ? '' : ' ' + (l.i + 1) }}</td>
-      <td class="nowrap"><input type="number" step="any" [attr.data-new]="!l.step && extra() === r.def.id && !l.alarm ? '' : null" [attr.aria-label]="n" [value]="l.step?.at ?? ''" (change)="limit(r.rule, l, $event)" /> <span class="unit">{{ unit(r.def) }}</span></td>
+      <td class="nowrap"><input class="nr" [type]="r.def.time ? 'text' : 'number'" step="any" [attr.placeholder]="r.def.time ? 'min:s' : null" [title]="r.def.time ? ('LuaBuilder.Alarms.TimeHint' | translate) : ''" [attr.data-new]="!l.step && extra() === r.def.id && !l.alarm ? '' : null" [attr.aria-label]="n" [value]="shown(r.def, l.step)" (change)="limit(r.rule, l, $event)" /> <span class="unit">{{ unit(r.def) }}</span></td>
       <td class="nowrap"><mat-checkbox [disabled]="!l.step" [checked]="!!l.step?.show" [aria-label]="n + ': ' + ('LuaBuilder.Alarms.Color' | translate)" (change)="edit(r.rule, l, { show: $event.checked })" /><input type="color" [disabled]="!l.step?.show" [attr.aria-label]="n + ': ' + ('LuaBuilder.Alarms.Paint' | translate)" [value]="l.step?.color ?? base(l.alarm)" (input)="paint(r.rule, l, $any($event.target).value)" /></td>
       @for (k of kinds; track k.key) { <td><mat-checkbox [disabled]="!l.step" [checked]="!!l.step?.[k.key]" [aria-label]="n + ': ' + (k.label | translate)" (change)="flip(r.rule, l, k.key, $event.checked)" /></td> }
       <td>@if (!l.alarm && (l.step || l.i > 0)) { <button type="button" class="x" [attr.aria-label]="n + ': ' + ('LuaBuilder.Alarms.Drop' | translate)" (click)="drop(r.rule, l)">×</button> }</td></tr> }</tbody> }
@@ -36,7 +36,14 @@ export class StepAlarms {
       return [{ def, rule, wrong: alarmOrderWrong(rule), lines, room: !open && n < WARN_MAX }]
     })
   })
-  protected unit(v: ValueDef): string { return unitText(v, this.state.language()) }
+  protected unit(v: ValueDef): string { return v.time ? 'min:s' : unitText(v, this.state.language()) }
+  /** Zeiten stehen als Minuten:Sekunden da, gespeichert sind Sekunden */
+  protected shown(v: ValueDef, s: AlarmStep | null): string { return !s ? '' : v.time ? formatValue(v, s.at, this.state.language()) : String(s.at) }
+  private read(v: ValueDef, el: HTMLInputElement): number {
+    if (!v.time) return el.valueAsNumber
+    const m = /^\s*(\d+)(?::([0-5]?\d))?\s*$/.exec(el.value); return m ? +m[1] * 60 + +(m[2] ?? 0) : NaN
+  }
+  protected side(id: string, below: boolean): void { this.state.change((p) => setBelow(p, id, below)) }
   protected base(alarm: boolean): string { const c = colorsOf(this.state.project()); return alarm ? c.alarm : c.warn }
   private put(rule: AlarmRule, l: Line, step: AlarmStep | null): void {
     const warns = l.alarm ? rule.warns : [...rule.warns.slice(0, l.i), ...(step ? [step] : []), ...rule.warns.slice(l.i + 1)]
@@ -50,13 +57,15 @@ export class StepAlarms {
   protected open(id: string): void { this.extra.set(id); afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('[data-new]')?.focus(), { injector: this.injector }) }
   protected drop(rule: AlarmRule, l: Line): void { this.extra.set(null); if (l.step) this.put(rule, l, null) }
   protected limit(rule: AlarmRule, l: Line, e: Event): void {
-    const el = e.target as HTMLInputElement, at = el.valueAsNumber, p = this.state.project()!
+    const el = e.target as HTMLInputElement, v = valueDef(rule.value)!, at = this.read(v, el), p = this.state.project()!
+    // Unlesbare Zeit löscht nichts
+    if (v.time && el.value.trim() && !Number.isFinite(at)) { el.value = this.shown(v, l.step); return }
     // Zweimal dieselbe Zahl wäre eine Warnung weniger: Eingabe zurücknehmen
-    if (!l.alarm && rule.warns.some((s, i) => i !== l.i && s.at === at)) { el.value = String(l.step?.at ?? ''); return }
+    if (!l.alarm && rule.warns.some((s, i) => i !== l.i && s.at === at)) { el.value = this.shown(v, l.step); return }
     if (!l.alarm) this.extra.set(null)
     this.put(rule, l, !Number.isFinite(at) ? null : l.step ? { ...l.step, at } : newStep(p, rule.value, at))
     // Beim Ordnen kann die Warnung in eine andere Zeile rücken: dieses Feld zeigt dann wieder seine eigene
-    const now = this.rows().find((r) => r.def.id === rule.value)?.lines.find((x) => x.alarm === l.alarm && x.i === l.i); el.value = String(now?.step?.at ?? '')
+    const now = this.rows().find((r) => r.def.id === rule.value)?.lines.find((x) => x.alarm === l.alarm && x.i === l.i); el.value = this.shown(v, now?.step ?? null)
   }
 }
 

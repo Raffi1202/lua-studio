@@ -405,3 +405,34 @@ test('Teile der gezeichneten Anzeigen einzeln weglassen, Zylinderzahl und Tankgr
   for (const s of ['min', 'max', 'avg']) assert.ok(K.linkRows(K.valueDef('linkQuality'), ['vfr24', 'rssi24'], 'de').every((x) => x.sides.includes(s)))
   let g = K.toggleModel(K.newProject('x'), 'gas'); assert.equal(K.cylinderCount(K.setCylinders(g, 4)), 4); assert.equal(K.cylinderCount(K.setCylinders(g, 99)), 5); g = K.setTank(g, 700); assert.equal(K.tankSize(g), 700); assert.equal(Math.round(K.sampleOf(g, K.valueDef('fuelMl'))), Math.round(7 * K.valueDef('fuelPct').sample)); assert.equal(K.tankSize(K.setTank(g, 0)), 0)
 })
+
+test('Alarme: jeder Zahlenwert kann warnen, unter oder über wählbar, Zeiten und umgerechnete Werte', () => {
+  const an = (id, m = K.valueDef(id).models[0]) => { const p = K.toggleModel(K.newProject('x'), m); return K.addTile(p, p.pages[0].id, id, K.viewsFor(K.valueDef(id))[0]).project }
+  for (const v of K.VALUES) { const p = an(v.id), zahl = !v.states && Object.keys(v.ranges).length > 0; assert.equal(K.alarmValues(p).includes(v.id), zahl, v.id); if (zahl && !Object.keys(v.limits).length) { const r = K.alarmRule(p, v.id); assert.deepEqual([r.warns, r.alarm], [[], null], v.id) } }
+  for (const [id, unter] of [['packVoltage', true], ['battery2Pct', true], ['radioVoltage', true], ['rssi24', true], ['fuelMl', true], ['power', false], ['flightTime', false], ['turbineRpm', false]]) assert.equal(K.alarmRule(an(id), id).below, unter, id)
+  // Beide Richtungen, jede Zahl: Ruhe ohne Auslöser, mit Auslöser genau diese Stufe
+  const stufe = (at) => ({ at, show: true, sound: true, speech: true, vibration: false })
+  for (const v of K.VALUES) for (const m of v.models) { const p0 = an(v.id, m); if (!K.alarmRule(p0, v.id)) continue; const x = K.sampleOf(p0, v)
+    for (const below of [true, false]) for (const [a, b] of below ? [[0.8, 0.6], [1.3, 1.1], [1, 0.9]] : [[1.2, 1.4], [0.7, 0.9], [1, 1.1]]) {
+      const p = K.setAlarm(p0, { value: v.id, below, warns: [stufe(x * a)], alarm: stufe(x * b) }), r = K.alarmRule(p, v.id)
+      for (let t = 0; t < 700; t += 6.7) assert.equal(K.levelOf(K.simValue(v, p, t), r), 'ok', `${v.id} ${m} ${below} ${a} ${t}`)
+      assert.equal(K.levelOf(K.calmSample(p, v), r), 'ok', `${v.id} ${m} Editor`)
+      const s = K.simAlarms(p).filter((y) => y.value === v.id); assert.deepEqual(s.map((y) => y.level).sort(), ['alarm', 'warn'], `${v.id} ${m} ${below} ${a}`); for (const y of s) assert.equal(K.levelOf(K.simValue(v, p, 9, y), r), y.level)
+    } }
+  // Grenze auf der Gesamtspannung: die Zelle geht mit
+  let p = K.toggleModel(K.newProject('x'), 'electric'); p = K.addTile(p, p.pages[0].id, 'packVoltage', 'cells').project; p = K.setAlarm(p, { value: 'packVoltage', below: true, warns: [], alarm: stufe(21) }); const a = K.simAlarms(p).find((y) => y.value === 'packVoltage')
+  assert.equal(K.simValue(K.valueDef('packVoltage'), p, 3, a), 6 * K.simValue(K.valueDef('cellVoltage'), p, 3, a)); assert.ok(K.simValue(K.valueDef('packVoltage'), p, 3, a) < 21)
+  const q = K.setBelow(an('flightTime'), 'flightTime', true); assert.equal(K.alarmRule(q, 'flightTime').below, true); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))).project, q); assert.equal(K.setBelow(q, 'flightTime', true), q)
+})
+test('Min/Max/Ø überstehen den Wechsel der Darstellung, ohne dort Platz zu brauchen', () => {
+  let p = K.toggleModel(K.newProject('x'), 'electric'); const s = p.pages[0].id; p = K.addTile(p, s, 'linkQuality', 'number').project; const id = p.pages[0].tiles[0].id, k = (q) => q.pages[0].tiles[0]
+  for (const x of K.STATS) p = K.toggleStat(p, s, id, x)
+  const q = K.setView(p, s, id, 'link'); assert.deepEqual(k(q).stats, k(p).stats); assert.deepEqual(K.minSize(k(q)), K.minSize({ ...k(q), stats: undefined })); assert.deepEqual(K.footStats(k(q)), [])
+  assert.equal(K.pageLoad(q.pages[0]).percent, K.pageLoad({ ...q.pages[0], tiles: [{ ...k(q), stats: undefined }] }).percent)
+  assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))), { project: q, dropped: 0 }); assert.deepEqual(k(K.setView(q, s, id, 'number')).stats, [...K.STATS])
+})
+test('Kopfleiste: eigener Titel, auch knapp, nie bei Modellname und Uhrzeit', () => {
+  let p = K.setHeader(K.toggleModel(K.newProject('x'), 'jet'), 1, { source: 'egt', title: 'Abgas' }); const b = (q) => JSON.stringify(K.drawHeader({ ...KOPF('x', K.headerOf(q)), w: 480, h: 30 }))
+  assert.ok(b(p).includes('Abgas')); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))).project, p); assert.ok(!b(K.setHeader(p, 1, { hideTitle: true })).includes('Abgas')); assert.equal(K.setHeader(p, 1, { title: ' ' }).header[1].title, undefined); assert.equal(K.setHeader(p, 1, { source: 'speed', title: undefined }).header[1].title, undefined)
+  assert.deepEqual(['name', 'clock', 'page', 'egt'].map(K.hasHeaderTitle), [false, false, true, true])
+})

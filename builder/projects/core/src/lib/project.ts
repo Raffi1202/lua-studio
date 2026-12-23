@@ -1,4 +1,4 @@
-import { limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor } from './catalog'
+import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { PHOTO_VALUE, readPhotos } from './photo'
@@ -18,7 +18,7 @@ export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'>
 export function minSize(t: Look, cell = CELL_H): readonly [number, number] {
   const [w, h] = baseSize(t)
   // Kompakt und mit mehreren Leisten sind die Felder niedriger: dann braucht dieselbe Anzeige mehr Felder
-  const need = ['bar', 'battery', 'segments', 'cells', 'tank', 'link', 'cylinders'].includes(t.view) || (t.view === 'status' && t.hideTitle) ? 0.9 : t.stats?.length ? 0.75 : 0.68
+  const need = ['bar', 'battery', 'segments', 'cells', 'tank', 'link', 'cylinders'].includes(t.view) || (t.view === 'status' && t.hideTitle) ? 0.9 : footStats(t).length ? 0.75 : 0.68
   return [w, Math.min(GRID.rows, Math.max(h, Math.ceil((h * CELL_H * need) / cell)))]
 }
 const CELL_H = 33
@@ -30,7 +30,7 @@ export function setScreen(project: Project, change: Pick<Screen, 'size'>): Proje
 /** Kacheln, die im gewählten Fenster zu niedrig sind, um gut lesbar zu sein */
 export function tooSmall(project: Project, page: Page): readonly Tile[] { const c = cellOf(project); return page.tiles.filter((t) => t.h < minSize(t, c)[1]) }
 function baseSize(t: Look): readonly [number, number] {
-  const n = t.stats?.length ?? 0, [w, h] = (t.hideTitle && !n ? MIN_SIZE_PLAIN : MIN_SIZE)[t.view]
+  const n = footStats(t).length, [w, h] = (t.hideTitle && !n ? MIN_SIZE_PLAIN : MIN_SIZE)[t.view]
   // Balken mit Titel und Fusszeile: drei Zeilen, sonst bleibt für die Zahl nichts übrig
   return [n > 2 ? Math.max(6, w) : w, ['bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : h]
 }
@@ -172,7 +172,7 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
   const merged = { ...tile, ...change }
   // Nur wirkliche Angaben behalten, damit «aus und wieder ein» denselben Stand ergibt
   const { hideTitle, stats, color, ...rest } = merged
-  const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length && hasStats(merged.value, merged.view) ? { stats } : {}), ...(color ? { color } : {}) }
+  const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length ? { stats } : {}), ...(color ? { color } : {}) }
   // Anzeigen mit mehreren Werten bekommen beim Umschalten ihre volle Grösse, wenn daneben Platz ist, sonst die kleinste lesbare
   const min = minSize(next, cellOf(project)), wide = change.view && change.view !== tile.view && ['cells', 'cylinders', 'link'].includes(change.view)
   for (const [w, h] of wide ? [START_SIZE[change.view!], min] : [min]) {
@@ -213,7 +213,7 @@ export function applyTemplate(project: Project, id: string | null): Project {
 
 /** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */
 export function alarmValues(project: Project): string[] {
-  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(project, t.value, t.view).filter((id) => !(t.view === 'link' && rowHidden(t.rows, partsOf(project, t.value, t.view), id)))])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
+  const ids = [...project.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(project, t.value, t.view).filter((id) => !(t.view === 'link' && rowHidden(t.rows, partsOf(project, t.value, t.view), id.replace('rssi', 'vfr'))))])), ...(project.header ?? []).flatMap((f) => (f ? [f.source] : []))]
   return [...new Set(ids)].filter((id) => { const v = valueDef(id); return !!v && !!limitsOf(v, project.models) })
 }
 /** Alarmregel eines Werts: die eigene, sonst die Voreinstellung aus dem heutigen Lua */
@@ -225,6 +225,8 @@ export function alarmRule(project: Pick<Project, 'alarms' | 'models'>, value: st
 }
 /** Neue Grenze mit der Voreinstellung: alles an, Vibration wie im heutigen Lua */
 export function newStep(project: Project, value: string, at: number): AlarmStep { const v = valueDef(value); return { at, show: true, sound: true, speech: true, vibration: !!(v && limitsOf(v, project.models)?.vibration) } }
+/** Unter oder über der Grenze warnen; die Zahlen bleiben */
+export function setBelow(project: Project, value: string, below: boolean): Project { const r = alarmRule(project, value); return !r || r.below === below ? project : setAlarm(project, { ...r, below }) }
 /** So viele Warnungen sind je Wert möglich, dazu der Alarm */
 export const WARN_MAX = 5
 /** Regel eintragen: Warnungen geordnet, je Zahl nur eine */
@@ -288,7 +290,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       const v = t && valueDef(t.value)
       if (v && t.photo !== undefined && !photos.some((x) => x.id === t.photo)) dropped++ // nur der Hintergrund geht verloren
       const off = v && Array.isArray(t.off) ? PARTS.filter((x) => t.off!.includes(x)) : []
-      const stats = v && Array.isArray(t.stats) && hasStats(t.value, t.view) ? STATS.filter((x) => t.stats!.includes(x)) : []
+      const stats = v && Array.isArray(t.stats) && !v.states && !v.time ? STATS.filter((x) => t.stats!.includes(x)) : []
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
       page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(off.length ? { off } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
     }

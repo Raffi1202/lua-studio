@@ -21,6 +21,8 @@ export class BuilderState {
   readonly step = signal<Step>('model')
   readonly pageId = signal<string | null>(null)
   readonly tileId = signal<string | null>(null)
+  /** Welche Flugphase der Editor in der Leiste zeigt: die zuletzt bearbeitete */
+  readonly phaseShown = signal(1)
   readonly saveError = signal(false)
   readonly dropped = signal(0)
   readonly unreadable = signal(0)

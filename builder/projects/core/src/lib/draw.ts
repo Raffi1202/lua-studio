@@ -1,4 +1,4 @@
-import { forModels, linkRows, rangeOf, rowHidden, tileName, valueDef } from './catalog'
+import { footStats, forModels, linkRows, rangeOf, rowHidden, tileName, valueDef } from './catalog'
 import { COLORS, readable } from './colors'
 import { drawBattery, drawCells, drawCylinders, drawLink, drawTank, type LinkRow } from './gauges'
 import type { AlarmRule, AlarmStep, Language, ModelType, Palette, Photo, Stat, Tile, ValueDef, ViewKind, TilePart } from './types'
@@ -48,7 +48,7 @@ const statSample = (v: ValueDef, x: number, s: Stat) => { const y = x * { min: 0
 const LINK_PARTS = [{ id: 'vfr24' }, { id: 'rssi24' }]
 export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
-  const stats = i.stats ?? [], has = (p: TilePart) => !i.off?.includes(p), multi = i.view === 'cells' || i.view === 'cylinders', diff = multi && has('diff') && (stats.length > 0 || i.h > 96)
+  const stats = footStats(i), has = (p: TilePart) => !i.off?.includes(p), multi = i.view === 'cells' || i.view === 'cylinders', diff = multi && has('diff') && (stats.length > 0 || i.h > 96)
   const foot = stats.length || diff ? Math.min(18, Math.max(13, i.h * (multi ? 0.1 : 0.15))) : 0
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
   const gone = (id: string) => i.view === 'link' && rowHidden(i.rows, (i.parts ?? LINK_PARTS).map((p) => p.id), id)
@@ -64,6 +64,8 @@ export function drawTile(i: DrawInput): DrawItem[] {
   if (i.photo) out.push({ t: 'image', x: 0, y: 0, w, h: i.h, data: i.photo.data, whole: !!i.whole })
   if (i.photo && !i.clear) out.push({ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile, opacity: 0.75 })
   const number = formatValue(v, x, i.language), unit = v.time ? '' : unitText(v, i.language), full = unit ? `${number} ${unit}` : number
+  // Schmale Kachel: lieber die Zahl allein gross als mit Einheit unleserlich klein
+  const big = full.length * 0.56 * 9 > w - 34 ? number : full
   const slim = i.view === 'cells' && !!label && fit(name, label, w * 0.62 - 26) < 10 // schmal: Wert unter dem Titel
   // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte und nur so viel, dass der Titel lesbar bleibt
   const head = label || 14, valueSize = fit(full, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 34 - (label ? name.length * 0.56 * 9 : 0)))), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : i.view === 'cells' && !slim ? w * 0.62 - 26 : w - 24
@@ -84,10 +86,11 @@ export function drawTile(i: DrawInput): DrawItem[] {
     if (part > 0.01) out.push({ t: 'path', d: arc(w / 2, cy, r, a0, a0 + (a1 - a0) * part), stroke: color, width: r * 0.2 })
     const s = fit(number, r * 0.62, r * 1.45)
     out.push({ t: 'text', x: w / 2, y: cy + s * 0.35, text: number, size: s, fill: C.text, anchor: 'middle', max: r * 1.5 })
-    if (unit) out.push({ t: 'text', x: w / 2, y: cy + r * 0.72, text: unit, size: Math.max(10, r * 0.2), fill: C.label, anchor: 'middle', max: r })
+    // Im kleinen Ring stünde die Einheit in der Zahl: dann bleibt sie weg
+    const us = Math.max(10, r * 0.2); if (unit && s * (number.includes(',') ? 0.55 : 0.35) < r * 0.72 - us * 0.74) out.push({ t: 'text', x: w / 2, y: cy + r * 0.72, text: unit, size: us, fill: C.label, anchor: 'middle', max: r })
     return out
   }
-  if (!i.hideMark) out.push({ t: 'rect', x: 4, y: 5, w: 4, h: i.h - 10, r: 2, fill: edge })
+  if (!i.hideMark) out.push({ t: 'rect', x: 4, y: 5, w: 4, h: Math.max(0, i.h - 10), r: 2, fill: edge })
   if (label) out.push(title('start'))
   if (i.view === 'status') {
     const s0 = state?.name[i.language] ?? '–', s = fit(s0, h * 0.34, w - 30)
@@ -122,14 +125,17 @@ export function drawTile(i: DrawInput): DrawItem[] {
       out.push(...drawLink(g, rows))
     }
   } else if (low) {
+    const tail = /[,gjpqy]/.test(big) ? 0.2 : 0
     // Wenig Höhe: die Zahl nutzt alles zwischen Titel und Balken (Ziffern sind rund 0,74 der Schriftgrösse hoch)
-    const bar = i.view === 'bar', bh = bar ? Math.max(4, h * 0.14) : 0, base = h - 4 - (bar ? bh + 3 : 0), s = fit(full, Math.min(64, (base - (label ? label + 5 : 3)) / 0.74), w - 34)
-    out.push({ t: 'text', x: w - 12, y: base, text: full, size: s, fill: color, anchor: 'end', max: w - 28 })
+    const bar = i.view === 'bar', bh = bar ? Math.max(4, h * 0.14) : 0, base = h - 4 - (bar ? bh + 3 : 0), top = label ? label + 5 : 3, spare = bar ? 2 : foot ? foot * 0.37 - 3 : 3.5
+    // Ein Komma oder g/p reicht unter die Grundlinie: dort darf es weder den Balken noch die Zeile mit Min/Max/Ø berühren
+    const s = fit(big, Math.min(64, (base - top) / 0.74, (base - top + spare) / (0.74 + tail)), w - 34)
+    out.push({ t: 'text', x: w - 12, y: base - Math.max(0, s * tail - spare), text: big, size: s, fill: color, anchor: 'end', max: w - 28 })
     if (bar) out.push({ t: 'rect', x: 14, y: h - bh - 3, w: w - 26, h: bh, r: 2, fill: C.track }, { t: 'rect', x: 14, y: h - bh - 3, w: (w - 26) * part, h: bh, r: 2, fill: color })
   } else {
-    const bar = i.view === 'bar', bh = bar ? Math.max(10, h * 0.2) : 0, top = label ? label + 10 : 3, room = h - top - (bar ? bh + 12 : foot ? 0 : 4)
-    const s = fit(full, Math.min(room * 0.86, 64), w - 34)
-    out.push({ t: 'text', x: w - 12, y: top + room / 2 + s * 0.36, text: full, size: s, fill: color, anchor: 'end', max: w - 28 })
+    const bar = i.view === 'bar', bh = bar ? Math.max(10, h * 0.2) : 0, top = label ? label + 10 : 3, room = h - top - (bar ? bh + 12 : foot ? Math.max(0, 7 - foot * 0.37) : 4)
+    const s = fit(big, Math.min(room * 0.86, 64), w - 34)
+    out.push({ t: 'text', x: w - 12, y: top + room / 2 + s * 0.36, text: big, size: s, fill: color, anchor: 'end', max: w - 28 })
     if (bar) out.push({ t: 'rect', x: 14, y: h - bh - 9, w: w - 26, h: bh, r: 3, fill: C.track }, { t: 'rect', x: 14, y: h - bh - 9, w: (w - 26) * part, h: bh, r: 3, fill: color })
   }
   return out

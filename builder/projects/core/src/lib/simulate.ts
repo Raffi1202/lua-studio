@@ -19,37 +19,51 @@ export function simValue(value: ValueDef, project: Project, t: number, trigger?:
   const v = forModels(value, project.models), d = derivedFrom(project, v.id)
   if (d) return simValue(valueDef(d.from)!, project, t, trigger) * d.factor
   if (v.states) return v.states[(v.states.findIndex((s) => s.value === v.sample) + Math.floor(t / 6) + v.states.length) % v.states.length].value
-  const [lo, hi] = Object.keys(v.ranges).length ? rangeOf(v, project.models) : [Math.min(0, v.sample), Math.max(1, v.sample * 2)]
-  const rule = alarmRule(project, v.id), span = hi - lo, seed = v.id.length * 1.7 + v.id.charCodeAt(0)
-  if (trigger?.value === v.id && rule) return beyond(rule, trigger, span, v.decimals) ?? v.sample
-  if (v.time) return v.sample + Math.floor(t)
+  const [lo, hi] = bounds(v, project.models), span = hi - lo, room = quiet(project, v.id), seed = v.id.length * 1.7 + v.id.charCodeAt(0)
+  // Der Auslöser kann auch auf einem Wert liegen, der aus diesem folgt (Gesamtspannung aus der Zelle)
+  for (const { id, factor } of family(project, v.id)) if (trigger?.value === id) {
+    const own = forModels(valueDef(id)!, project.models), [a, b] = bounds(own, project.models), y = beyond(alarmRule(project, id), trigger, b - a, own.decimals)
+    if (y !== null) return y / factor
+  }
+  if (v.time) { const y = v.sample + Math.floor(t), end = Math.floor(room.hi); return inside(end > 0 && y > end ? y % (end + 1) : y, room, lo, hi, 1) }
   const wave = 0.6 * Math.sin(t / 3.1 + seed) + 0.4 * Math.sin(t / 1.3 + seed * 2)
-  const x = Math.min(Math.max(hi, v.sample), Math.max(Math.min(lo, v.sample), v.sample + wave * Math.min(Math.abs(v.sample) * 0.12, span * 0.12)))
-  const set = rule ? limitsIn(rule) : []
-  if (!rule || !set.length) return x
   // Liegt schon das Beispiel jenseits einer eigenen Grenze, rückt es knapp auf die gute Seite
-  const limit = rule.below ? Math.max(...set) : Math.min(...set)
-  if (rule.below ? v.sample < limit : v.sample > limit) return calm(v.sample, rule, lo, hi, 1 + wave)
-  return rule.below ? Math.max(limit, x) : Math.min(limit, x)
+  if (v.sample < room.lo || v.sample > room.hi) return inside(v.sample, room, lo, hi, 1 + wave)
+  const x = Math.min(Math.max(hi, v.sample), Math.max(Math.min(lo, v.sample), v.sample + wave * Math.min(Math.abs(v.sample) * 0.12, span * 0.12)))
+  return Math.min(room.hi, Math.max(room.lo, x))
 }
-/** Liegt das Beispiel jenseits einer Grenze, rückt es knapp auf die gute Seite */
-function calm(x: number, rule: AlarmRule, lo: number, hi: number, far = 1): number {
-  const set = limitsIn(rule); if (!set.length) return x
-  const limit = rule.below ? Math.max(...set) : Math.min(...set), step = (hi - lo) * 0.02 * far
-  // Nie über den Bereich hinaus, ausser die Grenze liegt selbst dort
-  return rule.below && x < limit ? Math.min(Math.max(hi, limit), limit + step) : !rule.below && x > limit ? Math.max(Math.min(lo, limit), limit - step) : x
+const bounds = (v: ValueDef, models: Project['models']): readonly number[] => (Object.keys(v.ranges).length ? rangeOf(v, models) : [Math.min(0, v.sample), Math.max(1, v.sample * 2)])
+type Rules = Pick<Project, 'alarms' | 'models' | 'equipment'>
+/** Der Wert selbst und jene, die aus ihm folgen, mit ihrem Faktor */
+function family(project: Rules, id: string): readonly { readonly id: string; readonly factor: number }[] {
+  return [{ id, factor: 1 }, ...['packVoltage', 'pack2Voltage', 'fuelMl'].flatMap((x) => { const d = derivedFrom(project, x); return d?.from === id && d.factor > 0 ? [{ id: x, factor: d.factor }] : [] })]
+}
+interface Room { readonly lo: number; readonly hi: number }
+/** Bereich ohne Warnung; ein Hauch Abstand fängt Rundungsfehler beim Umrechnen auf */
+function quiet(project: Rules, id: string): Room {
+  let lo = -Infinity, hi = Infinity
+  for (const f of family(project, id)) {
+    const rule = alarmRule(project, f.id), set = rule ? limitsIn(rule) : []; if (!set.length) continue
+    const g = (rule!.below ? Math.max(...set) : Math.min(...set)) / f.factor, bit = f.factor === 1 ? 0 : Math.abs(g) * 1e-9
+    if (rule!.below) lo = Math.max(lo, g + bit); else hi = Math.min(hi, g - bit)
+  }
+  return { lo, hi }
+}
+/** Knapp auf die gute Seite rücken, nie über den Bereich hinaus, ausser die Grenze liegt selbst dort */
+function inside(x: number, room: Room, lo: number, hi: number, far: number): number {
+  const step = (hi - lo) * 0.02 * far
+  return x < room.lo ? Math.min(Math.max(hi, room.lo), room.lo + step, Math.max(room.lo, room.hi)) : x > room.hi ? Math.max(Math.min(lo, room.hi), room.hi - step, Math.min(room.lo, room.hi)) : x
 }
 /** Beispielwert für den Editor: passend zur Ausrüstung und ohne Alarm */
-export function calmSample(project: Pick<Project, 'alarms' | 'models' | 'equipment'> | null | undefined, value: ValueDef): number {
+export function calmSample(project: Rules | null | undefined, value: ValueDef): number {
   const d = derivedFrom(project, value.id); if (d) return calmSample(project, valueDef(d.from)!) * d.factor
-  const rule = project && !value.states ? alarmRule(project, value.id) : undefined; if (!rule) return value.sample
-  const [lo, hi] = Object.keys(value.ranges).length ? rangeOf(value, project!.models) : [0, value.sample * 2]
-  return calm(value.sample, rule, lo, hi)
+  if (!project || value.states) return value.sample
+  const [lo, hi] = bounds(value, project.models); return inside(value.sample, quiet(project, value.id), lo, hi, 1)
 }
 const limitsIn = (r: AlarmRule) => [...r.warns, ...(r.alarm ? [r.alarm] : [])].map((s) => s.at)
 /** Wert knapp jenseits der Grenze, aber noch vor der nächsten */
-function beyond(rule: AlarmRule, { level, at: g }: SimAlarm, span: number, decimals: number): number | null {
-  const limits = limitsIn(rule); if (!limits.includes(g)) return null
+function beyond(rule: AlarmRule | undefined, { level, at: g }: SimAlarm, span: number, decimals: number): number | null {
+  const limits = rule ? limitsIn(rule) : []; if (!rule || !limits.includes(g)) return null
   const step = Math.max(10 ** -decimals, span * (rule.warns.length > 1 ? 0.002 : 0.02)), next = level === 'warn' ? limits.filter((x) => (rule.below ? x < g : x > g)).map((x) => Math.abs(x - g)) : []
   const d = Math.min(step, ...next.map((x) => x / 2))
   return rule.below ? g - d : g + d
