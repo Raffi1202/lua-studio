@@ -40,6 +40,26 @@ local RANG = {
 local FOLGE = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq",
   "rssi2", "vfr", "vfr2", "rxvfr", "zellen2", "bec2", "rxNr" }
 
+-- Turbine (nur mit Turbinen-Layout, vor allen anderen Feldern; Rangfolge aus Jet 0.13). AppIDs von JetCat Slave 1, Xicoy
+-- und SportECU gehören immer der Turbine. Allgemeine AppIDs (0x0500 Drehzahl, 0x0400 Temperatur …) nur von Physical ID
+-- 0x1B; von einer anderen nur, wenn das Layout den passenden Wert von Motor oder Akku nicht zeigt (gemischte Modelle).
+local TURBINE = { { 0x5001, 0x5001, nil, "jc_pumpe" }, { 0x5002, 0x5002, nil, "jc_strom" }, { 0x5004, 0x5004, nil, "jc_status" },
+  { 0x5005, 0x5005, nil, "jc_ml" }, { 0x5006, 0x5006, nil, "jc_fluss" }, { 0x5007, 0x5007, nil, "jc_schub" }, { 0x500A, 0x500A, nil, "jc_welle" },
+  { 0x500C, 0x500C, nil, "jc_egt" }, { 0x500D, 0x500D, nil, "jc_rpm" }, { 0x500E, 0x500E, nil, "jc_ecu" }, { 0x5010, 0x5010, nil, "jc_proz" },
+  { 0x4400, 0x4400, nil, "xc_egt" }, { 0x4401, 0x4401, nil, "xc_rpm" }, { 0x4402, 0x4402, nil, "xc_gas" }, { 0x4403, 0x4403, nil, "xc_ecu" },
+  { 0x4404, 0x4404, nil, "xc_pumpe" }, { 0x4405, 0x4405, nil, "xc_proz" }, { 0x4406, 0x4406, nil, "xc_status" }, { 0x0A10, 0x0A10, nil, "se_ml" } }
+local TRANG = { tRpm = { "jc_rpm", "xc_rpm", "rpm" }, tEgt = { "jc_egt", "xc_egt", "temp1" }, tEcu = { "akku_u", "jc_ecu", "xc_ecu", "adc3" },
+  tPumpe = { "jc_pumpe", "xc_pumpe", "adc4" }, tStatus = { "jc_status", "xc_status", "temp2" }, tMl = { "jc_ml", "se_ml", "kraftstoff_ml" },
+  tProz = { "jc_proz", "xc_proz", "kraftstoff_proz" }, tFluss = { "jc_fluss" }, tSchub = { "jc_schub" }, tWelle = { "jc_welle" },
+  tStrom = { "strom", "jc_strom" }, tGas = { "xc_gas" } }
+local TFOLGE = { "tRpm", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tWelle", "tStrom", "tGas" }
+local PHYS_TURBINE = 0x1B
+-- allgemeiner Schlüssel -> Werte des Layouts, die ihn sonst brauchen; true = nie von einer anderen Physical ID
+local KONKURRENZ = { rpm = { "rpm" }, temp1 = { "escTemp" }, temp2 = true, strom = true, akku_u = { "packVoltage", "cellVoltage", "batteryPct" },
+  adc3 = {}, adc4 = {}, kraftstoff_proz = { "batteryPct", "usedMah" }, kraftstoff_ml = { "batteryPct", "usedMah" } }
+local TNAMEN = { { "tEgt", { "egt" } }, { "tEcu", { "ecu" } }, { "tPumpe", { "pump" } }, { "tMl", { "fuel ml", "tank ml", "restfuel" } },
+  { "tProz", { "fuel", "tank", "kraftstoff" } }, { "tWelle", { "shaft", "welle" } } }
+
 -- Rückfall (Stufe 2): Namensteile, Ausschluss (ohne: für Namensteil und Einheit, ohneE: nur für die Einheit), Einheit
 local REGELN = {
   { feld = "zellen", teile = { "cell", "zelle", "lipo", "flvs" }, ohne = { "rx" } },
@@ -171,6 +191,10 @@ return function(w)
       return nil
     end
     local K = J.K
+    if w.tu and not J.turb then
+      J.turb = true
+      for _, k in ipairs(TURBINE) do K[#K + 1] = k end
+    end
     local bis = math.min(#K, J.ki + 50)
     for i = J.ki + 1, bis do
       local k = K[i]
@@ -197,6 +221,7 @@ return function(w)
       s.wert = type(wert) == "number" and wert == wert and wert ~= 0
       s.key = schluessel(J, s)
       if s.key == "kraftstoff" then
+        s.kraft = s.einheit ~= UNIT_MILLIAMPERE_HOUR
         s.key = (s.einheit == UNIT_MILLIAMPERE_HOUR) and "kraftstoff_mah" or "kraftstoff_proz"
       end
       -- 0.10.0 (Issue #2): RSSI/VFR des zweiten Bands (TD 900 MHz = Band 1, LoRa = Band 2) über band() der Quelle
@@ -229,7 +254,9 @@ return function(w)
       local k = kenn(s.id, s.teil, s.phys, s.roh)
       if da[k] == nil then da[k] = s end
     end
-    for _, feld in ipairs(#J.S > 0 and FOLGE or {}) do     -- ohne Sensorliste nichts leeren
+    local alle = {}
+    for _, l in ipairs(w.tu and { FOLGE, TFOLGE } or { FOLGE }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
+    for _, feld in ipairs(#J.S > 0 and alle or {}) do      -- ohne Sensorliste nichts leeren
       local q = c[feld]
       local kat = q ~= nil and rufe(q, "category") or nil
       if q ~= nil and (kat == nil or kat == CATEGORY_TELEMETRY_SENSOR or (CATEGORY_NONE ~= nil and kat == CATEGORY_NONE)) then
@@ -250,6 +277,51 @@ return function(w)
       if ia ~= ib then return ia < ib end                                -- (b) niedrigste Instanz
       return (a.phys or 99) < (b.phys or 99)                             -- (c) niedrigste Physical ID
     end
+    if w.tu then
+      -- 0x0600: beim VSpeak-Converter (Status 0x0410 und Akku 0x0900, kein JetCat-Akku 0x0210) ml, sonst Kraftstoff %
+      local vs = J.nach.temp2 and J.nach.adc3 and not J.nach.akku_u
+      for _, s in ipairs(J.S) do
+        if s.kraft and vs and s.einheit ~= UNIT_PERCENT then
+          J.nach.kraftstoff_ml = J.nach.kraftstoff_ml or {}
+          table.insert(J.nach.kraftstoff_ml, s)
+          s.ml = true
+        end
+      end
+      local function darf(s, key)
+        local k = KONKURRENZ[key]
+        if k == nil or s.phys == PHYS_TURBINE then return true end
+        if k == true then return false end
+        for _, id in ipairs(k) do if w.L.values[id] then return false end end
+        return not s.vergeben
+      end
+      for _, feld in ipairs(TFOLGE) do
+        for _, nur in ipairs({ true, false }) do                         -- zuerst die Turbinen-ID, dann die übrigen
+          for _, key in ipairs(c[feld] == nil and TRANG[feld] or {}) do
+            local beste, anz = nil, 0
+            for _, s in ipairs(J.nach[key] or {}) do
+              if not s.turb and darf(s, key) and not (nur and s.phys ~= PHYS_TURBINE) and not (key == "kraftstoff_proz" and s.ml) then
+                anz = anz + 1
+                if beste == nil or vor(s, beste) then beste = s end
+              end
+            end
+            if beste then
+              c[feld], beste.vergeben, beste.turb, J.n = beste.q, true, true, J.n + 1
+              if anz > 1 then w.suchHinweis[feld] = { anz, beste.roh, beste.phys, hex(beste.id) } end
+              break
+            end
+          end
+        end
+      end
+      for _, r in ipairs(TNAMEN) do                                      -- ohne Kennung: nach dem Namen
+        for _, s in ipairs(c[r[1]] == nil and J.S or {}) do
+          if not s.key and not s.vergeben and hat(s.name, r[2]) and not hat(s.name, { "flow", "rx" }) then
+            c[r[1]], s.vergeben, J.n = s.q, true, J.n + 1
+            break
+          end
+        end
+      end
+    end
+    if J.modus == "turb" then w.suchJob = nil return J.n end             -- nur die Turbine kam dazu: der Rest bleibt
     for _, feld in ipairs(FOLGE) do
       if c[feld] == nil then
         for _, key in ipairs(RANG[feld]) do

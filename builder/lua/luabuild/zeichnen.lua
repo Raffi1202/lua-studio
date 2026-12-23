@@ -561,7 +561,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   if art == "status" then
     local st
     for _, s in ipairs(v.st or NICHTS) do if s[1] == x then st = s end end
-    text(P, F, w / 2, titel > 0 and (h + titel + 4) / 2 or h / 2, st and (de and st[2] or st[3]) or KEIN, h * 0.34, st and lesbar(st[4], C.tile) or C.label, 1, w - 30)
+    text(P, F, w / 2, titel > 0 and (h + titel + 4) / 2 or h / 2, d and d.text or st and (de and st[2] or st[3]) or KEIN, h * 0.34, st and lesbar(st[4], C.tile) or C.label, 1, w - 30)
   elseif art == "curve" then
     local H = d.verlauf or NICHTS
     if #H > 1 then

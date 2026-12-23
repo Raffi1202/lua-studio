@@ -468,7 +468,9 @@ test('Export: Paket für die Suite, gültiges Lua auch bei bösen Namen, feste D
   const lua = K.layoutLua(p); assert.equal(lua.split('\n')[0].slice(0, 16), '-- Lua Builder: '); assert.match(lua, /^[\x20-\x7e\nÄÖÜäöüßéèàç]+$/); assert.equal(lua.split('\n')[1], 'return {')
   // Umbenennen ändert die Datei nicht, ein anderes Projekt bekommt eine andere
   assert.equal(K.layoutId(p), K.layoutId({ ...p, name: 'anders' })); assert.notEqual(K.layoutId(p), K.layoutId({ ...p, id: p.id + '1' })); assert.match(K.layoutId(p), /^lb-[0-9a-z]{7}$/)
-  assert.deepEqual(K.missingOnRadio(p), []); assert.deepEqual(K.missingOnRadio(K.applyTemplate({ ...p, models: ['jet'] }, 'jet-sport')).map((v) => v.id).includes('egt'), true)
+  assert.deepEqual(K.missingOnRadio(p), []); assert.ok(!K.missingOnRadio(K.applyTemplate({ ...p, models: ['jet'] }, 'jet-sport')).some((v) => ['egt', 'turbineState', 'engineTime'].includes(v.id))); assert.ok(K.missingOnRadio(K.applyTemplate({ ...p, models: ['gas'] }, 'gas-single')).length > 0)
+  const jet = (turbine, jetTank) => /turbine=(\{[^}]*\})(?:,tank=(\d+))?/.exec(K.layoutLua(K.applyTemplate({ ...p, models: ['jet'], equipment: { turbine, jetTank } }, 'jet-sport')))?.slice(1)
+  assert.deepEqual(jet('maker:2', 3000), ['{maker=2}', '3000']); assert.deepEqual(jet('vspeak:1', 0), ['{vspeak=1}', undefined]); assert.ok(!lua.includes('turbine='))
   const main = new TextEncoder().encode('local VERSION = "1.2.3"'), files = K.radioFiles([{ path: 'main.lua', data: main }, { path: 'audio/de/akku.wav', data: new Uint8Array(3000).fill(7) }], p, [{ path: 'b.png', data: new Uint8Array([1]) }])
   const ordner = mkdtempSync(join(tmpdir(), 'lb-zip-')), datei = join(ordner, 'p.zip')
   try {

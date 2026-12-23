@@ -5,6 +5,9 @@ local SENS = {
   temp = { "Reglertemperatur", "ESC temperature" }, bec = { "BEC / Empfängerakku", "BEC / receiver battery" }, hoehe = { "Höhe", "Altitude" },
   vario = { "Vario", "Vario" }, speed = { "Geschwindigkeit", "Speed" }, rssi = { "RSSI 2.4", "RSSI 2.4" }, lq = { "LQ", "LQ" },
   rssi2 = { "RSSI 900", "RSSI 900" }, vfr = { "VFR 2.4", "VFR 2.4" }, vfr2 = { "VFR 900", "VFR 900" }, rxvfr = { "RX VFR", "RX VFR" },
+  tRpm = { "Turbine Drehzahl", "Turbine RPM" }, tWelle = { "Welle", "Shaft RPM" }, tEgt = { "EGT", "EGT" }, tEcu = { "ECU-Akku", "ECU battery" },
+  tPumpe = { "Pumpe", "Pump" }, tStatus = { "Turbine Status", "Turbine status" }, tMl = { "Kraftstoff ml", "Fuel ml" }, tProz = { "Kraftstoff %", "Fuel %" },
+  tFluss = { "Kraftstofffluss", "Fuel flow" }, tSchub = { "Schub", "Thrust" }, tStrom = { "ECU-Strom", "ECU current" }, tGas = { "Gas % (Xicoy)", "Throttle % (Xicoy)" },
   zellen2 = { "Zellen 2", "Cells 2" }, bec2 = { "Empfängerakku 2", "Receiver battery 2" }, rxNr = { "Aktiver Empfänger", "Active receiver" },
 }
 -- a: { fertig, suchen, auf0, layout(id), hand(feld) }, liste: { { id, Name }, … }
@@ -37,8 +40,12 @@ return function(w, F, liste, a)
 
   local p = form.addExpansionPanel(t("Sensoren", "Sensors"))
   pcall(p.open, p, false)
+  local tp = w.tu and form.addExpansionPanel(t("Turbine", "Turbine"))
+  if tp then pcall(tp.open, tp, false) end
   for _, k in ipairs(F.SENS) do
-    local s = SENS[k]
+    local s, turb = SENS[k], k:find("^t%u") ~= nil
+    local p = turb and tp or p
+    if turb and not tp then goto weiter end
     form.addSourceField(form.addLine(de and s[1] or s[2], p), nil, function() return c[k] end, function(v)
       c[k] = F.istTelemetrie(v) and v or nil       -- nur Telemetrie; eine andere Quelle leert die Zeile
       a.hand(k)
@@ -46,11 +53,40 @@ return function(w, F, liste, a)
     end)
     local h = w.suchHinweis and w.suchHinweis[k]
     if h then form.addStaticText(form.addLine("", p), nil, string.format(t("%s Sensoren passen, gewählt: %s", "%s sensors match, chosen: %s"), tostring(h[1]), tostring(h[2]))) end
+    ::weiter::
+  end
+  local wie = t("wie im Builder", "as in Builder")
+  if tp then
+    local V, name = w.TURB.VS_NAMEN, w.TURB.NAMEN
+    local h, vs = w.TURB.hersteller(w)
+    local text = h == 5 and t("von Hand", "manual") or h and name[h] or t("noch nichts", "nothing yet")
+    if h == 4 then text = text .. " - " .. (V[vs or 0] or t("ECU unten wählen", "choose ECU below")) end
+    form.addStaticText(form.addLine(t("Hersteller erkannt", "Manufacturer detected"), tp), nil, text)
+    local wahl = { { wie, 0 }, { t("automatisch", "automatic"), 1 }, { "JetCat", 2 }, { "Xicoy", 3 }, { "SportECU", 4 }, { t("SportECU (Hornet-Texte)", "SportECU (Hornet texts)"), 13 } }
+    for i, n in ipairs(V) do wahl[#wahl + 1] = { n .. " (VSpeak)", 4 + i } end
+    wahl[#wahl + 1] = { t("von Hand", "manual"), 12 }
+    form.addChoiceField(form.addLine(t("Hersteller", "Manufacturer"), tp), nil, wahl, function() return c.hersteller or 0 end, function(v) c.hersteller = v a.fertig() end)
+    form.addButton(form.addLine(t("Sensoren anlegen", "Create sensors"), tp), nil, { text = t("Anlegen", "Create"), press = function()
+      if not w.tu.rahmen then
+        if form.openDialog then pcall(form.openDialog, { title = t("Keine Werte der ECU", "No ECU values"),
+          message = t("ECU einschalten, Menü schliessen und kurz warten.", "Switch the ECU on, close the menu and wait a moment."), buttons = { { label = "OK", action = function() return true end } } }) end
+        return
+      end
+      frage(t("Turbinen-Sensoren anlegen?", "Create turbine sensors?"), t("Angelegt wird, was die ECU sendet und noch fehlt. Dazu das Menü schliessen.", "Creates what the ECU sends and is still missing. Close the menu afterwards."), t("Anlegen", "Create"), a.anlegen)
+    end })
+    local function zahl(n, feld, hi, stufe, einheit)
+      local f = form.addNumberField(form.addLine(n, tp), nil, 0, hi, function() return c[feld] or 0 end, function(v) c[feld] = v a.fertig() end)
+      if f then pcall(f.step, f, stufe) if einheit then pcall(f.suffix, f, einheit) end pcall(f.default, f, 0) end
+    end
+    zahl(t("Tankgrösse (0 = wie im Builder)", "Tank size (0 = as in Builder)"), "tank", 50000, 50, " ml")
+    form.addChoiceField(form.addLine(t("Kraftstoff ml ist", "Fuel ml is"), tp), nil, { { t("nach Hersteller", "by manufacturer"), 0 }, { t("Rest im Tank", "remaining"), 1 }, { t("verbraucht", "used"), 2 } },
+      function() return c.kraftArt or 0 end, function(v) c.kraftArt = v a.fertig() end)
+    zahl(t("Leerlauf ab (0 = 10000)", "Idle from (0 = 10000)"), "leerlauf", 200000, 500, t(" U/min", " rpm"))
+    form.addChoiceField(form.addLine(t("Drehzahl mal", "RPM times"), tp), nil, { { "1", 1 }, { "10", 10 }, { "100", 100 } }, function() return c.rpmMal or 1 end, function(v) c.rpmMal = v a.fertig() end)
   end
 
   p = form.addExpansionPanel(t("Akku und Motor dieses Modells", "Battery and motor of this model"))
   pcall(p.open, p, false)
-  local wie = t("wie im Builder", "as in Builder")
   form.addChoiceField(form.addLine(t("Akkuart", "Battery type"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
     function() return c.akkuart or 0 end, function(v) c.akkuart = v a.fertig() end)
   local function nummer(name, feld, lo, hi, stufe, einheit, vorgabe)

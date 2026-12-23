@@ -9,7 +9,7 @@ local AKKU_WEG_S = 30    -- s: so lange ohne Telemetrie gilt als Akkuwechsel
 local GROSS = 1e7
 local BEREICH = { uGes = { 0, 200 }, strom = { -20, 2000 }, mah = { 0, 500000 }, proz = { 0, 100 }, rpm = { 0, 500000 },
   temp = { -60, 300 }, bec = { 0, 30 }, bec2 = { 0.5, 30 }, hoehe = { -1000, 20000 }, vario = { -200, 200 }, speed = { 0, 1500 },
-  rssi = { -150, 150 }, rssi2 = { -150, 150 }, lq = { 0, 100 }, vfr = { 0, 100 }, vfr2 = { 0, 100 }, rxvfr = { 0, 100 } }
+  tEgt = { -60, 1300 }, rssi = { -150, 150 }, rssi2 = { -150, 150 }, lq = { 0, 100 }, vfr = { 0, 100 }, vfr2 = { 0, 100 }, rxvfr = { 0, 100 } }
 -- Kennlinie Ruhespannung je Zelle -> Akku % je Akkuart (LiPo, LiHV, LiFe, Li-Ion, NiMH)
 local KENNLINIE = {
   { 3.30, 0, 3.60, 8, 3.70, 20, 3.75, 35, 3.80, 50, 3.85, 60, 3.90, 70, 4.00, 82, 4.10, 93, 4.20, 100 },
@@ -47,7 +47,7 @@ local function ausgefallen(q)
   return okK and k == CATEGORY_TELEMETRY_SENSOR
 end
 local UM = {}
-for _, e in ipairs({ { "temp", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "hoehe", "UNIT_FOOT", 0.3048 },
+for _, e in ipairs({ { "temp", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "tEgt", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "hoehe", "UNIT_FOOT", 0.3048 },
   { "vario", "UNIT_FOOT_PER_SECOND", 0.3048 }, { "vario", "UNIT_FOOT_PER_MINUTE", 0.00508 }, { "vario", "UNIT_KNOT", 0.514444 },
   { "vario", "UNIT_MILE_PER_HOUR", 0.44704 }, { "vario", "UNIT_KILOMETER_PER_HOUR", 1 / 3.6 },
   { "speed", "UNIT_METER_PER_SECOND", 3.6 }, { "speed", "UNIT_KNOT", 1.852 }, { "speed", "UNIT_MILE_PER_HOUR", 1.609344 },
@@ -160,6 +160,7 @@ function M.neu(w)
   for _, d in pairs(w.D) do d.m, d.n, d.summe, d.verlauf = {}, 0, 0, d.verlauf and {} or nil end
   w.anker, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, 0, nil, 0, nil
   w.neuS = (w.neuS or 0) + 1
+  if w.tu then w.tu.absch, w.tu.zeit, w.tu.gezaehlt = nil, 0, nil end
 end
 
 -- Ausrüstung: Angabe des Modells im Menü, sonst jene des Builders
@@ -169,7 +170,7 @@ function M.ausruestung(w)
     zellen2 = e.cells2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 }
 end
 
-local STILL = { cellVoltage = 0.5, cell2Voltage = 0.5, packVoltage = 0.5, pack2Voltage = 0.5, bec = 0.5, rxBattery = 0.5, rxBattery2 = 0.5 }
+local STILL = { cellVoltage = 0.5, cell2Voltage = 0.5, packVoltage = 0.5, pack2Voltage = 0.5, bec = 0.5, rxBattery = 0.5, rxBattery2 = 0.5, ecuBattery = 0.5 }
 local function setze(w, id, x)
   local d = w.D[id]
   if d == nil then return end                      -- dieses Layout zeigt den Wert nicht
@@ -358,12 +359,19 @@ function M.lesen(w, now, dt)
   end
   w.anVor = an
 
+  local hoehe, speed = s("hoehe"), s("speed")
+  if w.tu then                                      -- Turbine (turbine.lua): eigene Rahmen und Sensorfelder
+    local h, sp, g = w.TURB.lesen(w, now, dt, s, function(id, x) setze(w, id, x) end)
+    if c.hoehe == nil then hoehe = h end
+    if c.speed == nil then speed = sp end
+    if gas == nil then gas = g end
+  end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)
   setze(w, "packVoltage", uGes) setze(w, "pack2Voltage", u2)
   setze(w, "current", strom) setze(w, "power", leistung) setze(w, "energy", (leistung or (w.wh or 0) > 0) and w.wh or nil)
   setze(w, "usedMah", mah) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "escTemp", s("temp"))
-  setze(w, "altitude", s("hoehe")) setze(w, "vario", s("vario")) setze(w, "speed", s("speed"))
+  setze(w, "altitude", hoehe) setze(w, "vario", s("vario")) setze(w, "speed", speed)
   setze(w, "flightTime", w.zeit or 0) setze(w, "flights", d.fluege or 0)
   setze(w, "throttle", gas) setze(w, "motorState", (motorAus ~= nil or gas or strom3) and (an and 1 or 0) or nil)
   setze(w, "signalDb", besser) setze(w, "signalPct", prozE) setze(w, "linkQuality", lq or (c.lq == nil and prozE) or nil)

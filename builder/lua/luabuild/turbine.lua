@@ -1,0 +1,309 @@
+-- Lua Builder: Turbine. Übernommen aus Jet 0.13 (kern.lua): Rahmen von JetCat, Xicoy und SportECU selbst lesen, Hersteller
+-- erkennen, Statuscode in Text und Zustand wandeln, Kraftstoff aus ml und Tank rechnen, Laufzeit zählen.
+-- Nur geladen, wenn das Layout einen Turbinenwert zeigt. Ethos legt für 0x5000–0x53FF, 0x4400–0x4406 und 0x0A10 keine
+-- Sensoren an, und per Lua angelegte Sensoren bekommen am Sender keine Funkwerte: darum werden die Rahmen hier gelesen
+-- (sport.getSensor + popFrame) und in vorhandene Sensoren dieser Kennung geschrieben.
+local M = {}
+local floor, max, min = math.floor, math.max, math.min
+local GILT_S = 5         -- s: so lange gilt ein Wert der ECU ohne neue Daten
+local STEHT_RPM = 1000   -- U/min: darunter steht die Turbine
+local LAUF_S = 30        -- s: ab dann zählt ein Lauf
+local MAX_RAHMEN = 16    -- je Weckruf über alle Leser
+local DIAG_N = 24
+M.WERTE = { "turbineRpm", "shaftRpm", "egt", "fuelPct", "fuelMl", "fuelFlow", "pump", "thrust", "ecuBattery", "ecuCurrent", "engineTime",
+  "turbineState", "turbineRuns" }
+-- Turbinenwerte, die ein Motor ohne Turbine auch hat: allein machen sie das Layout nicht zum Turbinen-Layout
+local AUCH = { fuelPct = true, fuelMl = true, fuelFlow = true, ecuBattery = true, engineTime = true }
+local BEREICH = { rpm = { 0, 400000 }, egt = { -60, 1300 }, ecu = { 0, 40 }, pumpe = { 0, 40 }, status = { -200, 200 }, ml = { 0, 100000 },
+  proz = { 0, 100 }, fluss = { 0, 50000 }, schub = { 0, 10000 }, hoehe = { -1000, 20000 }, speed = { 0, 1500 }, welle = { 0, 400000 },
+  strom = { -50, 500 }, gas = { 0, 100 } }
+local LESER = { { 0x5000, 0x53FF }, { 0x4400, 0x440F }, { 0x0A10, 0x0A1F } }
+-- JetCat: Parameter (AppID mod 0x100) -> Feld, Teiler
+local JC = { [0x00] = { "hoehe", 1 }, [0x01] = { "pumpe", 100 }, [0x02] = { "strom", 100 }, [0x04] = { "status", 1 }, [0x05] = { "ml", 1 },
+  [0x06] = { "fluss", 1 }, [0x07] = { "schub", 10 }, [0x09] = { "speed", 1 }, [0x0A] = { "welle", 1 }, [0x0C] = { "egt", 1 },
+  [0x0D] = { "rpm", 1 }, [0x0E] = { "ecu", 100 }, [0x0F] = { "strom", 10 }, [0x10] = { "proz", 1 } }
+local XC = { [0x4400] = { "egt", 1 }, [0x4401] = { "rpm", 1 }, [0x4402] = { "gas", 1 }, [0x4403] = { "ecu", 10 }, [0x4404] = { "pumpe", 10 },
+  [0x4405] = { "proz", 1 }, [0x4406] = { "status", 1 } }
+local PHYS_JC = { 0x1B, 0x0D, 0x14, 0x07 }       -- JetCat Slave 1–4
+-- Feld -> Sensorfeld in w.cfg
+local FELD = { rpm = "tRpm", welle = "tWelle", egt = "tEgt", ecu = "tEcu", pumpe = "tPumpe", status = "tStatus", ml = "tMl", proz = "tProz",
+  fluss = "tFluss", schub = "tSchub", strom = "tStrom", gas = "tGas" }
+M.FELD = FELD
+local VS_TAB = { 3, 4, 5, 6, 7, 8, 1 }           -- Statustabelle hinter dem VSpeak-Converter: Kingtech … JetCat
+local VS_ART = { 2, 0, 2, 2, 1, 2, 1 }           -- Kraftstoff ml: 1 Rest, 2 verbraucht, 0 unklar
+local SAMMEL = { [1] = -40, [3] = -20 }          -- Sammelalarme (nur 2 s): der vorige Code bleibt stehen
+M.NAMEN = { "JetCat", "Xicoy", "SportECU", "VSpeak-Converter" }
+M.VS_NAMEN = { "Kingtech", "Swiwin", "PBS", "evoJet", "Hornet/Behotec", "Jakadofsky", "JetCat" }
+
+local function gut(v) if type(v) ~= "number" or v ~= v or v > 1e7 or v < -1e7 then return nil end return v end
+local function rufe(q, f)
+  if q == nil or type(q[f]) ~= "function" then return nil end
+  local ok, v = pcall(q[f], q)
+  if ok then return v end
+  return nil
+end
+local function imBereich(k, x)
+  local b = BEREICH[k]
+  if x == nil or (b and (x < b[1] or x > b[2])) then return nil end
+  return x
+end
+
+-- Zeigt das Layout Turbinenwerte?
+function M.braucht(L)
+  for _, id in ipairs(M.WERTE) do if L.values[id] and (not AUCH[id] or L.equipment.turbine) then return true end end
+  return false
+end
+function M.neu() return { R = { {}, {}, {}, {} }, n = 1, leser = {}, diag = {}, nDiag = 0, st = {}, zeit = 0, tb = { {}, {}, {}, {} } } end
+
+-- Angabe am Sender (Menü) vor jener des Builders. Rückgabe: Hersteller 1 JetCat, 2 Xicoy, 3 SportECU, 4 VSpeak, 5 von Hand
+-- (nil = noch nicht erkannt), ECU hinter dem VSpeak-Converter
+function M.hersteller(w)
+  local c, e, t = w.cfg.hersteller or 0, w.L and w.L.equipment.turbine or {}, w.tu
+  if c == 0 then
+    if (e.vspeak or 0) > 0 then return 4, e.vspeak end
+    if (e.maker or 0) > 0 then return e.maker end
+  elseif c >= 2 and c <= 4 then return c - 1
+  elseif c >= 5 and c <= 11 then return 4, c - 4
+  elseif c == 12 then return 5
+  elseif c == 13 then return 3, nil, true end
+  return t and t.erkannt
+end
+local function tabelle(w)
+  local h, vs, hornet = M.hersteller(w)
+  if h == 1 or h == 2 then return h end
+  if h == 3 then return hornet and 7 or nil end
+  if h == 4 then return VS_TAB[vs or 0] end
+  return nil
+end
+local function kraftArt(w)
+  local a = w.cfg.kraftArt or 0
+  if a > 0 then return a end
+  local h, vs = M.hersteller(w)
+  if h == 1 or h == 3 or h == 5 then return 1 end
+  if h == 4 then
+    a = VS_ART[vs or 0]
+    if a and a > 0 then return a end
+  end
+  return nil
+end
+
+-- Hersteller aus den AppIDs der zugewiesenen Sensoren, solange kein Rahmen kam. Der letzte erkannte bleibt.
+local function erkennen(w)
+  local t, ids = w.tu, {}
+  if t.rahmen then t.erkannt = t.rahmen return end
+  for _, k in pairs(FELD) do
+    local a = gut(rufe(w.cfg[k], "appId"))
+    if a then ids[floor(a)] = true end
+  end
+  local jc, e = ids[0x0210] and ids[0x0500], nil
+  for id in pairs(ids) do
+    if id >= 0x5000 and id <= 0x53FF then jc = true end
+    if id >= 0x4400 and id <= 0x4406 then e = 2 end
+  end
+  if jc then e = 1 elseif e then e = 2
+  elseif ids[0x0A10] then e = 3
+  elseif ids[0x0410] and ids[0x0600] then e = 4
+  elseif ids[0x0410] and ids[0x0900] then e = 3 end
+  t.erkannt = e or t.erkannt
+end
+
+-- Letzter Rahmen je AppID und Physical ID, für «Sensoren anlegen»:
+-- { Physical ID, Zeit, glaubhaft?, AppID, Anzahl glaubhafte, Zeit des letzten glaubhaften }
+local function merken(t, a, p, now, ok)
+  local k = a * 64 + (p or 63)
+  local e = t.diag[k]
+  if e == nil then
+    if t.nDiag >= DIAG_N then return end
+    e = { p, now, ok, a, 0, 0 }
+    t.diag[k], t.nDiag = e, t.nDiag + 1
+  end
+  e[2], e[3] = now, ok
+  if ok then e[5], e[6] = e[5] + 1, now end
+end
+
+-- S.Port-Rahmen lesen, abwechselnd je Leser einer. Auch ohne offene Seite nötig, sonst sind die Werte alt.
+function M.rahmen(w, now)
+  if sport == nil or sport.getSensor == nil then return end
+  local t = w.tu
+  local L = t.leser
+  if now - (t.tLeser or -100) >= 5 then            -- fehlende Leser alle 5 s neu versuchen
+    t.tLeser = now
+    for i, b in ipairs(LESER) do
+      if L[i] == nil then
+        local ok, se = pcall(sport.getSensor, { appIdStart = b[1], appIdEnd = b[2] })
+        if ok and se then L[i] = se end
+      end
+    end
+  end
+  local gelesen, leer, i = 0, 0, t.leserNr or 1
+  while gelesen < MAX_RAHMEN and leer < #LESER do
+    i = i % #LESER + 1
+    local f = nil
+    if L[i] then
+      local ok, fr = pcall(L[i].popFrame, L[i])
+      if ok then f = fr end
+    end
+    if not f then leer = leer + 1
+    else
+      leer, gelesen = 0, gelesen + 1
+      local a, x, p = gut(rufe(f, "appId")), rufe(f, "value"), gut(rufe(f, "physId"))
+      if type(x) == "number" and x >= 0x80000000 and x <= 0xFFFFFFFF then x = x - 0x100000000 end   -- Statuscodes sind negativ
+      x = gut(x)
+      p = p and floor(p) % 32 or nil
+      if a and x then
+        a = floor(a)
+        local e, nr, herst, soll = nil, 1, nil, 0x1B
+        if a >= 0x5000 and a <= 0x53FF then
+          e, nr, herst = JC[a % 0x100], (a - 0x5000) // 0x100 + 1, 1
+          soll = PHYS_JC[nr]
+        elseif XC[a] then e, herst, soll = XC[a], 2, p      -- Xicoy von jeder ID (TeleX 0x1B, direkt am HubPro 0x0B)
+        elseif a == 0x0A10 then e, herst = { "ml", 1 }, 3 end
+        local ok = false
+        if e and (p == nil or p == soll) then
+          local wert = imBereich(e[1], x / e[2])
+          if wert ~= nil then
+            local r = t.R[nr]
+            r[e[1]], r[e[1] .. "_t"] = wert, now
+            if nr > t.n then t.n = nr end
+            t.rahmen, ok = herst, true
+          end
+        end
+        merken(t, a, p, now, ok)
+        local k = a * 64 + (p or 63)
+        local q = ok and t.sensoren and t.sensoren[k]
+        if q then                                  -- höchstens einmal je Sekunde in den Ethos-Sensor schreiben
+          t.tSchreib = t.tSchreib or {}
+          if now - (t.tSchreib[k] or -9) >= 1 then
+            t.tSchreib[k] = now
+            pcall(q.rawValue or q.value, q, x)
+          end
+        end
+      end
+    end
+  end
+  t.leserNr = i
+end
+
+-- Statuscode -> Text, Zustand (1 aus, 2 Start, 3 läuft, 4 Fehler), Ansage
+local function statusText(w, tab, code)
+  if tab == nil or code == nil then return nil end
+  local t, k = w.tu, tab * 1000 + code
+  local e = t.st[k]
+  if e == nil then
+    local f = loadfile("status.lua")
+    local ok, a, g, s = pcall(f and f() or error, tab, code, w.de and 1 or 2)
+    e = ok and { a or false, g or false, s or false } or { false, false, false }
+    t.st[k] = e
+    f = nil
+    collectgarbage()
+  end
+  return e[1] or nil, e[2] or nil, e[3] or nil
+end
+local function zustand(w, b, roh, tab)
+  local code = roh and floor(roh + 0.5) or nil
+  if code ~= nil and tab and SAMMEL[tab] == code then code = b.code end
+  b.code = code
+  b.text, b.g, b.ansage = statusText(w, tab, code)
+  if b.g == nil and b.rpm then                     -- ohne bekannten Status zählt die Drehzahl
+    local leer = (w.cfg.leerlauf or 0) > 0 and w.cfg.leerlauf or 10000
+    b.g = b.rpm >= leer and 3 or b.rpm >= STEHT_RPM and 2 or 1
+  end
+  if b.text == nil and code ~= nil then b.text = "Code " .. code end
+end
+
+-- Alle Turbinenwerte. s(feld) liest ein Sensorfeld geprüft und umgerechnet, setze(id, x) legt den Wert ab.
+function M.lesen(w, now, dt, s, setze)
+  local t, c = w.tu, w.cfg
+  local tele, D = w.tele, w.D
+  M.rahmen(w, now)
+  if now - (t.tErk or -9) >= 2 then t.tErk = now erkennen(w) end
+  local v = {}
+  -- Kam der Wert schon als Rahmen, gilt danach kein Sensor mehr als Ersatz (sonst springt er): Ausfall = Strich
+  local function hol(r, k)
+    local z = r[k .. "_t"]
+    if z == nil then return nil, false end
+    return tele and now - z <= GILT_S and r[k] or nil, true
+  end
+  for k, feld in pairs(FELD) do
+    local x, da = hol(t.R[1], k)
+    if not da then x = imBereich(k, s(feld)) end
+    v[k] = x
+  end
+  local f = max(1, c.rpmMal or 1)
+  if v.rpm then v.rpm = v.rpm * f end
+  if v.welle then v.welle = v.welle * f end
+  -- Kraftstoff: % von der ECU, sonst aus ml und Tankgrösse; ml = Rest im Tank
+  local tank = (c.tank or 0) > 0 and c.tank or (w.L.equipment.tank or 0) > 0 and w.L.equipment.tank or nil
+  local art, rest = kraftArt(w), nil
+  if v.ml then
+    if art == 1 then rest = v.ml elseif art == 2 and tank then rest = max(0, tank - v.ml) end
+  end
+  if v.proz == nil and rest and tank and t.R[1].proz_t == nil and not w.aus.tProz then v.proz = max(0, min(100, rest / tank * 100)) end
+  if rest == nil and v.proz and tank and t.R[1].ml_t == nil and not w.aus.tMl then rest = v.proz * tank / 100 end
+  -- Fluss aus der Änderung der ml, wenn die ECU keinen sendet: Zeit zwischen zwei Wertwechseln, geglättet
+  local x, fl = rest, t.fl
+  if v.fluss == nil and x and t.g == 3 then
+    if fl == nil or x > fl[2] + 0.5 then t.fl = { nil, x, nil, 10 }
+    elseif x < fl[2] then
+      if fl[1] == nil then fl[1], fl[2] = now, x
+      elseif now - fl[1] >= 2 then
+        local dz = now - fl[1]
+        local q = (fl[2] - x) / dz * 60
+        if q > 5000 then fl[1], fl[3] = nil, nil
+        else fl[3], fl[4] = fl[3] and fl[3] * 0.6 + q * 0.4 or q, max(10, dz * 2) end
+        fl[1], fl[2] = fl[3] and now or nil, x
+      end
+    end
+    fl = t.fl
+    if fl[3] and now - fl[1] > fl[4] then fl[1], fl[3] = nil, nil end
+    v.fluss = fl[3]
+  else t.fl = nil end
+
+  -- Zustand; bei mehreren JetCat-Turbinen gilt der kritischste Wert (höchste EGT, tiefster Kraftstoff und Akku, Fehler zuerst)
+  local b1 = t.tb[1]
+  b1.rpm = v.rpm
+  zustand(w, b1, v.status, tabelle(w))
+  local schlimm, nr = b1, 1
+  for n = 2, t.n do
+    local b, r = t.tb[n], t.R[n]
+    b.rpm = hol(r, "rpm")
+    if b.rpm then b.rpm = b.rpm * f end
+    zustand(w, b, (hol(r, "status")), 1)
+    local e, p, u = hol(r, "egt"), hol(r, "proz"), hol(r, "ecu")
+    if e and (v.egt == nil or e > v.egt) then v.egt = e end
+    if p and (v.proz == nil or p < v.proz) then v.proz = p end
+    if u and (v.ecu == nil or u < v.ecu) then v.ecu = u end
+    if b.g and (schlimm.g == nil or (b.g == 4 and schlimm.g ~= 4)) then schlimm, nr = b, n end
+  end
+  local g, text = schlimm.g, schlimm.text
+  if nr > 1 and text then text = "T" .. nr .. " " .. text end
+  local vor = t.g
+  if g ~= nil then t.g = g end   -- ohne Daten bleibt der letzte Zustand gemerkt
+
+  -- Laufzeit: ein neuer Lauf beginnt, wenn die Turbine nach dem Stillstand wieder dreht
+  if g == 2 or g == 3 then
+    t.absch = nil
+    if not t.dreht then t.dreht, t.zeit, t.gezaehlt = true, 0, nil end
+    if dt <= 5 then t.zeit = t.zeit + dt end
+    if not t.gezaehlt and g == 3 and t.zeit >= LAUF_S then
+      t.gezaehlt, w.dateiOffen = true, true
+      w.dauer.laeufe = (w.dauer.laeufe or 0) + 1
+    end
+  elseif g == 1 or g == 4 then
+    -- Fehler beim Start oder im Lauf: Ansage und rote Alarmleiste bis zum nächsten Start (wie Jet). Ein alter Fehlercode
+    -- beim Einschalten der ECU meldet sich nicht.
+    if g == 4 and (vor == 2 or vor == 3) then t.absch = { text = text, ansage = schlimm.ansage or 6, neu = true } end
+    t.dreht = nil
+  end
+  setze("turbineRpm", v.rpm) setze("shaftRpm", v.welle) setze("egt", v.egt) setze("fuelPct", v.proz) setze("fuelMl", rest)
+  setze("fuelFlow", v.fluss) setze("pump", v.pumpe) setze("thrust", v.schub) setze("ecuBattery", v.ecu) setze("ecuCurrent", v.strom)
+  setze("engineTime", t.zeit) setze("turbineRuns", w.dauer.laeufe or 0) setze("turbineState", g)
+  if D.turbineState then D.turbineState.text = text end
+  if D.ecuBattery then D.ecuBattery.alarm = v.ecu and v.ecu >= 1 and v.ecu or false end   -- ECU-Akku noch nicht angesteckt
+  if D.engineTime then D.engineTime.alarm = tele and t.zeit or false end
+  -- JetCat liefert Höhe und Speed, Xicoy das Gas: Ersatz, wenn kein eigener Sensor da ist
+  local h, sp = hol(t.R[1], "hoehe"), hol(t.R[1], "speed")
+  return h, sp, v.gas
+end
+
+return M

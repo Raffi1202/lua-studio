@@ -76,3 +76,7 @@ test('Funke und Vorschau zeichnen dasselbe', { skip: !LUA && 'Lua 5.4 fehlt' }, 
 test('Messwerte und Alarme der Funke', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   assert.equal(execFileSync(LUA, [fileURLToPath(new URL('./lua/laufzeit.lua', import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url))], { encoding: 'utf8' }).trim(), 'gut')
 })
+
+test('Turbine der Funke: Suche, Rahmen, Ausfall', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  assert.equal(execFileSync(LUA, [fileURLToPath(new URL('./lua/turbine.lua', import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url))], { encoding: 'utf8' }).trim(), 'gut')
+})

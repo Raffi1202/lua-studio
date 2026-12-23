@@ -17,8 +17,10 @@ export const RADIO_FOLDER = 'luabuild'
 export const LAYOUT_FORMAT = 1
 /** Werte, die das Lua auf der Funke heute liefert; die übrigen zeigen dort «--» */
 export const RADIO_VALUES: readonly string[] = ['batteryPct', 'battery2Pct', 'cellVoltage', 'cell2Voltage', 'cellDifference', 'packVoltage', 'pack2Voltage', 'current', 'power', 'energy', 'usedMah', 'usedPct', 'rpm', 'escTemp', 'altitude', 'vario', 'speed', 'flightTime', 'flights', 'throttle', 'motorState', 'signalDb', 'signalPct', 'linkQuality', 'rssi24', 'rssi900', 'vfr24', 'vfr900', 'rxVfr', 'bec', 'rxBattery', 'rxBattery2', 'activeReceiver', 'radioVoltage']
+/** Dazu mit Turbine: das Lua liest JetCat, Xicoy, SportECU und den VSpeak-Converter */
+const TURBINE_VALUES: readonly string[] = ['turbineRpm', 'shaftRpm', 'egt', 'fuelPct', 'fuelMl', 'fuelFlow', 'pump', 'thrust', 'ecuBattery', 'ecuCurrent', 'engineTime', 'turbineState', 'turbineRuns']
 /** Werte des Projekts, für die es auf der Funke noch keine Daten gibt */
-export function missingOnRadio(project: Project): readonly ValueDef[] { return usedValues(project).filter((id) => !RADIO_VALUES.includes(id)).map((id) => valueDef(id)!) }
+export function missingOnRadio(project: Project): readonly ValueDef[] { return usedValues(project).filter((id) => !RADIO_VALUES.includes(id) && !(project.models.includes('jet') && TURBINE_VALUES.includes(id))).map((id) => valueDef(id)!) }
 
 const partsFor = (p: Project, t: Tile) => partsOf(p, t.value, t.view)
 function usedValues(p: Project): string[] {
@@ -40,8 +42,12 @@ export function layoutId(project: Pick<Project, 'id'>): string {
   return `lb-${h.toString(36).padStart(7, '0')}`
 }
 
+function equipmentValueOf(p: Project, id: string): string | number | undefined { const q = p.models.includes('jet') ? equipmentQuestions(p).find((x) => x.id === id) : undefined; return q && equipmentValue(q, p.equipment[id]) }
+
 export function layoutData(p: Project): Data {
   const s = screenOf(p), C = colorsOf(p), jobs = photoJobs(p), used = usedValues(p), ask = equipmentQuestions(p), answer = (id: string) => { const q = ask.find((x) => x.id === id); return q ? Number(equipmentValue(q, p.equipment[id])) : undefined }
+  // «maker:2» = Hersteller, «vspeak:1» = ECU hinter dem VSpeak-Converter; 0 = automatisch
+  const [kind, nr] = String(equipmentValueOf(p, 'turbine') ?? '').split(':'), turbine = nr ? { [kind]: Number(nr) } : undefined
   const value = (id: string): Data => {
     const v = forModels(valueDef(id)!, p.models), [lo, hi] = rangeOf(v, p.models)
     return { de: plain(v.name.de), en: plain(v.name.en), u: v.unit || undefined, ue: v.unit === 'U/min' ? 'rpm' : undefined, d: v.decimals || undefined, lo, hi, t: v.time || undefined, tx: v.system === 'MAIN_VOLTAGE' || undefined, st: v.states?.map((x) => [x.value, plain(x.name.de), plain(x.name.en), rgb(x.color)]) }
@@ -64,7 +70,7 @@ export function layoutData(p: Project): Data {
     colors: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, rgb(c)])),
     header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(f.source)) || undefined } : false)),
     phases: phasesOf(p, 'de').flatMap((x, i): Data[] => { const c = x.color && rgb(x.color), en = phasesOf(p, 'en')[i].name; return [[x.name, c || false], ...(en === x.name ? [] : [[en, c || false]])] }),
-    equipment: { type: answer('batteryType'), cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity: answer('capacity'), batteries: answer('batteries') },
+    equipment: { type: answer('batteryType'), cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity: answer('capacity'), batteries: answer('batteries'), turbine, tank: answer('jetTank') || undefined },
     values: Object.fromEntries(used.map((id) => [id, value(id)])), rules: Object.fromEntries(rules), alarms: alarmValues(p).filter((id) => { const r = alarmRule(p, id); return !!r && (r.warns.length > 0 || !!r.alarm) }),
     pages: p.pages.map((x) => ({ name: plain(x.name), tiles: x.tiles.map(tile) })),
   }

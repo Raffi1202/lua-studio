@@ -11,10 +11,11 @@ local floor, min, max = math.floor, math.min, math.max
 local WAV = { batteryPct = { "akku" }, battery2Pct = { "akku2" }, cellVoltage = { "zelle_tief", true }, cell2Voltage = { "zelle2_tief", true },
   cellDifference = { "zellen_ungleich", false }, escTemp = { "regler_heiss", false }, current = { "strom_hoch", false }, usedPct = { "kapazitaet" },
   usedMah = { "verbraucht" }, bec = { "bec_tief", true }, rxBattery = { "bec_tief", true }, rxBattery2 = { "bec2_tief", true }, altitude = { "hoehe" },
-  flightTime = { "flugzeit" }, signalDb = { "empfang" }, signalPct = { "empfang" }, linkQuality = { "empfang" }, rxVfr = { "empfang" },
+  egt = { "egt_hoch", false }, fuelPct = { "kraftstoff" }, fuelMl = { "kraftstoff" }, ecuBattery = { "ecu_akku_tief", true },
+  engineTime = { "laufzeit" }, flightTime = { "flugzeit" }, signalDb = { "empfang" }, signalPct = { "empfang" }, linkQuality = { "empfang" }, rxVfr = { "empfang" },
   rssi24 = { "empfang_24" }, vfr24 = { "empfang_24" }, rssi900 = { "empfang_900" }, vfr900 = { "empfang_900" } }
 local EINHEIT = { V = "UNIT_VOLT", A = "UNIT_AMPERE", W = "UNIT_WATT", mAh = "UNIT_MILLIAMPERE_HOUR", ["%"] = "UNIT_PERCENT", ["°C"] = "UNIT_CELSIUS",
-  m = "UNIT_METER", ["m/s"] = "UNIT_METER_PER_SECOND", ["km/h"] = "UNIT_KILOMETER_PER_HOUR", dB = "UNIT_DB", dBm = "UNIT_DBM", ["U/min"] = "UNIT_RPM" }
+  m = "UNIT_METER", ml = "UNIT_MILLILITER", ["ml/min"] = "UNIT_MILLILITER_PER_MINUTE", ["m/s"] = "UNIT_METER_PER_SECOND", ["km/h"] = "UNIT_KILOMETER_PER_HOUR", dB = "UNIT_DB", dBm = "UNIT_DBM", ["U/min"] = "UNIT_RPM" }
 
 -- erreichte Stufe: 0 = keine, 1 … n = Warnungen, n + 1 = Alarm
 local function stufe(r, x)
@@ -98,10 +99,25 @@ local function melde(w, m, now)
   return true
 end
 
+-- Abschaltung der Turbine mit Fehlercode: kommt immer (wie Jet), wenn der Status im Layout steht
+local GRUND = { "flammabriss", "kraftstoff_leer", "ecu_akku_tief", "uebertemperatur", "failsafe", "stoerung" }
+local function abschaltung(w, now)
+  local a = w.tu and w.D.turbineState and w.tu.absch
+  if not a then return nil end
+  if a.neu or now - a.t >= WIEDER_S and a.n < 3 then
+    a.neu, a.t, a.n, w.tAnsage = nil, now, (a.n or 0) + 1, now
+    ton(true)
+    sage(w, GRUND[a.ansage] or "stoerung")
+    if system.playHaptic then pcall(system.playHaptic, "- . -") end
+  end
+  return { t = "Turbine  " .. tostring(a.text or (w.de and "Fehler" or "fault")), c = w.L.colors.alarm }
+end
+
 -- alle Regeln prüfen, höchstens eine Ansage, Text für die Alarmleiste in w.meldung = { t, c }
 function M.alle(w, now, zeichnen)
   local L, C = w.L, w.L.colors
   local hoechst, gleiche, wahl = 0, {}, nil
+  local ab = abschaltung(w, now)
   for _, id in ipairs(L.alarms) do
     local d, r = w.D[id], L.rules[id]
     local m = w.meld[id]
@@ -122,6 +138,7 @@ function M.alle(w, now, zeichnen)
     else m.neu = false end
   end
   if wahl and now - (w.tAnsage or -100) >= ABSTAND_S and melde(w, wahl, now) then w.tAnsage = now end
+  if ab and (hoechst < 100 or floor(now / WECHSEL_S) % 2 == 0) then w.meldung = ab return end
   if #gleiche == 0 then w.meldung = nil return end
   local m = gleiche[floor(now / WECHSEL_S) % #gleiche + 1]
   local r, v = L.rules[m.id], L.values[m.id]

@@ -3,7 +3,7 @@
 -- darum bleibt es weit unter der Befehlsgrenze von Ethos (20'000 je Aufruf).
 local K = {}
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
-local Z, WERTE, ALARM
+local Z, WERTE, ALARM, TURB
 local TEST = nil  -- TESTHAKEN: der Simulator-Ablauf ersetzt genau diese Zeile
 
 local DT = 0.2          -- s: Werte lesen
@@ -121,6 +121,11 @@ local function uebernehmen(w, L)
     end
   end
   w.A = WERTE.ausruestung(w)
+  local e = L.equipment.turbine or L.values.egt or L.values.turbineRpm or L.values.turbineState or L.values.shaftRpm or L.values.pump
+    or L.values.thrust or L.values.ecuCurrent or L.values.turbineRuns
+  TURB = e and (TURB or lade("turbine.lua")) or TURB
+  w.TURB = e and TURB.braucht(L) and TURB or nil
+  w.tu = w.TURB and (w.tu or TURB.neu()) or nil
   w.seite = min(w.seite or 1, #L.pages)
   if #L.pages < 1 or not (L.screen and L.header and L.colors and L.colors.tile) then error("unvollständig", 0) end
 end
@@ -158,7 +163,7 @@ local function schluessel(w, t)
     local d = w.D[id]
     if not d then return end
     n = n + 1
-    z[n] = Z.wert(d.v, d.x, w.de)
+    z[n] = d.text or Z.wert(d.v, d.x, w.de)
     n = n + 1
     z[n] = tostring(Z.lageFarbe(d.x, d.regel, w.L.colors))
     if t.stats or t.view == "link" then
@@ -237,7 +242,7 @@ end
 
 -- ===== Leben des Widgets =====
 local GELOESCHT = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
-  "rxvfr", "zellen2", "bec2", "rxNr" }
+  "rxvfr", "zellen2", "bec2", "rxNr", "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas" }
 local function dreckig(w)
   w.dateiOffen = true
   if model and model.dirty then pcall(model.dirty) end
@@ -336,27 +341,57 @@ function K.wecke(w)
     WERTE.lesen(w, w.zeitU, dt)
     if TEST and TEST.werte then TEST.werte(w, w.zeitU) end
     ALARM.alle(w, w.zeitU, Z)
+    if w.hinweis then                              -- Ergebnis von «Sensoren anlegen», kurz in der Alarmleiste
+      if now > w.hinweis.bis then w.hinweis = nil
+      elseif w.meldung == nil then w.meldung = w.hinweis end
+    end
     geloeschtPruefen(w)
     if TEST and TEST.nach then TEST.nach(w, now) end
     if w.autoOffen and w.tele and w.suche == nil and now >= (w.tAuto or 0) then
       w.tAuto, w.nAuto, w.suche = now + 5, (w.nAuto or 0) + 1, "auto"
+    elseif w.tu and not w.turbDa and w.tele and w.suche == nil and not w.autoOffen and now >= (w.tAuto or 0) then
+      w.tAuto, w.nAuto, w.suche = now + 5, (w.nAuto or 0) + 1, "turb"   -- Modell schon eingerichtet, Turbine kam dazu
     end
+    -- einmal je Modell: vorhandene Sensoren von Xicoy und JetCat suchen, damit sie die Werte der Rahmen bekommen
+    if w.tu and w.tu.rahmen and not w.tu.gescannt and not w.anlegen then w.tu.gescannt, w.anlegen = true, "scan" end
     return
   end
   if (w.alt or w.dateiOffen) and now >= (w.tDatei or 0) then return speichern(w, now) end
+  if w.anlegen and not w.tu then w.anlegen = nil end
+  if w.anlegen then
+    w.ANLEGEN = w.ANLEGEN or lade("anlegen.lua")
+    local ok, t, n = pcall(w.ANLEGEN, w)
+    if ok and t == nil then return end
+    w.anlegen, w.anJob, w.ANLEGEN = nil, nil, nil
+    collectgarbage()
+    if not ok then
+      print("Lua Builder: Fehler beim Anlegen der Sensoren: " .. tostring(t))
+      t = w.de and "Sensoren anlegen nicht möglich" or "Cannot create sensors"
+    end
+    if t then
+      print("Lua Builder: " .. t)
+      w.hinweis = { t = t, c = (ok and (n or 0) > 0) and w.L.colors.ok or w.L.colors.warn, bis = now + 8 }
+    end
+    if ok and (n or 0) > 0 then w.turbDa = true dreckig(w) end
+    return
+  end
   if w.suche then                                  -- Sensorsuche in Schritten
     w.SUCHE = w.SUCHE or lade("suche.lua")
     local ok, n = pcall(w.SUCHE, w)
     if ok and n == nil then return end
-    local auto = w.suche == "auto"
+    local auto, turb = w.suche ~= "menue", w.suche == "turb"
     w.suche, w.suchJob, w.SUCHE = nil, nil, nil
     collectgarbage()
     if ok then
       print("Lua Builder: Suche fertig, " .. tostring(n) .. " Sensoren neu zugewiesen")
       if n > 0 or not auto then dreckig(w) end
-      if auto and (n > 0 or w.nAuto >= 10) then w.autoOffen = false end
+      if turb and (n > 0 or w.nAuto >= 10) then w.turbDa = true dreckig(w)
+      elseif auto and not turb and (n > 0 or w.nAuto >= 10) then
+        w.autoOffen = false
+        if w.tu then w.turbDa = true end
+      end
     else
-      w.autoOffen = false
+      w.autoOffen, w.turbDa = false, true
       w.fehler = "Suche: " .. tostring(n)
       print("Lua Builder: Fehler in der Sensorsuche: " .. tostring(n))
     end
@@ -451,6 +486,7 @@ function K.menue(w)
       dreckig(w)
     end,
     suchen = function() w.suche, w.suchJob = "menue", nil end,
+    anlegen = function() w.anlegen, w.anJob = "los", nil end,
     auf0 = function()
       w.dauer.mahNull = w.mahHoch and floor(w.mahHoch + 0.5) or 0
       WERTE.neu(w)
@@ -477,6 +513,7 @@ function K.lies(w)
   w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
   w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil
   if vor ~= w.pfad then
+    w.tu, w.anlegen, w.anJob, w.hinweis = nil, nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     WERTE.neu(w)
   end

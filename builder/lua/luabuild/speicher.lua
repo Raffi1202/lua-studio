@@ -1,14 +1,16 @@
 -- Lua Builder: Einstellungen. Die Sensoren stehen im Widget-Speicher von Ethos (feste Reihenfolge, unabhängig vom Layout),
 -- alles andere in daten/<Modell>.txt: Layout, Zahlen, Schalter, Zähler. Aufbau wie in den anderen Luas (Speicher-Aufbau Linie).
 local M = {}
-local FORMAT = 1
+local FORMAT = 2
 -- Reihenfolge der Sensoren im Speicher. Neue kommen ans Ende, dann FORMAT erhöhen und die alte Anzahl hier behalten.
 M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
-  "rxvfr", "zellen2", "bec2", "rxNr" }
-local ANZAHL = { [1] = 20 }
+  "rxvfr", "zellen2", "bec2", "rxNr",
+  "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas" }   -- FORMAT 2: Turbine
+local ANZAHL = { [1] = 20, [2] = 32 }
 M.KANAL = { "swMotor", "gas" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
-M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 } }
+M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
+  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 } }
 
 local function istQuelle(v)
   local t = type(v)
@@ -86,7 +88,7 @@ end
 -- Rückgabe true, wenn die Sensoren schon gesucht oder von Hand gesetzt sind (sonst sucht das Lua selbst)
 function M.lies(w)
   local c, da = { teiler = 1 }, false
-  w.cfg, w.dauer, w.layout, w.rssiAuto = c, {}, "", 0
+  w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa = c, {}, "", 0, nil
   if storage and storage.read then
     local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
     local n = ANZAHL[hol("fmt") or 0]
@@ -114,9 +116,10 @@ function M.lies(w)
     for _, k in ipairs(M.KANAL) do c[k] = quelleAus(Z["q_" .. k] or "") end
     c.gasInv = Z.gasInv == "1"
     w.layout = Z.layout or ""
+    w.turbDa = Z.turb == "1" or nil
     local a = tonumber(Z.auto or "")
     if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
-    for _, k in ipairs({ "fluege", "mahNull" }) do
+    for _, k in ipairs({ "fluege", "mahNull", "laeufe" }) do
       local x = tonumber(Z["d_" .. k] or "")
       if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
     end
@@ -137,6 +140,7 @@ function M.text(w)
   for _, f in ipairs(M.ZAHLEN) do z[#z + 1] = f[1] .. "=" .. string.format("%d", math.floor(c[f[1]] or f[2])) end
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
   z[#z + 1] = "such=" .. (w.autoOffen and "0" or "1")
+  if w.turbDa then z[#z + 1] = "turb=1" end
   z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
   for k, x in pairs(w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
