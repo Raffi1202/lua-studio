@@ -22,6 +22,8 @@ export interface ValueDef {
   readonly legacy: Readonly<Record<string, string>>
   readonly states?: readonly ValueState[]
   readonly time?: boolean
+  /** Fester Ethos-Sensor, wenn es keinen Namen in einem heutigen Lua gibt */
+  readonly sensor?: { readonly appId: number; readonly subId: number }
   /** Abweichungen einzelner Modellarten; aufgelöst mit `forModels` */
   readonly variants?: Readonly<Record<string, { readonly states?: readonly ValueState[]; readonly decimals?: number }>>
 }
@@ -52,6 +54,8 @@ export interface Tile extends Area {
   /** true = ohne Titel; die Anzeige nutzt den Platz. Fehlt die Angabe, steht der Titel da. */
   readonly hideTitle?: boolean
   readonly stats?: readonly Stat[]
+  /** Eigene Farbe für Wert, Ring, Balken und Kurve (#rrggbb); Warnung und Alarm gehen vor */
+  readonly color?: string
   readonly id: string
   readonly value: string
   readonly view: ViewKind

@@ -122,6 +122,8 @@ for (const [id, warn, alarm] of [['vfr24', einst('glider', 'vfr_w'), null], ['vf
   const v = values.find((x) => x.id === id); if (!v) throw new Error(id + ' fehlt')
   v.limits.glider = { below: true, warn, alarm, vibration: vibriert('glider') }
 }
+// Neu im Lua Builder: Ethos-Sensor «RX» sagt, welcher Empfänger gerade Telemetrie sendet (0, 1, 2)
+values.splice(values.findLastIndex((v) => v.receiver) + 1, 0, { id: 'activeReceiver', name: { de: 'Aktiver Empfänger', en: 'Active receiver' }, unit: '', decimals: 0, sample: 0, models: Object.values(ART).filter((x, i, l) => l.indexOf(x) === i), receiver: true, ranges: {}, limits: {}, legacy: {}, sensor: { appId: 0xf101, subId: 1 }, states: [0, 1, 2].map((n) => ({ value: n, name: { de: `RX ${n + 1}`, en: `RX ${n + 1}` }, color: ['rgb(64,220,110)', 'rgb(92,184,255)', 'rgb(195,155,255)'][n] })) })
 const fehlt = Object.entries(L).flatMap(([l, d]) => d.werte.map((w) => l + ':' + w.s)).filter((x) => !benutzt.has(x))
 if (fehlt.length) throw new Error('Nicht zugeordnet: ' + fehlt.join(', '))
 
@@ -157,7 +159,12 @@ const equipment = {
     wahl('cylinders', 'gas_ecu', 'zyl_anz'), wahl('gasTank', 'gas_ecu', 'tank', { step: 100 })],
   free: [],
 }
-const receiver = [{ id: 'link', name: t('Empfang', 'Radio link'), kind: 'choice', initial: '24', options: opt([['24', '2,4 GHz', '2.4 GHz'], ['24+900', '2,4 GHz und 900 MHz', '2.4 GHz and 900 MHz'], ['two', 'zwei Empfänger', 'two receivers']]), legacy: {} }]
+// Laut Ethos-Handbuch meldet je Band nur der gerade aktive Empfänger. Band, Anzahl und ein zweites Modul sind darum getrennte Fragen.
+const receiver = [
+  { id: 'band', name: t('Funkband', 'Radio band'), kind: 'choice', initial: '24', options: opt([['24', '2,4 GHz', '2.4 GHz'], ['900', '900 MHz'], ['24+900', '2,4 GHz und 900 MHz', '2.4 GHz and 900 MHz']]), legacy: {} },
+  { id: 'receivers', name: t('Anzahl Empfänger', 'Number of receivers'), kind: 'choice', initial: '1', options: opt([['1', '1'], ['2', '2'], ['3', '3']]), legacy: {} },
+  { id: 'externalModule', name: t('Zusätzlich externes Modul mit eigenem Empfänger', 'Additional external module with its own receiver'), kind: 'choice', initial: 'no', options: opt([['no', 'nein', 'no'], ['yes', 'ja', 'yes']]), legacy: {} },
+]
 
 // ---------- Vorlagen ----------
 const V = JSON.parse(fs.readFileSync(path.join(hier, 'vorlagen-quelle.json'), 'utf8'))

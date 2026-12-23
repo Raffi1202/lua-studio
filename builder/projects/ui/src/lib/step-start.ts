@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, applyTemplate, equipmentGroups, equipmentValue, templatesFor, toggleModel, type EquipmentQuestion, type ModelType } from '@lua-builder/core'
+import { MODEL_TYPES, applyTemplate, equipmentGroups, equipmentValue, templateTiles, templatesFor, toggleModel, type EquipmentQuestion, type ModelType, type PageTemplate } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { PagePreview } from './page-preview'
 import { TileView } from './tile-view'
@@ -54,13 +54,14 @@ export class StepEquipment {
   @if (ask() !== undefined) { <div class="note" role="alert"><span>{{ 'LuaBuilder.Template.Replace' | translate }}</span><button mat-flat-button type="button" (click)="apply(ask()!)">{{ 'LuaBuilder.Template.ReplaceYes' | translate }}</button><button mat-button type="button" (click)="ask.set(undefined)">{{ 'LuaBuilder.No' | translate }}</button></div> }
   <div class="cards wide">
     <button type="button" class="card" [class.on]="chosen('')" [attr.aria-pressed]="chosen('')" (click)="choose('')"><lb-page-preview [tiles]="[]" /><span class="name">{{ 'LuaBuilder.Template.Empty' | translate }}</span></button>
-    @for (t of templates(); track t.id) { <button type="button" class="card" [class.on]="chosen(t.id)" [attr.aria-pressed]="chosen(t.id)" (click)="choose(t.id)"><lb-page-preview [tiles]="t.tiles" /><span class="name">{{ label(t.model) }}{{ state.text(t.name) }}</span></button> }
+    @for (t of templates(); track t.id) { <button type="button" class="card" [class.on]="chosen(t.id)" [attr.aria-pressed]="chosen(t.id)" (click)="choose(t.id)"><lb-page-preview [tiles]="tiles(t)" /><span class="name">{{ label(t.model) }}{{ state.text(t.name) }}</span></button> }
   </div>`,
 })
 export class StepTemplate {
   protected readonly state = inject(BuilderState)
   protected readonly ask = signal<string | undefined>(undefined)
   protected readonly templates = computed(() => templatesFor(this.state.project()?.models ?? []))
+  protected tiles(t: PageTemplate) { return templateTiles(t, this.state.project()?.equipment) }
   protected label(model: string): string { const m = this.state.project()?.models ?? []; return m.length === 1 && m[0] !== 'free' ? '' : `${MODEL_TYPES.find((t) => t.id === model)?.name.de ?? ''} · ` }
   protected chosen(id: string): boolean { return (this.state.project()?.template ?? '') === id }
   /** Nachfragen, sobald auf Seite 1 schon etwas liegt */

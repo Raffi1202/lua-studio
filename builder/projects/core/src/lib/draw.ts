@@ -27,7 +27,7 @@ const arc = (cx: number, cy: number, r: number, from: number, to: number) => {
 /** Schriftgrösse, mit der ein Text in die Breite passt (mittlere Zeichenbreite 0,56) */
 const fit = (text: string, size: number, width: number) => Math.min(size, width / Math.max(1, text.length * 0.56))
 
-export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette }
+export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string }
 
 const STAT_NAME: Readonly<Record<Stat, string>> = { min: 'Min', max: 'Max', avg: 'Ø' }
 /** Beispielwerte der Vorschau; auf der Funke kommen sie aus dem Flug */
@@ -37,7 +37,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
   const stats = i.stats ?? [], foot = stats.length ? Math.min(18, Math.max(13, i.h * 0.15)) : 0
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
-  const st = level(x, i.rule), color = st === 'ok' ? C.value : C[st], mark = st === 'ok' ? C.ok : C[st]
+  const st = level(x, i.rule), color = st === 'ok' ? i.color ?? C.value : C[st], mark = st === 'ok' ? C.ok : C[st]
   const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), part = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
   const name = v.name[i.language], label = i.hideTitle ? 0 : Math.min(17, Math.max(11, h * 0.17))

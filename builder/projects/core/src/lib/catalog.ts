@@ -1,5 +1,5 @@
 import { EQUIPMENT, RECEIVER_EQUIPMENT, TEMPLATES, VALUES } from './catalog.data'
-import type { EquipmentQuestion, LocalText, ModelType, PageTemplate, Project, ValueDef, ValueLimits, ViewKind } from './types'
+import type { EquipmentQuestion, LocalText, ModelType, PageTemplate, Project, TemplateTile, ValueDef, ValueLimits, ViewKind } from './types'
 
 export const MODEL_TYPES: readonly { readonly id: ModelType; readonly name: LocalText }[] = [
   { id: 'electric', name: { de: 'Electric', en: 'Electric' } },
@@ -44,13 +44,22 @@ export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'
 export function templatesFor(models: readonly ModelType[]): PageTemplate[] {
   return models.length === 0 || models.includes('free') ? [...TEMPLATES] : TEMPLATES.filter((t) => models.includes(t.model as ModelType))
 }
+/** Kacheln einer Vorlage; ohne externes Modul steht statt «Empfang 2» der aktive Empfänger */
+export function templateTiles(template: PageTemplate, equipment: Project['equipment'] = {}): readonly TemplateTile[] {
+  return equipment['externalModule'] === 'yes' ? template.tiles : template.tiles.map((t) => (SECOND_LINK.includes(t.value) ? { ...t, value: 'activeReceiver', view: 'status' } : t))
+}
 export function templateById(id: string): PageTemplate | undefined { return TEMPLATES.find((t) => t.id === id) }
 
+/** Werte, die es nur mit einem zweiten Modul gibt */
+const SECOND_LINK: readonly string[] = ['signal2Db', 'rx2SignalPct']
 export interface LibraryGroup { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
 /** Kachel-Bibliothek: je Modellart eine Gruppe, die eigenen zuerst; Empfangswerte stehen in der Gruppe Receiver */
-export function libraryGroups(models: readonly ModelType[]): LibraryGroup[] {
+export function libraryGroups(models: readonly ModelType[], equipment: Project['equipment'] = {}): LibraryGroup[] {
+  const answer = (id: string) => String(equipmentValue(RECEIVER_EQUIPMENT.find((q) => q.id === id)!, equipment[id]))
+  // «Aktiver Empfänger» braucht mehrere Empfänger, ein eigener zweiter Empfangswert ein zweites Modul
+  const offered = (v: ValueDef) => (v.id === 'activeReceiver' ? answer('receivers') !== '1' : SECOND_LINK.includes(v.id) ? answer('externalModule') === 'yes' : true)
   const own = MODEL_TYPES.filter((m) => m.id !== 'free').map((m) => ({ id: m.id as string, name: m.name, values: VALUES.filter((v) => !v.receiver && v.models.includes(m.id)) }))
-  const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver) }
+  const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver && offered(v)) }
   const first = own.filter((g) => models.includes(g.id as ModelType))
   return [...first, receiver, ...own.filter((g) => !first.includes(g))]
 }

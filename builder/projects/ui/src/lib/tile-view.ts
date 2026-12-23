@@ -24,11 +24,12 @@ export class TileView {
   readonly h = input(98)
   readonly hideTitle = input(false)
   readonly stats = input<readonly Stat[]>([])
+  readonly color = input<string>()
   /** Ohne Angabe die Farben des offenen Projekts */
   readonly colors = input<Palette>()
   protected readonly items = computed(() => {
     const v = valueDef(this.value()), p = this.state.project()
     if (!v) return []
-    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: v.sample, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), stats: this.stats(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p) })
+    return drawTile({ value: v, view: this.view(), w: this.w(), h: this.h(), x: v.sample, models: p?.models ?? [], rule: p ? alarmRule(p, v.id) : undefined, language: this.state.language(), hideTitle: this.hideTitle(), stats: this.stats(), color: this.color(), colors: this.colors() ?? colorsOf(p), cylinders: cylinderCount(p) })
   })
 }

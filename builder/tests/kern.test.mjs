@@ -28,7 +28,7 @@ test('Alle 16 Vorlagen: bekannte Werte, im Raster, ohne Überlappung, verlustfre
   assert.equal(K.TEMPLATES.length, 16)
   for (const t of K.TEMPLATES) {
     const p = K.applyTemplate(K.toggleModel(K.newProject('x'), t.model), t.id)
-    assert.equal(p.pages[0].tiles.length, t.tiles.length, t.id)
+    assert.equal(p.pages[0].tiles.length, t.tiles.length, t.id); assert.ok(!p.pages[0].tiles.some((k) => k.value === 'signal2Db'), t.id)
     const r = K.readProject(JSON.parse(JSON.stringify(p)))
     assert.equal(r.dropped, 0, t.id); assert.deepEqual(r.project, p)
   }
@@ -142,4 +142,19 @@ test('Alarmgrenzen nie aus einer fremden Modellart, Zwischenstände behalten Nam
   for (let i = 1; i < 20; i++) p = K.saveState(K.setColor(p, 'value', '#0000' + String(i + 10)), i)
   const alt = p.saves.at(-1); p = K.restoreState({ ...p, name: 'neu', template: 'jet-sport' }, alt.id, 99)
   assert.equal(p.name, 'neu'); assert.equal(p.saves.length, 20); assert.ok(p.saves.includes(alt)); assert.equal(K.cylinderCount({ equipment: { cylinders: 'abc' } }), 2)
+})
+test('Empfang: Band, Anzahl und externes Modul getrennt, passende Kacheln, alte Projekte', () => {
+  const da = (e, id) => K.libraryGroups(['jet'], e).find((g) => g.id === 'receiver').values.some((v) => v.id === id)
+  assert.deepEqual([da({}, 'activeReceiver'), da({ receivers: '2' }, 'activeReceiver'), da({ receivers: '2' }, 'signal2Db'), da({ externalModule: 'yes' }, 'signal2Db')], [false, true, false, true])
+  const p = K.newProject('x'), alt = (link) => K.readProject({ ...p, equipment: { link } }).project.equipment
+  assert.deepEqual([alt('two'), alt('24+900'), alt('24')], [{ receivers: '2' }, { band: '24+900' }, {}])
+  const gross = (e) => K.applyTemplate({ ...p, equipment: e }, 'jet-large').pages[0].tiles.map((t) => t.value)
+  assert.ok(gross({}).includes('activeReceiver')); assert.ok(gross({ externalModule: 'yes' }).includes('signal2Db'))
+})
+test('Farbe je Kachel: Alarm geht vor, zurücksetzen ergibt denselben Stand', () => {
+  const p = K.newProject('x'), s = p.pages[0].id, a = K.addTile(p, s, 'egt', 'ring'), v = K.valueDef('egt')
+  const q = K.setTileColor(a.project, s, a.tileId, '#FF0000'); assert.equal(q.pages[0].tiles[0].color, '#ff0000'); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))).project, q)
+  assert.equal(K.setTileColor(q, s, a.tileId, 'rot'), q); assert.deepEqual(K.setTileColor(q, s, a.tileId, null), a.project)
+  const f = (x) => JSON.stringify(K.drawTile({ value: v, view: 'ring', w: 192, h: 192, x, models: ['jet'], language: 'de', color: '#ff0000', rule: K.alarmRule({ ...p, models: ['jet'] }, 'egt') }))
+  assert.ok(f(600).includes('#ff0000')); assert.ok(!f(900).includes('#ff0000')); assert.ok(f(900).includes(K.COLORS.alarm))
 })

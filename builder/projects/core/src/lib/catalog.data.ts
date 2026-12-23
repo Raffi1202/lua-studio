@@ -1569,6 +1569,58 @@ export const VALUES: readonly ValueDef[] = [
   }
  },
  {
+  "id": "activeReceiver",
+  "name": {
+   "de": "Aktiver Empfänger",
+   "en": "Active receiver"
+  },
+  "unit": "",
+  "decimals": 0,
+  "sample": 0,
+  "models": [
+   "electric",
+   "heli",
+   "jet",
+   "glider",
+   "dlg",
+   "gas"
+  ],
+  "receiver": true,
+  "ranges": {},
+  "limits": {},
+  "legacy": {},
+  "sensor": {
+   "appId": 61697,
+   "subId": 1
+  },
+  "states": [
+   {
+    "value": 0,
+    "name": {
+     "de": "RX 1",
+     "en": "RX 1"
+    },
+    "color": "rgb(64,220,110)"
+   },
+   {
+    "value": 1,
+    "name": {
+     "de": "RX 2",
+     "en": "RX 2"
+    },
+    "color": "rgb(92,184,255)"
+   },
+   {
+    "value": 2,
+    "name": {
+     "de": "RX 3",
+     "en": "RX 3"
+    },
+    "color": "rgb(195,155,255)"
+   }
+  ]
+ },
+ {
   "id": "governor",
   "name": {
    "de": "Governor",
@@ -5050,10 +5102,10 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
 
 export const RECEIVER_EQUIPMENT: readonly EquipmentQuestion[] = [
  {
-  "id": "link",
+  "id": "band",
   "name": {
-   "de": "Empfang",
-   "en": "Radio link"
+   "de": "Funkband",
+   "en": "Radio band"
   },
   "kind": "choice",
   "initial": "24",
@@ -5066,17 +5118,76 @@ export const RECEIVER_EQUIPMENT: readonly EquipmentQuestion[] = [
     }
    },
    {
+    "value": "900",
+    "name": {
+     "de": "900 MHz",
+     "en": "900 MHz"
+    }
+   },
+   {
     "value": "24+900",
     "name": {
      "de": "2,4 GHz und 900 MHz",
      "en": "2.4 GHz and 900 MHz"
     }
+   }
+  ],
+  "legacy": {}
+ },
+ {
+  "id": "receivers",
+  "name": {
+   "de": "Anzahl Empfänger",
+   "en": "Number of receivers"
+  },
+  "kind": "choice",
+  "initial": "1",
+  "options": [
+   {
+    "value": "1",
+    "name": {
+     "de": "1",
+     "en": "1"
+    }
    },
    {
-    "value": "two",
+    "value": "2",
     "name": {
-     "de": "zwei Empfänger",
-     "en": "two receivers"
+     "de": "2",
+     "en": "2"
+    }
+   },
+   {
+    "value": "3",
+    "name": {
+     "de": "3",
+     "en": "3"
+    }
+   }
+  ],
+  "legacy": {}
+ },
+ {
+  "id": "externalModule",
+  "name": {
+   "de": "Zusätzlich externes Modul mit eigenem Empfänger",
+   "en": "Additional external module with its own receiver"
+  },
+  "kind": "choice",
+  "initial": "no",
+  "options": [
+   {
+    "value": "no",
+    "name": {
+     "de": "nein",
+     "en": "no"
+    }
+   },
+   {
+    "value": "yes",
+    "name": {
+     "de": "ja",
+     "en": "yes"
     }
    }
   ],

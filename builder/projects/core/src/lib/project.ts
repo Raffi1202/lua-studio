@@ -1,4 +1,4 @@
-import { limitsOf, templateById, valueDef, viewsFor } from './catalog'
+import { limitsOf, templateById, templateTiles, valueDef, viewsFor } from './catalog'
 import { readColors } from './colors'
 import type { AlarmRule, Area, ModelType, Page, Project, ProjectSave, ProjectState, Stat, Tile, ViewKind } from './types'
 
@@ -77,6 +77,13 @@ export function placeTile(project: Project, pageId: string, tileId: string, area
 export function setView(project: Project, pageId: string, tileId: string, view: ViewKind): Project { return restyle(project, pageId, tileId, { view }) }
 /** Titel ein- oder ausblenden; beim Einblenden wächst die Kachel, wenn sie dafür zu klein ist */
 export function setTitle(project: Project, pageId: string, tileId: string, show: boolean): Project { return restyle(project, pageId, tileId, { hideTitle: !show }) }
+/** Status und Zylinder haben ihre eigenen Farben */
+export function hasColor(view: ViewKind): boolean { return view !== 'status' && view !== 'cylinders' }
+/** Eigene Farbe einer Kachel; null = wieder die Farbe des ganzen Luas */
+export function setTileColor(project: Project, pageId: string, tileId: string, color: string | null): Project {
+  const c = color?.toLowerCase() ?? null
+  return c === null || /^#[0-9a-f]{6}$/.test(c) ? restyle(project, pageId, tileId, { color: c }) : project
+}
 export const STATS: readonly Stat[] = ['min', 'max', 'avg']
 /** Min/Max/Ø gibt es nur für Messwerte, nicht für Zustände, Zeiten und die Zylinderanzeige */
 export function hasStats(value: string, view: ViewKind): boolean { const v = valueDef(value); return !!v && !v.states && !v.time && view !== 'status' && view !== 'cylinders' }
@@ -86,13 +93,13 @@ export function toggleStat(project: Project, pageId: string, tileId: string, sta
   const on = tile.stats ?? []
   return restyle(project, pageId, tileId, { stats: STATS.filter((s) => on.includes(s) !== (s === stat)) })
 }
-function restyle(project: Project, pageId: string, tileId: string, change: { readonly view?: ViewKind; readonly hideTitle?: boolean; readonly stats?: readonly Stat[] }): Project {
+function restyle(project: Project, pageId: string, tileId: string, change: { readonly view?: ViewKind; readonly hideTitle?: boolean; readonly stats?: readonly Stat[]; readonly color?: string | null }): Project {
   const page = project.pages.find((s) => s.id === pageId), tile = page?.tiles.find((t) => t.id === tileId)
   if (!page || !tile) return project
-  const merged: Tile = { ...tile, ...change }
+  const merged = { ...tile, ...change }
   // Nur wirkliche Angaben behalten, damit «aus und wieder ein» denselben Stand ergibt
-  const { hideTitle, stats, ...rest } = merged
-  const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length && hasStats(merged.value, merged.view) ? { stats } : {}) }
+  const { hideTitle, stats, color, ...rest } = merged
+  const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length && hasStats(merged.value, merged.view) ? { stats } : {}), ...(color ? { color } : {}) }
   const [w, h] = minSize(next)
   const nw = Math.max(tile.w, w), nh = Math.max(tile.h, h)
   const area = { x: Math.min(tile.x, GRID.columns - nw), y: Math.min(tile.y, GRID.rows - nh), w: nw, h: nh }
@@ -122,7 +129,7 @@ export function toggleModel(project: Project, model: ModelType): Project {
 export function applyTemplate(project: Project, id: string | null): Project {
   const template = id === null ? undefined : templateById(id)
   if (id !== null && !template) return project
-  const tiles: Tile[] = (template?.tiles ?? []).map((t) => ({ id: newId('k'), value: t.value, view: t.view as ViewKind, x: t.x, y: t.y, w: t.w, h: t.h }))
+  const tiles: Tile[] = (template ? templateTiles(template, project.equipment) : []).map((t) => ({ id: newId('k'), value: t.value, view: t.view as ViewKind, x: t.x, y: t.y, w: t.w, h: t.h }))
   return { ...project, template: id, pages: project.pages.map((s, i) => (i === 0 ? { ...s, tiles } : s)) }
 }
 
@@ -180,7 +187,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       const v = t && valueDef(t.value)
       const stats = v && Array.isArray(t.stats) && hasStats(t.value, t.view) ? STATS.filter((x) => t.stats!.includes(x)) : []
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }) || !isFree(page, t)) { dropped++; continue }
-      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(stats.length ? { stats } : {}) }] }
+      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(stats.length ? { stats } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}) }] }
     }
     pages.push(page)
   }
@@ -188,6 +195,10 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   const known: readonly string[] = ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas', 'free']
   const alarms = (Array.isArray(o.alarms) ? o.alarms : []).filter((a) => a && valueDef(a.value)).map((a) => ({ value: a.value, below: !!a.below, warn: num(a.warn), alarm: num(a.alarm), color: a.color !== false, sound: a.sound !== false, speech: a.speech !== false, vibration: !!a.vibration }))
   const equipment = Object.fromEntries(Object.entries(o.equipment && typeof o.equipment === 'object' ? o.equipment : {}).filter(([, x]) => typeof x === 'string' || num(x) !== null))
+  // Bis 23.12.2026 gab es nur eine Empfangsfrage «link»
+  const { link, ...answers } = equipment
+  if (link === '24+900') answers['band'] ??= link
+  if (link === 'two') answers['receivers'] ??= '2'
   const colors = readColors(o.colors)
   const saves: ProjectSave[] = []
   for (const s of Array.isArray(o.saves) ? o.saves : []) {
@@ -195,7 +206,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
     if (r) saves.push({ id: s.id, at: s.at, state: { ...stateOf(r.project), id: o.id } }); else dropped++
   }
   return {
-    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) },
+    project: { schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) },
     dropped,
   }
 }
