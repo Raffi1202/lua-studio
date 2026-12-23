@@ -6,7 +6,18 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync, readdirSync } from 'node:fs'
+import { crc32, inflateRawSync } from 'node:zlib'
 import * as K from '../dist/core/fesm2022/lua-builder-core.mjs'
+/** ZIP lesen: Name → Inhalt, mit Prüfsumme */
+const entpacken = (b) => {
+  const ende = b.lastIndexOf('PK\x05\x06', undefined, 'latin1'), m = new Map(); let o = b.readUInt32LE(ende + 16)
+  for (let i = b.readUInt16LE(ende + 10); i--;) {
+    assert.equal(b.readUInt32LE(o), 0x02014b50); const [art, crc, zu, auf, n, x, k, ort] = [b.readUInt16LE(o + 10), b.readUInt32LE(o + 16), b.readUInt32LE(o + 20), b.readUInt32LE(o + 24), b.readUInt16LE(o + 28), b.readUInt16LE(o + 30), b.readUInt16LE(o + 32), b.readUInt32LE(o + 42)]
+    const von = ort + 30 + b.readUInt16LE(ort + 26) + b.readUInt16LE(ort + 28), roh = b.subarray(von, von + zu), d = art ? inflateRawSync(roh) : roh, name = b.toString('utf8', o + 46, o + 46 + n)
+    assert.equal(d.length, auf, name); assert.equal(crc32(d), crc, name); m.set(name, d); o += 46 + n + x + k
+  }
+  return m
+}
 
 test('Kern importiert nichts von aussen', () => {
   const ordner = new URL('../projects/core/src/', import.meta.url)
@@ -476,8 +487,8 @@ test('Export: Paket für die Suite, gültiges Lua auch bei bösen Namen, feste D
   const main = new TextEncoder().encode('local VERSION = "1.2.3"'), files = K.radioFiles([{ path: 'main.lua', data: main }, { path: 'audio/de/akku.wav', data: new Uint8Array(3000).fill(7) }], p, [{ path: 'b.png', data: new Uint8Array([1]) }])
   const ordner = mkdtempSync(join(tmpdir(), 'lb-zip-')), datei = join(ordner, 'p.zip')
   try {
-    writeFileSync(datei, K.suitePackage(files, p)); execFileSync('unzip', ['-q', '-t', datei])
-    const inhalt = (n) => execFileSync('unzip', ['-p', datei, n]), m = JSON.parse(inhalt('ethos_lua_manifest.json'))
+    writeFileSync(datei, K.suitePackage(files, p)); const zip = entpacken(readFileSync(datei)); if (process.platform !== 'win32') execFileSync('unzip', ['-q', '-t', datei])   // Windows hat kein unzip
+    const inhalt = (n) => zip.get(n), m = JSON.parse(inhalt('ethos_lua_manifest.json'))
     assert.deepEqual([m.manifestVersion, m.key, m.version, m.folder, m.files], [1, 'local.luabuild', '1.2.3', 'luabuild', ['luabuild/*', 'luabuild/audio/**', 'luabuild/layouts/**']]); assert.ok(m.introduction.length <= 1024)
     assert.equal(utf8(inhalt(`luabuild/layouts/${K.layoutId(p)}.lua`)), lua); assert.equal(inhalt('luabuild/audio/de/akku.wav').length, 3000); assert.equal(inhalt('luabuild/layouts/b.png').length, 1)
   } finally { rmSync(ordner, { recursive: true, force: true }) }
