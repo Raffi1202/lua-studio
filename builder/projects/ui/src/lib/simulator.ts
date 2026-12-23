@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, outpu
 import { CdkTrapFocus } from '@angular/cdk/a11y'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe, TranslateService } from '@ngx-translate/core'
-import { DISPLAYS, GRID, SIM_PHASES, alarmRule, colorsOf, drawBars, drawTile, formatValue, forModels, headerOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type SimAlarm, type Stat } from '@lua-builder/core'
+import { DISPLAYS, GRID, SIM_PHASES, alarmRule, cellCount, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type SimAlarm, type Stat } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ScreenBars } from './screen-bars'
 import { TileView, type LiveValue } from './tile-view'
@@ -26,7 +26,7 @@ const TINY = 9
     <div class="hold"><div class="display" [style.width]="real() ? layout().w + 'px' : 'calc(100% - 16px)'" [style.aspect-ratio]="layout().w / layout().h" [style.background-color]="colors().background">
       <lb-screen-bars [layout]="layout()" [title]="project().name" [colors]="colors()" [now]="now()" [page]="index() + 1" [live]="live()" />
       <div class="area" [style.top.%]="layout().area.y / layout().h * 100" [style.height.%]="layout().area.h / layout().h * 100">@for (t of page().tiles; track t.id) {
-        <lb-tile [value]="t.value" [view]="t.view" [w]="t.w * layout().cell.w - 6" [h]="t.h * layout().cell.h - 6" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!project().hideMarks" [live]="live().get(t.value)"
+        <lb-tile [value]="t.value" [view]="t.view" [w]="t.w * layout().cell.w - 6" [h]="t.h * layout().cell.h - 6" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!project().hideMarks" [live]="live().get(t.value)" [others]="live()"
           [style.left.%]="t.x / grid.columns * 100" [style.top.%]="t.y / grid.rows * 100" [style.width.%]="t.w / grid.columns * 100" [style.height.%]="t.h / grid.rows * 100" /> }</div>
     </div></div>
     <div class="bar"><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Prev' | translate" [disabled]="project().pages.length < 2" (click)="turn(-1)">◀</button><b>{{ 'LuaBuilder.Build.Page' | translate }} {{ index() + 1 }} / {{ project().pages.length }}</b><button type="button" class="chip" [attr.aria-label]="'LuaBuilder.Sim.Next' | translate" [disabled]="project().pages.length < 2" (click)="turn(1)">▶</button>
@@ -59,7 +59,7 @@ export class Simulator {
   protected readonly display = computed(() => this.displays().find((d) => d.id === this.displayId()) ?? this.displays()[0])
   protected readonly layout = computed(() => screenLayout(this.screen(), this.display()[this.screen().size]))
   protected readonly alarms = computed(() => simAlarms(this.project()))
-  private readonly values = computed(() => [...new Set([...this.project().pages.flatMap((s) => s.tiles.map((t) => t.value)), ...this.alarms().map((a) => a.value), ...headerOf(this.project()).flatMap((f) => (f ? [f.source] : []))])])
+  private readonly values = computed(() => [...new Set([...this.project().pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(this.project(), t.value, t.view)])), ...this.alarms().map((a) => a.value), ...headerOf(this.project()).flatMap((f) => (f ? [f.source] : []))])])
   private time = 0
   private readonly sums = new Map<string, { min: number; max: number; sum: number; n: number }>()
   private readonly past = new Map<string, number[]>()
@@ -79,7 +79,7 @@ export class Simulator {
   protected readonly tiny = computed(() => {
     const p = this.project(), c = this.layout().cell, l = this.state.language()
     const bars = drawBars(this.layout(), { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, page: this.index() + 1, pages: p.pages.length, now: { phase: SIM_PHASES[0][l] } }).some((i) => i.t === 'text' && i.size < TINY)
-    return [...(bars ? [this.translate.instant('LuaBuilder.Header.Title') as string] : []), ...this.page().tiles.flatMap((t) => { const v = valueDef(t.value); return v && drawTile({ value: v, view: t.view, w: t.w * c.w - 6, h: t.h * c.h - 6, x: v.sample, models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats }).some((i) => i.t === 'text' && (i.size < TINY || i.y > t.h * c.h - 6 || i.y < i.size * 0.7)) ? [t.title || v.name[l]] : [] })]
+    return [...(bars ? [this.translate.instant('LuaBuilder.Header.Title') as string] : []), ...this.page().tiles.flatMap((t) => { const v = valueDef(t.value); return v && drawTile({ value: v, view: t.view, w: t.w * c.w - 6, h: t.h * c.h - 6, x: v.sample, models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, cells: cellCount(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id })) }).some((i) => i.t === 'text' && (i.size < TINY || i.y > t.h * c.h - 6 || i.y < i.size * 0.7)) ? [t.title || v.name[l]] : [] })]
   })
 
   constructor() {

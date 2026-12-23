@@ -3,7 +3,7 @@ export interface LocalText { readonly de: string; readonly en: string }
 export type Language = 'de' | 'en'
 
 export type ModelType = 'electric' | 'heli' | 'jet' | 'glider' | 'dlg' | 'gas' | 'free'
-export type ViewKind = 'number' | 'ring' | 'bar' | 'curve' | 'status' | 'cylinders' | 'photo'
+export type ViewKind = 'number' | 'ring' | 'bar' | 'curve' | 'status' | 'cylinders' | 'battery' | 'segments' | 'cells' | 'tank' | 'link' | 'photo'
 
 export interface ValueState { readonly value: number; readonly name: LocalText; readonly color: string }
 export interface ValueLimits { readonly below: boolean; readonly warn: number | null; readonly alarm: number | null; readonly vibration: boolean }
@@ -94,8 +94,8 @@ export interface AlarmRule {
   readonly vibration: boolean
 }
 
-/** Fenster auf der Funke: Vollbild oder kompakt, und welche Leisten Platz bekommen */
-export interface Screen { readonly size: 'normal' | 'compact'; readonly alarmBar: boolean; readonly phaseBar: boolean; readonly alarmSpan?: Span; readonly phaseSpan?: Span }
+/** Fenster auf der Funke: Vollbild oder kompakt. Die Alarmleiste ist immer da, die Flugphasenleiste wahlweise. */
+export interface Screen { readonly size: 'normal' | 'compact'; readonly phaseBar: boolean; readonly alarmSpan?: Span; readonly phaseSpan?: Span }
 /** Lage einer Leiste in Rasterspalten; ohne Angabe über die ganze Breite */
 export interface Span { readonly x: number; readonly w: number }
 
@@ -126,7 +126,7 @@ export interface Project {
   readonly template: string | null
   readonly pages: readonly Page[]
   readonly alarms: readonly AlarmRule[]
-  /** Fehlt die Angabe: Vollbild mit Alarmleiste */
+  /** Fehlt die Angabe: Vollbild ohne Flugphasenleiste */
   readonly screen?: Screen
   /** true = keine Kachel hat den farbigen Strich am Rand */
   readonly hideMarks?: boolean

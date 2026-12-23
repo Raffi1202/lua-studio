@@ -1,5 +1,6 @@
-import { forModels, rangeOf } from './catalog'
+import { forModels, rangeOf, tileName, valueDef } from './catalog'
 import { COLORS, readable } from './colors'
+import { drawBattery, drawCells, drawCylinders, drawLink, drawTank, type LinkRow } from './gauges'
 import type { AlarmRule, Language, ModelType, Palette, Photo, Stat, ValueDef, ViewKind } from './types'
 
 /** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
@@ -28,7 +29,10 @@ const arc = (cx: number, cy: number, r: number, from: number, to: number) => {
 /** Schriftgrösse, mit der ein Text in die Breite passt (mittlere Zeichenbreite 0,56) */
 const fit = (text: string, size: number, width: number) => Math.min(size, width / Math.max(1, text.length * 0.56))
 
-export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly hideTitle?: boolean; readonly hideMark?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
+export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; readonly x: number; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly cells?: number;
+  /** Weitere Werte einer Anzeige (siehe partsOf) mit Regel, ohne Angabe der Beispielwert */
+  readonly parts?: readonly { readonly id: string; readonly x?: number; readonly rule?: AlarmRule }[]; readonly cellRule?: AlarmRule;
+  readonly hideTitle?: boolean; readonly hideMark?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
   readonly title?: string; readonly photo?: Photo; readonly whole?: boolean; readonly clear?: boolean
   /** Nur im Simulator: Verlauf für die Kurve und gemessene Min/Max/Ø */
   readonly history?: readonly number[]; readonly measured?: Readonly<Record<Stat, number>> }
@@ -41,17 +45,17 @@ export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
   const stats = i.stats ?? [], foot = stats.length ? Math.min(18, Math.max(13, i.h * 0.15)) : 0
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
-  const st = i.rule?.color === false ? 'ok' : levelOf(x, i.rule), color = st === 'ok' ? i.color ?? C.value : C[st], mark = st === 'ok' ? C.ok : C[st]
+  const st = i.rule?.color === false ? 'ok' : levelOf(x, i.rule), drawn = !['number', 'ring', 'bar', 'curve', 'status'].includes(i.view), color = st === 'ok' ? i.color ?? (drawn ? C.ok : C.value) : C[st], mark = st === 'ok' ? C.ok : C[st]
   const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), part = Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
-  const low = h < (i.view === 'bar' ? 64 : 44), name = i.title || v.name[i.language], label = i.hideTitle ? 0 : low ? Math.max(8, h * 0.25) : Math.min(17, Math.max(11, h * 0.17))
+  const low = h < (i.view === 'bar' ? 64 : 44), name = i.title || tileName(v, i.view)[i.language], label = i.hideTitle ? 0 : low ? Math.max(8, h * 0.25) : Math.min(17, Math.max(11, h * 0.17))
   const out: DrawItem[] = [{ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile }]
   // Hintergrundbild: abgedunkelt mit der Kachelfarbe, damit Zahl und Titel lesbar bleiben
   if (i.photo) out.push({ t: 'image', x: 0, y: 0, w, h: i.h, data: i.photo.data, whole: !!i.whole })
   if (i.photo && !i.clear) out.push({ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile, opacity: 0.75 })
   const number = formatValue(v, x, i.language), unit = v.time ? '' : unitText(v, i.language), full = unit ? `${number} ${unit}` : number
   // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte und nur so viel, dass der Titel lesbar bleibt
-  const head = label || 14, valueSize = fit(full, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 34 - (label ? name.length * 0.56 * 9 : 0)))), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : w - 24
+  const head = label || 14, valueSize = fit(full, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 34 - (label ? name.length * 0.56 * 9 : 0)))), room0 = i.view === 'curve' ? w - 34 - full.length * 0.56 * valueSize : i.view === 'cells' ? w * 0.62 - 26 : w - 24
   const title = (anchor: 'start' | 'middle'): DrawItem => ({ t: 'text', x: anchor === 'start' ? 14 : w / 2, y: label + (low ? 2 : 6), text: name, size: fit(name, label, room0), fill: C.label, anchor, max: room0 })
 
   if (foot) {
@@ -81,12 +85,29 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const wave = (k: number) => (H ? (max > min ? (H[Math.round((k / n) * (H.length - 1))] - min) / (max - min) : 0.5) : 0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))
     const d = [...Array(n + 1).keys()].map((k) => `${k ? 'L' : 'M'} ${(16 + ((w - 30) * k) / n).toFixed(1)} ${(bottom - (bottom - top) * wave(k)).toFixed(1)}`).join(' ')
     out.push({ t: 'path', d, stroke: color, width: 2.5 }, { t: 'text', x: w - 12, y: head + 8, text: full, size: valueSize, fill: color, anchor: 'end', max: w / 2 })
-  } else if (i.view === 'cylinders') {
-    const n = Math.min(5, Math.max(1, i.cylinders ?? 2)), b = Math.min(56, (w - 40) / n - 12), top = label + (label ? 20 : 10), hh = h - top - 34, step = (w - 24) / n
-    for (let k = 0; k < n; k++) {
-      const cx = 14 + step * (k + 0.5), p = Math.min(1, Math.max(0, part - k * 0.03))
-      out.push({ t: 'rect', x: cx - b / 2, y: top, w: b, h: hh, r: 5, fill: C.track }, { t: 'rect', x: cx - b / 2, y: top + hh * (1 - p), w: b, h: hh * p, r: 5, fill: mark })
-      out.push({ t: 'text', x: cx, y: h - 12, text: `${Math.round(x - k * 4)}°`, size: Math.min(18, b * 0.45), fill: C.text, anchor: 'middle', max: step })
+  } else if (drawn) {
+    const g = { w, h, top: label ? label + (low ? 2 : 6) : 0, part, full, color, ink: readable(color, C.tile), C, language: i.language }, state = (y: number, r?: AlarmRule) => { const l = r?.color === false ? 'ok' : levelOf(y, r); return C[l] }
+    if (i.view === 'battery' || i.view === 'segments') out.push(...drawBattery(g, i.view === 'segments'))
+    else if (i.view === 'tank') {
+      const ml = i.parts?.[0], m = ml && valueDef(ml.id), warn = i.rule?.below ? i.rule.warn ?? i.rule.alarm : null
+      out.push(...drawTank(g, warn === null ? null : (warn - lo) / (hi - lo), m && `${formatValue(m, ml.x ?? m.sample, i.language)} ${m.unit}`))
+    } else if (i.view === 'cells') {
+      // Einzelne Zellen gibt es erst auf der Funke; hier weichen sie wie bei einem gesunden Akku leicht ab
+      const pack = !v.id.startsWith('cell'), n = Math.max(1, i.cells ?? 6), u = pack ? x / Math.max(1, Math.round(v.sample / 3.78)) : x, [a, b] = [3, 4.2]
+      const us = [...Array(n).keys()].map((k) => u + [0.01, 0.02, 0, 0.01, 0.02, 0.01, 0][k % 7] - (pack ? 0.01 : 0))
+      const sum = pack ? `${formatValue(v, u * n, i.language)} ${unit}` : full
+      out.push(...drawCells({ ...g, full: sum }, us.map((y) => ({ u: y, part: Math.min(1, Math.max(0, (y - a) / (b - a))), color: state(y, pack ? i.cellRule : i.rule) }))))
+    } else if (i.view === 'cylinders') {
+      const n = Math.min(5, Math.max(1, i.cylinders ?? 2)), top = i.measured?.max ?? x * 1.06, share = (y: number) => Math.min(1, Math.max(0, (y - lo) / (hi - lo)))
+      out.push(...drawCylinders(g, [...Array(n).keys()].map((k) => { const y = x - k * 4, c = state(y, i.rule); return { x: y, part: share(y), max: share(top - k * 4), color: c, ink: readable(c, C.tile) } }), `Diff ${(n - 1) * 4} °C | Max ${Math.round(top)} °C`))
+    } else {
+      const known = i.parts ?? [{ id: 'vfr24' }, { id: 'rssi24' }], of = (id: string) => known.find((p) => p.id === id), rows: LinkRow[] = [{ name: v.id === 'linkQuality' ? 'LQ' : v.unit === '%' ? 'RX' : v.name[i.language], part, text: full, color: state(x, i.rule), extra: `Min ${formatValue(v, i.measured?.min ?? statSample(v, x, 'min'), i.language)}` }]
+      for (const p of known) {
+        if (p.id.startsWith('rssi')) continue
+        const d = valueDef(p.id)!, y = p.x ?? d.sample, band = p.id.replace('vfr', ''), r = of(`rssi${band}`), rd = r && valueDef(r.id)
+        rows.push({ name: band === '24' ? (i.language === 'de' ? '2,4 GHz' : '2.4 GHz') : band === '900' ? '900 MHz' : 'RX2', part: Math.min(1, Math.max(0, y / 100)), text: `${formatValue(d, y, i.language)} ${d.unit}`, color: state(y, p.rule), ...(rd ? { extra: `RSSI ${formatValue(rd, r.x ?? rd.sample, i.language)} ${rd.unit}` } : {}) })
+      }
+      out.push(...drawLink(g, rows))
     }
   } else if (low) {
     // Wenig Höhe: die Zahl nutzt alles zwischen Titel und Balken (Ziffern sind rund 0,74 der Schriftgrösse hoch)

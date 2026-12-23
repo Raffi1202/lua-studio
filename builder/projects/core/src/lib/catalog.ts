@@ -47,7 +47,7 @@ export function templatesFor(models: readonly ModelType[]): PageTemplate[] {
 /** Kacheln einer Vorlage; ohne externes Modul steht statt «Empfang 2» der aktive Empfänger, bei 900 MHz der Wert dieses Bands */
 export function templateTiles(template: PageTemplate, equipment: Project['equipment'] = {}): readonly TemplateTile[] {
   const other = equipment['band'] === '900'
-  return template.tiles.map((t) => (SECOND_LINK.includes(t.value) && equipment['externalModule'] !== 'yes' ? { ...t, value: 'activeReceiver', view: 'status' } : other && BAND[t.value] === '24' ? { ...t, value: t.value.replace('24', '900') } : t))
+  return template.tiles.map((t) => (BATTERY.includes(t.value) && t.view === 'bar' ? { ...t, view: 'battery' } : SECOND_LINK.includes(t.value) && equipment['externalModule'] !== 'yes' ? { ...t, value: 'activeReceiver', view: 'status' } : other && BAND[t.value] === '24' ? { ...t, value: t.value.replace('24', '900') } : t))
 }
 export function templateById(id: string): PageTemplate | undefined { return TEMPLATES.find((t) => t.id === id) }
 
@@ -73,10 +73,31 @@ export function libraryGroups(models: readonly ModelType[], equipment: Project['
   return [...first, receiver, ...own.filter((g) => !first.includes(g))]
 }
 
+/** Werte, die als Akku gezeichnet werden können */
+const BATTERY: readonly string[] = ['batteryPct', 'battery2Pct', 'rxBatteryPct', 'radioVoltage']
+const LINK: readonly string[] = ['linkQuality', 'signalPct']
+/** Werte mit Zellen-Anzeige und die Frage nach der Zellenzahl */
+const CELLS: Readonly<Record<string, readonly string[]>> = { packVoltage: ['cells', 'heliCells'], cellVoltage: ['cells', 'heliCells'], pack2Voltage: ['cells2'], cell2Voltage: ['cells2'] }
+/** Zellenzahl laut Ausrüstung; ohne Angabe sechs wie im Beispielwert */
+export function cellCount(project: Pick<Project, 'equipment'> | null | undefined, value: string): number { const n = (CELLS[value] ?? []).map((q) => Number(project?.equipment[q])).find((x) => x > 0) ?? 6; return Math.min(14, Math.round(n)) }
+/** Weitere Werte, die eine Anzeige neben ihrem eigenen braucht */
+export function partsOf(project: Pick<Project, 'equipment' | 'models'> | null | undefined, value: string, view: ViewKind): readonly string[] {
+  if (view === 'tank') return !project?.models.length || project.models.some((m) => m === 'free' || BY_ID.get('fuelMl')!.models.includes(m)) ? ['fuelMl'] : []
+  if (view !== 'link') return []
+  const answer = (id: string) => String(equipmentValue(RECEIVER_EQUIPMENT.find((q) => q.id === id)!, project?.equipment[id]))
+  return [...answer('band').split('+').flatMap((b) => [`vfr${b}`, `rssi${b}`]), ...(answer('externalModule') === 'yes' ? ['rx2SignalPct'] : [])]
+}
+/** Name einer Kachel: Anzeigen mit mehreren Werten heissen nach dem Ganzen */
+export function tileName(value: ValueDef, view: ViewKind): LocalText { return view === 'link' ? { de: 'Empfang', en: 'Reception' } : view === 'cylinders' ? { de: 'Zylinder', en: 'Cylinders' } : value.name }
+
 /** Darstellungen, die zu einem Wert passen; die erste ist der Vorschlag */
 export function viewsFor(value: ValueDef): ViewKind[] {
   if (value.states) return ['status']
-  if (value.id === 'cylinderMax') return ['ring', 'number', 'bar', 'curve', 'cylinders']
+  if (value.id === 'cylinderMax') return ['cylinders', 'ring', 'number', 'bar', 'curve']
+  if (BATTERY.includes(value.id)) return ['battery', 'segments', 'bar', 'ring', 'number', 'curve']
+  if (value.id === 'fuelPct') return ['tank', 'bar', 'ring', 'number', 'curve']
+  if (LINK.includes(value.id)) return ['link', 'ring', 'bar', 'number', 'curve']
+  if (CELLS[value.id]) return ['number', 'cells', 'ring', 'bar', 'curve']
   if (value.time || Object.keys(value.ranges).length === 0) return ['number', 'ring', 'bar']
   if (value.unit === '%') return ['ring', 'bar', 'number', 'curve']
   return ['number', 'ring', 'bar', 'curve']
