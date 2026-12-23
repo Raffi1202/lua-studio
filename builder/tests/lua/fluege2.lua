@@ -127,6 +127,20 @@ do
 end
 weg()
 
+-- Neustart kurz nach «Auf 0»: die mAh davor fehlen nicht
+do
+  mah.x = 0 local w = dran(neu("daten/kurz.txt", FLUG, COLS)) lauf({ w }, 70, 30, 900) W.zurueck(w, "mah") lauf({ w }, 5, 30, 60) local d = w.dauer w = nil weg() t, UHR = 0, UHR + 15
+  w = dran(neu("daten/kurz.txt", FLUG, COLS)) w.dauer = d lauf({ w }, 30, 30, 300) gleich(#w.fl.liste, 1, "ein Flug") nah(w.fl.liste[1]["usedMah.last"], 1260, 15, "mAh samt «Auf 0»")
+end
+weg()
+
+-- Modell aus: Motorschalter oder Gas zählen nicht weiter und ergeben keinen Flug
+do
+  local aus = q(-100) mah.x = 0 local w = dran(neu("daten/aus.txt", FLUG, COLS)) w.cfg.strom, w.cfg.swMotor = nil, { state = function() return aus.x > 0 end, value = function() return aus.x end }
+  lauf({ w }, 2, 0, 0) an = false lauf({ w }, 60, 0, 0) gleich(#w.fl.liste, 0, "kein Flug ohne Modell") gleich(w.dauer.fluege or 0, 0, "Zähler") an = true
+end
+weg()
+
 -- Turbine: Motorlaufzeit und Läufe über den Neustart im Flug; nach dem Abstellen ist es ein neuer Flug
 do
   local rpm, cols = q(100000), { { id = "engineTime", s = "last" }, { id = "flightTime", s = "last" } }

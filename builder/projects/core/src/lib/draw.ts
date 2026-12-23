@@ -46,6 +46,8 @@ export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; 
   /** Spalten der Flugliste und ihre Flüge, ohne Angabe Beispiele */ readonly cols?: readonly FlightCol[]; readonly flights?: readonly FlightRow[]; /** Stand der Flugliste: erste Zeile, gewählter und laufender Flug (Nummer), Knopf «Zurück» */ readonly shown?: { readonly from?: number; readonly pick?: number; readonly running?: number }; readonly back?: boolean
   /** Schriften des Senders */ readonly fonts?: FontSet }
 
+/** Gewählte Min/Max/Ø, die in dieser Kachel keinen Platz haben */
+export function missingStats(i: DrawInput): readonly Stat[] { const all = drawTile(i).map((x) => (x.t === 'text' ? x.text : '')); return footStats(i).filter((s) => !all.some((x) => x.includes(`${STAT_NAME[s]} `))) }
 const STAT_NAME: Readonly<Record<Stat, string>> = { min: 'Min', max: 'Max', avg: 'Ø' }
 /** Beispielwerte der Vorschau; auf der Funke kommen sie aus dem Flug */
 const statSample = (v: ValueDef, x: number, s: Stat) => { const y = x * { min: 0.88, max: 1.12, avg: 0.97 }[s]; return v.unit === '%' ? Math.min(100, y) : y }
@@ -58,8 +60,11 @@ export function drawTile(i: DrawInput): DrawItem[] {
   // Fuss mit Min/Max/Ø: die Anzeige selbst bekommt die Höhe darüber
   const stats = footStats(i), has = (p: TilePart) => !i.off?.includes(p), multi = i.view === 'cells' || i.view === 'cylinders', diff = multi && has('diff') && (stats.length > 0 || i.h > 96)
   // In sehr niedrigen Kacheln bliebe neben Titel und Fuss nichts für die Zahl: dann geht die Zahl vor
-  const tight = !multi && i.h < (i.hideTitle ? 30 : 38), foot = !tight && (stats.length || diff) ? Math.min(18, Math.max(tiny, i.h * (multi ? 0.1 : 0.15))) : 0
-  const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i, h = i.h - foot
+  const tight = !multi && i.h < (i.hideTitle ? 30 : 38), row = !tight && (stats.length || diff) ? Math.min(18, Math.max(tiny, i.h * (multi ? 0.1 : 0.15))) : 0
+  const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i
+  // Zwei Zeilen, wenn eine zu schmal ist. Entschieden wird am Messbereich, damit nichts springt, wenn sich die Werte ändern
+  const [low0, high0] = rangeOf(v, i.models), widest = stats.map((s) => { const t = (y: number) => `${STAT_NAME[s]} ${formatValue(v, y, i.language)}`; return textWidth(F, t(low0), 0) > textWidth(F, t(high0), 0) ? t(low0) : t(high0) }).join('  ')
+  const two = row > 0 && !multi && stats.length > 1 && i.h - 2 * row >= 40 && textWidth(F, widest, 0) > w - 24, foot = two ? 2 * row : row, h = i.h - foot
   const gone = (id: string) => i.view === 'link' && rowHidden(i.rows, (i.parts ?? LINK_PARTS).map((p) => p.id), id)
   const tint = (y: number | null, r?: AlarmRule) => (y === null ? null : levelColor(y, r, C)), stage = (y: number | null, r?: AlarmRule) => (y === null ? 'ok' : levelOf(y, r))
   const hit = gone('main') ? null : tint(x, i.rule), drawn = !['number', 'ring', 'bar', 'curve', 'status', 'button', 'list'].includes(i.view), color = x === null ? C.label : hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
@@ -90,8 +95,11 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const apart = !diff || !each.length ? [] : [i.view === 'cells' ? `Δ ${spread.toFixed(2).replace('.', i.language === 'de' ? ',' : '.')} V` : `Diff ${Math.round(spread)} °C`]
     const line = [...apart, ...stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, i.measured ? i.measured[s] ?? null : x === null ? null : statSample(v, x, s), i.language)}`)]
     // Was nicht mehr hineinpasst, fällt von hinten weg
-    while (line.length > 1 && textWidth(F, line.join('  '), 0) > w - 24) line.pop()
-    const size = foot * 0.86, all = line.join('  '); if (all) out.push(textItem(F, w / 2 + 3, i.h - 6 - cap(fit(F, all, size, w - 24)) / 2, all, size, C.label, 'middle', w - 24))
+    const write = (part: string[], up: number) => {
+      while (part.length > 1 && textWidth(F, part.join('  '), 0) > w - 24) part.pop()
+      const size = row * 0.86, all = part.join('  '); if (all) out.push(textItem(F, w / 2 + 3, i.h - 6 - up - cap(fit(F, all, size, w - 24)) / 2, all, size, C.label, 'middle', w - 24))
+    }
+    const half = two ? Math.ceil(line.length / 2) : 0; if (two) write(line.slice(0, half), row); write(line.slice(half), 0)
   }
   if (i.view === 'ring') {
     // Aussenkante = r × 1,1; oben frei unter dem Titel, unten endet der Bogen bei r × 0,8
@@ -163,12 +171,12 @@ export function drawTile(i: DrawInput): DrawItem[] {
   } else if (low) {
     const tail = /[,gjpqy]/.test(big) ? 0.2 : 0
     // Wenig Höhe: die Zahl nutzt alles zwischen Titel und Balken
-    const top = label ? base + 3 : 3, spare = bar ? 2 : foot ? foot * 0.37 - 3 : 3.5
+    const top = label ? base + 3 : 3, spare = bar ? 2 : foot ? row * 0.37 - 3 : 3.5
     // Ein Komma oder g/p reicht unter die Grundlinie: dort darf es weder den Balken noch die Zeile mit Min/Max/Ø berühren
     const want = Math.min(64, (end - top) / 0.74, (end - top + spare) / (0.74 + tail)), s = fit(F, big, want, w - 34)
     out.push(textItem(F, w - 12, Math.max(top + cap(s) / 2, end - Math.max(0, s * tail - spare) - cap(s) / 2), big, want, color, 'end', w - 34))
   } else {
-    const top = label ? base + 4 : 3, room = h - top - (bar ? bh + 12 : foot ? Math.max(0, 7 - foot * 0.37) : 4)
+    const top = label ? base + 4 : 3, room = h - top - (bar ? bh + 12 : foot ? Math.max(0, 7 - row * 0.37) : 4)
     out.push(textItem(F, w - 12, top + room / 2, big, Math.min(room * 0.86, 64), color, 'end', w - 34))
   }
   if (bar) { const y = h - bh - (low ? 3 : 9), r = low ? 2 : 3; out.push({ t: 'rect', x: 14, y, w: w - 26, h: bh, r, fill: C.track }); if (part > 0) out.push({ t: 'rect', x: 14, y, w: (w - 26) * part, h: bh, r, fill: color }) }

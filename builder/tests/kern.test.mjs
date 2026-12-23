@@ -528,8 +528,15 @@ test('Kontrolle aller Kacheln: jede angebotene Einstellung passt zum Wert und ve
     if (view !== 'button') for (const x of K.tileParts(q, v.id, view)) anders(x, { off: [x] })
   }
   assert.ok(n > 1000, String(n))
+  // Zwei oder drei von Min/Max/Ø zusammen: auf dem 800er-Display haben in Startgrösse alle Platz; sonst sagt es das Kachelfenster
+  const A = K.DISPLAYS[0], LA = K.screenLayout(K.screenOf(K.newProject('x')), A.normal, K.fontsOf(A.fonts))
+  for (const v of K.VALUES) for (const view of K.viewsFor(v)) if (K.hasStats(v.id, view)) for (const language of ['de', 'en']) for (const stats of [['min', 'max'], ['min', 'avg'], ['min', 'max', 'avg']]) {
+    const g = K.START_SIZE[view], b = K.placeOf(LA, { x: 0, y: 0, w: g[0], h: g[1] }); assert.deepEqual(K.missingStats({ value: v, view, w: b.w, h: b.h, x: v.sample, models: v.models, language, stats, fonts: LA.fonts }), [], `${v.id} ${view} ${stats}`) }
+  assert.deepEqual(K.missingStats({ value: K.valueDef('rpm'), view: 'number', w: 90, h: 40, x: 5000, models: [], language: 'de', stats: ['min', 'max', 'avg'] }).length > 0, true)
   // Alte Projekte: sinnlose Darstellung wird zur Zahl, die Kachel bleibt; Min/Max entfällt
   const alt = { schema: 1, id: 'a', name: 'Alt', models: ['electric'], pages: [{ id: 's', name: '', tiles: [{ id: 'k', value: 'flights', view: 'ring', x: 0, y: 0, w: 6, h: 6 }, { id: 'l', value: 'usedMah', view: 'curve', stats: ['max'], x: 6, y: 0, w: 12, h: 6 }] }] }, r = K.readProject(alt)
+  for (const v of K.VALUES) for (const view of ['ring', 'bar', 'curve']) for (const hideTitle of [false, true]) for (const stats of [[], ['max'], ['min', 'max', 'avg']]) { const [w, h] = K.minSize({ view, hideTitle, stats }); if (v.states) continue
+    const x = K.readProject({ ...alt, pages: [{ id: 's', name: '', tiles: [{ id: 'k', value: v.id, view, hideTitle, stats, x: 0, y: 0, w, h }] }] }); assert.equal(x.project.pages[0].tiles.length, 1, `${v.id} ${view} ${w}x${h} ${stats}`) }
   assert.equal(r.dropped, 0); assert.deepEqual(r.project.pages[0].tiles.map((t) => [t.view, t.stats]), [['number', undefined], ['number', undefined]])
   assert.equal(K.canBar('flights'), false)
   // Der reine Knopf zeigt keinen Wert, also gibt es dafür auch keinen Alarm einzustellen

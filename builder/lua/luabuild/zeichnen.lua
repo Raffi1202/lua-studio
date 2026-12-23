@@ -648,6 +648,16 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   local diff = mehr and not aus.diff and (#stats > 0 or hh > 96)
   local eng = not mehr and hh < (t.noTitle and 30 or 38)
   local fuss = (not eng and (#stats > 0 or diff)) and min(18, max(winzig, hh * (mehr and 0.1 or 0.15))) or 0
+  -- Zwei Zeilen, wenn eine zu schmal ist. Entschieden wird am Messbereich, damit nichts springt, wenn sich die Werte ändern
+  local reihe, zwei = fuss, false
+  if fuss > 0 and not mehr and #stats > 1 and hh - 2 * fuss >= 40 then
+    local z = {}
+    for i, s in ipairs(stats) do
+      local a, b = STAT[s] .. " " .. wert(v, v.lo, de), STAT[s] .. " " .. wert(v, v.hi, de)
+      z[i] = F.b(a, 1) > F.b(b, 1) and a or b
+    end
+    if F.b(table.concat(z, "  "), 1) > w - 24 then zwei, fuss = true, 2 * fuss end
+  end
   local h = hh - fuss
   local treffer = (not t.mainGone and lageFarbe(x, d.regel, C)) or nil
   local gezeichnet = not EIGEN[art]
@@ -690,12 +700,17 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
       zeile[1] = art == "cells" and "Δ " .. komma(fmt("%.2f", b - a), de) .. " V" or fmt("Diff %d °C", floor(b - a + 0.5))
     end
     for _, s in ipairs(stats) do zeile[#zeile + 1] = STAT[s] .. " " .. wert(v, m[s], de) end
-    while #zeile > 1 and F.b(table.concat(zeile, "  "), 1) > w - 24 do zeile[#zeile] = nil end
-    local alles = table.concat(zeile, "  ")
-    if alles ~= "" then
-      local size = fuss * 0.86
-      text(P, F, w / 2 + 3, hh - 6 - fit(F, alles, size, w - 24) * CAP / 2, alles, size, C.label, 1, w - 24)
+    local function schreib(von, bis, hoch)
+      while bis > von and F.b(table.concat(zeile, "  ", von, bis), 1) > w - 24 do bis = bis - 1 end
+      local alles = table.concat(zeile, "  ", von, bis)
+      if alles ~= "" then
+        local size = reihe * 0.86
+        text(P, F, w / 2 + 3, hh - 6 - hoch - fit(F, alles, size, w - 24) * CAP / 2, alles, size, C.label, 1, w - 24)
+      end
     end
+    local halb = zwei and math.ceil(#zeile / 2) or 0
+    if zwei then schreib(1, halb, reihe) end
+    schreib(halb + 1, #zeile, 0)
   end
 
   if art == "ring" then
@@ -807,13 +822,13 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     text(P, F, w - 12, mitte, gross, size, farbe, 2, w * 0.55)
   elseif niedrig then
     local tief = gross:find("[,gjpqy]") and 0.2 or 0
-    local oben, spiel = titel > 0 and grund + 3 or 3, balken and 2 or fuss > 0 and fuss * 0.37 - 3 or 3.5
+    local oben, spiel = titel > 0 and grund + 3 or 3, balken and 2 or fuss > 0 and reihe * 0.37 - 3 or 3.5
     local will = min(64, (ende - oben) / 0.74, (ende - oben + spiel) / (0.74 + tief))
     local s = fit(F, gross, will, w - 34)
     text(P, F, w - 12, max(oben + s * CAP / 2, ende - max(0, s * tief - spiel) - s * CAP / 2), gross, will, farbe, 2, w - 34)
   else
     local oben = titel > 0 and grund + 4 or 3
-    local raum = h - oben - (balken and bh + 12 or fuss > 0 and max(0, 7 - fuss * 0.37) or 4)
+    local raum = h - oben - (balken and bh + 12 or fuss > 0 and max(0, 7 - reihe * 0.37) or 4)
     text(P, F, w - 12, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, 2, w - 34)
   end
   if balken then

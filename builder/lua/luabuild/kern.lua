@@ -385,9 +385,9 @@ function K.wecke(w)
   if w.flRest then                                 -- Flüge des vorigen Modells oder Layouts
     local B = w.flRest
     if B == w.fl then w.flRest = nil
-    elseif now >= (w.tRest or 0) then
+    elseif now >= (w.tFlRest or 0) then
       if FLUG.sichern(B, lade("speicher.lua")) then w.flRest = nil
-      else w.tRest = now + 10 hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
+      else w.tFlRest = now + 10 hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
       return
     end
   end

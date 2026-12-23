@@ -107,7 +107,7 @@ function M.lauf(w, now)
         for x in pairs(B.alle) do if x.pfad == B.modell then weiter(x, f, t - f.t) end end
         B.akt, B.ruht, B.t, B.tS, B.neuS, B.rev = f, false, now, now, w.neuS, B.rev + 1
       else zu(f) B.offen = true end
-    elseif now - B.tFort > 3 then B.fort = nil zu(f) B.offen = true end
+    elseif now - B.tFort > 8 then B.fort = nil zu(f) B.offen = true end
   end
   if B.akt and B.neuS ~= w.neuS then zu(B.akt) B.akt, B.offen, B.rev = nil, true, B.rev + 1 end
   if not w.gezaehlt then
@@ -128,10 +128,12 @@ function M.lauf(w, now)
     B.offen, B.t, B.tS, B.rev = true, now, now, B.rev + 1
     return
   end
-  if now - B.t < 1 then return end
+  if now - B.t < 1 and not B.merk then return end
   B.t = now
   -- Akkuwechsel: solange der mAh-Sensor von vorn beginnt oder die Telemetrie eben erst kam, gehören die Werte vielleicht schon zum nächsten Flug
   if not w.tFall and not (w.tTeleDa and now - w.tTeleDa < 3) and fuellen(w, e) then B.rev, B.neu = B.rev + 1, true end
+  if B.merk then B.neu, B.tS = true, now - 999 end
+  B.merk = nil
   if w.anVor and w.tele then merke(w, e) elseif w.tele and e.t then zu(e) B.neu, B.ruht = true, false end
   -- sichern, sobald der Motor aus ist oder die Telemetrie weg, sonst jede Minute
   local ruht = not w.anVor or not w.tele

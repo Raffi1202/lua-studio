@@ -186,6 +186,7 @@ function einzeln(w, was)
   if w.mahHoch == nil then return false end
   if w.gezaehlt then w.mahVor = (w.mahVor or 0) + max(0, w.mahHoch - (w.dauer.mahNull or 0)) end   -- nur im laufenden Flug
   w.dauer.mahNull = floor(w.mahHoch + 0.5)
+  if w.fl then w.fl.merk = true end                -- die mAh davor gleich mit sichern, falls die Funke neu startet
   M.ankerMit(w)
   for _, id in ipairs({ "usedMah", "usedPct" }) do local d = w.D[id] if d then d.m, d.n, d.summe, d.l = {}, 0, 0, nil end end
   return true
@@ -395,8 +396,8 @@ function M.lesen(w, now, dt)
     end
     if an or now - w.tTeleDa >= 3 then w.anWeg = nil end
   end
-  if an and w.teleDa then w.tZaehl = now end
-  if an and w.anVor and dt <= 5 and w.teleDa then   -- ohne Modell zählt Knüppelbewegen nicht als Flug
+  if an and tele and w.teleDa then w.tZaehl = now end
+  if an and w.anVor and dt <= 5 and tele and w.teleDa then   -- ohne Modell zählt Knüppelbewegen nicht als Flug
     w.zeit = (w.zeit or 0) + dt
     if not w.gezaehlt and w.zeit >= 30 then
       w.gezaehlt = true
