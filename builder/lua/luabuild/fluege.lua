@@ -65,7 +65,7 @@ local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j, e.k = nil, nil, nil, nil, nil
 local function weiter(w, f, s)
   w.zeit, w.wh, w.mahVor, w.gezaehlt = (f.z or 0) + s, (w.wh or 0) + (f.w or 0) * ((f.z or 0) >= 10 and 1 + s / f.z or 1), f.v, true
   if w.gs then w.gs.flug = f["fuelUsed.last"] or 0 end
-  w.laufWeiter(w, f.j, f.k ~= 0, s)
+  w.laufWeiter(w, f.j, f.k, s)
 end
 
 local function datum(f)
@@ -141,6 +141,8 @@ function M.lauf(w, now)
   if not w.tFall and not (w.tTeleDa and now - w.tTeleDa < 3) and fuellen(w, e) then B.rev, B.neu = B.rev + 1, true end
   if B.merk then B.neu, B.tS = true, now - 999 end
   B.merk = nil
+  -- Motor im Flug wieder an: nach 10 s sichern, sonst wäre der Flug bei einem Neustart in der nächsten Minute ein neuer
+  if w.anVor and w.tele and e.t == nil then B.neu, B.tS = true, math.min(B.tS, now - SICHERN_S + 10) end
   if w.anVor and w.tele then merke(w, e) elseif w.tele and e.t then zu(e) B.neu, B.ruht = true, false end
   -- sichern, sobald der Motor aus ist oder die Telemetrie weg, sonst jede Minute
   local ruht = not w.anVor or not w.tele

@@ -11,6 +11,7 @@ M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoeh
 -- Diese Felder stehen nur mit ihrer Kennung in der Modelldatei (der Widget-Speicher ist voll): nach dem Start holt die Suche sie zurück
 M.FELDER = { table.unpack(M.SENS) }
 M.FELDER[#M.FELDER + 1] = "kopf"
+M.WIDGETS = 6                    -- so viele Widgets desselben Modells merken sich ihre Sensoren einzeln
 -- FORMAT 4: vor den Sensoren das Layout, damit zwei Widgets im selben Modell je ihr eigenes behalten
 local ANZAHL = { [1] = 20, [2] = 32 }
 -- Ethos nimmt je Widget höchstens 51 Einträge an (gemessen 26.2.0, «Max size reached»). Seit FORMAT 3 stehen darum nur belegte Felder darin; m1 und m2
@@ -98,8 +99,9 @@ end
 function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, der noch nicht auf der Karte ist
   local c, da, eigen = { teiler = 1 }, false, nil
   w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa, w.leerF = c, {}, "", 0, nil, {}
-  w.ersatz = {}                                    -- Feld -> true: vertritt nur den gemerkten Sensor, der noch fehlt (suche.lua)
-  w.ids = {}                                       -- Feld -> Kennung des zuletzt zugewiesenen Sensors (kern.lua)
+  -- Je Widget ein Satz, die Nummer steht in seinem Ethos-Speicher. ids: Feld -> Kennung des zuletzt zugewiesenen Sensors (kern.lua),
+  -- ersatz: Feld -> true, vertritt nur den gemerkten Sensor, der noch fehlt (suche.lua)
+  w.saetze, w.nr = { { ids = {}, ersatz = {} } }, nil
   if storage and storage.read and not neu then
     local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
     local fmt = hol("fmt") or 0
@@ -134,8 +136,12 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
     w.layout = Z.layout or ""
     w.turbDa = Z.turb == "1" or nil
     for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
-    for _, f in ipairs(M.FELDER) do w.ids[f] = (Z["i_" .. f] or ""):match("^%-?%d+:%-?%d+:%-?%d+:%-?%d+$") end
-    for f in (Z.ers or ""):gmatch("%w+") do w.ersatz[f] = w.ids[f] and true or nil end
+    for nr = 1, M.WIDGETS do
+      local a, x = nr > 1 and nr or "", { ids = {}, ersatz = {} }
+      for _, f in ipairs(M.FELDER) do x.ids[f] = (Z["i" .. a .. "_" .. f] or ""):match("^%-?%d+:%-?%d+:%-?%d+:%-?%d+$") end
+      for f in (Z["ers" .. a] or ""):gmatch("%w+") do x.ersatz[f] = x.ids[f] and true or nil end
+      if nr == 1 or next(x.ids) then w.saetze[nr] = x end
+    end
     c.kopf = c.kopf or quelleAus(Z.q_kopf or "")     -- berechneter Sensor ohne Kennung
     local a = tonumber(Z.auto or "")
     if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
@@ -144,7 +150,10 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
       if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
     end
   end
-  if type(eigen) == "string" and #eigen > 1 then w.layout = eigen:sub(2) end   -- «=» vorn, damit nie ein leerer Text im Speicher steht
+  if type(eigen) == "string" and #eigen > 1 then   -- «=» vorn, damit nie ein leerer Text im Speicher steht
+    local l, nr = eigen:match("^=(.-)|(%d)$")
+    w.layout, w.nr = l or eigen:sub(2), tonumber(nr or 1)
+  end
   if neu then w.rssiAuto, w.turbDa, da = 0, nil, false end   -- noch keine Sensoren: selbst suchen
   return da
 end
@@ -158,7 +167,7 @@ function M.schreibe(w)
       if #l < HOECHSTENS then m[b], l[#l + 1] = m[b] | 1 << ((i - 1) % BITS), i else weg = weg + 1 end
     end
   end
-  pcall(storage.write, "fmt", FORMAT) pcall(storage.write, "m1", m[1]) pcall(storage.write, "m2", m[2]) pcall(storage.write, "lay", "=" .. (w.layout or ""))
+  pcall(storage.write, "fmt", FORMAT) pcall(storage.write, "m1", m[1]) pcall(storage.write, "m2", m[2]) pcall(storage.write, "lay", "=" .. (w.layout or "") .. ((w.nr or 1) > 1 and "|" .. w.nr or ""))
   for _, i in ipairs(l) do pcall(storage.write, "q" .. i, w.cfg[M.SENS[i]]) end
   pcall(storage.write, "ende", 4711)
   return weg
@@ -174,11 +183,14 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   table.sort(l)
   if #l > 0 then z[#z + 1] = "leer=" .. table.concat(l, ",") end
   z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
-  for _, f in ipairs(M.FELDER) do if w.ids and w.ids[f] then z[#z + 1] = "i_" .. f .. "=" .. w.ids[f] end end
-  l = {}
-  for f in pairs(w.ersatz or {}) do l[#l + 1] = f end
-  table.sort(l)
-  if #l > 0 then z[#z + 1] = "ers=" .. table.concat(l, ",") end
+  for nr = 1, M.WIDGETS do
+    local a, x = nr > 1 and nr or "", (w.saetze or {})[nr] or { ids = {}, ersatz = {} }
+    for _, f in ipairs(M.FELDER) do if x.ids[f] then z[#z + 1] = "i" .. a .. "_" .. f .. "=" .. x.ids[f] end end
+    l = {}
+    for f in pairs(x.ersatz) do l[#l + 1] = f end
+    table.sort(l)
+    if #l > 0 then z[#z + 1] = "ers" .. a .. "=" .. table.concat(l, ",") end
+  end
   if c.kopf and not (w.ids and w.ids.kopf) then z[#z + 1] = "q_kopf=" .. quelleText(c.kopf) end
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
   for k, x in pairs(dauer or w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end

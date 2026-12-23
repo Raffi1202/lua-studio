@@ -25,7 +25,7 @@ local function neustart() local l = {} for i, w in ipairs(W) do l[i] = H.sichere
 local function phys(f, i) local z = W[i or 1].cfg[f] return z and z:physId() end
 local function x(id) return W[1].D[id] and W[1].D[id].x end
 local function flug(was, f, zeit, lz) H.gleich(x("flights"), f, was .. " Flüge") H.nah(x("flightTime"), zeit, 2, was .. " Flugzeit") H.nah(x("engineTime"), lz, 2, was .. " Laufzeit") end
-local function liste(nr, lz) H.nah(W[1].fl.liste[nr]["engineTime.last"], lz, 2, "Liste " .. nr) end
+local function liste(nr, lz) H.nah(W[1].fl.liste[nr]["engineTime.last"] or 0, lz, 2, "Liste " .. nr) end
 local function cur(p, v) return q("Current", 0x0200, p, UNIT_AMPERE, v) end
 
 if fall == "spaet" or fall == "neustart" or fall == "zwei" then   -- P7 von Hand gewählt; P2 kommt zuerst zurück
@@ -62,6 +62,21 @@ elseif fall == "hybrid" or fall == "electricturbine" then         -- der Elektro
   end
   for i = 1, 3 do liste(i, 70) end
   an(true) lauf(70, 100) neustart() lauf(20, 10) flug("Neustart im Flug", 4, 95, 95)
+elseif fall == "durchhybrid" or fall == "durchturbine" then      -- tief und ohne Gas vorbei ist keine Landung, auch nicht nach einem Neustart in der Luft
+  HAT = fall == "durchturbine"
+  if HAT then mit(escU, escI) else mit(escU, escI, mrpm, fluss) end
+  W = { H.start() } lauf(40)
+  strom(40) lauf(40, 60) strom(0) lauf(8, -52) strom(40) lauf(30, 60) flug("durchgestartet", 1, 70, 0)
+  neustart() lauf(20) strom(0) lauf(10, -30) strom(40) lauf(30, 40) flug("Neustart, Gleiten, Gas", 1, 125, 0)
+  strom(0) lauf(20, -alt.x) lauf(30) strom(10) lauf(45) liste(1, 0) H.nah(W[1].fl.liste[1]["flightTime.last"], 125, 2, "Rollen zählt nicht zum alten Flug")
+  strom(40) lauf(40, 160) flug("nach dem Rollen", 2, 85, 0) H.nah(W[1].fl.liste[1]["flightTime.last"], 125, 2, "alter Eintrag")
+elseif fall == "tausch" then                                     -- zwei Widgets, von Hand verkehrt herum zugewiesen: bleibt, auch wenn ein Sensor dazukommt
+  local function t(p, v) return q("Temp1", 0x0400, p, UNIT_CELSIUS, v) end
+  local a, b = t(8, 101), t(9, 102)
+  mit(mrpm, fluss, a, b) W = { H.start(), H.start() } W[2].layout = "lb-1" lauf(60)
+  local m = H.menue(W[2]) m("Zylinder 1").setze(b) m("Zylinder 2").setze(a) lauf(30)
+  local function so(was) for i, l in ipairs({ { 8, 9 }, { 9, 8 } }) do for k = 1, 2 do H.gleich(phys("cht" .. k, i), l[k], was .. " Widget " .. i .. " Zylinder " .. k) end end end
+  so("vorher") neustart() dazu(q("Speed", 0x0830, 5, UNIT_KNOT, 10)) lauf(60) so("neuer Sensor") neustart() lauf(60) so("Neustart")
 elseif fall == "segler" then                                      -- Turbine läuft am Boden schon für den zweiten Flug
   HAT = true mit() W = { H.start() } lauf(40)
   turbine(true) lauf(50, 200) turbine(false) lauf(60, -200) lauf(30) liste(1, 50)

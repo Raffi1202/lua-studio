@@ -32,7 +32,7 @@ function M.sichern(w, now, zeit)
   t.tSich, t.merk = now, nil
   if ok and type(u) == "number" then
     d.sgT, d.sgU, d.sgH, d.sgM, w.dateiOffen = floor(zeit), floor(u) % 1000000, max(0, floor(f.hmax)), floor(f.mot), true
-    if w.tu then d.sgL, d.sgA = floor(w.tu.zeit or 0), w.tu.dreht and 1 or 0 end
+    if w.tu then d.sgL, d.sgA = floor(w.tu.zeit or 0), not w.tu.dreht and 0 or w.tu.gezaehlt and 2 or 1 end
   end
 end
 

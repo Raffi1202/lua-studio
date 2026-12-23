@@ -326,16 +326,19 @@ end
 function M.whNach(wh, zeit, s) return wh + ((zeit or 0) >= 10 and wh / zeit * s or 0) end
 -- Ohne Flüge-Seite: der laufende Flug kommt jede Minute in die Modelldatei und geht nach einem Neustart im Flug weiter.
 -- Mit Flüge-Seite macht das fluege.lua, beim Segler segler.lua.
--- Laufzeit von Turbine oder Verbrenner und ob er gerade läuft; nach einem Neustart im Flug geht sie dort weiter
+-- Laufzeit von Turbine oder Verbrenner und ob er gerade läuft (0 = nein, 1 = ja, 2 = ja und der Lauf ist gezählt); nach einem Neustart im Flug geht sie dort weiter
 function M.laufStand(w)
-  if w.tu then return w.tu.zeit or 0, w.tu.dreht and 1 or 0 elseif w.gs then return w.gs.lz or 0, w.gs.lauf and 1 or 0 end
+  if w.tu then return w.tu.zeit or 0, not w.tu.dreht and 0 or w.tu.gezaehlt and 2 or 1 elseif w.gs then return w.gs.lz or 0, w.gs.lauf and 1 or 0 end
 end
-function M.laufWeiter(w, zeit, laeuft, s)
+function M.laufWeiter(w, zeit, a, s)
   if zeit == nil then return end
+  local alt, laeuft, t = zeit, a ~= 0, w.tu
   if laeuft then zeit = zeit + s end
-  if w.tu then
-    w.tu.zeit, w.tu.vorher, w.tu.imFlug = zeit, 0, w.sg ~= nil
-    if laeuft then w.tu.gezaehlt, w.tu.dreht, w.drehVor = true, true, true end
+  if t then
+    t.imFlug = w.sg ~= nil
+    if laeuft then t.zeit, t.vorher, t.gezaehlt, t.dreht, w.drehVor = zeit, alt < 30 and 0 or alt, a ~= 1 or nil, true, true
+    elseif t.dreht then t.zeit, t.vorher = zeit + (t.zeit or 0) - (t.vorher or 0), zeit   -- seither schon wieder angelassen
+    else t.zeit, t.vorher = zeit, 0 end
   elseif w.gs then w.gs.lz = zeit end
 end
 local function flugMerken(w, now, tele, an)
@@ -347,7 +350,7 @@ local function flugMerken(w, now, tele, an)
     if d.flU == nil or w.gezaehlt or seit == nil or seit > LUFT_S or now - w.tFort > 8 then w.fortDa = true if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
     elseif an then
       w.fortDa, w.zeit, w.wh, w.gezaehlt, w.tFlug0 = true, (w.zeit or 0) + (d.flT or 0) + seit, (w.wh or 0) + M.whNach((d.flW or 0) / 100, d.flT, seit), true, now
-      M.laufWeiter(w, d.flL or w.tu and w.zeit - seit or nil, d.flA ~= 0, seit)
+      M.laufWeiter(w, d.flL or w.tu and w.zeit - seit or nil, d.flA, seit)
     end
   end
   if not w.gezaehlt then return end
@@ -553,7 +556,7 @@ function M.lesen(w, now, dt)
   local kombi = frei and (w.tu and (eq.electric or eq.gas) or eq.gas and eq.electric) and true or false
   if w.tu then
     if nurTurbine and w.tu.dreht and not w.drehVor and w.gezaehlt then M.neu(w) end
-    if w.tu.dreht ~= w.drehVor and w.sg then w.sg.merk = true end   -- An- und Abstellen gleich sichern
+    if w.tu.dreht ~= w.drehVor and w.sg and w.sg.f then w.sg.merk = true end   -- An- und Abstellen gleich sichern
     w.drehVor = w.tu.dreht
     if kombi then w.tu.imFlug = true end           -- die Laufzeit beginnt hier nur mit dem neuen Flug von vorn
   end
@@ -585,13 +588,13 @@ function M.lesen(w, now, dt)
     if v and (turbo or treibt == "gas" and w.gs.lauf or hoehe and hoehe - (w.hStart or hoehe) > 15) then
       local z, tz, tg = (w.zeit or 0) - v.zeit, turbo and (w.tu.zeit or 0) - (w.tu.vorher or 0) or 0, turbo and w.tu.gezaehlt or nil
       local lz, fl = w.gs and w.gs.lz - v.lz, w.gs and w.gs.flug - v.flug
-      neuerFlug(w)
+      neuerFlug(w, v.zeit)                         -- der alte Eintrag endet, wo er am Boden stand
       w.zeit = z
       if w.tu then w.tu.zeit, w.tu.gezaehlt = tz, tg end
       if w.gs then w.gs.lz, w.gs.flug = lz, fl end
     end
     -- bis das feststeht, bleibt der Eintrag des vorigen Flugs stehen (fluege.lua)
-    w.vorstart = w.start ~= nil and w.gezaehlt and now - w.start.t < 30 or nil
+    w.vorstart = w.start ~= nil and w.gezaehlt and (hoehe ~= nil or now - w.start.t < 30) or nil
   end
   local motorzeit
   if w.sg then
@@ -611,7 +614,7 @@ function M.lesen(w, now, dt)
       if w.tu then w.tu.imFlug = w.sg.f ~= nil and (w.tu.imFlug or turbo) end   -- turbine.lua: weitere Läufe im selben Flug zählen dazu
       if fort and not w.fl then                    -- mit Flugliste setzt sie den Flug fort
         w.zeit, w.gezaehlt = fort, (d.sgT or 0) >= 30 or nil
-        if w.tu then M.laufWeiter(w, d.sgL, d.sgA == 1, fort - (d.sgT or 0)) w.tu.imFlug = true end
+        if w.tu then M.laufWeiter(w, d.sgL, d.sgA or 0, fort - (d.sgT or 0)) w.tu.imFlug = true end
       end
       -- wieder angelassen, aber noch nicht abgehoben: der Eintrag des vorigen Flugs bleibt stehen (fluege.lua)
       if w.tu then w.vorstart = w.sg.f == nil and w.gezaehlt and (w.vorstart or turbo or anE) or nil end
@@ -659,7 +662,11 @@ function M.lesen(w, now, dt)
     local f = treibt == "segler" and w.sg.f or treibt == "dlg" and w.dl.f or nil
     if treibt == "segler" or treibt == "dlg" then w.boden = f == nil or f.unten == true
     else w.boden = not (an or (w.tu and w.tu.dreht) or (hoehe and hoehe - (w.hStart or hoehe) > 15)) end
-    if an or not (w.tu and w.tu.dreht) then w.ruhe = w.boden end   -- am Boden, und kein Antrieb lief; die Turbine meldet sich eine Runde früher
+    -- Zwei Antriebe: am Boden steht es erst, wenn 10 s lang keiner lief und die Höhe gleich blieb. Ein tiefer Überflug ohne Gas ist keine Landung.
+    if kombi and (an or not (w.tu and w.tu.dreht)) then   -- die Turbine meldet sich eine Runde früher
+      if not w.boden or hoehe and math.abs(hoehe - (w.ruheH or -1e9)) > 1.5 then w.ruheT, w.ruheH = 0, hoehe else w.ruheT = (w.ruheT or 0) + min(dt, 1) end
+      w.ruhe = w.boden and w.ruheT >= 10
+    end
   end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)

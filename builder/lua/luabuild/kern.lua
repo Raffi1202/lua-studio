@@ -310,6 +310,13 @@ local function kennung(q)
   local a = hol("appId")
   return a > 0 and string.format("%d:%d:%d:%d", a, hol("physId"), hol("subId"), hol("band")) or nil
 end
+-- Merken, welcher Sensor im Feld sitzt; eine Vertretung wird nicht gemerkt
+local function merken(w, f)
+  local ken = w.cfg[f] and not w.ersatz[f] and kennung(w.cfg[f])
+  if not ken or w.idVor[f] == ken then return end
+  w.idVor[f] = ken
+  if w.ids[f] ~= ken then w.ids[f], w.dateiOffen = ken, true end
+end
 -- In Ethos gelöschter Sensor (Name «---», keine AppID): das Feld wird leer. Fehlt nur das Signal, bleibt es. Je Runde ein Feld.
 local function geloeschtPruefen(w)
   if w.suchJob then return end                     -- die Suche merkt sich erst am Schluss, was nur Vertretung ist
@@ -317,11 +324,7 @@ local function geloeschtPruefen(w)
   local f, c = GELOESCHT[w.iGel], w.cfg
   local q = c[f]
   if q == nil or type(q.name) ~= "function" then return end
-  local ken = kennung(q)
-  if ken and w.idVor[f] ~= ken and not w.ersatz[f] then                -- merken, welcher Sensor hier sitzt
-    w.idVor[f] = ken
-    if w.ids[f] ~= ken then w.ids[f], w.dateiOffen = ken, true end
-  end
+  merken(w, f)
   local okN, n = pcall(q.name, q)
   local okA, id = true, nil
   if type(q.appId) == "function" then okA, id = pcall(q.appId, q) end
@@ -546,6 +549,7 @@ function K.wecke(w)
       elseif w.meldung == nil then w.meldung = w.hinweis end
     end
     if w.fl then FLUG.lauf(w, w.zeitU) end
+    if w.nrNeu then w.nrNeu = nil dreckig(w) end
     geloeschtPruefen(w)
     if TEST and TEST.nach then TEST.nach(w, now) end
     if w.autoOffen and w.tele and w.suche == nil and now >= (w.tAuto or 0) then
@@ -601,6 +605,7 @@ function K.wecke(w)
   end
   if w.suche then                                  -- Sensorsuche in Schritten
     w.SUCHE = w.SUCHE or lade("suche.lua")
+    if w.suchJob == nil then for _, f in ipairs(GELOESCHT) do merken(w, f) end end   -- zuerst alle eigenen, sonst gilt ein eigener als Vertretung
     local ok, n = pcall(w.SUCHE, w)
     if ok and n == nil then return end
     local auto, turb, fehlt = w.suche ~= "menue", w.suche == "turb", w.suche == "fehlt"
@@ -923,7 +928,19 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
   local mit, lebt = nil, {}                      -- läuft schon ein Widget dieses Modells, ist sein Stand neuer als die Datei
   for x in pairs(ALLE) do if x.pfad then lebt[x.pfad] = true mit = mit or x ~= w and x.pfad == w.pfad and x or nil end end
   for p in pairs(STAND) do if not lebt[p] then STAND[p], EREIGNIS[p] = nil, nil end end
-  if mit then w.ids, w.ersatz = {}, {} for f, k in pairs(mit.ids) do w.ids[f] = k end end   -- eigene Kopie: jedes Widget darf andere Sensoren haben
+  -- jedes Widget darf andere Sensoren haben: eigener Satz unter der eigenen Nummer, alle Widgets schreiben alle Sätze
+  if mit then
+    local S, voll, nr = mit.saetze, {}, w.nr
+    for x in pairs(ALLE) do if x ~= w and x.pfad == w.pfad and x.nr then voll[x.nr] = true end end
+    if nr == nil or nr > F.WIDGETS or voll[nr] then nr = 1 while voll[nr] and nr < F.WIDGETS do nr = nr + 1 end end
+    w.nrNeu = nr ~= w.nr or nil
+    if neu or w.nrNeu or S[nr] == nil then
+      S[nr] = { ids = {}, ersatz = {} }
+      for f, k in pairs(mit.ids) do S[nr].ids[f] = k end
+    end
+    w.saetze, w.nr = S, nr
+  else w.nr = w.nr or 1 w.saetze[w.nr] = w.saetze[w.nr] or { ids = {}, ersatz = {} } end
+  w.ids, w.ersatz = w.saetze[w.nr].ids, w.saetze[w.nr].ersatz
   if mit then uebernehmen(w, stand(mit)) else STAND[w.pfad] = {} end
   einsteigen(w)
   for k, v in pairs(w.dauer) do w.gelesen[k], STAND[w.pfad][k] = v, v end

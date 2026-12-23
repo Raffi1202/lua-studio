@@ -246,6 +246,7 @@ return function(w)
       local s = { q = q, name = type(name) == "string" and string.lower(name) or "", roh = type(name) == "string" and name or "?",
         id = rufe(q, "appId"), teil = rufe(q, "subId"), phys = rufe(q, "physId"), einheit = rufe(q, "unit") }
       local wert = rufe(q, "value")
+      s.ken = w.kennung(q)
       s.wert = type(wert) == "number" and wert == wert and wert ~= 0
       s.key = schluessel(J, s)
       if s.key == "kraftstoff" then
@@ -289,7 +290,9 @@ return function(w)
     J.alle = alle
     -- Ist ein gemerkter Sensor zurück, den gerade ein anderer vertritt, werden alle Vertretungen neu verteilt
     local zurueck = false
-    for f in pairs(w.ersatz) do for _, s in ipairs(not zurueck and J.modus ~= "turb" and J.S or {}) do if w.kennung(s.q) == w.ids[f] then zurueck = true break end end end
+    local ist = {}
+    for _, s in ipairs(J.S) do if s.ken then ist[s.ken] = true end end
+    for f in pairs(J.modus ~= "turb" and w.ersatz or {}) do zurueck = zurueck or ist[w.ids[f]] == true end
     for f in pairs(zurueck and w.ersatz or {}) do c[f] = nil end
     for _, feld in ipairs(#J.S > 0 and alle or {}) do      -- ohne Sensorliste nichts leeren
       local q = c[feld]
@@ -309,8 +312,9 @@ return function(w)
     -- Zuerst dieselben Sensoren wie vor dem Löschen, über die gemerkte Kennung (kern.lua), auch von Hand gewählte
     for _, feld in ipairs(alle) do
       local ken = c[feld] == nil and not (w.leerF and w.leerF[feld]) and w.ids and w.ids[feld]
+      ken = ken and ist[ken] and ken
       for _, s in ipairs(ken and J.S or {}) do
-        if not s.vergeben and ken == w.kennung(s.q) then
+        if not s.vergeben and ken == s.ken then
           c[feld], s.vergeben, s.turb, J.n = s.q, true, feld:find("^t%u") ~= nil, J.n + 1
           if feld == "rssi" then J.auto = (J.auto or 0) | 1 elseif feld == "rssi2" then J.auto = (J.auto or 0) | 2 end
           break
