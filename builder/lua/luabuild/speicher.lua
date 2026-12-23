@@ -83,7 +83,7 @@ local function liesDatei(pfad)
   return table.concat(t)
 end
 
--- Rückgabe true, wenn schon etwas gespeichert war (sonst sucht das Lua die Sensoren selbst)
+-- Rückgabe true, wenn die Sensoren schon gesucht oder von Hand gesetzt sind (sonst sucht das Lua selbst)
 function M.lies(w)
   local c, da = { teiler = 1 }, false
   w.cfg, w.dauer, w.layout, w.rssiAuto = c, {}, "", 0
@@ -94,17 +94,19 @@ function M.lies(w)
       local q = {}
       for i = 1, n do q[i] = hol("q" .. i) end
       if hol("ende") == 4711 then
-        da = true
-        for i = 1, n do c[M.SENS[i]] = istQuelle(q[i]) and q[i] or nil end
+        for i = 1, n do
+          c[M.SENS[i]] = istQuelle(q[i]) and q[i] or nil
+          da = da or c[M.SENS[i]] ~= nil
+        end
       end
     end
   end
   w.pfad = M.pfad()
   local text = liesDatei(w.pfad) or liesDatei(w.pfad .. ".neu")
   if text then
-    da = true
     local Z = {}
     for k, v in text:gmatch("([%w_]+)=([^\r\n]*)") do Z[k] = v end
+    da = da or Z.such == "1"
     for _, f in ipairs(M.ZAHLEN) do
       local x = tonumber(Z[f[1]] or "")
       if x and x >= f[2] and x <= f[3] then c[f[1]] = math.floor(x) end
@@ -134,6 +136,7 @@ function M.text(w)
   local c, z = w.cfg, { "# Lua Builder: Einstellungen dieses Modells", "layout=" .. (w.layout or ""):gsub("[\r\n]", "") }
   for _, f in ipairs(M.ZAHLEN) do z[#z + 1] = f[1] .. "=" .. string.format("%d", math.floor(c[f[1]] or f[2])) end
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
+  z[#z + 1] = "such=" .. (w.autoOffen and "0" or "1")
   z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
   for k, x in pairs(w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end

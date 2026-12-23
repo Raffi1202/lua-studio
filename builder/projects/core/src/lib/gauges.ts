@@ -60,7 +60,7 @@ export function drawCells(g: GaugeInput & { readonly stacked?: boolean; readonly
   const { F, w, h, C, language } = g, n = Math.max(1, cells.length, slots), num = (u: number) => (language === 'de' ? u.toFixed(2).replace('.', ',') : u.toFixed(2))
   // Ohne Gesamtwert bleibt oben nur der Titel
   const total = g.has('total'), size = g.stacked ? Math.min(26, h * 0.2) : Math.min(34, Math.max(g.top + 4, Math.min(40, h * 0.24)) * 0.95), max = g.stacked || !g.top ? w - 24 : w * 0.36, big = fit(F, g.full, size, max)
-  const head = !total ? g.top + 2 : g.stacked ? g.top + big * 0.75 + 6 : Math.max(g.top + 4, big * 0.75 + 8)
+  const head = !total ? g.top + 2 : g.stacked ? g.top + big * 0.75 + 10 : Math.max(g.top + 4, big * 0.75 + 8)
   const out: DrawItem[] = total ? [textItem(F, w - 12, head - 4 - big * 0.355, g.full, size, C.text, 'end', max)] : []
   const y0 = head + 4, H = Math.max(8, h - y0 - 6), rows = n > 7 && H > 80 && (w - 24) / n < 30 ? 2 : 1, per = Math.ceil(n / rows), step = (w - 24) / per, rh = H / rows
   const s = fit(F, '4,44', 15, step - 2), text = g.has('values') && textWidth(F, '4,44', 0) <= step - 2 && rh > 34 ? s : 0, bw = Math.min(44, step * 0.62), bh = rh - (text ? text + 3 : 4)

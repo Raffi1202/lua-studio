@@ -38,4 +38,14 @@ gleich(lauf(650, 5), "ton1200 audio/de/verbraucht.wav 650.0", "Warnung 2 einmal"
 gleich(select(2, lauf(800, 13):gsub("ton2200", "")), 2, "Alarm wiederholt nach 10 s") gleich(w.meldung.c, 2, "Farbe Alarm")
 lauf(20, 2.6) gleich(w.D.usedMah.x, 20, "neuer Akku") lauf(20, 4) gleich(w.meldung, nil, "Alarm weg")
 gleich(lauf(450, 0.6), "", "kurze Spitze schweigt")
+
+-- Nach der Landung: Flugzeit bleibt stehen, meldet sich ohne Telemetrie aber nicht mehr. Ohne Modell zählt kein Flug.
+local tele = q(1)
+w = neu({ strom = q(20), uGes = q(0) }, { flightTime = { t = true, de = "Flugzeit" }, flights = {}, packVoltage = { u = "V", d = 1 } }, { flightTime = { warns = {}, alarm = stufe(40) }, packVoltage = { below = true, warns = {}, alarm = stufe(18) } })
+w.qTele, t = tele, 0
+local function flug(s) gesagt = {} for _ = 1, math.floor(s / 0.2 + 0.5) do t = t + 0.2 W.lesen(w, t, 0.2) A.alle(w, t, Z) end return #gesagt end
+flug(5) gleich(w.meldung, nil, "Akku nicht angesteckt: kein Alarm")
+w.cfg.uGes.x = 22 flug(45) gleich(w.meldung.t:sub(1, 8), "Flugzeit", "Alarm Flugzeit") gleich(w.D.flights.x, 1, "ein Flug")
+tele.x = 0 flug(5) local vor = w.D.flightTime.x gleich(flug(25), 0, "nach der Landung still") gleich(w.meldung, nil, "Leiste leer") gleich(w.D.flightTime.x, vor, "Flugzeit bleibt stehen")
+w = neu({ swMotor = q(0) }, { flights = {}, flightTime = { t = true } }) w.qTele = q(0) t = 0 flug(60) gleich(w.D.flights.x, 0, "ohne Modell kein Flug") gleich(w.D.flightTime.x, 0, "ohne Modell keine Zeit")
 print("gut")

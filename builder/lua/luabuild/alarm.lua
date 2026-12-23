@@ -106,8 +106,8 @@ function M.alle(w, now, zeichnen)
     local d, r = w.D[id], L.rules[id]
     local m = w.meld[id]
     if m == nil then m = { id = id, s = 0 } w.meld[id] = m end
-    local x = d.x
-    if id == "cellVoltage" then x = d.alarm end
+    local x = d.alarm
+    if x == nil then x = d.x elseif x == false then x = nil end
     if M.fuehre(m, r, x, now) then m.neu = true end
     if m.s > 0 then
       local schwer = m.s > #r.warns

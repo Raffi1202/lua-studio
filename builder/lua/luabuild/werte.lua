@@ -196,6 +196,7 @@ function M.lesen(w, now, dt)
     w.tTeleWeg = nil
   elseif w.tTeleWeg == nil then w.tTeleWeg = now end
   w.tele = tele
+  if tele then w.teleDa = true end
   local aus, da = w.aus, w.da
   -- Wert eines Sensorfelds; aus[k] = der Sensor hat schon gesendet und ist ausgefallen: dann gilt kein Ersatzwert
   local function s(k)
@@ -348,7 +349,7 @@ function M.lesen(w, now, dt)
   end
   local an
   if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 end
-  if an and w.anVor and dt <= 5 then
+  if an and w.anVor and dt <= 5 and w.teleDa then   -- ohne Modell zählt Knüppelbewegen nicht als Flug
     w.zeit = (w.zeit or 0) + dt
     if not w.gezaehlt and w.zeit >= 30 then
       w.gezaehlt = true
@@ -373,7 +374,12 @@ function M.lesen(w, now, dt)
   local D = w.D
   for _, id in ipairs({ "cellVoltage", "packVoltage" }) do if D[id] then D[id].liste = z end end
   for _, id in ipairs({ "cell2Voltage", "pack2Voltage" }) do if D[id] then D[id].liste = z2 end end
-  if D.cellVoltage then D.cellVoltage.alarm = zelleA end
+  -- Werte, mit denen der Alarm anders rechnet als die Anzeige (false = kein Wert)
+  if D.cellVoltage then D.cellVoltage.alarm = zelleA or false end
+  if D.packVoltage then D.packVoltage.alarm = uGes and uGes >= 1 and uGes or false end   -- Akku noch nicht angesteckt
+  if D.pack2Voltage then D.pack2Voltage.alarm = u2 and u2 >= 1 and u2 or false end
+  -- Flugzeit und Energie bleiben nach der Landung stehen; ohne Telemetrie meldet sich dann nichts mehr
+  for _, id in ipairs({ "flightTime", "energy" }) do if D[id] then D[id].alarm = tele and D[id].x or false end end
   -- Verlauf der Kurven: alle 3 s ein Punkt, 40 Punkte
   if now - (w.tVerlauf or -10) >= 3 then
     w.tVerlauf = now

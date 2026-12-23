@@ -110,6 +110,20 @@ local function nameVon(id)
   pcall(f.close, f)
   return ok2 and type(s) == "string" and s:match("^%-%- Lua Builder: ([^\r\n]+)") or id
 end
+local function uebernehmen(w, L)
+  w.L, w.D, w.meld, w.bilder, w.bildListe = L, {}, {}, {}, {}
+  for wid, v in pairs(L.values) do w.D[wid] = { m = {}, n = 0, summe = 0, regel = L.rules[wid], v = v } end
+  for _, id in ipairs(L.alarms) do if not (w.D[id] and L.rules[id]) then error("Alarm ohne Wert: " .. tostring(id), 0) end end
+  for _, s in ipairs(L.pages) do
+    for _, t in ipairs(s.tiles) do
+      if t.view == "curve" and w.D[t.value] then w.D[t.value].verlauf = {} end
+      if t.img then w.bildListe[#w.bildListe + 1] = t.img end
+    end
+  end
+  w.A = WERTE.ausruestung(w)
+  w.seite = min(w.seite or 1, #L.pages)
+  if #L.pages < 1 or not (L.screen and L.header and L.colors and L.colors.tile) then error("unvollständig", 0) end
+end
 local function laden(w)
   local l = dateien()
   local id = nil
@@ -120,22 +134,20 @@ local function laden(w)
     return
   end
   local ok, L = pcall(lade, "layouts/" .. id .. ".lua")
-  if not ok or type(L) ~= "table" or type(L.pages) ~= "table" then
+  local zuNeu = ok and type(L) == "table" and type(L.format) == "number" and L.format > 1
+  if ok and not zuNeu then
+    local ok2, e = pcall(uebernehmen, w, L)
+    if not ok2 then ok, L = false, e end
+  end
+  if not ok then
+    w.L, w.bildListe = nil, nil
     if w.leer ~= "kaputt" then print("Lua Builder: Fehler: Layout " .. id .. ": " .. tostring(L)) end
     w.leer = "kaputt"
     return
   end
-  if L.format ~= 1 then w.leer = "zuNeu" return end
-  w.L, w.leer, w.D, w.meld, w.bilder, w.bildListe = L, nil, {}, {}, {}, {}
-  for wid, v in pairs(L.values) do w.D[wid] = { m = {}, n = 0, summe = 0, regel = L.rules[wid], v = v } end
-  for _, s in ipairs(L.pages) do
-    for _, t in ipairs(s.tiles) do
-      if t.view == "curve" and w.D[t.value] then w.D[t.value].verlauf = {} end
-      if t.img then w.bildListe[#w.bildListe + 1] = t.img end
-    end
-  end
-  w.A = WERTE.ausruestung(w)
-  w.seite = min(w.seite or 1, #L.pages)
+  if zuNeu then w.leer = "zuNeu" return end
+  w.leer = nil
+  if w.layout == "" then w.layout, w.dateiOffen = id, true end   -- festhalten, damit ein zweites Layout diesem Modell nichts wegnimmt
 end
 
 -- ===== Bild: welche Kachel hat sich geändert? =====
@@ -413,7 +425,7 @@ end
 
 function K.menue(w)
   local F, liste = lade("speicher.lua"), {}
-  for i, id in ipairs(dateien()) do if i <= 30 then liste[i] = { id, nameVon(id) } end end
+  for i, id in ipairs(dateien()) do if i <= 100 then liste[i] = { id, nameVon(id) } end end
   lade("menue.lua")(w, F, liste, {
     fertig = function()
       if w.L then w.A = WERTE.ausruestung(w) end

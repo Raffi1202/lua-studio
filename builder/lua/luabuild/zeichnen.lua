@@ -356,7 +356,7 @@ local function zellen(P, F, g, liste, plaetze, gestapelt, aus)
   local size = gestapelt and min(26, h * 0.2) or min(34, max(g.top + 4, min(40, h * 0.24)) * 0.95)
   local mx = (gestapelt or g.top == 0) and w - 24 or w * 0.36
   local gross = fit(F, g.voll, size, mx)
-  local kopfH = not ganz and g.top + 2 or gestapelt and g.top + gross * 0.75 + 6 or max(g.top + 4, gross * 0.75 + 8)
+  local kopfH = not ganz and g.top + 2 or gestapelt and g.top + gross * 0.75 + 10 or max(g.top + 4, gross * 0.75 + 8)
   if ganz then text(P, F, w - 12, kopfH - 4 - gross * 0.355, g.voll, size, C.text, 2, mx) end
   local y0 = kopfH + 4
   local H = max(8, h - y0 - 6)
