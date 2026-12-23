@@ -79,12 +79,10 @@ export function drawBars(l: ScreenLayout, i: BarsInput): DrawItem[] {
   else if (now) { /* im Flug leer, solange nichts zu melden ist */ }
   else out.push({ t: 'rect', ...l.alarm, r: 4, fill: colors.tile }, { t: 'rect', ...l.alarm, w: 5, r: 2, fill: colors.alarm }, text(l.alarm, mid(l.alarm), de ? 'Alarmleiste' : 'Alarm bar', letters * 0.62, colors.label, 'middle'))
   if (l.phase) {
-    const b = l.phase, name = now?.phase ?? (i.phases?.[1] ?? i.phases?.[0])?.name ?? (de ? 'Thermik' : 'Thermal'), pad = (l.h < l.w * 0.5 ? 11 : 14) * l.scale
+    const b = l.phase, name = now?.phase ?? (i.phases?.[1] ?? i.phases?.[0])?.name ?? (de ? 'Thermik' : 'Thermal')
     const same = (x: string) => x.trim().toLowerCase(), back = i.phases?.find((x) => same(x.name) === same(name))?.color ?? colors.ok, ink = contrast(back, '#000000') >= contrast(back, '#ffffff') ? '#000000' : '#ffffff'
-    const size = Math.min((l.h < l.w * 0.5 ? 18.5 : 27) * l.scale * b.text, b.h * 0.8), small = Math.max(9, size * 0.5)
-    // Reicht die Breite nicht für beides, fällt das Wort «PHASE» weg
-    const both = name.length * 0.56 * size <= b.w - 2 * (2 * pad + 5 * 0.62 * small)
-    out.push({ t: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, r: 8 * l.scale, fill: back }, ...(both ? [text(b, b.x + pad, 'PHASE', small, ink, 'start')] : []), text(b, mid(b), name, fitted(name, size, room(b)), ink, 'middle', room(b)))
+    const size = Math.min((l.h < l.w * 0.5 ? 18.5 : 27) * l.scale * b.text, b.h * 0.8)
+    out.push({ t: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, r: 8 * l.scale, fill: back }, text(b, mid(b), name, fitted(name, size, room(b)), ink, 'middle', room(b)))
   }
   return out
 }
