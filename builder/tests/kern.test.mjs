@@ -255,3 +255,13 @@ test('Suche findet auch Themen, Bilder nur im Zwischenstand werden erkannt', () 
   let p = K.setTilePhoto(K.addPhoto(a.project, foto), a.pageId, a.tileId, 'f1'); assert.equal(K.savedOnlyPhotos(p), false)
   p = K.removeTile(K.saveState(p, 1), a.pageId, a.tileId); assert.equal(K.savedOnlyPhotos(p), true)
 })
+
+test('Alarm- und Flugphasenleiste: Breite, Lage, gemeinsame Zeile', () => {
+  let p = K.setScreen(K.newProject('x'), { phaseBar: true }); const l = (x) => K.screenLayout(K.screenOf(x)), voll = l(p)
+  assert.equal(K.setBarSpan(p, 'alarm', { x: 0, w: 24 }), p); assert.deepEqual([voll.alarm.x, voll.alarm.w, voll.alarm.h, voll.phase.h], [6, 788, 26, 48])
+  p = K.setBarSpan(p, 'phase', { x: 20, w: 12 }); assert.deepEqual(K.barSpan(p.screen, 'phase'), { x: 12, w: 12 }); assert.equal(l(p).area.h, voll.area.h)
+  p = K.setBarSpan(p, 'alarm', { x: 0, w: 12 }); const n = l(p); assert.equal(n.alarm.y, n.phase.y); assert.equal(n.alarm.h, n.phase.h); assert(n.area.h > voll.area.h); assert(n.alarm.x + n.alarm.w < n.phase.x)
+  assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))).project.screen, p.screen)
+  assert.equal(K.readScreen({ alarmSpan: { x: 20, w: 12 } }).alarmSpan, undefined); assert.equal(K.readScreen({ alarmSpan: { x: 0, w: 2 } }).alarmSpan, undefined)
+  assert.deepEqual(K.barSpan(K.setBarSpan(p, 'alarm', { x: 3, w: 1 }).screen, 'alarm'), { x: 3, w: 6 }); assert.equal(K.setBarSpan(p, 'alarm', { x: 0, w: 24 }).screen.alarmSpan, undefined)
+})

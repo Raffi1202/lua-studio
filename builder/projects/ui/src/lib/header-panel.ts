@@ -7,8 +7,8 @@ import { CARD_STYLES } from './styles'
 /** Kopfleiste belegen: vier Plätze, je Modellname, Uhrzeit, Seite oder ein Messwert als Zahl oder Balken */
 @Component({
   selector: 'lb-header-panel', imports: [TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [CARD_STYLES, `:host { display: block; background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); padding: 12px; margin-top: 12px; } h3 { border: 0; padding: 0; margin: 0 0 8px; } .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 14px; } .line label { display: flex; align-items: center; gap: 8px; } .line label span { width: 96px; } select { width: 210px; } .chip { padding: 7px 11px; font-size: 13px; }`],
-  template: `<h3>{{ 'LuaBuilder.Header.Title' | translate }}</h3>
+  styles: [CARD_STYLES, `:host { display: block; } .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: 14px; } .line label { display: flex; align-items: center; gap: 8px; } .line label span { width: 96px; } select { width: 210px; } .chip { padding: 7px 11px; font-size: 13px; }`],
+  template: `
     <div>@for (p of places; track p; let i = $index) { @let f = fields()[i];
       <div class="line"><label><span>{{ 'LuaBuilder.Header.' + p | translate }}</span><select (change)="choose(i, $any($event.target).value)">
         <option value="" [selected]="!f">{{ 'LuaBuilder.Header.None' | translate }}</option>

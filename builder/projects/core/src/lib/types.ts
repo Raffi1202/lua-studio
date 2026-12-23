@@ -95,7 +95,9 @@ export interface AlarmRule {
 }
 
 /** Fenster auf der Funke: Vollbild oder kompakt, und welche Leisten Platz bekommen */
-export interface Screen { readonly size: 'normal' | 'compact'; readonly alarmBar: boolean; readonly phaseBar: boolean }
+export interface Screen { readonly size: 'normal' | 'compact'; readonly alarmBar: boolean; readonly phaseBar: boolean; readonly alarmSpan?: Span; readonly phaseSpan?: Span }
+/** Lage einer Leiste in Rasterspalten; ohne Angabe über die ganze Breite */
+export interface Span { readonly x: number; readonly w: number }
 
 /** Farben des ganzen Luas, je #rrggbb */
 export interface Palette {

@@ -18,6 +18,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Fenster | Normal oder Kompakt, Alarmleiste und Flugphasenleiste wahlweise |
 | Farben | fertige Sätze oder jede Farbe frei |
 | Zwischenstände | bis 20 je Projekt, zurückholen |
+| Alarm- und Flugphasenleiste | ein/aus, Breite und Lage; nebeneinander in einer Zeile |
 | Simulation | laufende Beispielwerte, Alarme, Flugphasen, alle Displaygrössen |
 
 | Fotos und Ablage | |
