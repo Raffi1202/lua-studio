@@ -88,6 +88,7 @@ function M.lesen(w, now, dt, rpm, motorAus, choke, s, setze)
   for i = 1, 5 do
     local x = i <= zyl and s("cht" .. i) or nil
     setze("cylinder" .. i, x)
+    if x and (hi == nil or x > hi) then t.heiss = i end
     if x then hi, lo, hoch[i] = max(hi or x, x), min(lo or x, x), max(hoch[i] or x, x) end
     if i <= zyl then l[i] = x or false end
   end

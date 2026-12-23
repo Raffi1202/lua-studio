@@ -13,7 +13,14 @@ local WAV = { batteryPct = { "akku" }, battery2Pct = { "akku2" }, cellVoltage = 
   usedMah = { "verbraucht" }, bec = { "bec_tief", true }, rxBattery = { "bec_tief", true }, rxBattery2 = { "bec2_tief", true }, altitude = { "hoehe" },
   egt = { "egt_hoch", false }, fuelPct = { "kraftstoff" }, fuelMl = { "kraftstoff" }, ecuBattery = { "ecu_akku_tief", true },
   engineTime = { "laufzeit" }, flightTime = { "flugzeit" }, signalDb = { "empfang" }, signalPct = { "empfang" }, linkQuality = { "empfang" }, rxVfr = { "empfang" },
-  rssi24 = { "empfang_24" }, vfr24 = { "empfang_24" }, rssi900 = { "empfang_900" }, vfr900 = { "empfang_900" } }
+  rssi24 = { "empfang_24" }, vfr24 = { "empfang_24" }, rssi900 = { "empfang_900" }, vfr900 = { "empfang_900" },
+  cylinderDifference = { "zyl_ungleich", false } }
+-- Zylinder: eigene Datei je Zylinder für Warnung und Alarm; «Zylinder max» nennt den heissesten
+local function wav(w, id, schwer)
+  local i = id == "cylinderMax" and w.gs and w.gs.heiss or tonumber(id:match("^cylinder(%d)$"))
+  if i then return { "zyl" .. i .. (schwer and "_alarm" or "_heiss"), false } end
+  return WAV[id]
+end
 local EINHEIT = { V = "UNIT_VOLT", A = "UNIT_AMPERE", W = "UNIT_WATT", mAh = "UNIT_MILLIAMPERE_HOUR", ["%"] = "UNIT_PERCENT", ["°C"] = "UNIT_CELSIUS",
   m = "UNIT_METER", ml = "UNIT_MILLILITER", ["ml/min"] = "UNIT_MILLILITER_PER_MINUTE", ["m/s"] = "UNIT_METER_PER_SECOND", ["km/h"] = "UNIT_KILOMETER_PER_HOUR", dB = "UNIT_DB", dBm = "UNIT_DBM", ["U/min"] = "UNIT_RPM" }
 
@@ -88,7 +95,7 @@ local function melde(w, m, now)
   local s, schwer = schritt(r, m.s), m.s > #r.warns
   m.tAns, m.neu = now, false
   if not (s.sound or s.speech or s.vib) then return false end
-  local a = WAV[m.id]
+  local a = wav(w, m.id, schwer)
   local datei = a and (a[2] == nil or a[2] == (r.below == true)) and a[1] or nil
   if s.sound then ton(schwer) end
   if s.speech then

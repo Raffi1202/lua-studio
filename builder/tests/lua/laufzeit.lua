@@ -48,4 +48,11 @@ flug(5) gleich(w.meldung, nil, "Akku nicht angesteckt: kein Alarm")
 w.cfg.uGes.x = 22 flug(45) gleich(w.meldung.t:sub(1, 8), "Flugzeit", "Alarm Flugzeit") gleich(w.D.flights.x, 1, "ein Flug")
 tele.x = 0 flug(5) local vor = w.D.flightTime.x gleich(flug(25), 0, "nach der Landung still") gleich(w.meldung, nil, "Leiste leer") gleich(w.D.flightTime.x, vor, "Flugzeit bleibt stehen")
 w = neu({ swMotor = q(0) }, { flights = {}, flightTime = { t = true } }) w.qTele = q(0) t = 0 flug(60) gleich(w.D.flights.x, 0, "ohne Modell kein Flug") gleich(w.D.flightTime.x, 0, "ohne Modell keine Zeit")
+
+-- Zylinder: die Ansage nennt den heissesten Zylinder, Warnung und Alarm haben eigene Dateien
+w = neu({}, { cylinderMax = { u = "°C", de = "Zylinder max" } }, { cylinderMax = { warns = { stufe(200) }, alarm = stufe(230) } })
+w.gs, t = { heiss = 2 }, 0
+local function zyl(x, s) gesagt = {} for _ = 1, s * 5 do t = t + 0.2 w.D.cylinderMax.x = x A.alle(w, t, Z) end return table.concat(gesagt, " ") end
+gleich(zyl(210, 5), "ton1200 audio/de/zyl2_heiss.wav 210.0", "Warnung Zylinder 2") w.gs.heiss = 1
+gleich(zyl(235, 5), "ton2200 audio/de/zyl1_alarm.wav 235.0", "Alarm Zylinder 1")
 print("gut")

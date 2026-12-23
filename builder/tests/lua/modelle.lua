@@ -70,7 +70,7 @@ elseif fall == "gas" then
   an(sw, false) rpm.x, t1.x, t2.x = 5000, 140, 132
   H.lauf({ w }, 120, function(_, i) if i % 20 == 0 then imp.x = imp.x + 10 end end)          -- 1 ml/s = 60 ml/min
   nah(x("fuelUsed"), 120, 2, "verbraucht") nah(x("fuelMl"), 880, 2, "Rest") nah(x("fuelPct"), 88, 0.3, "Prozent") nah(x("fuelFlow"), 60, 3, "Fluss") nah(x("timeLeft"), 14.7, 1, "Restzeit min")
-  gleich(x("cylinderMax"), 140, "wärmster") gleich(x("cylinderDifference"), 8, "Unterschied") gleich(x("channelCurrentMax"), 2.5, "Kanalstrom") gleich(x("engineState"), 2, "läuft") nah(x("engineTime"), 120, 2, "Laufzeit") gleich(x("ignition"), 1, "Zündung") gleich(x("flights"), 1, "Flug")
+  gleich(x("cylinderMax"), 140, "wärmster") gleich(w.gs.heiss, 1, "Nummer des wärmsten") gleich(x("cylinderDifference"), 8, "Unterschied") gleich(x("channelCurrentMax"), 2.5, "Kanalstrom") gleich(x("engineState"), 2, "läuft") nah(x("engineTime"), 120, 2, "Laufzeit") gleich(x("ignition"), 1, "Zündung") gleich(x("flights"), 1, "Flug")
   -- Lücke, danach derselbe Flug; abstellen und neu starten: neuer Flug, der Tank zählt weiter
   weg(2) H.lauf({ w }, 5) gleich(x("flights"), 1, "Lücke ist kein neuer Flug") rpm.x = 0 an(sw, true) H.lauf({ w }, 15) gleich(x("timeLeft"), nil, "steht: keine Restzeit")
   rpm.x = 5000 an(sw, false) H.lauf({ w }, 40) gleich(x("flights"), 2, "zweiter Flug") nah(x("engineTime"), 40, 2, "von vorn") nah(x("fuelUsed"), 120, 3, "Tank zählt weiter")
