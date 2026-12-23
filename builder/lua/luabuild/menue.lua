@@ -34,25 +34,11 @@ return function(w, F, liste, a)
     a.layout(liste[v] and liste[v][1] or "")
   end)
   form.addButton(form.addLine(t("Sensoren suchen", "Find sensors")), nil, { text = t("Suchen", "Search"), press = a.suchen })
-  -- Xicoy und JetCat findet die Sensorsuche von Ethos nicht: hier anlegen, sie stehen danach im Modell. Geht auch ohne laufende ECU.
+  -- Xicoy und JetCat findet die Sensorsuche von Ethos nicht: das Lua legt sie selbst an (kern.lua). Hier steht nur, wie weit es ist.
   if w.tu then
-    form.addButton(form.addLine(t("Turbinen-Sensoren", "Turbine sensors")), nil, { text = t("Anlegen", "Create"), press = function()
-      local h, ja = w.tu.rahmen or w.TURB.hersteller(w), t("Anlegen", "Create")
-      local text = t("Die fehlenden Sensoren werden im Modell gespeichert. Danach das Menü schliessen.", "The missing sensors are stored in the model. Close the menu afterwards.")
-      if h == 1 or h == 2 then
-        local n = w.TURB.NAMEN[h]
-        return frage(t(n .. "-Sensoren anlegen?", "Create " .. n .. " sensors?"), text, ja, function() a.anlegen(3 - h) end)
-      end
-      local zu = { label = t("Abbrechen", "Cancel"), action = function() return true end }
-      if h == 3 or h == 4 then
-        zu.label = "OK"
-        pcall(form.openDialog, { title = w.TURB.NAMEN[h], message = t("Diese Sensoren findet Ethos selbst: Modell, Telemetrie, Sensoren suchen. Danach hier «Suchen».",
-          "Ethos finds these itself: Model, Telemetry, Discover sensors. Then «Search» here."), buttons = { zu } })
-        return
-      end
-      local function knopf(i) return { label = w.TURB.NAMEN[i], action = function() a.anlegen(3 - i) return true end } end
-      pcall(form.openDialog, { title = t("Welche Turbine?", "Which turbine?"), message = text, buttons = { knopf(1), knopf(2), zu } })
-    end })
+    local h, da = w.tu.rahmen or w.TURB.hersteller(w), next(w.tu.sensoren or {}) ~= nil or next(w.angelegt or {}) ~= nil
+    form.addStaticText(form.addLine(t("Turbinen-Sensoren", "Turbine sensors")), nil, (h == 3 or h == 4) and t("Ethos: Sensoren suchen", "Ethos: discover sensors")
+      or da and t("angelegt", "created") or t("automatisch, sobald die ECU sendet", "automatic once the ECU sends"))
   end
   form.addButton(form.addLine(t("Verbrauch, Flugzeit, Min/Max", "Used, flight time, min/max")), nil, { text = t("Auf 0", "To 0"), press = function()
     frage(t("Auf 0 setzen?", "Set to 0?"), t("Verbrauch, Flugzeit und Min/Max beginnen neu.", "Used capacity, flight time and min/max start over."), t("Auf 0", "To 0"), a.auf0)

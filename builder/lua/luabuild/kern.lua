@@ -288,6 +288,41 @@ local function geloeschtPruefen(w)
   end
 end
 
+-- Turbinen-Sensoren von selbst anlegen, ohne Frage: sobald die ECU sendet und 4 s lang keine neue Kennung dazukam. Ist Xicoy im
+-- Builder oder im Menü gewählt, auch ohne laufende ECU (JetCat sendet je nach Einstellung Standard-Sensoren, dort warten).
+local function turbineAnlegen(w, now)
+  local t = w.tu
+  if t == nil or w.anlegen or w.suche or t.dreht or not t.gescannt and t.rahmen then return end
+  if t.rahmen then
+    local n = 0
+    for _, e in pairs(t.diag) do if e[1] and e[5] >= 5 then n = n + 1 end end
+    if n ~= t.anN then t.anN, t.tAnN = n, now return end
+    if n <= (t.anFertig or 0) or now - t.tAnN < 4 then return end
+    t.anFertig = n
+  else
+    if t.anOhne then return end
+    t.tOhne = t.tOhne or now
+    if now - t.tOhne < 6 then return end           -- zuerst die vorhandenen suchen lassen
+    t.anOhne = true
+    if w.TURB.hersteller(w) ~= 2 then return end
+    for _, f in pairs(w.TURB.FELD) do if w.cfg[f] then return end end
+  end
+  w.anlegen, w.anJob, w.anMarke = "los", nil, 1
+end
+-- Zeigt das Layout einen Wert, für den noch kein Sensor zugewiesen ist, sucht das Lua von selbst: nach dem Laden eines Layouts und
+-- immer, wenn im Modell Sensoren dazugekommen sind. Belegte und im Menü geleerte Felder bleiben.
+local function fehlendeSuchen(w, now)
+  if not w.tele then w.tFehlt = nil return end
+  w.tFehlt = w.tFehlt or now + 6
+  if now < w.tFehlt or w.suche or w.anlegen then return end
+  w.tFehlt = now + 10
+  local leer = false
+  for _, d in pairs(w.D) do if d.x == nil then leer = true break end end
+  if not leer or not (system.getSources and CATEGORY_TELEMETRY_SENSOR) then return end
+  local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
+  local n = ok and type(l) == "table" and #l or 0
+  if n > 0 and (n ~= w.nSens or w.sensL ~= w.L) then w.nSens, w.sensL, w.suche = n, w.L, "fehlt" end
+end
 local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» und «Tank voll» gelten für alle desselben Modells
 function K.neu()
   Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
@@ -379,6 +414,8 @@ function K.wecke(w)
     end
     -- einmal je Modell: vorhandene Sensoren von Xicoy und JetCat suchen, damit sie die Werte der Rahmen bekommen
     if w.tu and w.tu.rahmen and not w.tu.gescannt and not w.anlegen then w.tu.gescannt, w.anlegen = true, "scan" end
+    turbineAnlegen(w, now)
+    if not w.autoOffen and not (w.tu and not w.turbDa) then fehlendeSuchen(w, now) end
     return
   end
   if (w.alt or w.dateiOffen) and now >= (w.tDatei or 0) then return speichern(w, now) end
@@ -399,7 +436,12 @@ function K.wecke(w)
     return
   end
   if w.anlegen and not w.tu then w.anlegen = nil end
-  if w.anlegen then
+  local dran = w.anlegen ~= nil                    -- zwei Widgets nie gleichzeitig, sonst entstehen Doppelte
+  for x in pairs(ALLE) do if x ~= w and x.pfad == w.pfad and x.anJob and x.anlegen == "los" then dran = false end end
+  if dran then                                     -- K.ANGELEGT (main.lua): Pfad -> { [AppID * 64 + Physical ID] = Sensor }
+    local A = K.ANGELEGT or {}
+    K.ANGELEGT, A[w.pfad] = A, A[w.pfad] or {}
+    w.angelegt = A[w.pfad]
     w.ANLEGEN = w.ANLEGEN or lade("anlegen.lua")
     local ok, t, n = pcall(w.ANLEGEN, w)
     if ok and t == nil then return end
@@ -409,7 +451,7 @@ function K.wecke(w)
       print("Lua Builder: Fehler beim Anlegen der Sensoren: " .. tostring(t))
       t = w.de and "Sensoren anlegen nicht möglich" or "Cannot create sensors"
     end
-    if t then
+    if t and (not ok or (n or 0) > 0) then           -- «schon da» oder «noch keine Werte» ist keine Meldung wert
       print("Lua Builder: " .. t)
       w.hinweis = { t = t, c = (ok and (n or 0) > 0) and w.L.colors.ok or w.L.colors.warn, bis = now + 8 }
     end
@@ -420,13 +462,14 @@ function K.wecke(w)
     w.SUCHE = w.SUCHE or lade("suche.lua")
     local ok, n = pcall(w.SUCHE, w)
     if ok and n == nil then return end
-    local auto, turb = w.suche ~= "menue", w.suche == "turb"
+    local auto, turb, fehlt = w.suche ~= "menue", w.suche == "turb", w.suche == "fehlt"
     w.suche, w.suchJob, w.SUCHE = nil, nil, nil
     collectgarbage()
     if ok then
       print("Lua Builder: Suche fertig, " .. tostring(n) .. " Sensoren neu zugewiesen")
       if n > 0 or not auto then dreckig(w) end
-      if turb and (n > 0 or w.nAuto >= 10) then w.turbDa = true dreckig(w)
+      if fehlt then
+      elseif turb and (n > 0 or w.nAuto >= 10) then w.turbDa = true dreckig(w)
       elseif auto and not turb and (n > 0 or w.nAuto >= 10) then
         w.autoOffen = false
         if w.tu then w.turbDa = true end
@@ -668,8 +711,7 @@ function K.menue(w)
       if w.L then w.A = WERTE.ausruestung(w) end
       dreckig(w)
     end,
-    suchen = function() w.suche, w.suchJob = "menue", nil end,
-    anlegen = function(marke) w.anlegen, w.anJob, w.anMarke = "los", nil, marke end,
+    suchen = function() w.suche, w.suchJob, w.leerF = "menue", nil, {} end,
     auf0 = function()
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad and x.L then
         x.dauer.mahNull = x.mahHoch and floor(x.mahHoch + 0.5) or 0
@@ -685,6 +727,8 @@ function K.menue(w)
     hand = function(f)
       local bit = (f == "rssi" or f == "vfr" or f == "rxvfr") and 1 or (f == "rssi2" or f == "vfr2") and 2 or 0
       w.autoOffen, w.rssiAuto = false, w.rssiAuto & ~bit
+      w.leerF = w.leerF or {}
+      w.leerF[f] = w.cfg[f] == nil or nil
     end,
   })
 end
@@ -701,7 +745,8 @@ function K.lies(w)
   if w.fl and (w.fl.offen or w.fl.neu) and vor ~= w.pfad then w.flRest = w.fl end   -- gesichert wird im wakeup
   if vor ~= w.pfad then
     w.fl, w.flHalt = nil, nil
-    w.tu, w.anlegen, w.anJob, w.hinweis = nil, nil, nil, nil
+    w.tu, w.anlegen, w.anJob, w.hinweis, w.suche, w.suchJob = nil, nil, nil, nil, nil, nil
+    w.nSens, w.sensL, w.tFehlt = nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     w.hStart, w.tTeleDa, w.boden, w.prozJetzt = nil, nil, nil, nil
     WERTE.neu(w)

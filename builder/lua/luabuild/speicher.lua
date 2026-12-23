@@ -88,7 +88,7 @@ end
 -- Rückgabe true, wenn die Sensoren schon gesucht oder von Hand gesetzt sind (sonst sucht das Lua selbst)
 function M.lies(w)
   local c, da = { teiler = 1 }, false
-  w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa = c, {}, "", 0, nil
+  w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa, w.leerF = c, {}, "", 0, nil, {}
   if storage and storage.read then
     local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
     local n = ANZAHL[hol("fmt") or 0]
@@ -117,6 +117,7 @@ function M.lies(w)
     c.gasInv = Z.gasInv == "1"
     w.layout = Z.layout or ""
     w.turbDa = Z.turb == "1" or nil
+    for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
     local a = tonumber(Z.auto or "")
     if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
     for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz" }) do
@@ -141,6 +142,10 @@ function M.text(w)
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
   z[#z + 1] = "such=" .. (w.autoOffen and "0" or "1")
   if w.turbDa then z[#z + 1] = "turb=1" end
+  local l = {}
+  for f in pairs(w.leerF or {}) do l[#l + 1] = f end
+  table.sort(l)
+  if #l > 0 then z[#z + 1] = "leer=" .. table.concat(l, ",") end
   z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
   for k, x in pairs(w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end

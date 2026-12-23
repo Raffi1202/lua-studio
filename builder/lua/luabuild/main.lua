@@ -9,6 +9,7 @@ local INFO = "Lua Builder: your own telemetry pages for FrSky radios with Ethos.
 -- Gestaltung und Bildern frei, ohne close-Ereignis. Mehrere Instanzen teilen sich denselben Kern.
 local LAGER = setmetatable({}, { __mode = "v" })
 local gemeldet = {}
+local ANGELEGT = {}   -- vom Lua angelegte Turbinen-Sensoren je Modell; bleibt, wenn der Kern verworfen wird (kern.lua)
 
 local function kern(w)
   local K = (type(w) == "table" and w.kern) or LAGER.k
@@ -16,7 +17,7 @@ local function kern(w)
     local f, e = loadfile("kern.lua")
     if not f then error(e, 0) end
     K = f()
-    K.VERSION, K.NAME, K.INFO = VERSION, NAME, INFO
+    K.VERSION, K.NAME, K.INFO, K.ANGELEGT = VERSION, NAME, INFO, ANGELEGT
     LAGER.k = K
   end
   if type(w) == "table" and w.kern == nil and w.cfg ~= nil then w.kern = K end

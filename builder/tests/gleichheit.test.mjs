@@ -89,3 +89,14 @@ test('Flüge der Funke: aufzeichnen, löschen, Verbrauch und Tank zurücksetzen'
   assert.equal(execFileSync(LUA, [fileURLToPath(new URL('./lua/fluege.lua', import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url))], { encoding: 'utf8' }).trim(), 'gut')
   assert.equal(execFileSync(LUA, [fileURLToPath(new URL('./lua/fluege2.lua', import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url))], { encoding: 'utf8' }).trim(), 'gut')
 })
+/** Layout mit diesen Werten als Text für die Funke */
+function funkeLayout(models, values, equipment = {}) {
+  let p = { ...K.newProject('T'), models, equipment }
+  for (const v of values) { const r = K.addPreset(p, p.pages[p.pages.length - 1].id, v); p = r.project ?? r }
+  return K.layoutLua(p)
+}
+const funke = (name, ...mehr) => execFileSync(LUA, [fileURLToPath(new URL(`./lua/${name}.lua`, import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url)), ...mehr], { encoding: 'utf8' }).trim()
+test('Turbinen-Sensoren entstehen von selbst, fehlende Sensoren werden laufend gesucht', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  const jet = (e) => funkeLayout(['jet'], ['turbineRpm', 'egt', 'fuelPct', 'ecuBattery', 'turbineState'], e)
+  assert.equal(funke('anlegen', jet({}), funkeLayout(['electric'], ['rpm', 'current', 'packVoltage']), jet({ turbine: 'maker:2' }), jet({ turbine: 'maker:1' })), 'gut')
+})

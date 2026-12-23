@@ -79,6 +79,26 @@ local REGELN = {
   { feld = "lq", teile = { "link q", "rqly", "lq" }, ohne = {} },
 }
 
+-- Welche Felder braucht ein Wert? Für die Suche nach fehlenden Sensoren (modus «fehlt»): nur Felder von Werten, die das Layout
+-- zeigt und die gerade keinen Wert haben. Was schon läuft, ändert sich dadurch nie.
+local BRAUCHT = { batteryPct = "proz uGes zellen", cellVoltage = "zellen uGes", cellDifference = "zellen", packVoltage = "uGes zellen",
+  battery2Pct = "zellen2", cell2Voltage = "zellen2", pack2Voltage = "zellen2", current = "strom", power = "uGes zellen strom", energy = "uGes zellen strom",
+  usedMah = "mah", usedPct = "mah", rpm = "rpm", escTemp = "temp", altitude = "hoehe", vario = "vario", speed = "speed", signalDb = "rssi rssi2",
+  signalPct = "vfr vfr2 rxvfr lq", linkQuality = "lq vfr vfr2 rxvfr", rssi24 = "rssi", rssi900 = "rssi2", vfr24 = "vfr", vfr900 = "vfr2", rxVfr = "rxvfr",
+  bec = "bec", rxBattery = "bec", rxBattery2 = "bec2", activeReceiver = "rxNr",
+  turbineRpm = "tRpm", shaftRpm = "tWelle", egt = "tEgt", fuelPct = "tProz tMl", fuelMl = "tMl tProz", fuelFlow = "tFluss", pump = "tPumpe",
+  thrust = "tSchub", ecuBattery = "tEcu", ecuCurrent = "tStrom", turbineState = "tStatus tRpm" }
+local function gesperrte(w, modus)                   -- Feld -> true: diese Suche fasst es nicht an
+  local z = {}
+  if modus ~= "menue" then for f in pairs(w.leerF or {}) do z[f] = true end end
+  if modus ~= "fehlt" then return z end
+  local ja = {}
+  for id, d in pairs(w.D) do
+    if d.x == nil then for f in (BRAUCHT[id] or ""):gmatch("%w+") do ja[f] = true end end
+  end
+  return setmetatable({}, { __index = function(_, f) return z[f] or not ja[f] end })
+end
+
 local function rufe(q, f)
   if type(q[f]) ~= "function" then return nil end
   local okf, v = pcall(q[f], q)
@@ -117,7 +137,7 @@ end
 
 -- Start: Sensorliste holen, kennung.lua laden und indizieren (eine Liste von Einträgen je Bereich)
 local function start(w)
-  local J = { schritt = "lesen", i = 0, S = {}, nach = {}, n = 0, regel = 0, modus = w.suche }
+  local J = { schritt = "lesen", i = 0, S = {}, nach = {}, n = 0, regel = 0, modus = w.suche, sperre = gesperrte(w, w.suche) }
   w.suchHinweis = {}
   if system.getSources and CATEGORY_TELEMETRY_SENSOR then
     local ok, liste = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
@@ -161,12 +181,12 @@ local function vfrErlaubt(w, J, c, feld)
   if bit == 1 then rs = c.rssi else rs = c.rssi2 end
   if rs == nil then return true end
   if (J.auto or 0) & bit ~= 0 then return true end
-  if J.modus == "auto" then return false end
+  if J.modus == "auto" or J.modus == "fehlt" then return false end
   return (w.rssiAuto or 0) & bit ~= 0
 end
 
 local function setze(J, c, feld, s, w)
-  if c[feld] ~= nil or s.vergeben then return false end
+  if c[feld] ~= nil or s.vergeben or J.sperre[feld] then return false end
   if w and not vfrErlaubt(w, J, c, feld) then return false end
   c[feld] = s.q
   s.vergeben = true
@@ -249,6 +269,8 @@ return function(w)
     local function kenn(id, teil, phys, name)
       return tostring(id) .. ":" .. tostring(teil) .. ":" .. tostring(phys) .. ":" .. tostring(name)
     end
+    -- eben vom Lua angelegt: steht erst nach dem Neuladen des Modells in der Liste
+    local function eigen(q) for _, x in pairs(w.angelegt or {}) do if x == q then return rufe(q, "name") ~= "---" end end return false end
     local da = {}
     for _, s in ipairs(J.S) do
       local k = kenn(s.id, s.teil, s.phys, s.roh)
@@ -266,7 +288,7 @@ return function(w)
           -- derselbe Sensor, nur ein neues Objekt: Höchst-/Tiefstwerte bleiben (kern.lua vergleicht mit w.qAlt)
           if w.qAlt and w.qAlt[feld] == q then w.qAlt[feld] = s.q end
           c[feld], s.vergeben = s.q, true
-        else
+        elseif J.modus ~= "fehlt" and not eigen(q) then
           c[feld] = nil
         end
       end
@@ -296,7 +318,7 @@ return function(w)
       end
       for _, feld in ipairs(TFOLGE) do
         for _, nur in ipairs({ true, false }) do                         -- zuerst die Turbinen-ID, dann die übrigen
-          for _, key in ipairs(c[feld] == nil and TRANG[feld] or {}) do
+          for _, key in ipairs(c[feld] == nil and not J.sperre[feld] and TRANG[feld] or {}) do
             local beste, anz = nil, 0
             for _, s in ipairs(J.nach[key] or {}) do
               if not s.turb and darf(s, key) and not (nur and s.phys ~= PHYS_TURBINE) and not (key == "kraftstoff_proz" and s.ml) then
@@ -313,7 +335,7 @@ return function(w)
         end
       end
       for _, r in ipairs(TNAMEN) do                                      -- ohne Kennung: nach dem Namen
-        for _, s in ipairs(c[r[1]] == nil and J.S or {}) do
+        for _, s in ipairs(c[r[1]] == nil and not J.sperre[r[1]] and J.S or {}) do
           if not s.key and not s.vergeben and hat(s.name, r[2]) and not hat(s.name, { "flow", "rx" }) then
             c[r[1]], s.vergeben, J.n = s.q, true, J.n + 1
             break
@@ -323,7 +345,7 @@ return function(w)
     end
     if J.modus == "turb" then w.suchJob = nil return J.n end             -- nur die Turbine kam dazu: der Rest bleibt
     for _, feld in ipairs(FOLGE) do
-      if c[feld] == nil then
+      if c[feld] == nil and not J.sperre[feld] then
         for _, key in ipairs(RANG[feld]) do
           local beste, anz = nil, 0
           local physZ = feld == "zellen2" and c.zellen and rufe(c.zellen, "physId") or nil
@@ -360,7 +382,7 @@ return function(w)
   if nr <= 2 * #REGELN then
     local r = REGELN[nr <= #REGELN and nr or nr - #REGELN]
     local nachName = nr <= #REGELN
-    local fertig = c[r.feld] ~= nil or (not nachName and r.einheit == nil)
+    local fertig = c[r.feld] ~= nil or J.sperre[r.feld] or (not nachName and r.einheit == nil)
     if not fertig then
       local bis = math.min(#J.S, J.pos + JE_REGEL)
       for k = J.pos + 1, bis do

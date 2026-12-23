@@ -249,7 +249,14 @@ function M.lesen(w, now, dt, s, setze)
   end
   for k, feld in pairs(FELD) do
     local x, da = hol(t.R[1], k)
-    if not da then x = imBereich(k, s(feld)) end
+    if not da then
+      x = imBereich(k, s(feld))
+      -- selbst angelegter Sensor, in den noch kein Rahmen geschrieben wurde: seine 0 ist kein Messwert
+      if x == 0 then
+        local a = rufe(c[feld], "appId")
+        if type(a) == "number" and (a >= 0x4400 and a <= 0x4406 or a >= 0x5000 and a <= 0x53FF) then x = nil end
+      end
+    end
     v[k] = x
   end
   local f = max(1, c.rpmMal or 1)

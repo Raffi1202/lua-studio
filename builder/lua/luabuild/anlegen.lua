@@ -1,7 +1,9 @@
 -- Lua Builder: Turbinen-Sensoren anlegen, übernommen aus Jet 0.13. Ethos legt die AppIDs von Xicoy (0x4400–0x4406) und JetCat
 -- (0x5000–0x53FF) beim Suchen nicht an, weil sie nicht in FrSkys S.Port-Liste stehen. Sendet die ECU, wird angelegt, was
 -- wirklich ankommt (w.tu.diag, mit echter Physical ID) und im Modell noch fehlt. Sendet sie nicht, der ganze Satz der gewählten Marke
--- (w.anMarke: 1 Xicoy, 2 JetCat) auf 0x1B. Die Werte schreibt turbine.lua danach selbst hinein.
+-- (w.anMarke: 1 Xicoy, 2 JetCat) auf 0x1B. Die Werte schreibt turbine.lua danach selbst hinein. Gestartet wird von selbst (kern.lua).
+-- w.angelegt: was in diesem Modell schon angelegt ist, für alle Widgets gemeinsam. Die Sensorliste von Ethos zeigt es erst nach
+-- dem Neuladen des Modells, ohne dieses Verzeichnis entstünden Doppelte.
 -- w.anlegen: "scan" = nur vorhandene Sensoren suchen, "los" = anlegen. Läuft in Schritten über mehrere wakeup-Aufrufe.
 -- Rückgabe: nil = läuft noch, sonst Text (oder false) und Zahl der angelegten Sensoren.
 local JE_LESEN, JE_AUFRUF = 20, 3
@@ -131,9 +133,17 @@ return function(w)
     return nil
   end
   if J.liste == nil then
-    for k, q in pairs(w.tu.sensoren or {}) do      -- eben erst angelegte stehen noch nicht in der Liste
-      if J.da[k] == nil and rufe(q, "name") ~= nil and rufe(q, "name") ~= "---" then J.da[k], J.sensoren[k], J.hat[k // 64] = true, q, true end
+    for _, l in ipairs({ w.tu.sensoren or {}, w.angelegt or {} }) do      -- eben erst angelegte stehen noch nicht in der Liste
+      for k, q in pairs(l) do
+        local n = rufe(q, "name")
+        if J.da[k] == nil and n ~= nil and n ~= "---" and rufe(q, "appId") == k // 64 then
+          J.da[k], J.sensoren[k], J.hat[k // 64] = true, q, true
+          local d = XICOY[k // 64] or (k // 64 >= 0x5000 and k // 64 <= 0x50FF and JETCAT[k // 64 % 0x100]) or nil
+          if d and d[5] and (J.neu[d[5]] == nil or k % 64 == 0x1B) then J.neu[d[5]] = { q = q, a = k // 64 } end
+        end
+      end
     end
+    zuordnen(w, J.neu)                             -- hat ein anderes Widget sie angelegt, gelten sie auch hier
     w.tu.sensoren = J.sensoren
     if w.anlegen == "scan" then return false end
     local gesehen
@@ -162,6 +172,7 @@ return function(w)
       pcall(x.minimum, x, -1000000000)             -- Grenzen weit, die Vorgabe 10'000 schnitt die Drehzahl ab
       pcall(x.maximum, x, 1000000000)
       w.tu.sensoren[s.k] = x
+      if w.angelegt then w.angelegt[s.k] = x end
       J.n = J.n + 1
       if s.feld and (J.neu[s.feld] == nil or s.p == 0x1B) then J.neu[s.feld] = { q = x, a = s.a } end
     end
