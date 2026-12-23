@@ -3,7 +3,7 @@ import type { DrawItem } from './draw'
 
 /*
  * Ethos kennt sieben feste Schriftgrössen. Die Vorschau rechnet mit deren gemessenen Massen, darum stehen dieselben
- * Texte in derselben Grösse da wie auf der Funke. Dieselben Regeln stehen in lua/bild.lua.
+ * Texte in derselben Grösse da wie auf der Funke. Dieselben Regeln stehen in lua/luabuild/zeichnen.lua.
  */
 export interface FontLevel { readonly h: number; readonly cap: number; readonly base: number; readonly w: readonly number[]; /** Schriftgrösse, die gleich hohe Grossbuchstaben ergibt */ readonly em: number }
 export type FontSet = readonly FontLevel[]
@@ -17,7 +17,9 @@ const AT = new Map([...FONT_CHARS].map((c, i) => [c, i]))
 const SWAP: Readonly<Record<string, string>> = { '–': '-', '—': '-', '−': '-', '…': '..', '·': ' ', '’': "'", '‘': "'", '“': '"', '”': '"', '„': '"', '«': '"', '»': '"', 'ê': 'e', 'á': 'a', 'â': 'a', 'í': 'i', 'î': 'i', 'ó': 'o', 'ô': 'o', 'ú': 'u', 'û': 'u', 'ñ': 'n' }
 /** Text, wie ihn die Funke zeigen kann */
 export function plain(text: string): string { return [...text].map((c) => (AT.has(c) ? c : SWAP[c] ?? (/\s/.test(c) ? ' ' : '?'))).join('') }
-export function textWidth(F: FontSet, text: string, level: number): number { let n = 0; for (const c of plain(text)) n += F[level].w[AT.get(c)!]; return n }
+/** Das Leerzeichen ist in allen Schriften von Ethos 5 Pixel breit: ab der drittgrössten kommt es doppelt, sonst klebt die Einheit an der Zahl */
+const airy = (text: string, level: number) => (level >= 4 ? text.replace(/ /g, '  ') : text)
+export function textWidth(F: FontSet, text: string, level: number): number { let n = 0; for (const c of airy(plain(text), level)) n += F[level].w[AT.get(c)!]; return n }
 /** Grösste Schrift, die nicht höher als verlangt ist und in die Breite passt; sonst die kleinste */
 export function levelFor(F: FontSet, text: string, size: number, width = Infinity): number {
   let i = 0; for (let k = 1; k < F.length; k++) if (F[k].cap <= size * CAP * 1.06 + 0.4) i = k
@@ -38,7 +40,7 @@ export function clip(F: FontSet, text: string, level: number, width: number): st
 /** Text mit der Mitte der Grossbuchstaben bei y */
 export function textItem(F: FontSet, x: number, y: number, text: string, size: number, fill: string, anchor: 'start' | 'middle' | 'end', max: number): DrawItem {
   const font = levelFor(F, text, size, max), t = clip(F, text, font, max)
-  return { t: 'text', x, y: y + F[font].cap / 2, text: t, size: F[font].em, fill, anchor, max, font, width: textWidth(F, t, font), ...(t === plain(text) ? {} : { cut: true as const }) }
+  return { t: 'text', x, y: y + F[font].cap / 2, text: airy(t, font), size: F[font].em, fill, anchor, max, font, width: textWidth(F, t, font), ...(t === plain(text) ? {} : { cut: true as const }) }
 }
 /** Wird es auf dieser Fläche zu eng? Texte sind gekürzt, stehen über den Rand hinaus oder liegen aufeinander. */
 export function crowded(items: readonly DrawItem[], w: number, h: number): boolean {

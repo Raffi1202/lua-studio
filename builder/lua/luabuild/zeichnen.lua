@@ -46,6 +46,9 @@ local MASSE = {
 }
 local CAP = 0.711
 -- F: n Stufen; F.f Schrift, F.cap, F.base, F.em; F.b(text, stufe) Breite in Pixeln
+-- Das Leerzeichen ist in allen Schriften von Ethos 5 Pixel breit: ab der drittgrössten kommt es doppelt, sonst klebt die Einheit
+-- an der Zahl («7850U/min»)
+local function luft(t, i) if i >= 5 then return (t:gsub(" ", "  ")) end return t end
 function Z.schriften()
   local kand = { FONT_XXS, FONT_XS, FONT_S, FONT_STD, FONT_L, FONT_XL, FONT_XXL }
   local h = {}
@@ -68,7 +71,7 @@ function Z.schriften()
   end
   function F.b(text, i)
     lcd.font(kand[i])
-    local b = lcd.getTextSize(text)
+    local b = lcd.getTextSize(luft(text, i))
     return b
   end
   return F
@@ -95,7 +98,7 @@ end
 local function text(P, F, x, y, t, size, farbe, seite, breite)
   local i = stufe(F, t, size, breite)
   t = clip(F, t, i, breite)
-  P.text(x, y + F.cap[i] / 2, t, i, farbe, seite, F.b(t, i))
+  P.text(x, y + F.cap[i] / 2, luft(t, i), i, farbe, seite, F.b(t, i))
 end
 
 -- ===== Aufteilung des Fensters =====

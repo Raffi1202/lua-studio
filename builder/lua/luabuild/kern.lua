@@ -43,7 +43,10 @@ local function stift(F, ox, oy, bilder)
     local a, e = math.deg(von) + 90, math.deg(bis) + 90
     local cx, cy, ri, ra = r(ox + x), r(oy + y), r(rad - breite / 2), r(rad + breite / 2)
     if a < 360 then L[#L + 1] = { 4, cx, cy, ri, ra, farbe(c), a, min(e, 360) } end
-    if e > 360 then L[#L + 1] = { 4, cx, cy, ri, ra, farbe(c), max(a - 360, 0), e - 360 } end
+    if e > 360 then
+      L[#L + 1] = { 4, cx, cy, ri, ra, farbe(c), max(a - 360, 0), e - 360 }
+      if a < 360 then L[#L + 1] = { 1, cx - 1, cy - ra + 1, 2, ra - ri, farbe(c) } end   -- feine Naht oben schliessen
+    end
   end
   function P.linie(p, c)
     local q = { 5, farbe(c) }
