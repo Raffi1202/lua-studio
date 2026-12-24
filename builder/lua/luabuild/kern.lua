@@ -16,6 +16,7 @@ local TEST = nil  -- TESTHAKEN: der Simulator-Ablauf ersetzt genau diese Zeile
 local DT = 0.2          -- s: Werte lesen
 local ZEIT_BILD = 0.012 -- s: so lange darf ein wakeup an Kacheln rechnen, der Rest folgt im nächsten
 local SLOP = 14         -- Pixel: ab hier gilt eine Bewegung als Wisch
+local RAND, RUTSCH = 14, 40   -- Pixel: so weit neben einem Knopf zählt der Finger noch; so weit darf er dabei rutschen
 
 local function lade(datei)
   local f, e = loadfile(datei)
@@ -758,6 +759,24 @@ local function elemente(w)
   end
   return r
 end
+-- Was liegt unter dem Finger? Genau getroffen geht vor, sonst der nächste Knopf bis RAND Pixel daneben.
+-- Zweiter Wert: der Finger ist auf einem Knopf oder in der Fluglisten-Kachel, dort öffnet sich nie das Menü von Ethos.
+local function treffer(w, E, x, y)
+  for _, e in ipairs(E) do
+    if x >= e.x and x <= e.x + e.w and y >= e.y and y <= e.y + e.h then return e, true end
+  end
+  local best, weit
+  for _, e in ipairs(E) do
+    local d = max(e.x - x, x - e.x - e.w, e.y - y, y - e.y - e.h)
+    if d <= RAND and (weit == nil or d < weit) then best, weit = e, d end
+  end
+  if best then return best, true end
+  for _, t in ipairs(w.L.pages[w.seite].tiles) do
+    local kx, ky, kb, kh = Z.box(w.l, t)
+    if t.cols and x >= kx and x <= kx + kb and y >= ky and y <= ky + kh then return nil, true end
+  end
+  return nil, false
+end
 local function rollen(w, k)
   local n = w.fl and #w.fl.liste or 0
   local g = w.D.flights and w.D.flights.lage
@@ -808,33 +827,30 @@ function K.ereignis(w, kat, wert, x, y)
     local t = w.touch
     if wert == TOUCH_START then
       w.touch = { x = x, y = y, unten = y }
+      w.touch.e, w.touch.knopf = treffer(w, E, x, y)
       if w.zeiger then zeige(w, nil) end
+      return false
+    elseif TOUCH_LONG and wert == TOUCH_LONG and t and t.knopf then
+      w.touch = nil                                -- lange gedrückt: danach meldet Ethos das Loslassen nicht mehr, darum hier auslösen
+      if t.e and not t.rollt then tun(w, t.e) end
+      return true
     elseif wert == TOUCH_MOVE and t and not t.mein and not t.ethos then
       local dx, dy = x - t.x, y - t.y
-      for _, e in ipairs(E) do                     -- senkrecht über die Liste ziehen: rollen
-        if e.liste and not t.rollt and abs(dy) > SLOP and abs(dy) > abs(dx) and t.x >= e.x and t.x <= e.x + e.w and t.y >= e.y and t.y <= e.y + e.h then t.rollt = e.h end
-      end
+      if t.e and t.e.liste and not t.rollt and abs(dy) > SLOP and abs(dy) > abs(dx) then t.rollt = t.e.h end   -- senkrecht über die Liste ziehen: rollen
       if t.rollt then
         local k = floor((t.unten - y) / t.rollt)
         if k ~= 0 then rollen(w, k) t.unten = t.unten - k * t.rollt end
         return true
       end
-      t.weg = t.weg or abs(dx) > SLOP or abs(dy) > SLOP
-    elseif wert == TOUCH_END and t then
-      if t.rollt then w.touch = nil return true end
-      if not (t.weg or t.mein or t.ethos) then
-        for _, e in ipairs(E) do
-          if x >= e.x and x <= e.x + e.w and y >= e.y and y <= e.y + e.h then
-            w.touch = nil
-            tun(w, e)
-            return true
-          end
-        end
-        for _, t in ipairs(w.L.pages[w.seite].tiles) do   -- daneben getippt, z. B. in die leere Liste: nicht das Menü von Ethos öffnen
-          local kx, ky, kb, kh = Z.box(w.l, t)
-          if t.cols and x >= kx and x <= kx + kb and y >= ky and y <= ky + kh then w.touch = nil return true end
-        end
+      if t.e then                                  -- der Finger darf auf dem Knopf rutschen
+        if abs(dx) <= RUTSCH and abs(dy) <= RUTSCH then return true end
+        t.e = nil
       end
+      if t.knopf and abs(dx) > RUTSCH then t.knopf = nil end   -- weit zur Seite: ein Wisch, wie neben dem Knopf
+    elseif wert == TOUCH_END and t and t.knopf and not (t.mein or t.ethos) then
+      w.touch = nil
+      if t.e and not t.rollt then tun(w, t.e) end
+      return true                                  -- sonst öffnet Ethos sein Menü «Widget konfigurieren»
     end
   end
   if n < 2 then return false end
@@ -865,7 +881,6 @@ function K.ereignis(w, kat, wert, x, y)
   end
   if kat ~= EVT_TOUCH or type(x) ~= "number" or type(y) ~= "number" then return false end
   local t = w.touch
-  if wert == TOUCH_START then w.touch = { x = x, y = y, unten = y } return false end
   if wert == TOUCH_MOVE and t then
     local dx, dy = x - t.x, y - t.y
     if not t.mein and not t.ethos and abs(dx) > SLOP and abs(dx) > abs(dy) then

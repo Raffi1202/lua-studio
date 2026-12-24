@@ -207,6 +207,15 @@ elseif fall == "boden" then                        -- schwankende Werte am Boden
 elseif fall == "tippen" then                       -- leere Flugliste: Tippen öffnet nicht das Menü von Ethos
   H.liste = { vfr } w = H.start() H.lauf({ w }, 5) for s = 1, #w.L.pages do w.seite = s for _, t in ipairs(w.L.pages[s].tiles) do if t.cols then H.lauf({ w }, 1)
     local bx, by, bb, bh = dofile(ordner .. "/zeichnen.lua").box(w.l, t) for _, p in ipairs({ { bx + bb / 2, by + bh / 2 }, { bx + bb - 20, by + bh - 12 } }) do H.K.ereignis(w, EVT_TOUCH, TOUCH_START, p[1], p[2]) gleich(H.K.ereignis(w, EVT_TOUCH, TOUCH_END, p[1], p[2]), true, "verbraucht") end return io.write("gut\n") end end end error("keine Liste")
+elseif fall == "finger" then                      -- rutschen, knapp daneben, lange drücken: der Knopf zählt, das Menü von Ethos bleibt zu
+  TOUCH_LONG = 13 H.liste = { vfr } w = H.start() H.lauf({ w }, 5)
+  local Z, t = dofile(ordner .. "/zeichnen.lua"), nil for _, k in ipairs(w.L.pages[1].tiles) do if k.reset then t = k end end
+  local bx, by, bb, bh = Z.box(w.l, t) local mx, my = bx + bb / 2, by + bh / 2
+  local function finger(was, dx, dy, soll, zu, x0) local n = H.dialoge x0 = x0 or mx
+    H.K.ereignis(w, EVT_TOUCH, TOUCH_START, x0, my) if dx then H.K.ereignis(w, EVT_TOUCH, TOUCH_MOVE, x0 + dx, my + dy) end
+    gleich(H.K.ereignis(w, EVT_TOUCH, zu or TOUCH_END, x0 + (dx or 0), my + (dy or 0)), soll ~= nil, was .. ": verbraucht") gleich(H.dialoge - n, soll or 0, was .. ": Rückfragen") end
+  finger("tippen", nil, nil, 1) finger("rutschen", 25, 4, 1) finger("lange drücken", nil, nil, 1, TOUCH_LONG) finger("knapp daneben", nil, nil, 1, nil, bx + bb + 8)
+  finger("nach unten weg", 5, 90, 0) finger("weiter Wisch", -200, 4, nil) finger("weit daneben", nil, nil, nil, nil, bx + bb + 60)
 elseif fall == "neusuche" then                     -- in Ethos alle Sensoren gelöscht und dieselben neu gesucht
   H.liste = { vfr } w = H.start() H.lauf({ w }, 20) gleich(x("signalPct"), 98, "vorher")
   local neu = H.q("VFR", 0xF010, 1, UNIT_PERCENT, 97)
