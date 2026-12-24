@@ -20,7 +20,7 @@ local BITS, HOECHSTENS = 27, 42
 M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf", "swAufz" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
 M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
-  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 }, { "kopfT", 1, 30 }, { "uhr", 0, 32 } }
+  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 }, { "kopfT", 1, 30 }, { "uhr", 0, 32 }, { "uhrZ", 0, 32 } }
 
 local function istQuelle(v)
   local t = type(v)
@@ -146,7 +146,7 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
     c.kopf = c.kopf or quelleAus(Z.q_kopf or "")     -- berechneter Sensor ohne Kennung
     local a = tonumber(Z.auto or "")
     if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
-    for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "flL", "flA", "sgL", "sgA", "azU", "azR", "azC", "azT", "azZ" }) do
+    for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "flL", "flA", "reH", "sgL", "sgA", "azU", "azR", "azC", "azT", "azZ" }) do
       local x = tonumber(Z["d_" .. k] or "")
       if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
     end

@@ -63,6 +63,14 @@ elseif fall == "esegler" then                      -- dasselbe ohne Schalter: je
   nah(x("releaseHeight") or -1, 60, 3, "Ausklinkhöhe des zweiten Starts")
   an(false) lauf(0.3) strom.x = 30 flug(20, 200) nah(x("altitudeMax"), 150, 1, "steht") nah(x("engineTime"), 30, 0.7, "Motorzeit steht") nah(x("releaseHeight") or -1, 60, 3, "Ausklinkhöhe steht")
   strom.x = 0 an(true) lauf(1) nah(x("altitudeMax"), 260, 1, "neu") nah(x("engineTime"), 0, 0.2, "Motorzeit neu")
+  -- «Auf 0» beginnt auch Höhe und Motorzeit neu
+  strom.x = 30 lauf(10) strom.x = 0 flug(60, -260) lauf(20) local z = H.menue(w)("Verbrauch, Flugzeit, Min/Max") z.knopf.press() for _, b in ipairs(H.dialog.buttons) do if b.label == "Auf 0" then b.action() end end
+  lauf(1) gleich(x("altitudeMax"), nil, "Auf 0: Höhe") nah(x("engineTime"), 0, 0.2, "Auf 0: Motorzeit")
+  -- Neustart am Boden zwischen zwei Starts derselben Aufzeichnung
+  start(2000) flug(60, -100) lauf(90) w = nil H.aus() w = H.start(c, true) lauf(10) nah(x("altitudeMax") or -1, 100, 1, "Höhe nach dem Neustart") nah(x("engineTime"), 20, 1, "Motorzeit nach dem Neustart")
+  strom.x = 30 flug(10, 60) strom.x = 0 lauf(1) nah(x("altitudeMax"), 100, 1, "weiterer Start") flug(20, -60) lauf(20)
+  -- im Flug zugewiesen: die Motorzeit läuft weiter
+  c.swAufz = nil w = nil H.aus() w = H.start(c, true) lauf(200) start(2400) an(true) H.menue(w)("Aufzeichnung bei").setze(sw) lauf(1) nah(x("engineTime"), 20, 0.5, "zugewiesen") nah(x("altitudeMax"), 100, 1, "zugewiesen: Höhe")
 elseif fall == "gasliste" then                     -- Kraftstoff in der Flugliste steht nach «Aus»
   local rpm, imp = H.q("RPM", 0x0500, 4, UNIT_RPM, 0), H.q("Impulse", 0x5102, 5, 0, 0)
   H.liste = { rpm, imp }
@@ -95,8 +103,10 @@ elseif fall == "uhr" then
   lauf(5) w = nil H.aus() w = H.start() lauf(1) gleich(x("stopwatch"), -5, "nach dem Neustart") gleich(w.cfg.uhrN, "Rahmen", "Name gemerkt")
   -- ein Timer davor gelöscht oder dazugekommen: der Name zählt; ist er selbst gelöscht, zeigt sie nichts und das Menü sagt es
   H.uhren({ "Neu", 7 }, { "Rahmen", 33 }) lauf(0.3) gleich(x("stopwatch"), 33, "verschoben") gleich(H.menue(w)("Stoppuhr").hole(), 2, "im Menü verschoben")
+  H.uhren({ "Neu", 7 }, { "Wettbewerb", 34 }) lauf(0.3) gleich(x("stopwatch"), 34, "umbenannt") gleich(w.cfg.uhrN, "Wettbewerb", "neuer Name") lauf(5)
+  H.uhren({ "Neu", 7 }, { "Rahmen", 33 }) lauf(0.3) gleich(w.cfg.uhrN, "Rahmen", "zurück")
   H.uhren({ "Neu", 7 }) lauf(0.3) gleich(x("stopwatch"), nil, "Timer gelöscht") z = H.menue(w)("Stoppuhr") gleich(z.wahl[#z.wahl][1], "Rahmen (fehlt)", "im Menü") gleich(z.hole(), z.wahl[#z.wahl][2], "gewählt")
-  z.setze(z.wahl[#z.wahl][2]) gleich(w.cfg.uhr, 1, "bleibt") z.setze(0) lauf(0.3) gleich(w.cfg.uhrN, nil, "abgewählt")
+  z.setze(z.wahl[#z.wahl][2]) gleich(w.cfg.uhr, 2, "bleibt") z.setze(0) lauf(0.3) gleich(w.cfg.uhrN, nil, "abgewählt")
 elseif fall == "uhrliste" then                     -- Stoppuhr als Spalte der Flugliste: Stand am Ende des Flugs
   H.liste = { strom, mah, uGes } H.uhren({ "Rahmen", 100 })
   w = H.start({ strom = strom, mah = mah, uGes = uGes, uhr = 1 }, true) strom.x = 20 lauf(40) H.timer[1].x = 60 lauf(2) strom.x = 0 lauf(2) H.timer[1].x = 10 lauf(20)

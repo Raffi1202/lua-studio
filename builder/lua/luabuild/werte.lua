@@ -162,15 +162,27 @@ function M.timer(nr, was)
   local ok2, x = pcall(t[was or "value"], t)
   return ok2 and x or nil
 end
--- Welcher Timer die Stoppuhr ist: Nummer und Name. Wird davor einer gelöscht, rücken die Nummern nach, dann gilt der Name; nil = keiner oder gelöscht
-function M.timerNr(c)
-  local nr, n = c.uhr or 0, c.uhrN
+-- Welcher Timer die Stoppuhr ist: Nummer, Name und wie viele es gab. Wird davor einer gelöscht, rücken die Nummern nach, dann gilt der Name.
+-- Gleich viele und der Name fehlt: umbenannt. nil = keiner gewählt oder gelöscht.
+function M.timerNr(w)
+  local c = w.cfg
+  local nr, n, zahl = c.uhr or 0, c.uhrN, 0
   if nr < 1 then return nil end
-  if n == nil or M.timer(nr, "name") == n then return nr end
+  local da = M.timer(nr, "name")
+  if n ~= nil and da == n then return nr end
+  local tief, hoch                                 -- der nächste mit diesem Namen, zuerst davor
   for i = 1, 32 do
     local x = M.timer(i, "name")
-    if x == nil then return nil elseif x == n then return i end
+    if x == nil then break end
+    zahl = i
+    if n ~= nil and x == n then if i <= nr then tief = i else hoch = hoch or i end end
   end
+  local neu = tief or hoch or (n == nil or zahl == c.uhrZ) and da and nr or nil
+  if neu and (neu ~= nr or zahl == c.uhrZ and (da ~= "" and da or nil) ~= n) then
+    local x = M.timer(neu, "name")
+    c.uhr, c.uhrN, c.uhrZ, w.dateiOffen = neu, x ~= "" and x or nil, zahl, true
+  end
+  return neu
 end
 function M.telemetrie(w)
   local q = w.qTele
@@ -184,7 +196,7 @@ end
 -- Alles neu: Min/Max/Ø, Verlauf, Flugzeit, Akku-Rechnung (neuer Akku oder Knopf «Auf 0»)
 function M.neu(w)
   for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.verlauf = {}, 0, 0, nil, d.verlauf and {} or nil end
-  w.mahVor = nil
+  w.mahVor, w.flugW = nil, nil
   w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, nil, 0, nil, 0, nil
   w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start, w.geflogen = (w.neuS or 0) + 1, nil, nil, nil, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
@@ -291,17 +303,18 @@ function M.anpassen(w)
 end
 
 local STILL = { cellVoltage = 0.5, cell2Voltage = 0.5, packVoltage = 0.5, pack2Voltage = 0.5, bec = 0.5, rxBattery = 0.5, rxBattery2 = 0.5, ecuBattery = 0.5 }
--- Werte eines ganzen Flugs: ohne laufende Aufzeichnung steht hier der letzte Flug
-local FLUG = { engineTime = 0, altitudeMax = false, releaseHeight = false, thermalGain = false, thermalTime = false, phaseTime = false }
+-- Werte eines ganzen Flugs: mit «Aus» bleibt stehen, was zuletzt da stand (w.flugW, unabhängig vom Layout)
+M.FLUG = { engineTime = true, altitudeMax = true, releaseHeight = true, thermalGain = true, thermalTime = true, phaseTime = true }
 local function setze(w, id, x)
   local d = w.D[id]
-  if d == nil then return end                      -- dieses Layout zeigt den Wert nicht
-  if w.rec == false then                           -- Aufzeichnung per Schalter ist aus: Min, Max, Ø und der letzte Wert bleiben stehen
-    if FLUG[id] ~= nil then x = d.l or FLUG[id] or nil end
-    d.x = x
-    return
+  if M.FLUG[id] then
+    local h = w.flugW or {}
+    w.flugW = h
+    if w.rec ~= false then h[id] = x else x = h[id] or id == "engineTime" and x and 0 or nil end
   end
+  if d == nil then return end                      -- dieses Layout zeigt den Wert nicht
   d.x = x
+  if w.rec == false then return end                -- Aufzeichnung per Schalter ist aus: Min, Max, Ø und der letzte Wert bleiben stehen
   if x == nil or (STILL[id] and x <= STILL[id]) then return end
   d.l = x                                          -- letzter Wert, für die Flugliste
   local m = d.m
@@ -361,6 +374,7 @@ function M.laufStand(w)
   elseif w.gs then return w.gs.lz or 0, w.gs.lauf and 1 or 0 end
 end
 function M.laufWeiter(w, zeit, a, s)
+  if w.rec and w.sg then w.sg.hR = w.dauer.reH end   -- höchste Höhe der laufenden Aufzeichnung
   if zeit == nil then return end
   local alt, laeuft, t = zeit, a ~= 0, w.tu
   if laeuft then zeit = zeit + s end
@@ -374,11 +388,15 @@ function M.laufWeiter(w, zeit, a, s)
 end
 local function flugMerken(w, now, tele, an)
   local d = w.dauer
+  if not w.fortDa and w.rec == false then          -- mit dem Schalter auf «Aus» gestartet: der alte Flug ist zu Ende, auch ohne Modell
+    w.fortDa = true
+    if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
+  end
   if not w.fortDa and tele then                    -- läuft der Motor beim ersten Telemetriewert schon, ist es derselbe Flug
     w.tFort = w.tFort or now
     local u = d.flU and sekunden()
     local seit = u and (u - d.flU) % 1000000
-    if d.flU == nil or w.rec == false or w.gezaehlt or seit == nil or seit > LUFT_S or now - w.tFort > 8 then w.fortDa = true if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
+    if d.flU == nil or w.gezaehlt or seit == nil or seit > LUFT_S or now - w.tFort > 8 then w.fortDa = true if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
     elseif an then
       w.fortDa, w.geflogen, w.zeit, w.wh, w.gezaehlt, w.tFlug0 = true, true, (w.zeit or 0) + (d.flT or 0) + seit, (w.wh or 0) + M.whNach((d.flW or 0) / 100, d.flT, seit), true, now
       M.laufWeiter(w, d.flL or w.tu and w.zeit - seit or nil, d.flA, seit)
@@ -401,6 +419,7 @@ local function aufzeichnung(w)
   if not w.L.equipment.dlg then r = aktiv(w.cfg.swAufz) end
   local vor = w.rec
   w.rec = r
+  if r ~= nil and vor == nil and w.sg then w.sg.motR = w.sg.letzt and w.sg.letzt.mot or 0 end   -- im Flug zugewiesen: die Motorzeit läuft weiter
   if r and vor == false then                       -- eingeschaltet: neuer Flug mit demselben Akku
     gleicherAkku(w)
     if w.sg then w.SEGL.beginnt(w) end
@@ -779,7 +798,7 @@ function M.lesen(w, now, dt)
   setze(w, "activeReceiver", s("rxNr")) setze(w, "radioVoltage", zahl(w.qSender))
   local su = w.D.stopwatch
   if su then                                       -- läuft auch ohne Modell; in die Flugliste kommt der Stand, solange geflogen wird
-    su.x = M.timer(M.timerNr(c))
+    su.x = M.timer(M.timerNr(w))
     if an and tele and su.x then su.l = su.x end
   end
   -- Einzelwerte der Zellenanzeige; der Alarm auf die Zelle nimmt zelleA

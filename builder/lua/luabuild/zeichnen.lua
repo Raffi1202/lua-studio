@@ -844,7 +844,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     local oben = titel > 0 and grund + 6 or 10
     local hoch = max(4, h - 16 - s - oben)
     text(P, F, w / 2, h - 8 - s / 2, gross, will, farbe, 1, w - 22)
-    cb = min(cb, max(6, hoch * 0.6))
+    cb = min(cb, max(3, hoch * 0.6))
     P.rect(w / 2 - cb / 2, oben, cb, hoch, 3, C.track)
     if teil > 0 then P.rect(w / 2 - cb / 2, oben + hoch * (1 - teil), cb, hoch * teil, 3, farbe) end
   elseif niedrig then

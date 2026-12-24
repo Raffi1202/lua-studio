@@ -59,6 +59,7 @@ return function(w, F, liste, a)
   -- Aufzeichnung per Schalter: nur, wo das Layout etwas davon zeigt oder schon einer gewählt ist. Der Wurfgleiter hat eigene Schalter für Start und Landung.
   local D0, zeit = w.D or {}, w.fl ~= nil
   for _, s in ipairs(w.L and w.L.pages or {}) do for _, x in ipairs(s.tiles) do if x.stats then zeit = true end end end
+  for id in pairs(w.FLUG) do if D0[id] then zeit = true end end
   if w.L and not w.L.equipment.dlg and (zeit or D0.flightTime or D0.flights or c.swAufz) then
     form.addSourceField(form.addLine(t("Aufzeichnung bei", "Record at")), nil, function() return c.swAufz end, function(v) c.swAufz = F.istQuelle(v) and v or nil a.fertig() end)
   end
@@ -69,11 +70,12 @@ return function(w, F, liste, a)
       if n then l[#l + 1] = { type(n) == "string" and n ~= "" and n or "Timer " .. i, i } end
     end
     local FEHLT = 99                               -- der gewählte Timer ist in Ethos gelöscht
-    if (c.uhr or 0) > 0 and not w.timerNr(c) then l[#l + 1] = { (c.uhrN or "Timer " .. c.uhr) .. t(" (fehlt)", " (missing)"), FEHLT } end
-    form.addChoiceField(form.addLine(t("Stoppuhr", "Stopwatch")), nil, l, function() return (c.uhr or 0) > 0 and (w.timerNr(c) or FEHLT) or 0 end, function(v)
+    if (c.uhr or 0) > 0 and not w.timerNr(w) then l[#l + 1] = { (c.uhrN or "Timer " .. c.uhr) .. t(" (fehlt)", " (missing)"), FEHLT } end
+    form.addChoiceField(form.addLine(t("Stoppuhr", "Stopwatch")), nil, l, function() return (c.uhr or 0) > 0 and (w.timerNr(w) or FEHLT) or 0 end, function(v)
       if v == FEHLT then return end
       local n = v > 0 and w.timer(v, "name")
-      c.uhr, c.uhrN = v, type(n) == "string" and n ~= "" and n or nil
+      c.uhr, c.uhrN, c.uhrZ = v, type(n) == "string" and n ~= "" and n or nil, 0
+      while w.timer(c.uhrZ + 1, "name") and c.uhrZ < 32 do c.uhrZ = c.uhrZ + 1 end
       a.fertig()
     end)
   end

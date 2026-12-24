@@ -172,7 +172,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const mid = (3 + end) / 2, size = (end - 3) / 0.711, lv = fit(F, big, size, w * 0.55), nw = wide(F, big, lv)
     out.push(textItem(F, 14, mid, name, label, C.label, 'start', w - 34 - nw), textItem(F, w - 12, mid, big, size, color, 'end', w * 0.55))
   } else if (tower) {
-    const want = Math.min(36, Math.max(tiny, h * 0.16)), s = cap(fit(F, big, want, w - 22)), top = label ? base + 6 : 10, tall = Math.max(4, h - 16 - s - top), cb1 = Math.min(cb, Math.max(6, tall * 0.6)) // nie breiter als hoch
+    const want = Math.min(36, Math.max(tiny, h * 0.16)), s = cap(fit(F, big, want, w - 22)), top = label ? base + 6 : 10, tall = Math.max(4, h - 16 - s - top), cb1 = Math.min(cb, Math.max(3, tall * 0.6)) // nie breiter als hoch
     out.push(textItem(F, w / 2, h - 8 - s / 2, big, want, color, 'middle', w - 22), { t: 'rect', x: w / 2 - cb1 / 2, y: top, w: cb1, h: tall, r: 3, fill: C.track })
     if (part > 0) out.push({ t: 'rect', x: w / 2 - cb1 / 2, y: top + tall * (1 - part), w: cb1, h: tall * part, r: 3, fill: color })
   } else if (low) {

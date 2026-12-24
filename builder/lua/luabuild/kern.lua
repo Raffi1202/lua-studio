@@ -459,7 +459,7 @@ end
 function K.neu()
   Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
   local w = { cfg = { teiler = 1 }, dauer = {}, layout = "", rssiAuto = 0, D = {}, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {},
-    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, kennung = kennung, laufStand = function(w) return WERTE.laufStand(w) end, timer = function(...) return WERTE.timer(...) end, timerNr = function(c) return WERTE.timerNr(c) end, laufWeiter = function(...) WERTE.laufWeiter(...) end, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
+    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, kennung = kennung, laufStand = function(w) return WERTE.laufStand(w) end, timer = function(...) return WERTE.timer(...) end, FLUG = WERTE.FLUG, timerNr = function(w) return WERTE.timerNr(w) end, laufWeiter = function(...) WERTE.laufWeiter(...) end, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
   local function quelle(kat, m)
     if kat == nil or m == nil then return nil end
     local ok, q = pcall(system.getSource, { category = kat, member = m })
@@ -899,6 +899,7 @@ function K.menue(w)
         if x.mahHoch then x.dauer.mahNull = floor(x.mahHoch + 0.5) end   -- ohne eigenen Sensor gilt der Nullpunkt der anderen
         WERTE.neu(x)
         WERTE.ankerMit(x)
+        if x.rec ~= nil and x.sg then x.SEGL.beginnt(x) end
         if x.dl then WERTE.zurueck(x, "starts") end
         dreckig(x)
       end end

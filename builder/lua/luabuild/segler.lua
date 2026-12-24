@@ -17,7 +17,8 @@ function M.neu() return { ring = {}, thT = 0, thU = 0 } end
 -- zählen alle Starts zum selben Flug. motR: Motorzeit seit dem Einschalten.
 function M.beginnt(w)
   local t, d = w.sg, w.dauer
-  t.f, t.letzt, t.th, t.kand, t.thT, t.thU, t.vor, t.vorM, t.motR, t.boden = nil, nil, nil, nil, 0, 0, nil, nil, 0, true
+  t.f, t.letzt, t.th, t.kand, t.thT, t.thU, t.vor, t.vorM, t.motR, t.hR, t.boden = nil, nil, nil, nil, 0, 0, nil, nil, 0, nil, true
+  if d.reH then d.reH, w.dateiOffen = nil, true end
   if (d.ak or 0) > 0 or d.sgU then d.ak, d.sgT, d.sgU, d.sgH, d.sgM, d.sgL, d.sgA, w.dateiOffen = 0, nil, nil, nil, nil, nil, nil, true end
 end
 
@@ -38,6 +39,7 @@ function M.sichern(w, now, zeit)
   local f = t.f
   if f == nil or w.rec == false or not w.L.equipment.glider then return end
   t.tSich, t.merk = now, nil
+  if w.rec then d.reH = max(0, floor(f.hmax)) end
   if ok and type(u) == "number" then
     d.sgT, d.sgU, d.sgH, d.sgM, w.dateiOffen = floor(zeit), floor(u) % 1000000, max(0, floor(f.hmax)), floor(f.mot), true
     if w.tu then d.sgL, d.sgA = floor(w.tu.zeit or 0), not w.tu.dreht and 0 or w.tu.gezaehlt and 2 or 1 end
@@ -106,6 +108,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
     elseif (w.dauer.ak or 0) > 0 then w.dauer.ak, w.dateiOffen = 0, true end
     local l = w.rec and t.letzt                    -- weiterer Start in derselben Aufzeichnung: höchste Höhe und Phasen laufen weiter
     if l then f.hmax, f.ph = max(f.hmax, l.hmax), l.ph end
+    if w.rec and t.hR then f.hmax = max(f.hmax, t.hR) end
     t.f, t.letzt, t.th, t.kand, t.thT, t.tSich = f, f, nil, nil, 0, now - (laeuft and MOTOR_S or SICHERN_S) + 10
     t.kVor, t.mVor = kupplung, motor
     t.neu = not f.mitten                           -- nach einem Neustart im Flug beginnt nichts neu
@@ -144,6 +147,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
       if f.ruhig >= RUHIG_S then
         ende = f.zeitB
         t.f, t.bewegt = nil, nil
+        if w.rec then w.dauer.reH = max(0, floor(f.hmax)) end
         w.dauer.ak, w.dateiOffen = 0, true
         w.dauer.sgT, w.dauer.sgU, w.dauer.sgH, w.dauer.sgM, w.dauer.sgL, w.dauer.sgA = nil, nil, nil, nil, nil, nil
         if t.th then t.th.an = false end
@@ -163,7 +167,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
     t.mittel = n > 0 and s / n or nil
   end
   local l = t.letzt                                -- nach der Landung bleiben die Werte bis zum nächsten Flug stehen
-  setze("altitudeMax", l and l.hmax) setze("releaseHeight", l and l.ak) setze("climbAverage", w.tele and t.mittel or nil)
+  setze("altitudeMax", l and l.hmax or w.rec and t.hR or nil) setze("releaseHeight", l and l.ak) setze("climbAverage", w.tele and t.mittel or nil)
   setze("thermalGain", t.th and t.th.gew) setze("thermalTime", t.th and t.th.dauer)
   setze("phaseTime", l and l.phase and l.ph[l.phase] or nil)
   local neu = t.neu
