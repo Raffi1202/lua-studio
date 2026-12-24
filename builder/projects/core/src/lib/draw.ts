@@ -87,7 +87,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const big = textWidth(F, full, 0) > (tower ? w - 22 : (w - 34 - side) * (i.view === 'curve' && label ? 0.5 : 1)) ? number : full
   const slim = i.view === 'cells' && !!label && textWidth(F, name, 0) > w * 0.62 - 26 // schmal: Wert unter dem Titel
   // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte und nur so viel, dass der Titel lesbar bleibt
-  const head = label || 14, valueSize = fit(F, big, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 40 - (label ? textWidth(F, name, 0) : 0)))), room0 = i.view === 'curve' ? w - 32 - wide(F, big, valueSize) : i.view === 'cells' && !slim ? w * 0.62 - 26 : w - 24 - side
+  // Flacher Knopf rechts neben der Zahl: in schmalen Kacheln gibt er so viel Platz ab, dass die Zahl ganz daneben passt
+  const pushW = i.view === 'button' ? Math.max(18, Math.min(w * 0.42, 110, w - 34 - Math.max(textWidth(F, big, 0), textWidth(F, formatValue(v, rangeOf(v, i.models)[1], i.language), 0)))) : 0
+  const head = label || 14, valueSize = fit(F, big, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 40 - (label ? textWidth(F, name, 0) : 0)))), room0 = i.view === 'curve' ? w - 32 - wide(F, big, valueSize) : i.view === 'cells' && !slim ? w * 0.62 - 26 : i.view === 'button' && h < 78 && has('value') ? w - 34 - pushW : w - 24 - side
   const cap = (size: number) => size * 0.711, base = label + (low ? 2 : 6)
   const title = (anchor: 'start' | 'middle'): DrawItem => textItem(F, anchor === 'start' ? 14 : w / 2, base - cap(label) / 2, name, label, C.label, anchor, room0)
 
@@ -133,10 +135,10 @@ export function drawTile(i: DrawInput): DrawItem[] {
       out.push({ t: 'rect', x: 8, y, w: w - 16, h: bh, r: 6, fill: C.track }, textItem(F, w / 2, y + bh / 2, ONLY_TEXT[resetOf(v.id) ?? 'mah'][i.language], Math.min(30, bh * 0.5), C.text, 'middle', w - 22))
       return out
     }
-    const tall = h >= 78, bw = tall ? w - 26 : Math.min(w * 0.42, 110), bh = tall ? Math.max(20, Math.min(40, h * 0.3)) : h - 14, bx = w - 12 - bw, by = tall ? h - bh - 8 : 7
+    const tall = h >= 78, bw = tall ? w - 26 : pushW, bh = tall ? Math.max(20, Math.min(40, h * 0.3)) : h - 14, bx = w - 12 - bw, by = tall ? h - bh - 8 : 7
     const act = RESET_TEXT[resetOf(v.id) ?? 'mah'][i.language], top = label ? base + 4 : 3, room = (tall ? by : h) - top - 4
     out.push(textItem(F, tall ? w - 12 : 14, top + room / 2, big, Math.min(room * 0.86, 64), color, tall ? 'end' : 'start', tall ? w - 34 : bx - 22))
-    out.push({ t: 'rect', x: bx, y: by, w: bw, h: bh, r: 6, fill: C.track }, textItem(F, bx + bw / 2, by + bh / 2, act, Math.min(24, bh * 0.6), C.text, 'middle', bw - 12))
+    out.push({ t: 'rect', x: bx, y: by, w: bw, h: bh, r: 6, fill: C.track }, textItem(F, bx + bw / 2, by + bh / 2, act, Math.min(24, bh * 0.6), C.text, 'middle', bw - (tall ? 12 : 6)))
     return out
   }
   if (i.view === 'status') {

@@ -432,8 +432,14 @@ local function zylinder(P, F, g, liste, aus)
     if wide(F, texte[i], will) > schritt - 6 then mit = false end
   end
   local size = 0
-  if not mit then for i = 1, n do texte[i] = texte[i]:gsub(" °C", "°") end end
-  if not aus.values then
+  if not mit then                                  -- schmal: ohne «C», ganz schmal auch ohne Grad, damit sich die Zahlen nicht berühren
+    local grad = "°"
+    for i = 1, n do if F.b((texte[i]:gsub(" °C", "°")), 1) > schritt - 4 then grad = "" end end
+    for i = 1, n do texte[i] = texte[i]:gsub(" °C", grad) end
+  end
+  local passt = true                               -- Zahlen, die sich auch so noch berühren, fallen weg: der Balken bleibt
+  if not mit then for i = 1, n do if F.b(texte[i], 1) > schritt then passt = false end end end
+  if not aus.values and passt then
     size = 999
     for i = 1, n do size = min(size, fit(F, texte[i], will, schritt - 4)) end
   end
@@ -707,7 +713,9 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   local schmal = art == "cells" and titel > 0 and F.b(name, 1) > w * 0.62 - 26
   local kopfH = titel > 0 and titel or 14
   local wertS = art == "curve" and fit(F, gross, kopfH * 1.15, min((w - 34) / 2, max((w - 34) * 0.35, w - 40 - (titel > 0 and F.b(name, 1) or 0)))) or 0
-  local raum0 = art == "curve" and w - 32 - wide(F, gross, wertS) or (art == "cells" and not schmal) and w * 0.62 - 26 or w - 24 - seite
+  -- Flacher Knopf rechts neben der Zahl: in schmalen Kacheln gibt er so viel Platz ab, dass die Zahl ganz daneben passt
+  local knopfB = art == "button" and max(18, min(w * 0.42, 110, w - 34 - max(F.b(gross, 1), F.b((wert(v, v.hi, de)), 1)))) or 0
+  local raum0 = art == "curve" and w - 32 - wide(F, gross, wertS) or (art == "cells" and not schmal) and w * 0.62 - 26 or (art == "button" and h < 78 and not aus.value) and w - 34 - knopfB or w - 24 - seite
   local grund = titel + (niedrig and 2 or 6)
   local function titelMalen(mitte) text(P, F, mitte and w / 2 or 14, grund - titel * CAP / 2, name, titel, C.label, mitte and 1 or 0, raum0) end
 
@@ -769,13 +777,13 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   end
   if art == "button" then
     local hoch = h >= 78
-    local bb = hoch and w - 26 or min(w * 0.42, 110)
+    local bb = hoch and w - 26 or knopfB
     local bho = hoch and max(20, min(40, h * 0.3)) or h - 14
     local bx, by, oben = w - 12 - bb, hoch and h - bho - 8 or 7, titel > 0 and grund + 4 or 3
     local raum = (hoch and by or h) - oben - 4
     text(P, F, hoch and w - 12 or 14, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, hoch and 2 or 0, hoch and w - 34 or bx - 22)
     P.rect(bx, by, bb, bho, 6, C.track)
-    text(P, F, bx + bb / 2, by + bho / 2, KNOPF[t.reset][de and 1 or 2], min(24, bho * 0.6), C.text, 1, bb - 12)
+    text(P, F, bx + bb / 2, by + bho / 2, KNOPF[t.reset][de and 1 or 2], min(24, bho * 0.6), C.text, 1, bb - (hoch and 12 or 6))
     return
   end
   if art == "status" then

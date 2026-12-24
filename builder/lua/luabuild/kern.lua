@@ -34,22 +34,26 @@ local function farbe(c)
   end
   return f
 end
+-- L.k = Befehle, die paint für diese Liste braucht (eher zu hoch), L.kurve = der Teil davon für Kurven
 local function stift(F, ox, oy, bilder)
-  local L, P = {}, {}
+  local L, P = { k = 25, kurve = 0 }, {}
   local function r(x) return floor(x + 0.5) end
   function P.rect(x, y, w, h, rad, c)
     local x1, y1 = r(ox + x), r(oy + y)
     local b, hh = r(ox + x + w) - x1, r(oy + y + h) - y1
     if b < 1 or hh < 1 then return end
     rad = min(floor(rad), b // 2, hh // 2)
+    L.k = L.k + (rad >= 3 and 64 or 19)
     if rad >= 3 then L[#L + 1] = { 2, x1, y1, b, hh, farbe(c), rad } else L[#L + 1] = { 1, x1, y1, b, hh, farbe(c) } end
   end
   function P.text(x, y, t, i, c, seite, b)
+    L.k = L.k + 21
     L[#L + 1] = { 3, r(ox + x - b * seite / 2), r(oy + y - F.base[i]), t, F.f[i], farbe(c) }
   end
   function P.bogen(x, y, rad, von, bis, c, breite)
     local a, e = math.deg(von) + 90, math.deg(bis) + 90
     local cx, cy, ri, ra = r(ox + x), r(oy + y), r(rad - breite / 2), r(rad + breite / 2)
+    L.k = L.k + 66
     if a < 360 then L[#L + 1] = { 4, cx, cy, ri, ra, farbe(c), a, min(e, 360) } end
     if e > 360 then
       L[#L + 1] = { 4, cx, cy, ri, ra, farbe(c), max(a - 360, 0), e - 360 }
@@ -60,14 +64,24 @@ local function stift(F, ox, oy, bilder)
     local q = { 5, farbe(c) }
     for i = 1, #p, 2 do q[i + 2], q[i + 3] = r(ox + p[i]), r(oy + p[i + 1]) end
     L[#L + 1] = q
+    L.k, L.kurve = L.k + 20, L.kurve + 13 * #p
   end
   function P.bild(x, y, w, h, name)
     local b = bilder[name]
+    L.k = L.k + 20
     if b then L[#L + 1] = { 6, r(ox + x), r(oy + y), r(ox + x + w) - r(ox + x), r(oy + y + h) - r(oy + y), b } end
   end
   return P, L
 end
-local function abspielen(L)
+-- Viele Kurven auf einer Seite kämen über die Befehlsgrenze von paint: dann zeichnet sie nur jeden 2., 4. oder 8. Punkt
+local GRENZE_BILD = 16000
+local function schrittweite(J)
+  local fest, kurven, s = 200, 0, 1
+  for i = 0, J.n do local L = J.t[i] fest, kurven = fest + L.k, kurven + L.kurve end
+  while s < 8 and fest + kurven / s > GRENZE_BILD do s = s * 2 end
+  return s
+end
+local function abspielen(L, schritt)
   local color, rect, font, text, kreis = lcd.color, lcd.drawFilledRectangle, lcd.font, lcd.drawText, lcd.drawFilledCircle
   for i = 1, #L do
     local o = L[i]
@@ -92,9 +106,12 @@ local function abspielen(L)
     elseif a == 5 then
       local linie = lcd.drawLine
       color(o[2])
-      for k = 3, #o - 3, 2 do
-        linie(o[k], o[k + 1], o[k + 2], o[k + 3])
-        linie(o[k], o[k + 1] + 1, o[k + 2], o[k + 3] + 1)
+      local x, y = o[3], o[4]
+      for k = 3 + 2 * schritt, #o - 1, 2 * schritt do
+        local x2, y2 = o[k], o[k + 1]
+        linie(x, y, x2, y2)
+        linie(x, y + 1, x2, y2 + 1)
+        x, y = x2, y2
       end
     elseif a == 6 then lcd.drawBitmap(o[2], o[3], o[6], o[4], o[5]) end
   end
@@ -110,7 +127,9 @@ local function dateien()
   local ok, l = pcall(system.listFiles, "layouts")
   local r = {}
   if ok and type(l) == "table" then
-    for _, n in ipairs(l) do if type(n) == "string" and n:find("^[%w%-]+%.lua$") then r[#r + 1] = n:sub(1, -5) end end
+    -- in einem Zug statt Datei für Datei: viele Bilder im Ordner kosten so keine Befehle (Grenze im Widget-Menü)
+    local ok2, t = pcall(table.concat, l, "\n\n")
+    for n in ("\n" .. (ok2 and t or "") .. "\n"):gmatch("\n([%w%-]+)%.lua\n") do r[#r + 1] = n end
   end
   table.sort(r)
   return r
@@ -290,7 +309,7 @@ local function malen(w, now)
   until J.i >= #J.offen or os.clock() - now > ZEIT_BILD
   if J.i >= #J.offen then
     w.bild, w.job = J, nil
-    J.S, J.offen = nil, nil
+    J.S, J.offen, J.schritt = nil, nil, schrittweite(J)
     lcd.invalidate()
   end
 end
@@ -665,7 +684,7 @@ function K.zeichne(w)
     end
     return
   end
-  for i = 0, B.n do abspielen(B.t[i]) end
+  for i = 0, B.n do abspielen(B.t[i], B.schritt) end
   local z = w.zeiger                               -- mit ENTER und Drehrad gewähltes Element
   if z and z.x and lcd.drawRectangle then
     lcd.color(farbe(B.L.colors.text))

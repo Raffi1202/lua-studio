@@ -83,11 +83,11 @@ function M.pfad()
   end
   return "daten/" .. p:gsub("%.bin$", ""):gsub("[^%w%-]", "_") .. ".txt"
 end
-local function liesDatei(pfad, laenge)               -- laenge: so viele Zeichen werden erwartet, sonst höchstens 8 KB
+local function liesDatei(pfad, laenge)               -- laenge: so viele Zeichen werden erwartet, sonst höchstens 32 KB (6 Widgets mit allen Sensoren: rund 9 KB)
   local ok, f = pcall(io.open, pfad, "r")
   if not ok or not f then return nil end
   local t = {}
-  for i = 1, laenge and laenge // 512 + 2 or 16 do
+  for i = 1, laenge and laenge // 512 + 2 or 64 do
     local ok2, s = pcall(f.read, f, 512)
     if not ok2 or type(s) ~= "string" or s == "" then break end
     t[i] = s

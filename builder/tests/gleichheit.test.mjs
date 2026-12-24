@@ -47,7 +47,7 @@ test('Funke und Vorschau zeichnen dasselbe', { skip: !LUA && 'Lua 5.4 fehlt' }, 
     writeFileSync(join(ordner, 'schrift.lua'), 'return ' + lua(Object.fromEntries(['X18RS', 'X20RS', 'X14', 'X18'].map((n) => [n, K.fontsOf(n).map((f) => ({ h: f.h, w: Object.fromEntries([...K.FONT_CHARS].map((c, i) => [c, f.w[i]])) }))]))))
     const faelle = [], soll = []
     for (let n = 1; n <= zahl; n++) {
-      const p = zufallsprojekt(n * 7919), r = zufall(n), datei = `l${n}.lua`; writeFileSync(join(ordner, datei), K.layoutLua(p))
+      const S = Number(process.env.AB ?? 0), p = zufallsprojekt((n + S) * 7919), r = zufall(n + S), datei = `l${n}.lua`; writeFileSync(join(ordner, datei), K.layoutLua(p))
       const d = K.DISPLAYS.filter((x) => x[p.screen?.size ?? 'normal'])[n % 4 === 3 && p.screen?.size === 'compact' ? 0 : n % (p.screen?.size === 'compact' ? 4 : 5)], [w, h] = d[p.screen?.size ?? 'normal'], L = K.screenLayout(K.screenOf(p), [w, h], K.fontsOf(d.fonts)), de = r() < 0.5, language = de ? 'de' : 'en'
       const rund = (x) => Math.round(x * 1000) / 1000 + 0.0001234, live = {}
       const ids = new Set([...p.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...K.partsOf(p, t.value, t.view)])), ...K.headerOf(p).flatMap((f) => (f ? [f.source] : []))])
@@ -58,7 +58,7 @@ test('Funke und Vorschau zeichnen dasselbe', { skip: !LUA && 'Lua 5.4 fehlt' }, 
       const basis = { layout: datei, fonts: d.fonts, w, h, de, live, name: 'Mein Modell W' }
       faelle.push({ ...basis, seite: 0, phase, meldung }); soll.push([`${n} Leisten ${d.id}`, bausteine(K.drawBars(L, { title: 'Mein Modell W', language, colors, fields: K.headerOf(p), models: p.models, equipment: p.equipment, page: 1, pages: p.pages.length, phases: phasen, rule: regel, live: (id) => live[id]?.x ?? null, now: { phase, alarm: meldung && { text: meldung.t, level: 'warn', color: '#' + meldung.c.toString(16).padStart(6, '0') } } }))])
       p.pages.forEach((s, si) => s.tiles.forEach((t, ti) => {
-        const v = K.forProject(K.valueDef(t.value), p), b = K.boxOf(L, t), q = live[t.value], cols = K.flightCols(p, t.cols), flights = t.view === 'list' && n % 3 ? K.sampleFlights(p, cols, (n * 7) % 30).map((e) => ({ ...e, v: e.v.map((x, k) => (k === n % 7 ? null : typeof x === 'number' ? rund(x) : x)) })) : []
+        const v = K.forProject(K.valueDef(t.value), p), b = K.boxOf(L, t), q = live[t.value], cols = K.flightCols(p, t.cols), flights = t.view === 'list' && n % 3 ? K.sampleFlights(p, cols, (n * 7) % 30).map((e) => ({ ...e, v: e.v.map((x, k) => { const c = cols.findIndex((q) => q.value === cols[k].value && q.stat === cols[k].stat); return c === n % 7 ? null : typeof x === 'number' ? rund(e.v[c]) : x }) })) : []
         const liste = t.view === 'list' ? { fluege: flights.map((e) => ({ n: e.n, ...Object.fromEntries(cols.map((c, k) => [`${c.value}.${c.stat}`, e.v[k]])) })) } : undefined
         const shown = flights.length ? { from: n % 4 ? 0 : Math.min(3, flights.length - 1), pick: flights[n % flights.length].n, running: n % 2 ? flights[0].n : undefined } : {}
         if (liste) Object.assign(liste, { oben: shown.from ?? 0, wahl: flights.length ? (n % flights.length) + 1 : undefined, laeuft: shown.running ? 1 : undefined })
@@ -224,3 +224,24 @@ test('Widget-Menü: nur Zeilen, mit denen Layout und Modell etwas anfangen', { s
   const e = menue(['electric'], ['batteryPct', 'rpm', 'flightTime']); for (const n of ['Akkuart', 'Gaskanal', 'Motor aus bei', 'Drehzahl teilen durch', 'Strom', 'Drehzahl', 'Verbraucht (mAh)']) assert.ok(e.includes(n), n); assert.ok(!e.includes('Höhe'))
   assert.ok(menue(['gas'], ['timeLeft', 'engineState'], {}).includes('Motor aus bei'))
 })
+/** Seite, die mit einer Darstellung so voll ist, wie es das Programm zulässt */
+function volleSeite(view, phase, id) {
+  const b = phase ? K.showPhase(K.newProject('T'), true) : K.newProject('T'), werte = id ? [K.valueDef(id)] : K.VALUES.filter((v) => K.viewsFor(v).includes(view)), modell = werte[0].models?.[0] ?? 'electric'
+  const p = { ...b, models: [modell], equipment: { cells: '12', cylinders: '5', band: '24+900', batteries: '3' } }, schirm = K.screenOf(p), zelle = K.screenLayout(schirm).cell?.h, tiles = []
+  const frei = (x, y, w, h) => x + w <= 24 && y + h <= 12 && tiles.every((t) => x >= t.x + t.w || t.x >= x + w || y >= t.y + t.h || t.y >= y + h)
+  for (let y = K.firstRow(schirm); y < 12; y++) for (let x = 0; x < 24; x++) {
+    const v = werte[tiles.length % werte.length], t = { id: `k${tiles.length}`, value: v.id, view, ...(K.hasStats(v.id, view) ? { stats: ['min', 'max', 'avg'] } : {}) }, [w, h] = K.minSize(t, zelle)
+    if (frei(x, y, w, h)) tiles.push({ ...t, x, y, w, h })
+  }
+  return { ...p, pages: [{ ...p.pages[0], tiles }], header: ['current', 'cellVoltage', 'usedMah', 'altitude'].map((source) => ({ source, bar: true })) }
+}
+test('Rechengrenze: auch die vollste Seite zeichnet die Funke, und die Auslastung im Programm stimmt', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  const sichten = ['number', 'status', 'bar', 'column', 'ring', 'curve', 'cylinders', 'battery', 'segments', 'cells', 'tank', 'link', 'button', 'list']
+  const seiten = sichten.flatMap((v) => [false, true].map((phase) => volleSeite(v, phase, v === 'cylinders' ? 'cylinderMax' : undefined)))
+  const befehle = funke('grenzen', 'seiten', ...seiten.map((p) => K.layoutLua(p))).split(' ').map(Number)
+  seiten.forEach((p, i) => {
+    const was = `${sichten[i >> 1]}${i % 2 ? ' mit Phasenleiste' : ''}, ${p.pages[0].tiles.length} Kacheln`, soll = K.pageLoad(p.pages[0], K.screenOf(p)).percent, ist = befehle[i] / K.INSTRUCTION_LIMIT * 100
+    assert.ok(ist < 80, `${was}: ${befehle[i]} Befehle`); assert.ok(soll >= ist - 4 && soll <= ist + 20, `${was}: Anzeige ${soll} %, gemessen ${ist.toFixed(0)} %`)
+  })
+})
+test('Rechengrenze: Menü, Sichern und Lesen mit 100 Layouts und 6 vollen Widgets', { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('grenzen', 'menue', funkeLayout(['electric', 'gas'], alleWerte('gas'), { cylinders: '5' })), 'gut') })

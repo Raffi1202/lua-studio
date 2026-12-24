@@ -87,9 +87,9 @@ export function drawTank(g: GaugeInput, reserves: readonly { readonly part: numb
 /** Zylinder mit Zündkerze, Deckel und Kühlrippen; Füllung in der Farbe der Temperatur, weisse Marke beim Höchstwert */
 export function drawCylinders(g: GaugeInput, list: readonly { readonly x: number | null; readonly part: number; readonly max: number | null; readonly color: string; readonly ink: string }[], has: (p: TilePart) => boolean): DrawItem[] {
   const { F, w, h, C } = g, n = list.length, y0 = g.top ? g.top + 4 : 5, H = h - y0, step = (w - 16) / n, k = Math.min(1.1, Math.max(0.4, H / 260)), out: DrawItem[] = []
-  const name = has('names') && H > 84 ? fit(F, 'Z8', Math.min(15, H * 0.075), step) : 0, wides = list.map((c) => (c.x === null ? '--' : `${Math.round(c.x)} °C`)), short = wides.map((t) => t.replace(' °C', '°'))
-  // Mit Einheit nur, wenn sie die Zahl nicht kleiner macht
-  const want = Math.min(28, H * 0.14), units = wides.every((t) => wide(F, t, want) <= step - 6), texts = units ? wides : short, size = has('values') ? Math.min(...texts.map((t) => fit(F, t, want, step - 4))) : 0
+  const name = has('names') && H > 84 ? fit(F, 'Z8', Math.min(15, H * 0.075), step) : 0, wides = list.map((c) => (c.x === null ? '--' : `${Math.round(c.x)} °C`)), degree = wides.map((t) => t.replace(' °C', '°')), short = degree.some((t) => textWidth(F, t, 0) > step - 4) ? wides.map((t) => t.replace(' °C', '')) : degree
+  // Mit Einheit nur, wenn sie die Zahl nicht kleiner macht; ganz schmal auch ohne Grad, damit sich die Zahlen nicht berühren. Reicht das nicht, fallen sie weg: der Balken bleibt
+  const want = Math.min(28, H * 0.14), units = wides.every((t) => wide(F, t, want) <= step - 6), texts = units ? wides : short, fits = units || texts.every((t) => textWidth(F, t, 0) <= step), size = has('values') && fits ? Math.min(...texts.map((t) => fit(F, t, want, step - 4))) : 0
   const plug = 9 * k, lid = 8 * k, by = y0 + name + (name ? 3 : 0) + plug + lid, bh = h - size - 8 - by, bw = Math.min(62 * k * 1.1, step * 0.52), over = Math.min(9 * k, (step - bw) / 2 - 1), fin = Math.max(1, 3 * k)
   list.forEach((c, i) => {
     const cx = 9 + step * (i + 0.5), l = cx - bw / 2
