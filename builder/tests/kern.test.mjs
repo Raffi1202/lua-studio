@@ -686,3 +686,13 @@ test('Der Katalog im Repo ist genau das, was «npm run daten» erzeugt', async (
   const ziel = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lb-')), 'k.ts'), wurzel = path.join(import.meta.dirname, '..')
   execFileSync(process.execPath, [path.join(wurzel, 'tools/katalog-erzeugen.mjs'), ziel]); assert.equal(fs.readFileSync(ziel, 'utf8'), fs.readFileSync(path.join(wurzel, 'projects/core/src/lib/catalog.data.ts'), 'utf8'))
 })
+test('Mindestgrössen: Kacheln aus älteren Projekten bleiben, lassen sich verschieben und gestalten; Vorlagen sind gross genug', () => {
+  const alt = (value, view, w, h, mehr = {}) => { const p = K.newProject('T'); return { ...p, models: ['electric', 'gas'], pages: [{ ...p.pages[0], tiles: [{ id: 'a', value, view, x: 0, y: 0, w, h, ...mehr }] }] } }
+  for (const p of [alt('current', 'number', 4, 2, { stats: ['min', 'max'] }), alt('current', 'column', 3, 3), alt('cylinderMax', 'cylinders', 6, 5), alt('usedMah', 'button', 5, 2)]) {
+    const r = K.readProject(JSON.parse(JSON.stringify(p))), t = r.project.pages[0].tiles[0], s = r.project.pages[0].id, wo = t.view
+    assert.equal(r.dropped, 0, wo); assert.deepEqual([t.w, t.h], [p.pages[0].tiles[0].w, p.pages[0].tiles[0].h], wo); assert.equal(K.tooSmall(r.project, r.project.pages[0]).length, 1, wo)
+    const q = K.placeTile(r.project, s, 'a', { x: 5, y: 4, w: t.w, h: t.h }).pages[0].tiles[0]; assert.deepEqual([q.x, q.w, q.h], [5, t.w, t.h], wo)
+    assert.equal(K.placeTile(r.project, s, 'a', { x: 0, y: 0, w: t.w - 1, h: t.h }), r.project, wo)
+  }
+  for (const m of K.MODEL_TYPES.map((x) => x.id ?? x)) for (const v of K.templatesFor([m])) { const q = K.applyTemplate({ ...K.newProject('T'), models: [m] }, v.id); assert.ok(q.pages[0].tiles.length, v.id); for (const s of q.pages) assert.equal(K.tooSmall(q, s).length, 0, v.id) }
+})

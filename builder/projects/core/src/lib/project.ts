@@ -8,13 +8,15 @@ import { GRID, barAreas, firstRow, overlaps, readScreen, screenLayout, screenOf 
 import type { AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [4, 2], ring: [4, 4], bar: [5, 2], column: [3, 3], curve: [6, 3], status: [4, 2], cylinders: [6, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 4],
+  number: [4, 2], ring: [4, 4], bar: [5, 2], column: [3, 4], curve: [6, 3], status: [4, 2], cylinders: [7, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 3], list: [8, 4],
 }
 /** Ohne Titel reicht weniger Platz */
 const MIN_SIZE_PLAIN: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [3, 1], ring: [3, 3], bar: [4, 2], column: [3, 3], curve: [6, 2], status: [3, 1], cylinders: [6, 4], battery: [4, 2], segments: [4, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 3],
+  number: [3, 1], ring: [3, 3], bar: [4, 2], column: [3, 4], curve: [6, 2], status: [3, 1], cylinders: [7, 4], battery: [4, 2], segments: [4, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 3],
 }
-export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'> & Partial<Pick<Tile, 'value'>>
+/** Vor dem 25.12.2026 durften diese kleiner sein: solche Kacheln bleiben beim Laden erhalten */
+const MIN_OLD: Partial<Record<ViewKind, readonly [number, number]>> = { number: [3, 1], column: [3, 3], cylinders: [6, 4], button: [5, 2] }
+export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'> & Partial<Pick<Tile, 'value' | 'w' | 'h'>>
 /** Die Zeile mit Min/Max/Ø braucht den Platz eines Titels, alle drei zusammen mindestens sechs Felder Breite */
 export function minSize(t: Look, cell = CELL_H): readonly [number, number] {
   const [w, h] = baseSize(t)
@@ -29,11 +31,11 @@ export const startCell = cellOf
 /** Fenster ändern. Die Kacheln bleiben, wo sie sind, nur ihre Höhe in Pixeln ändert sich. */
 export function setScreen(project: Project, change: Pick<Screen, 'size'>): Project { return { ...project, screen: { ...screenOf(project), ...change } } }
 /** Kacheln, die im gewählten Fenster zu niedrig sind, um gut lesbar zu sein */
-export function tooSmall(project: Project, page: Page): readonly Tile[] { const c = cellOf(project); return page.tiles.filter((t) => t.h < minSize(t, c)[1]) }
+export function tooSmall(project: Project, page: Page): readonly Tile[] { const c = cellOf(project); return page.tiles.filter((t) => { const [w, h] = minSize(t, c); return t.w < w || t.h < h }) }
 function baseSize(t: Look): readonly [number, number] {
   const n = footStats(t).length, [w, h] = (t.hideTitle && !n ? MIN_SIZE_PLAIN : MIN_SIZE)[t.view]
   // Balken mit Titel und Fusszeile: drei Zeilen, sonst bleibt für die Zahl nichts übrig
-  return [n > 2 ? Math.max(6, w) : w, t.view === 'column' && n && !t.hideTitle ? 4 : ['bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : t.value === 'position' && !t.hideTitle ? 4 : h] // Breite und Länge brauchen zwei Zeilen
+  return [n > 2 ? Math.max(6, w) : w, t.view === 'number' && n && !t.hideTitle ? 3 : ['bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : t.value === 'position' && !t.hideTitle ? 4 : h] // Breite und Länge brauchen zwei Zeilen
 }
 const VIEWS: readonly ViewKind[] = ['number', 'ring', 'bar', 'column', 'curve', 'status', 'cylinders', 'battery', 'segments', 'cells', 'tank', 'link', 'button', 'list']
 export const START_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
@@ -50,8 +52,9 @@ export function newProject(name: string): Project {
 export function emptyPage(): Page { return { id: newId('s'), name: '', tiles: [] } }
 
 /** `first`: oberste Zeile, siehe firstRow */
-export function fits(area: Area, look: Look, cell = CELL_H, first = 0): boolean {
-  const [w, h] = minSize(look, cell)
+/** Eine Kachel, die schon kleiner ist als heute erlaubt, darf so bleiben und verschoben werden. `kept`: aus einer Datei gelesen */
+export function fits(area: Area, look: Look, cell = CELL_H, first = 0, kept = false): boolean {
+  const [a, b] = minSize(look, cell), old = kept ? MIN_OLD[look.view] : undefined, w = Math.min(a, look.w ?? a, old?.[0] ?? a), h = Math.min(b, look.h ?? b, old?.[1] ?? b)
   return [area.x, area.y, area.w, area.h].every(Number.isInteger) && area.x >= 0 && area.y >= first && area.w >= w && area.h >= h && area.x + area.w <= GRID.columns && area.y + area.h <= GRID.rows
 }
 /** Frei von anderen Kacheln und, mit `screen`, von den Leisten */
@@ -187,6 +190,8 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
     const nw = Math.max(tile.w, w, min[0]), nh = Math.max(tile.h, h, min[1]), area = { x: Math.min(tile.x, GRID.columns - nw), y: Math.min(tile.y, GRID.rows - nh), w: nw, h: nh }
     if (area.y >= firstRow(screenOf(project)) && isFree(page, area, tileId, screenOf(project))) return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...next, ...area } : t)) }))
   }
+  // Kein Platz zum Wachsen, die Änderung braucht aber auch keinen: die kleine Kachel bleibt, wie sie ist
+  const was = minSize(tile, cellOf(project)); if (min[0] <= was[0] && min[1] <= was[1]) return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? next : t)) }))
   return project
 }
 export function removeTile(project: Project, pageId: string, tileId: string): Project {
@@ -330,8 +335,8 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       const off = v && Array.isArray(t.off) ? PARTS.filter((x) => t.off!.includes(x)) : []
       const stats = v && Array.isArray(t.stats) && !v.states && !v.time && varies(v.id) ? STATS.filter((x) => t.stats!.includes(x)) : []
       // Darstellung, die es für diesen Wert nicht mehr gibt: die Kachel bleibt, mit der ersten passenden
-      if (v && VIEWS.includes(t.view) && !viewsFor(v).includes(t.view)) t = { ...t, view: viewsFor(v).find((view) => fits(t, { view, hideTitle: t.hideTitle === true, stats: [] }, CELL_H, first)) ?? 'number' }
-      if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
+      if (v && VIEWS.includes(t.view) && !viewsFor(v).includes(t.view)) t = { ...t, view: viewsFor(v).find((view) => fits(t, { view, hideTitle: t.hideTitle === true, stats: [] }, CELL_H, first, true)) ?? 'number' }
+      if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first, true) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
       page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(off.length ? { off } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}), ...(v.id === 'flights' && readCols(t.cols) ? { cols: readCols(t.cols)! } : {}) }] }
     }
     pages.push(page)
