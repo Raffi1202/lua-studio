@@ -96,7 +96,7 @@ export function layoutData(p: Project): Data {
     equipment: { type, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, batteries: answer('batteries'), type2: answer('battery2Type'), turbine, tank: tankSize(p) || undefined,
       glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells } : undefined,
       dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: WORKING_TIMES[(answer('task') ?? 1) - 1], poker: answer('pokerTarget'), phases: spoken || undefined } : undefined,
-      electric: has('electric') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined },
+      electric: has('electric') || undefined, heli: has('heli') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined },
     values: Object.fromEntries(used.map((id) => [id, value(id)])), rules: Object.fromEntries(rules), alarms: alarmValues(p).filter((id) => { const r = alarmRule(p, id); return !!r && (r.warns.length > 0 || !!r.alarm) }),
     pages: p.pages.map((x) => ({ name: plain(x.name), tiles: x.tiles.map(tile) })),
   }

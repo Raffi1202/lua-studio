@@ -92,7 +92,7 @@ local REGELN = {
   { feld = "trip", teile = { "trip" }, ohne = {}, gps = true },
   { feld = "gpsSat", teile = { "satel", "sats" }, ohne = {}, gps = true },
   { feld = "gpsKurs", teile = { "gps-k", "gps k", "course", "heading", "hdg", "cog" }, ohne = {}, gps = true },
-  { feld = "gps", teile = { "gps" }, ohne = { "alt", "höhe", "hoehe", "ges", "spe", "spd", "zeit", "time", "date", "dist", "abst", "sat", "kurs", "clock", "fix", "dop", "course", "head", "hdg", "cog" }, gps = true },
+  { feld = "gps", teile = { "gps" }, ohne = { "alt", "höhe", "hoehe", "ges", "spe", "spd", "zeit", "time", "date", "dist", "abst", "sat", "kurs", "clock", "fix", "dop", "course", "head", "hdg", "cog", "stat", "qual", "accu", "genau", "track", "num", "azi", "entf", "dist" }, gps = true },
 }
 
 local function gesperrte(w, modus)                   -- Feld -> true: diese Suche fasst es nicht an

@@ -45,7 +45,7 @@ elseif fall == "normal" then
   for i = 0, 9 do neu() ost, nord = 0, 0 ort() lauf(35 + i / 10) nord = 60 ort() lauf(4) nah(x("distance"), 60, 1, "Sprung " .. i) nach(0, 200, 7) nah(x("distance"), 200, 3, "weg " .. i) end
 elseif fall == "frueh" then                        -- los, bevor das GPS gut ist
   sat.x = 4 ort() neu() lauf(30) an(true) nach(0, 200, 20) gleich(x("distance"), nil, "kein Punkt") sat.x = 12 nach(0, 400, 20) lauf(20) gleich(x("distance"), nil, "nie in der Luft gesetzt") gleich(warte(), nil, "im Flug --")
-  nach(0, 30, 30) an(false) gleich(x("distance"), nil, "ganzer Flug leer") lauf(20) nah(x("distance"), 0, 1, "nach der Landung")
+  nach(0, 30, 30) an(false) gleich(x("distance"), nil, "ganzer Flug leer") lauf(70) nah(x("distance"), 0, 1, "nach der Landung")
   an(true) nach(0, 130, 10) nah(x("distance"), 100, 3, "nächster Flug")
 elseif fall == "neustart" then
   sat.x = 10 ort() neu() lauf(35) an(true) nach(0, 500, 50) lauf(30) nah(x("distance"), 500, 3, "vorher") local tr = x("trip") assert(w.dauer.gpA, "gesichert")
@@ -98,9 +98,35 @@ elseif fall == "warm" then                         -- der Antrieb läuft am Plat
   sat.x = 4 ort() neu() lauf(25) an(true) lauf(10) gleich(warte(), "GPS sucht, 4 Sat", "wartet auch mit Motor") sat.x = 12 lauf(10) nah(x("distance"), 0, 0.5, "Punkt beim Warmlaufen") nach(0, 300, 20) nah(x("distance"), 300, 3, "fliegt")
   nach(0, 100, 20) lauf(20) nah(x("distance"), 100, 3, "schwebt: der Punkt bleibt") an(false) W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil
   -- weit weg vom Platz schwebend wird er nie gesetzt
-  sat.x = 4 ost, nord = 0, 0 ort() neu() lauf(25) an(true) nach(0, 150, 12) sat.x = 12 lauf(40) gleich(x("distance"), nil, "150 m weg, schwebt") nach(0, 0, 12) an(false) lauf(20) nah(x("distance"), 0, 1, "nach der Landung")
+  sat.x = 4 ost, nord = 0, 0 ort() neu() lauf(25) an(true) nach(0, 150, 12) sat.x = 12 lauf(40) gleich(x("distance"), nil, "150 m weg, schwebt") nach(0, 0, 12) an(false) lauf(70) nah(x("distance"), 0, 1, "nach der Landung")
   -- gleich nach der Landung aus, woanders wieder ein, Motor an vor «GPS bereit»: nicht der alte Punkt
   an(true) nach(0, 300, 20) nach(0, 5, 20) lauf(61) an(false) lauf(3) neustart(120) sat.x, nord = 4, 105 ort() lauf(8) an(true) lauf(5) gleich(x("distance"), nil, "alter Punkt gilt nicht")
+elseif fall == "flug" then                         -- der Punkt entsteht und wandert nie in der Luft, bleibt nach Neustart, Lücke und Aussenlandung
+  local alt = H.q("Altitude", 0x0100, 0, UNIT_METER, 0)
+  local function frisch(mitHoehe, sats) W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil an(false) H.liste = { strom, gps, sat, kurs, mitHoehe and alt or nil } alt.x, sat.x, ost, nord = 0, sats or 10, 0, 0 ort() neu() end
+  local function hoch(o, n, h, s) local a, b, c, k = ost, nord, alt.x, 0 H.lauf(W, s, function(t) k = k + 1 alt.x = c + (h - c) * t / s if k % 7 == 0 or t >= s then ost, nord = a + (o - a) * t / s, b + (n - b) * t / s ort() end end) lauf(1) end
+  -- das GPS wird erst gut, wenn das Modell schon weg schwebt
+  for _, h in ipairs({ 40, 6 }) do for _, m in ipairs({ false, true }) do frisch(m, 4) lauf(25) an(true) hoch(0, 95, h, 25) sat.x = 9 lauf(25) gleich(x("distance"), nil, "95 m weg, " .. h .. " m hoch") end end
+  -- steht im Hangwind, der Motor ist aus: kein neuer Punkt, auch nicht nach Neustart und langer Lücke
+  frisch(true) lauf(40) hoch(0, 25, 15, 4) lauf(25) nah(x("distance"), 25, 1, "steht in der Luft") hoch(0, 150, 45, 20) lauf(65) neustart() lauf(25) nah(x("distance"), 150, 1, "Neustart, steht") weg(70) lauf(25) nah(x("distance"), 150, 1, "lange Lücke, steht")
+  -- Neustart im Flug, der Strom kommt erst nach 3 s
+  frisch(false) lauf(40) an(true) nach(0, 300, 20) lauf(65) strom.an = false neustart() lauf(3) strom.an = true lauf(20) nah(x("distance"), 300, 1, "Strom kommt spät")
+  -- Aussenlandung 1 km weit: gilt beim Suchen, auch nach Lücke und Neustart
+  frisch(true) lauf(40) an(true) hoch(0, 800, 60, 30) an(false) hoch(0, 1000, -5, 20) lauf(60) nah(x("distance"), 1000, 3, "Aussenlandung") weg(45) lauf(30) nah(x("distance"), 1000, 3, "nach der Lücke") neustart(20) lauf(40) nah(x("distance"), 1000, 3, "nach dem Neustart")
+  -- Motor läuft schon, bevor das GPS eine Position hat
+  frisch(false, 0) gps.geo = { 0, 0 } an(true) lauf(20) sat.x = 5 ort() lauf(5) sat.x = 9 lauf(10) nah(x("distance"), 0, 1, "warm ohne Position") nach(0, 300, 20) nah(x("distance"), 300, 3, "fliegt")
+elseif fall == "paket" then                        -- schnelles Modell, das GPS sendet einmal je Sekunde und Pakete fehlen: der Trip bleibt ganz
+  for _, v in ipairs({ 30, 60, 100 }) do
+    W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil an(false) sat.x, ost, nord = 12, 0, 0 ort() neu() lauf(40) an(true) nach(0, 300, 12) local a = x("trip")
+    for i = 1, 60 do lauf(1) nord = nord + v if i % 7 ~= 0 and i % 11 ~= 0 then ort() end end ort() lauf(4) nah(x("trip") - a, 60 * v / 1000, 60 * v / 1000 * 0.03, v .. " m/s") nah(x("distance"), nord, 3, v .. " m/s weit")
+  end
+elseif fall == "gpshoehe" then                     -- Höhe nur vom GPS, Start mit 5 Satelliten: die Höhe zählt ab dem Boden
+  local gh = H.q("GPS alt.", 0x0820, 3, UNIT_METER, 0) H.liste[#H.liste + 1] = gh sat.x, gh.x = 5, 440 ort() neu() lauf(40) an(true)
+  H.lauf(W, 20, function(t) gh.x = 440 + 5 * t nord = 10 * t ort() end) lauf(2) nah(x("altitude"), 100, 3, "100 m über dem Start") H.lauf(W, 20, function(t) gh.x = 540 - 5 * t end) lauf(2) nah(x("altitude"), 0, 3, "wieder unten")
+elseif fall == "akkuschalter" then                 -- Aufzeichnung per Schalter, der bleibt beim Akkuwechsel ein: trotzdem ein neuer Punkt
+  local sw = H.q("Schalter", nil, nil, nil, 1024, 7) for _, s in ipairs({ 45, 100, 200 }) do
+    W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil an(false) sat.x, ost, nord = 10, 0, 0 ort() neu() w.cfg.swAufz = sw lauf(40) an(true) nach(0, 300, 20) nach(0, 5, 20) an(false) lauf(30)
+    weg(s) nord = 145 ort() lauf(30) nah(x("distance"), 0, 1, "neuer Akku nach " .. s .. " s") end
 elseif fall == "sprung" then                       -- Ausreisser und bleibende Sprünge zählen nicht zum Trip
   sat.x = 9 ort() neu() lauf(35) for _, m in ipairs({ 100, 250, 400 }) do nord = nord + m ort() lauf(20) nah(x("distance"), 0, 1, "Sprung am Boden " .. m) nah(x("trip"), 0, 0.001, "Trip am Boden " .. m) end
   local n0 = nord an(true) nach(0, n0 + 300, 20) local tr, ho = x("trip"), w.D.distance.m.max for _ = 1, 10 do nord = n0 + 500 ort() lauf(0.4) nord = n0 + 300 ort() lauf(5) end nah(x("trip"), tr, 0.012, "10 Ausreisser") nah(w.D.distance.m.max, ho, 12, "Max")

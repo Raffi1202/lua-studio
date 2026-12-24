@@ -671,6 +671,7 @@ function M.lesen(w, now, dt)
     -- bis das feststeht, bleibt der Eintrag des vorigen Flugs stehen (fluege.lua)
     w.vorstart = w.start ~= nil and w.start.zeit > 0 and w.gezaehlt and (hoehe ~= nil or now - w.start.t < 30) or nil
   end
+  local da2 = motorAus ~= nil or strom ~= nil or gas ~= nil or rpm ~= nil or w.tu ~= nil and w.tu.g ~= nil   -- weiss das Lua schon, ob einer läuft?
   local antrieb = an                               -- läuft ein Motor? Beim Segler und Wurfgleiter heisst an ab hier «fliegt»
   local motorzeit
   if w.sg then
@@ -753,7 +754,7 @@ function M.lesen(w, now, dt)
       elseif (w.tu and w.tu.dreht) or (w.gs and w.gs.lauf) or (hoehe and hoehe - (w.hStart or hoehe) > 15) then w.ruhe = nil end
     end
   end
-  if w.gp then w.GPS.lesen(w, now, s, zahl, an, antrieb, not gps and hoehe or nil, ab) end
+  if w.gp then w.GPS.lesen(w, now, s, zahl, an, antrieb and true or (da2 and "aus" or nil), hoehe, gps, ab) end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)
   setze(w, "packVoltage", uGes) setze(w, "pack2Voltage", u2)
