@@ -27,7 +27,7 @@ export function flightCols(project: Models, cols?: readonly FlightCol[]): readon
 /** Was sich von diesem Wert je Flug festhalten lässt; Zustände gar nicht, Zeiten nur am Ende */
 export function colStats(value: string): readonly FlightStat[] {
   if (FLIGHT_EXTRAS.some((x) => x.id === value)) return ['last']
-  const v = valueDef(value); return !v || v.states || value === 'flights' ? [] : v.time || !varies(value) ? ['last'] : ['last', 'min', 'max', 'avg']
+  const v = valueDef(value); return !v || v.states || v.compass || value === 'flights' ? [] : v.time || !varies(value) ? ['last'] : ['last', 'min', 'max', 'avg']
 }
 /** Nur gültige Spalten behalten */
 export function readCols(data: unknown): readonly FlightCol[] | undefined {
@@ -40,7 +40,7 @@ export function readCols(data: unknown): readonly FlightCol[] | undefined {
 }
 export function colName(c: FlightCol, language: Language): string { return c.name || (FLIGHT_EXTRAS.find((x) => x.id === c.value) ?? valueDef(c.value))?.name[language] || c.value }
 /** Werte, die mit dem Flug nur wachsen: bei ihnen erübrigt sich «am Ende» */
-const GROWS = ['usedMah', 'usedPct', 'energy', 'fuelUsed']
+const GROWS = ['usedMah', 'usedPct', 'energy', 'fuelUsed', 'trip']
 /** Beschriftung mit dem, was festgehalten wurde: «Max. Strom», «Akku % am Ende» */
 export function colLabel(c: FlightCol, language: Language): string {
   const name = colName(c, language), v = valueDef(c.value); if (c.name || !v) return name

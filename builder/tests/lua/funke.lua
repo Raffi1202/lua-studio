@@ -20,7 +20,8 @@ return function(ordner)
   print = function(s) H.meldungen[#H.meldungen + 1] = tostring(s) end
   CATEGORY_NONE, CATEGORY_TELEMETRY_SENSOR, CATEGORY_SYSTEM_EVENT, CATEGORY_SYSTEM, CATEGORY_FLIGHT, CATEGORY_SWITCH_POSITION = 0, 3, 4, 5, 6, 7
   SYSTEM_EVENT_TELEMETRY_ACTIVE, MAIN_VOLTAGE, FLIGHT_CURRENT_MODE, SENSOR_TYPE_DIY, OPTION_CELL_COUNT, OPTION_CELL_INDEX = 1, 1, 1, 2, 1000, function(i) return i end
-  for i, u in ipairs({ "VOLT", "AMPERE", "RPM", "CELSIUS", "PERCENT", "MILLIAMPERE_HOUR", "MILLILITER", "FAHRENHEIT", "METER", "METER_PER_SECOND", "KILOMETER_PER_HOUR", "MILLILITER_PER_MINUTE", "SECOND", "MINUTE" }) do _ENV["UNIT_" .. u] = i end
+  OPTION_LATITUDE, OPTION_LONGITUDE = 8, 16
+  for i, u in ipairs({ "VOLT", "AMPERE", "RPM", "CELSIUS", "PERCENT", "MILLIAMPERE_HOUR", "MILLILITER", "FAHRENHEIT", "METER", "METER_PER_SECOND", "KILOMETER_PER_HOUR", "MILLILITER_PER_MINUTE", "SECOND", "MINUTE", "KILOMETER" }) do _ENV["UNIT_" .. u] = i end
   EVT_KEY, EVT_TOUCH, TOUCH_START, TOUCH_END, TOUCH_MOVE = 1, 2, 10, 11, 12
   for i, k in ipairs({ "ENTER_FIRST", "ENTER_BREAK", "ROTARY_LEFT", "ROTARY_RIGHT", "RTN_FIRST", "RTN_BREAK", "PAGE_FIRST", "PAGE_LONG", "PAGE_REPEAT", "PAGE_BREAK" }) do _ENV["KEY_" .. k] = i end
   for i, f in ipairs({ "XS", "S", "STD", "M", "L", "XL", "XXL", "BOLD", "ITALIC" }) do _ENV["FONT_" .. f] = i end
@@ -33,7 +34,7 @@ return function(ordner)
   function H.q(name, id, phys, einheit, x, kat)
     local s = { x = x or 0, n = name, an = true }
     function s:name() return self.n end function s:appId() return id end function s:physId() return phys end function s:subId() return id and 0 end
-    function s:unit() return einheit end function s:value(o) if o and self.z then return o.options == 1000 and #self.z or self.z[o.options] end return self.x end
+    function s:unit() return einheit end function s:value(o) if self.geo then return o and self.geo[o.options // 8] or self.geo[1] + self.geo[2] end if o and self.z then return o.options == 1000 and #self.z or self.z[o.options] end return self.x end
     function s:category() return kat or 3 end function s:state() return self.an end function s:member() return 1 end function s:options() return 0 end
     function s:minimum() return -1024 end function s:maximum() return 1024 end function s:stringValue() return self.text or "" end
     return s

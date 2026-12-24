@@ -87,6 +87,7 @@ local function fuellen(w, e)
         if f[1] == "usedMah" then x = x + w.mahVor
         elseif f[1] == "usedPct" and w.A.kapaz > 0 then x = x + w.mahVor / w.A.kapaz * 100 end
       end
+      if x and f[1] == "trip" and w.gp and w.gp.vorT then x = x + w.gp.vorT end
       -- nach einem Layoutwechsel beginnen Min und Max von vorn: der Eintrag behält die äussersten Werte
       if x and e[k] and f[2] == "max" then x = math.max(x, e[k]) elseif x and e[k] and f[2] == "min" then x = math.min(x, e[k]) end
       -- Motor aus und der Tank wird voller: nachgetankt, der Flug behält seinen Rest

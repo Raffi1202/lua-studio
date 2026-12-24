@@ -16,9 +16,11 @@ export type DrawItem =
 
 /** Einheit in der Sprache der Oberfläche */
 export function unitText(v: ValueDef, language: Language): string { return language === 'en' && v.unit === 'U/min' ? 'rpm' : v.unit }
+const COMPASS = { de: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'], en: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] } as const
 export function formatValue(v: ValueDef, x: number | null, language: Language): string {
   if (x === null) return NO_VALUE
   if (v.time) { const y = v.id === 'stopwatch' ? Math.round(x) : Math.max(0, Math.round(x)), s = Math.abs(y); return `${y < 0 ? '-' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+  if (v.compass) { const g = ((Math.round(x) % 360) + 360) % 360; return `${g}° ${COMPASS[language][Math.round(g / 45) % 8]}` }
   const s = x.toFixed(v.decimals)
   return language === 'de' ? s.replace('.', ',') : s
 }
@@ -139,7 +141,13 @@ export function drawTile(i: DrawInput): DrawItem[] {
   }
   if (i.view === 'status') {
     const s0 = state?.name[i.language] ?? NO_VALUE
-    out.push(textItem(F, w / 2, label ? (h + label + 4) / 2 : h / 2, s0, h * 0.34, state ? readable(state.color, C.tile) : C.label, 'middle', w - 30))
+    const mid = label ? (h + label + 4) / 2 : h / 2, ink = state ? readable(state.color, C.tile) : C.label, two = v.id === 'position' && state ? s0.split('|') : null
+    // Position: Breite und Länge untereinander, in niedrigen Kacheln nebeneinander
+    if (two) {
+      const free = h - 8 - (label ? label + 6 : 0)
+      if (free < 2.1 * tiny) out.push(textItem(F, w / 2, mid, two.join('  '), free, ink, 'middle', w - 30))
+      else { const want = Math.min(h * 0.34, free / 2.1), s = Math.min(...two.map((t) => fit(F, t, want, w - 30))); two.forEach((t, k) => out.push(textItem(F, w / 2, mid + s * (k ? 0.52 : -0.52), t, s, ink, 'middle', w - 30))) }
+    } else out.push(textItem(F, w / 2, mid, s0, h * 0.34, ink, 'middle', w - 30))
   } else if (i.view === 'curve') {
     const top = head + 16, bottom = Math.max(top + 4, h - 12), n = 40, H = i.history, min = H ? Math.min(...H) : 0, max = H ? Math.max(...H) : 1
     const wave = (k: number) => (H ? (max > min ? (H[Math.round((k / n) * (H.length - 1))] - min) / (max - min) : 0.5) : 0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))
@@ -193,9 +201,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
 /** Wert mit Einheit; ohne Wert nur der Strich */
 function withUnit(before: string, d: ValueDef, y: number | null, language: Language): string { return y === null ? before + NO_VALUE : `${before}${formatValue(d, y, language)} ${unitText(d, language)}` }
 /** Beschriftung des Knopfs, wenn die Kachel keine Zahl zeigt: dann sagt er selbst, was er zurücksetzt */
-export const ONLY_TEXT = { mah: { de: 'mAh auf 0', en: 'Reset mAh' }, tank: { de: 'Tank voll', en: 'Tank full' }, starts: { de: 'Starts auf 0', en: 'Reset launches' }, time: { de: 'Arbeitszeit', en: 'Working time' } } as const
+export const ONLY_TEXT = { mah: { de: 'mAh auf 0', en: 'Reset mAh' }, tank: { de: 'Tank voll', en: 'Tank full' }, starts: { de: 'Starts auf 0', en: 'Reset launches' }, time: { de: 'Arbeitszeit', en: 'Working time' }, pilot: { de: 'Pilot hier', en: 'Pilot here' }, trip: { de: 'Trip auf 0', en: 'Reset trip' } } as const
 /** Beschriftung des Knopfs */
-export const RESET_TEXT = { mah: { de: 'Auf 0', en: 'Reset' }, tank: { de: 'Tank voll', en: 'Tank full' }, starts: { de: 'Auf 0', en: 'Reset' }, time: { de: 'Start / Stopp', en: 'Start / stop' } } as const
+export const RESET_TEXT = { mah: { de: 'Auf 0', en: 'Reset' }, tank: { de: 'Tank voll', en: 'Tank full' }, starts: { de: 'Auf 0', en: 'Reset' }, time: { de: 'Start / Stopp', en: 'Start / stop' }, pilot: { de: 'Pilot hier', en: 'Pilot here' }, trip: { de: 'Auf 0', en: 'Reset' } } as const
 /** Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst. Zeilen bleiben so hoch, dass man sie antippen kann. */
 /** Flüge wie in den bestehenden Luas: links der gewählte Flug, rechts die Liste, unten die Knopfreihe. Gleich gerechnet in lua/luabuild/zeichnen.lua */
 function drawFlightPage(F: FontSet, C: Palette, i: DrawInput, w: number, h: number): DrawItem[] {

@@ -132,6 +132,11 @@ values.splice(values.findLastIndex((v) => v.receiver) + 1, 0, { id: 'activeRecei
 values.push({ id: 'radioVoltage', name: { de: 'Senderakku', en: 'Radio battery' }, unit: 'V', decimals: 1, sample: 7.9, models: Object.values(ART).filter((x, i, l) => l.indexOf(x) === i), receiver: true, ranges: { electric: [6.4, 8.4] }, limits: {}, legacy: {}, system: 'MAIN_VOLTAGE' })
 // Neu im Lua Builder: zeigt einen Timer von Ethos, im Widget-Menü gewählt. Start, Stopp, Richtung und Ansagen macht Ethos
 values.splice(values.findIndex((v) => v.id === 'flightTime') + 1, 0, { id: 'stopwatch', name: { de: 'Stoppuhr', en: 'Stopwatch' }, unit: 's', decimals: 0, sample: 272, models: [...new Set(Object.values(ART))], receiver: false, ranges: {}, limits: {}, legacy: {}, time: true })
+// Neu im Lua Builder: GPS, eigene Gruppe. Gerechnet in lua/luabuild/gps.lua
+{ const alle = [...new Set(Object.values(ART))], gps = (id, de, en, unit, decimals, sample, bereich, mehr = {}) => ({ id, name: { de, en }, unit, decimals, sample, models: alle, receiver: false, ranges: bereich ? { electric: bereich } : {}, limits: {}, legacy: {}, ...mehr })
+  values.push(gps('distance', 'Distanz zum Piloten', 'Distance to pilot', 'm', 0, 185, [0, 500]), gps('trip', 'Trip', 'Trip', 'km', 2, 2.35, [0, 10]),
+    gps('position', 'Position', 'Position', '', 0, 1, null, { states: [{ value: 1, name: { de: 'N 46.94809°|E 7.44744°', en: 'N 46.94809°|E 7.44744°' }, color: 'rgb(255,255,255)' }] }),
+    gps('course', 'Kurs', 'Course', '', 0, 48, null, { compass: true }), gps('satellites', 'Satelliten', 'Satellites', '', 0, 14, [0, 20])) }
 // Neu im Lua Builder: Kopfdrehzahl des Helis neben einem Verbrenner, dort gehört «Drehzahl» dem Motor
 values.splice(values.findIndex((v) => v.id === 'rpm') + 1, 0, { id: 'headSpeed', name: { de: 'Kopfdrehzahl', en: 'Head speed' }, unit: 'U/min', decimals: 0, sample: 1650, models: ['heli'], receiver: false, ranges: { heli: [0, 2400] }, limits: {}, legacy: {} })
 // Zustand der Turbine: gross geschrieben wie die Statustexte auf der Funke (status.lua)

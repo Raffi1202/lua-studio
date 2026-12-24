@@ -31,7 +31,7 @@ export class HeaderPanel {
   protected readonly radio = computed(() => this.state.text(valueDef('radioVoltage')!.name))
   /** Jeder Wert nur einmal, auch wenn ihn mehrere Modellarten kennen */
   protected readonly groups = computed(() => {
-    const p = this.state.project(), seen = new Set(['radioVoltage'])
+    const p = this.state.project(), seen = new Set(['radioVoltage', 'position'])
     return libraryGroups(p?.models ?? [], p?.equipment).map((g) => ({ ...g, values: g.values.filter((v) => !seen.has(v.id) && !!seen.add(v.id)) })).filter((g) => g.values.length)
   })
   /** Belegter Wert, den die Ausrüstung gerade nicht anbietet, z. B. nach einem Wechsel des Funkbands */

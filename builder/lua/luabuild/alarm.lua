@@ -14,7 +14,7 @@ local WAV = { batteryPct = { "akku" }, battery2Pct = { "akku2" }, cellVoltage = 
   egt = { "egt_hoch", false }, fuelPct = { "kraftstoff" }, fuelMl = { "kraftstoff" }, ecuBattery = { "ecu_akku_tief", true },
   engineTime = { "laufzeit" }, flightTime = { "flugzeit" }, signalDb = { "empfang" }, signalPct = { "empfang" }, linkQuality = { "empfang" }, rxVfr = { "empfang" },
   rssi24 = { "empfang_24" }, vfr24 = { "empfang_24" }, rssi900 = { "empfang_900" }, vfr900 = { "empfang_900" },
-  cylinderDifference = { "zyl_ungleich", false } }
+  cylinderDifference = { "zyl_ungleich", false }, distance = { "distanz" }, trip = { "trip" }, satellites = { "satelliten" } }
 -- Zylinder: eigene Datei je Zylinder für Warnung und Alarm; «Zylinder max» nennt den heissesten
 local function wav(w, id, schwer)
   local i = id == "cylinderMax" and w.gs and w.gs.heiss or tonumber(id:match("^cylinder(%d)$"))
@@ -22,7 +22,7 @@ local function wav(w, id, schwer)
   return WAV[id]
 end
 local EINHEIT = { V = "UNIT_VOLT", A = "UNIT_AMPERE", W = "UNIT_WATT", mAh = "UNIT_MILLIAMPERE_HOUR", ["%"] = "UNIT_PERCENT", ["°C"] = "UNIT_CELSIUS",
-  m = "UNIT_METER", ml = "UNIT_MILLILITER", ["ml/min"] = "UNIT_MILLILITER_PER_MINUTE", ["m/s"] = "UNIT_METER_PER_SECOND", ["km/h"] = "UNIT_KILOMETER_PER_HOUR", dB = "UNIT_DB", dBm = "UNIT_DBM", ["U/min"] = "UNIT_RPM" }
+  m = "UNIT_METER", km = "UNIT_KILOMETER", ml = "UNIT_MILLILITER", ["ml/min"] = "UNIT_MILLILITER_PER_MINUTE", ["m/s"] = "UNIT_METER_PER_SECOND", ["km/h"] = "UNIT_KILOMETER_PER_HOUR", dB = "UNIT_DB", dBm = "UNIT_DBM", ["U/min"] = "UNIT_RPM" }
 
 -- erreichte Stufe: 0 = keine, 1 … n = Warnungen, n + 1 = Alarm
 local function stufe(r, x)

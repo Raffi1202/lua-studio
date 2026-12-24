@@ -10,7 +10,8 @@ M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoeh
   "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX" }   -- FORMAT 3: Verbrenner, Heli, dritter Akku, zweiter Empfänger
 -- Diese Felder stehen nur mit ihrer Kennung in der Modelldatei (der Widget-Speicher ist voll): nach dem Start holt die Suche sie zurück
 M.FELDER = { table.unpack(M.SENS) }
-M.FELDER[#M.FELDER + 1] = "kopf"
+M.OHNE = { "kopf", "gps", "gpsSat", "gpsKurs", "trip" }
+for _, f in ipairs(M.OHNE) do M.FELDER[#M.FELDER + 1] = f end
 M.WIDGETS = 6                    -- so viele Widgets desselben Modells merken sich ihre Sensoren einzeln
 -- FORMAT 4: vor den Sensoren das Layout, damit zwei Widgets im selben Modell je ihr eigenes behalten
 local ANZAHL = { [1] = 20, [2] = 32 }
@@ -143,10 +144,10 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
       for f in (Z["ers" .. a] or ""):gmatch("%w+") do x.ersatz[f] = x.ids[f] and true or nil end
       if nr == 1 or next(x.ids) then w.saetze[nr] = x end
     end
-    c.kopf = c.kopf or quelleAus(Z.q_kopf or "")     -- berechneter Sensor ohne Kennung
+    for _, f in ipairs(M.OHNE) do c[f] = c[f] or quelleAus(Z["q_" .. f] or "") end   -- berechneter Sensor ohne Kennung
     local a = tonumber(Z.auto or "")
     if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
-    for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "flL", "flA", "reH", "sgL", "sgA", "azU", "azR", "azC", "azT", "azZ" }) do
+    for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "flL", "flA", "reH", "sgL", "sgA", "azU", "azR", "azC", "azT", "azZ", "gpA", "gpB", "gpC", "gpD", "gpT", "gpU" }) do
       local x = tonumber(Z["d_" .. k] or "")
       if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
     end
@@ -193,7 +194,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
     table.sort(l)
     if #l > 0 then z[#z + 1] = "ers" .. a .. "=" .. table.concat(l, ",") end
   end
-  if c.kopf and not (w.ids and w.ids.kopf) then z[#z + 1] = "q_kopf=" .. quelleText(c.kopf) end
+  for _, f in ipairs(M.OHNE) do if c[f] and not (w.ids and w.ids[f]) then z[#z + 1] = "q_" .. f .. "=" .. quelleText(c[f]) end end
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
   for k, x in pairs(dauer or w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
   return table.concat(z, "\n") .. "\n"

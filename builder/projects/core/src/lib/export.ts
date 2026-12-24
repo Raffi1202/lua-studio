@@ -19,7 +19,7 @@ export const LAYOUT_FORMAT = 1
 /** Werte, die das Lua auf der Funke heute liefert; die übrigen zeigen dort «--» */
 export const RADIO_VALUES: readonly string[] = ['batteryPct', 'battery2Pct', 'cellVoltage', 'cell2Voltage', 'cellDifference', 'packVoltage', 'pack2Voltage', 'current', 'power', 'energy', 'usedMah', 'usedPct', 'rpm', 'headSpeed', 'escTemp', 'altitude', 'vario', 'speed', 'flightTime', 'flights', 'throttle', 'motorState', 'signalDb', 'signalPct', 'linkQuality', 'rssi24', 'rssi900', 'vfr24', 'vfr900', 'rxVfr', 'bec', 'rxBattery', 'rxBattery2', 'activeReceiver', 'radioVoltage']
 /** Dazu mit Segler, DLG, Heli und Verbrenner: gerechnet auf der Funke wie in den bestehenden Luas */
-const COMPUTED: readonly string[] = ['cell3Voltage', 'pack3Voltage', 'signal2Db', 'rx1SignalPct', 'rx2SignalPct', 'rxBatteryPct', 'flightPhase', 'governor', 'armed', 'pidProfile', 'rateProfile', 'altitudeMax', 'releaseHeight', 'climbAverage', 'thermalGain', 'thermalTime', 'phaseTime', 'gliderState', 'launchHeight', 'launchBest', 'launches', 'workingTime', 'stopwatch', 'cylinder1', 'cylinder2', 'cylinder3', 'cylinder4', 'cylinder5', 'cylinderMax', 'cylinderDifference', 'fuelUsed', 'fuelPressure', 'timeLeft', 'channelCurrentMax', 'engineState', 'ignition']
+const COMPUTED: readonly string[] = ['cell3Voltage', 'pack3Voltage', 'signal2Db', 'rx1SignalPct', 'rx2SignalPct', 'rxBatteryPct', 'flightPhase', 'governor', 'armed', 'pidProfile', 'rateProfile', 'altitudeMax', 'releaseHeight', 'climbAverage', 'thermalGain', 'thermalTime', 'phaseTime', 'gliderState', 'launchHeight', 'launchBest', 'launches', 'workingTime', 'stopwatch', 'cylinder1', 'cylinder2', 'cylinder3', 'cylinder4', 'cylinder5', 'cylinderMax', 'cylinderDifference', 'fuelUsed', 'fuelPressure', 'timeLeft', 'channelCurrentMax', 'engineState', 'ignition', 'distance', 'trip', 'position', 'course', 'satellites']
 /** Werte mit eigener Quelle je Modellart: ohne diese Modellart gibt es sie nicht */
 const BY_MODEL: Readonly<Record<string, readonly string[]>> = { gas: ['fuelPct', 'fuelMl', 'fuelFlow', 'ecuBattery', 'engineTime'], glider: ['engineTime'] }
 /** Dazu mit Turbine: das Lua liest JetCat, Xicoy, SportECU und den VSpeak-Converter */
@@ -72,7 +72,7 @@ export function layoutData(p: Project): Data {
   const type = packType ?? (has('glider') && isSailplane(p.equipment ?? {}) ? rxType : undefined), cell = cellType(p, 'cellVoltage')
   const value = (id: string): Data => {
     const v = forProject(forModels(valueDef(id)!, p.models), p), [lo, hi] = rangeOf(v, p.models)
-    return { de: plain(v.name.de), en: plain(v.name.en), u: v.unit || undefined, ue: v.unit === 'U/min' ? 'rpm' : undefined, d: v.decimals || undefined, lo, hi, t: v.time || undefined, neg: v.id === 'stopwatch' || undefined, tx: v.system === 'MAIN_VOLTAGE' || undefined, st: v.states?.map((x) => [x.value, plain(x.name.de), plain(x.name.en), rgb(x.color)]) }
+    return { de: plain(v.name.de), en: plain(v.name.en), u: v.unit || undefined, ue: v.unit === 'U/min' ? 'rpm' : undefined, d: v.decimals || undefined, lo, hi, t: v.time || undefined, neg: v.id === 'stopwatch' || undefined, k: v.compass || undefined, tx: v.system === 'MAIN_VOLTAGE' || undefined, st: v.states?.map((x) => [x.value, plain(x.name.de), plain(x.name.en), rgb(x.color)]) }
   }
   const tile = (t: Tile): Data => {
     const box = { x: t.x, y: t.y, w: t.w, h: t.h, view: t.view }, job = jobs.findIndex((j) => j.tile === t), img = job < 0 ? undefined : jobs[job].file

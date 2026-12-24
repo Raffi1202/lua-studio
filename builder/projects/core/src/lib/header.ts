@@ -15,6 +15,8 @@ export function headerOf(p: Partial<Pick<Project, 'header' | 'equipment'>> | nul
 /** Kurze Titel, wenn der Platz knapp wird (wie in den heutigen Luas) */
 export const HEADER_SHORT: Readonly<Record<string, string>> = { vfr24: 'VFR', vfr900: 'VFR', rxVfr: 'VFR', rssi24: 'RSSI', rssi900: 'RSSI', signalDb: 'RSSI', linkQuality: 'LQ', rxBattery: 'RX', rxBattery2: 'RX2', radioVoltage: 'TX', batteryPct: 'AKKU', packVoltage: 'AKKU' }
 const isExtra = (id: string) => HEADER_EXTRAS.some((e) => e.id === id)
+/** Die Position braucht zwei Zeilen und passt nicht in die Kopfleiste */
+export function canHead(source: string): boolean { return !!valueDef(source) && source !== 'position' }
 /** Ein Balken braucht einen Bereich; Zustände und Zeiten gibt es nur als Text */
 export function canBar(source: string): boolean { const v = valueDef(source); return !!v && !v.states && !v.time && hasScale(source) && Object.keys(v.ranges).length > 0 }
 export function setHeader(project: Project, place: number, change: Partial<HeaderField> | null): Project {
@@ -29,7 +31,7 @@ export const HEADER_TITLE = 16
 export function hasHeaderTitle(source: string): boolean { return source !== 'name' && source !== 'clock' }
 function clean(f: unknown): HeaderField | null {
   const o = f as Partial<HeaderField> | null
-  if (!o || typeof o !== 'object' || typeof o.source !== 'string' || !(isExtra(o.source) || valueDef(o.source))) return null
+  if (!o || typeof o !== 'object' || typeof o.source !== 'string' || !(isExtra(o.source) || canHead(o.source))) return null
   return { source: o.source, ...(o.bar === true && canBar(o.source) ? { bar: true } : {}), ...(o.hideTitle === true ? { hideTitle: true } : {}), ...(typeof o.title === 'string' && o.title.trim() ? { title: o.title.slice(0, HEADER_TITLE) } : {}) }
 }
 export function readHeader(data: unknown): readonly (HeaderField | null)[] | undefined { return Array.isArray(data) ? HEADER_PLACES.map((_, i) => clean(data[i])) : undefined }

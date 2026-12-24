@@ -12,6 +12,7 @@ local SENS = {
   zellen3 = { "Zellen 3", "Cells 3" }, rx2 = { "VFR Empfänger 2", "VFR receiver 2" }, rssiX = { "RSSI Empfänger 2", "RSSI receiver 2" },
   pid = { "PID-Profil", "PID profile" }, rate = { "Raten-Profil", "Rate profile" }, druck = { "Kraftstoffdruck", "Fuel pressure" }, ecuV = { "ECU-Akku", "ECU battery" },
   impulse = { "Kraftstoff-Impulse", "Fuel pulses" }, fluss = { "Kraftstofffluss", "Fuel flow" }, kopf = { "Kopfdrehzahl", "Head speed" },
+  gps = { "GPS Position", "GPS position" }, gpsSat = { "GPS Satelliten", "GPS satellites" }, gpsKurs = { "GPS Kurs", "GPS course" }, trip = { "Trip", "Trip" },
 }
 for i = 1, 5 do SENS["cht" .. i] = { "Zylinder " .. i, "Cylinder " .. i } end
 for i = 1, 8 do SENS["kanal" .. i] = { "Kanalstrom " .. i, "Channel current " .. i } end

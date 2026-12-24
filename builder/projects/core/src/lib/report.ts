@@ -40,7 +40,7 @@ export function reportText(r: ReportInput): string {
     part(t('Layouts auf der Funke', 'Layouts on the radio'), r.layouts.map((l) => `${l.id}  ${l.name}${l.editable ? '' : t('  (ohne Projekt)', '  (without project)')}`))
     const own = d.texts.filter((x) => x.name !== 'fehler.txt'), errors = d.texts.find((x) => x.name === 'fehler.txt')
     part(t('Fehler im Lua auf der Funke', 'Lua errors on the radio'), errors ? errors.text.trim().split(/\r?\n/) : [])
-    for (const x of own) part(`${t('Einstellungen und Sensoren', 'Settings and sensors')}: ${x.name}`, x.text.trim().split(/\r?\n/))
+    for (const x of own) part(`${t('Einstellungen und Sensoren', 'Settings and sensors')}: ${x.name}`, x.text.trim().split(/\r?\n/).filter((l) => !/^d_gp[A-D]=/.test(l))) // ohne den Ort des Piloten
   }
   const p = r.project
   part(t('Projekt', 'Project'), [`${t('Projekte auf dem PC', 'Projects on the PC')}: ${r.projects}`, ...(p ? [`${p.name}  (${layoutId(p)})`, `${t('Modellart', 'Model type')}: ${p.models.join(', ')}`, `${t('Ausrüstung', 'Equipment')}: ${Object.entries(p.equipment).map(([k, v]) => `${k}=${String(v)}`).join(', ')}`, ...p.pages.map((s, i) => `${t('Seite', 'Page')} ${i + 1}: ${s.tiles.map((x) => `${x.value}/${x.view}`).join(', ')}`)] : [])])

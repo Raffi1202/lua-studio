@@ -151,7 +151,7 @@ const BAND: Readonly<Record<string, string>> = { rssi24: '24', vfr24: '24', rssi
 const SECOND_BATTERY: readonly string[] = ['battery2Pct', 'cell2Voltage', 'pack2Voltage']
 /** Alle Werte für die Suche, auch was die Ausrüstung gerade nicht vorsieht */
 /** Weitere Suchwörter */
-const WORDS: Readonly<Record<string, string>> = { flights: 'flugliste liste flugbuch flight list log' }
+const WORDS: Readonly<Record<string, string>> = { flights: 'flugliste liste flugbuch flight list log', distance: 'gps abstand entfernung', trip: 'gps flugdistanz strecke', position: 'gps koordinaten coordinates', course: 'gps richtung heading', satellites: 'gps' }
 export function searchValues(text: string): readonly ValueDef[] { const s = text.trim().toLowerCase(); return VALUES.filter((v) => (s.length > 2 && WORDS[v.id]?.includes(s)) || v.name.de.toLowerCase().includes(s) || v.name.en.toLowerCase().includes(s)) }
 export interface LibraryGroup { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
 /** Werte eines Seglers, die es nur mit Motor gibt */
@@ -254,15 +254,15 @@ export function tileName(value: ValueDef, view: ViewKind): LocalText { return vi
 
 /** Darstellungen, die zu einem Wert passen; die erste ist der Vorschlag */
 export function viewsFor(value: ValueDef): ViewKind[] { return [...measuredViews(value), ...(resetOf(value.id) ? ['button' as const] : value.id === 'flights' ? ['list' as const] : [])] }
-/** Was der Knopf dieser Kachel auf der Funke tut: verbrauchte mAh, Tank oder Starts zurücksetzen, die F3K-Arbeitszeit starten */
-export function resetOf(value: string): ResetKind | null { return value === 'usedMah' || value === 'usedPct' ? 'mah' : value === 'fuelPct' || value === 'fuelMl' ? 'tank' : value === 'launches' || value === 'launchBest' ? 'starts' : value === 'workingTime' ? 'time' : null }
-export type ResetKind = 'mah' | 'tank' | 'starts' | 'time'
+/** Was der Knopf dieser Kachel auf der Funke tut: verbrauchte mAh, Tank oder Starts zurücksetzen, die F3K-Arbeitszeit starten, den Pilotenpunkt setzen, den Trip auf 0 */
+export function resetOf(value: string): ResetKind | null { return value === 'usedMah' || value === 'usedPct' ? 'mah' : value === 'fuelPct' || value === 'fuelMl' ? 'tank' : value === 'launches' || value === 'launchBest' ? 'starts' : value === 'workingTime' ? 'time' : value === 'distance' ? 'pilot' : value === 'trip' ? 'trip' : null }
+export type ResetKind = 'mah' | 'tank' | 'starts' | 'time' | 'pilot' | 'trip'
 /** Zähler und Nummern: nur die Zahl. Füllstand, Verlauf, Min/Max und Alarm sagen dort nichts aus */
-const COUNTS = ['flights', 'launches', 'turbineRuns', 'pidProfile', 'rateProfile']
+const COUNTS = ['flights', 'launches', 'turbineRuns', 'pidProfile', 'rateProfile', 'course']
 /** Festgehaltene Höhen: ein Wert je Start oder Flug, kein Verlauf */
 const HELD = ['altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest']
 /** Läuft im Flug nur in eine Richtung: Min und Max wären bloss Anfang und jetzt, der Verlauf eine Gerade */
-const ONE_WAY = ['usedMah', 'usedPct', 'energy', 'fuelUsed', 'fuelPct', 'fuelMl', 'timeLeft']
+const ONE_WAY = ['usedMah', 'usedPct', 'energy', 'fuelUsed', 'fuelPct', 'fuelMl', 'timeLeft', 'trip']
 /** Zeiten ohne Ziel, auf das ein Ring oder Balken zulaufen könnte */
 const OPEN_TIMES = ['thermalTime', 'phaseTime', 'stopwatch']
 /** Schwankt der Wert? Nur dann sind Kurve und Min/Max/Ø sinnvoll */
@@ -300,7 +300,7 @@ export function limitsOf(value: ValueDef, models: readonly ModelType[]): ValueLi
   return any && m ? { below: any.below, warn: null, alarm: null, vibration: VIBRATION[m] ?? any.vibration } : any
 }
 /** Werte, bei denen das Absinken die Gefahr ist (Vorgabe, umstellbar) */
-const SINKS = /voltage|battery|^rssi|signal|^fuelMl$/i
+const SINKS = /voltage|battery|^rssi|signal|^fuelMl$|^satellites$/i
 const VIBRATION: Readonly<Record<string, boolean>> = Object.fromEntries(VALUES.flatMap((v) => Object.entries(v.limits).map(([m, l]) => [m, l.vibration])))
 /** Anzahl Säulen der Zylinderanzeige */
 export function cylinderCount(project: Pick<Project, 'equipment'> | null | undefined): number {

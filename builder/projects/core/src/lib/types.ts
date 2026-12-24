@@ -22,6 +22,8 @@ export interface ValueDef {
   readonly legacy: Readonly<Record<string, string>>
   readonly states?: readonly ValueState[]
   readonly time?: boolean
+  /** Kurs in Grad, dazu die Himmelsrichtung */
+  readonly compass?: boolean
   /** Fester Ethos-Sensor, wenn es keinen Namen in einem heutigen Lua gibt */
   readonly sensor?: { readonly appId: number; readonly subId: number }
   /** Wert des Senders selbst, Name der Ethos-Konstante in CATEGORY_SYSTEM */

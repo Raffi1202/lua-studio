@@ -3056,6 +3056,142 @@ export const VALUES: readonly ValueDef[] = [
   "limits": {},
   "legacy": {},
   "system": "MAIN_VOLTAGE"
+ },
+ {
+  "id": "distance",
+  "name": {
+   "de": "Distanz zum Piloten",
+   "en": "Distance to pilot"
+  },
+  "unit": "m",
+  "decimals": 0,
+  "sample": 185,
+  "models": [
+   "electric",
+   "heli",
+   "jet",
+   "glider",
+   "dlg",
+   "gas"
+  ],
+  "receiver": false,
+  "ranges": {
+   "electric": [
+    0,
+    500
+   ]
+  },
+  "limits": {},
+  "legacy": {}
+ },
+ {
+  "id": "trip",
+  "name": {
+   "de": "Trip",
+   "en": "Trip"
+  },
+  "unit": "km",
+  "decimals": 2,
+  "sample": 2.35,
+  "models": [
+   "electric",
+   "heli",
+   "jet",
+   "glider",
+   "dlg",
+   "gas"
+  ],
+  "receiver": false,
+  "ranges": {
+   "electric": [
+    0,
+    10
+   ]
+  },
+  "limits": {},
+  "legacy": {}
+ },
+ {
+  "id": "position",
+  "name": {
+   "de": "Position",
+   "en": "Position"
+  },
+  "unit": "",
+  "decimals": 0,
+  "sample": 1,
+  "models": [
+   "electric",
+   "heli",
+   "jet",
+   "glider",
+   "dlg",
+   "gas"
+  ],
+  "receiver": false,
+  "ranges": {},
+  "limits": {},
+  "legacy": {},
+  "states": [
+   {
+    "value": 1,
+    "name": {
+     "de": "N 46.94809°|E 7.44744°",
+     "en": "N 46.94809°|E 7.44744°"
+    },
+    "color": "rgb(255,255,255)"
+   }
+  ]
+ },
+ {
+  "id": "course",
+  "name": {
+   "de": "Kurs",
+   "en": "Course"
+  },
+  "unit": "",
+  "decimals": 0,
+  "sample": 48,
+  "models": [
+   "electric",
+   "heli",
+   "jet",
+   "glider",
+   "dlg",
+   "gas"
+  ],
+  "receiver": false,
+  "ranges": {},
+  "limits": {},
+  "legacy": {},
+  "compass": true
+ },
+ {
+  "id": "satellites",
+  "name": {
+   "de": "Satelliten",
+   "en": "Satellites"
+  },
+  "unit": "",
+  "decimals": 0,
+  "sample": 14,
+  "models": [
+   "electric",
+   "heli",
+   "jet",
+   "glider",
+   "dlg",
+   "gas"
+  ],
+  "receiver": false,
+  "ranges": {
+   "electric": [
+    0,
+    20
+   ]
+  },
+  "limits": {},
+  "legacy": {}
  }
 ]
 

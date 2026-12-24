@@ -36,10 +36,12 @@ local RANG = {
   rssi2 = { "rssi_b2" }, vfr = { "vfr" }, vfr2 = { "vfr_b2" }, rxvfr = { "rx_vfr" },   -- 0.10.0: zwei Bänder
   zellen3 = { "zellen" }, rx2 = { "vfr" }, rssiX = { "rssi" },   -- dritter Zellensensor, zweiter Empfänger im selben Band
   zellen2 = { "zellen" }, bec2 = { "rx_batt2" },     -- 0.10.0: zweiter Zellensensor (andere Physical ID), RxBatt 2
+  gps = { "gps" }, gpsSat = { "gps_sat" }, gpsKurs = { "gps_kurs" }, trip = {},   -- nur mit einer GPS-Kachel; «Trip» hat keine Kennung
   rxNr = { "rx_nr" },                                -- Nummer des aktiven Empfängers
 }
 local FOLGE = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq",
   "rssi2", "vfr", "vfr2", "rxvfr", "zellen2", "bec2", "rxNr", "zellen3", "rx2", "rssiX" }
+local PFOLGE = { "gps", "gpsSat", "gpsKurs", "trip" }
 
 -- Turbine (nur mit Turbinen-Layout, vor allen anderen Feldern; Rangfolge aus Jet 0.13). AppIDs von JetCat Slave 1, Xicoy
 -- und SportECU gehören immer der Turbine. Allgemeine AppIDs (0x0500 Drehzahl, 0x0400 Temperatur …) nur von Physical ID
@@ -81,12 +83,16 @@ local REGELN = {
   { feld = "temp", teile = { "esc t", "esc_t", "temp esc", "regler" }, ohne = {} },
   { feld = "temp", teile = { "temp", "tmp" }, ohne = { "rx", "gps" }, einheit = UNIT_CELSIUS },
   { feld = "bec", teile = { "bec", "rxbt", "rx batt", "rx volt" }, ohne = {} },
-  { feld = "hoehe", teile = { "alt", "höhe", "hoehe", "height" }, ohne = { "gps" }, einheit = UNIT_METER },
+  { feld = "hoehe", teile = { "alt", "höhe", "hoehe", "height" }, ohne = { "gps", "trip", "abst", "dist" }, einheit = UNIT_METER },
   { feld = "vario", teile = { "vspd", "vario", "vsi", "climb" }, ohne = {}, einheit = UNIT_METER_PER_SECOND },
   { feld = "speed", teile = { "speed", "gspd", "aspd" }, ohne = { "vspd", "head" }, einheit = UNIT_KILOMETER_PER_HOUR,
     ohneE = { "wind", "climb", "vario", "vsi", "vert" } },   -- über die Einheit allein: kein Wind, kein Steigen
   { feld = "rssi", teile = { "rssi", "1rss" }, ohne = {} },
   { feld = "lq", teile = { "link q", "rqly", "lq" }, ohne = {} },
+  { feld = "trip", teile = { "trip" }, ohne = {}, gps = true },
+  { feld = "gpsSat", teile = { "satel", "sats" }, ohne = {}, gps = true },
+  { feld = "gpsKurs", teile = { "gps-k", "gps k", "course", "heading", "hdg", "cog" }, ohne = {}, gps = true },
+  { feld = "gps", teile = { "gps" }, ohne = { "alt", "höhe", "hoehe", "ges", "spe", "spd", "zeit", "time", "date", "dist", "abst", "sat", "kurs", "clock" }, gps = true },
 }
 
 local function gesperrte(w, modus)                   -- Feld -> true: diese Suche fasst es nicht an
@@ -286,7 +292,7 @@ return function(w)
       if da[k] == nil then da[k] = s end
     end
     local alle = {}
-    for _, l in ipairs({ FOLGE, w.tu and TFOLGE or {}, w.gs and GALLE or {}, w.he and { "pid", "rate", "kopf" } or {} }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
+    for _, l in ipairs({ FOLGE, w.tu and TFOLGE or {}, w.gs and GALLE or {}, w.he and { "pid", "rate", "kopf" } or {}, w.gp and PFOLGE or {} }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
     J.alle = alle
     -- Ist ein gemerkter Sensor zurück, den gerade ein anderer vertritt, werden alle Vertretungen neu verteilt
     local zurueck = false
@@ -428,7 +434,9 @@ return function(w)
         if not s.key and not s.vergeben and hat(s.name, r[2]) and not hat(s.name, r[3]) then nimm(r[1], s) break end
       end
     end
-    for _, feld in ipairs(FOLGE) do
+    local folge = {}
+    for _, l in ipairs({ FOLGE, w.gp and PFOLGE or {} }) do for _, f in ipairs(l) do folge[#folge + 1] = f end end
+    for _, feld in ipairs(folge) do
       if c[feld] == nil and not J.sperre[feld] then
         for _, key in ipairs(w.he and not kopf and feld == "rpm" and HRPM or RANG[feld]) do
           local beste, anz = nil, 0
@@ -468,7 +476,7 @@ return function(w)
   if nr <= 2 * #REGELN then
     local r = REGELN[nr <= #REGELN and nr or nr - #REGELN]
     local nachName = nr <= #REGELN
-    local fertig = c[r.feld] ~= nil or J.sperre[r.feld] or (not nachName and r.einheit == nil)
+    local fertig = c[r.feld] ~= nil or J.sperre[r.feld] or (not nachName and r.einheit == nil) or r.gps and not w.gp
     if not fertig then
       local bis = math.min(#J.S, J.pos + JE_REGEL)
       for k = J.pos + 1, bis do

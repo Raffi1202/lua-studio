@@ -11,7 +11,8 @@ local BRAUCHT = { batteryPct = "proz uGes zellen", cellVoltage = "zellen uGes", 
   pidProfile = "pid", rateProfile = "rate", altitudeMax = "hoehe", releaseHeight = "hoehe", launchHeight = "hoehe vario", launchBest = "hoehe vario", climbAverage = "vario",
   thermalGain = "hoehe vario", thermalTime = "vario", cylinder1 = "cht1", cylinder2 = "cht2", cylinder3 = "cht3", cylinder4 = "cht4", cylinder5 = "cht5",
   cylinderMax = "cht1 cht2 cht3 cht4 cht5", cylinderDifference = "cht1 cht2 cht3 cht4 cht5", fuelUsed = "impulse fluss", fuelPressure = "druck",
-  timeLeft = "impulse fluss", channelCurrentMax = "kanal1 kanal2 kanal3 kanal4 kanal5 kanal6 kanal7 kanal8", engineState = "rpm", headSpeed = "kopf" }
+  timeLeft = "impulse fluss", channelCurrentMax = "kanal1 kanal2 kanal3 kanal4 kanal5 kanal6 kanal7 kanal8", engineState = "rpm", headSpeed = "kopf",
+  distance = "gps gpsSat", position = "gps gpsSat", trip = "trip gps gpsSat", course = "gpsKurs", satellites = "gpsSat" }
 -- beim Verbrenner kommt der Kraftstoff aus Impulszähler oder Durchfluss
 local GBRAUCHT = { fuelPct = "impulse fluss", fuelMl = "impulse fluss", fuelFlow = "fluss impulse", ecuBattery = "ecuV" }
 -- im Menü dazu: rechnet mit, wenn vorhanden
@@ -31,7 +32,7 @@ end
 function M.felder(w, leer)
   local ja = {}
   for id, d in pairs(w.D) do
-    if not leer or d.x == nil then
+    if not leer or d.x == nil or id == "trip" and w.cfg.trip == nil then   -- den Trip rechnet das Lua auch ohne Sensor
       for f in ((w.gs and not w.tu and GBRAUCHT[id] or BRAUCHT[id] or "") .. " " .. (not leer and DAZU[id] or "")):gmatch("%w+") do ja[f] = true end
     end
   end

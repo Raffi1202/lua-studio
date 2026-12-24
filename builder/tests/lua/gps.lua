@@ -1,0 +1,90 @@
+-- GPS ohne Simulator, mit dem echten Kern: Pilotenpunkt, Distanz, Trip, Ausfälle. arg: Ordner, Layout, Fall
+local ordner, hier = arg[1], arg[0]:match("^(.*)/")
+local H = dofile(hier .. "/funke.lua")(ordner)
+local gleich, nah, fall = H.gleich, H.nah, arg[3]
+H.dateien["layouts/lb-1.lua"] = arg[2]
+H.tele.an, H.tele.x = true, 1
+local strom = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0)
+local function sensoren()
+  local g = H.q("GPS", 0x0800, 3, 55, 0) g.geo = { 0, 0 }
+  return g, H.q("GPS Satellites", 0x0860, 3, 0, 0), H.q("GPS-Kurs", 0x0840, 3, nil, 45)
+end
+local gps, sat, kurs = sensoren()
+local trip = H.q("Trip", nil, nil, UNIT_KILOMETER, 0)
+local LA, LO = 47, 8
+local ost, nord, w, W = 0, 0, nil, {}               -- Ort in m vom Ursprung
+local function ort() gps.geo = { LA + nord / 111320, LO + ost / (111320 * math.cos(math.rad(LA))) } end
+local function lauf(s) H.lauf(W, s) end
+-- in s Sekunden dorthin; das GPS sendet dreimal je Sekunde
+local function nach(o, n, s) local a, b, k = ost, nord, 0 H.lauf(W, s, function(t) k = k + 1 if k % 7 == 0 or t >= s then ost, nord = a + (o - a) * t / s, b + (n - b) * t / s ort() end end) lauf(1) end
+local function an(ja) strom.x = ja and 20 or 0 end
+local function weg(s) H.tele.an, H.tele.x = false, 0 for _, q in ipairs(H.liste) do q.an = false end lauf(s) H.tele.an, H.tele.x = true, 1 for _, q in ipairs(H.liste) do q.an = true end end
+local function x(id) return w.D[id] and w.D[id].x end
+local function neu(n) W = {} for i = 1, n or 1 do W[i] = H.start({ strom = strom }) end w = W[1] end
+local function neustart(uhr) W, w = {}, nil H.aus() H.uhr = H.uhr + (uhr or 10) neu() end
+local function warte() return w.D.distance.wart and w.D.distance.wart[1] end
+H.liste = { strom, gps, sat, kurs }
+
+if fall == "ohne" then                             -- Layout ohne GPS: nichts davon geladen, nichts gesucht
+  H.liste[#H.liste + 1] = trip neu() lauf(40) gleich(w.gp, nil, "nicht geladen") gleich(w.cfg.gps, nil, "nicht gesucht") gleich(w.cfg.trip, nil, "kein Trip") assert(not H.menue(w)("GPS Position"), "nicht im Menü") lauf(1)
+elseif fall == "normal" then
+  neu() lauf(30) gleich(w.cfg.gps, gps, "gefunden") gleich(w.cfg.gpsSat, sat, "Satelliten") gleich(w.cfg.gpsKurs, kurs, "Kurs") gleich(x("course"), 45, "Kurs")
+  gleich(x("distance"), nil, "noch keine Position") gleich(warte(), "GPS sucht, 0 Sat", "wartet") gleich(w.D.position.text, "GPS sucht, 0 Sat", "Position wartet")
+  sat.x = 6 ort() lauf(20) gleich(x("distance"), nil, "6 Satelliten reichen nicht") gleich(warte(), "GPS sucht, 6 Sat", "wartet mit 6")
+  sat.x = 7 lauf(8) nah(x("distance"), 0, 0.5, "bereit") gleich(warte(), nil, "wartet nicht mehr") gleich(w.D.position.text, "N 47.00000°|E 8.00000°", "Position")
+  -- Probelauf des Motors am Boden, dann zum Startplatz getragen: der Punkt geht mit
+  an(true) lauf(10) an(false) lauf(5) nach(60, 0, 50) lauf(8) nah(x("distance"), 0, 1, "zum Startplatz getragen")
+  an(true) nach(60, 300, 30) nah(x("distance"), 300, 3, "300 m nach Norden") nah(x("trip"), 0.3, 0.015, "Trip selbst gerechnet") nach(-240, 300, 30) nah(x("distance"), 424, 4, "schräg") nah(w.D.distance.m.max, 424, 5, "Max") nah(x("trip"), 0.6, 0.02, "Trip")
+  nach(60, 40, 40) an(false) nah(x("distance"), 40, 3, "gelandet") lauf(40) local tr = x("trip") nah(tr, 1.0, 0.03, "Trip der ganzen Strecke") lauf(20) gleich(x("trip"), tr, "steht am Boden")
+  gleich(#w.fl.liste, 1, "ein Flug") nah(w.fl.liste[1]["trip.last"], tr, 0.02, "Trip in der Liste") nah(w.fl.liste[1]["distance.max"], 424, 5, "Distanz in der Liste") gleich(w.dauer.gpA, nil, "nach der Landung kein Punkt mehr in der Datei")
+  -- zweiter Flug mit demselben Akku: derselbe Punkt
+  lauf(10) nah(x("distance"), 40, 3, "Punkt bleibt") an(true) nach(60, 200, 20) nah(x("distance"), 200, 3, "zweiter Flug") nach(60, 100, 10) an(false) lauf(20)
+  -- Akku gewechselt, 100 m daneben: neuer Punkt
+  weg(60) sat.x = 5 lauf(6) gleich(x("distance"), nil, "neuer Akku: wartet") gleich(warte(), "GPS sucht, 5 Sat", "wartet") sat.x = 9 lauf(10) nah(x("distance"), 0, 1, "neuer Punkt") gleich(x("trip"), 0, "Trip neu")
+elseif fall == "frueh" then                        -- los, bevor das GPS gut ist
+  sat.x = 4 ort() neu() lauf(30) an(true) nach(0, 200, 20) gleich(x("distance"), nil, "kein Punkt") sat.x = 12 nach(0, 400, 20) lauf(20) gleich(x("distance"), nil, "nie in der Luft gesetzt") gleich(warte(), nil, "im Flug --")
+  nach(0, 30, 30) an(false) gleich(x("distance"), nil, "ganzer Flug leer") lauf(20) nah(x("distance"), 0, 1, "nach der Landung")
+  an(true) nach(0, 130, 10) nah(x("distance"), 100, 3, "nächster Flug")
+elseif fall == "neustart" then
+  sat.x = 10 ort() neu() lauf(35) an(true) nach(0, 500, 50) lauf(30) nah(x("distance"), 500, 3, "vorher") local tr = x("trip") assert(w.dauer.gpA, "gesichert")
+  neustart() ort() lauf(25) nah(x("distance"), 500, 3, "im Flug neu gestartet: derselbe Punkt") nah(x("trip"), tr, 0.05, "Trip geht weiter") nach(0, 300, 20) nah(x("distance"), 300, 3, "zurück")
+  -- Funke im Flug aus, erst am Boden wieder ein, woanders: neuer Punkt
+  lauf(65) neustart(60) an(false) nord = 100 ort() lauf(40) nah(x("distance"), 0, 1, "am Boden neu") gleich(w.dauer.gpA, nil, "alter Punkt vergessen")
+  -- viel später
+  an(true) nach(0, 400, 30) lauf(61) neustart(900) an(true) lauf(25) gleich(x("distance"), nil, "nach 15 min gilt der alte Punkt nicht mehr")
+elseif fall == "ausfall" then
+  sat.x = 10 ort() neu() lauf(35) an(true) nach(0, 200, 20) nah(x("distance"), 200, 3, "vorher")
+  gps.geo = { 0, 0 } lauf(10) gleich(x("distance"), nil, "ohne Position") assert(w.D.position.text:find("^N 47.00"), "letzte Position bleibt") gleich(w.D.position.grau, true, "grau") ort() lauf(3) nah(x("distance"), 200, 3, "wieder da") gleich(w.D.position.grau, nil, "nicht mehr grau")
+  -- ein Ausreisser zählt weder zur Distanz noch zum Trip
+  local tr, ho = x("trip"), w.D.distance.m.max nord = 90000 ort() lauf(0.5) nord = 200 ort() lauf(3) nah(x("distance"), 200, 3, "Ausreisser") nah(w.D.distance.m.max, ho, 1, "Max bleibt") nah(x("trip"), tr, 0.001, "Trip bleibt")
+  gps.an, sat.an = false, false lauf(10) gleich(x("distance"), nil, "Sensor ausgefallen") assert(w.D.position.text:find("^N 47.00"), "Position bleibt") gps.an, sat.an = true, true lauf(5) nah(x("distance"), 200, 3, "Sensor wieder da")
+  weg(20) lauf(3) nah(x("distance"), 200, 3, "Lücke im Empfang") weg(70) lauf(5) nah(x("distance"), 200, 3, "lange Lücke im Flug")
+  local e = nil LA, LO, ost, nord = -33.5, -70.25, 0, 0 ort() lauf(8) e = w.D.position.text gleich(e, "S 33.50000°|W 70.25000°", "Süd und West")
+elseif fall == "zwei" then                         -- zwei Widgets im selben Modell
+  sat.x = 10 ort() neu(2) lauf(40) an(true) nach(0, 300, 30) for i, z in ipairs(W) do nah(z.D.distance.x, 300, 3, "Widget " .. i) nah(z.D.trip.x, 0.3, 0.02, "Trip " .. i) end
+  nach(0, 10, 30) an(false) lauf(40) for i, z in ipairs(W) do nah(z.D.distance.x, 10, 3, "gelandet " .. i) end
+elseif fall == "loeschen" then                     -- alle Sensoren gelöscht und neu gesucht
+  H.liste[#H.liste + 1] = trip sat.x = 10 ort() neu() lauf(40) gleich(w.cfg.trip, trip, "Trip gefunden") gleich(w.cfg.gps, gps, "GPS gefunden")
+  for _, q in ipairs(H.liste) do q.n, q.an, q.appId = "---", false, function() return nil end end
+  H.liste = {} lauf(30) gleich(w.D.distance.x, nil, "weg")
+  strom = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0) gps, sat, kurs = sensoren() trip = H.q("Trip", nil, nil, UNIT_KILOMETER, 0) sat.x = 10 ort() H.liste = { strom, gps, sat, kurs, trip }
+  lauf(60) for f, q in pairs({ strom = strom, gps = gps, gpsSat = sat, gpsKurs = kurs, trip = trip }) do gleich(w.cfg[f], q, "zurück: " .. f) end nah(x("distance"), 0, 1, "läuft wieder")
+  -- «Trip» erst später in Ethos angelegt
+  trip.n, trip.an = "---", false table.remove(H.liste) lauf(20) gleich(w.cfg.trip, nil, "Trip gelöscht") assert(x("trip"), "rechnet selbst") trip = H.q("Trip", nil, nil, UNIT_KILOMETER, 0) H.liste[5] = trip lauf(20) gleich(w.cfg.trip, trip, "später angelegt")
+elseif fall == "trip" then                         -- der Sensor von Ethos zählt, unabhängig von der Position
+  H.liste[#H.liste + 1] = trip trip.x = 3 sat.x = 10 ort() neu() lauf(40) gleich(w.cfg.trip, trip, "gefunden") gleich(x("trip"), 0, "ab 0") trip.x = 3.05 lauf(5) gleich(x("trip"), 0, "am Boden zählt nichts")
+  local function km(d, s) local a = trip.x H.lauf(W, s, function(t) trip.x = a + d * t / s end) lauf(1) end
+  an(true) lauf(1) km(1.2, 40) nah(x("trip"), 1.2, 0.01, "Trip vom Sensor") trip.x = 0 lauf(2) km(0.5, 10) nah(x("trip"), 1.7, 0.01, "Ethos-Sensor auf 0 gestellt")
+  local G = w.GPS assert(G.tripNull(w), "Knopf") lauf(1) nah(x("trip"), 0, 0.01, "auf 0") km(0.3, 10) nah(x("trip"), 0.3, 0.01, "ab dem Knopf")
+  nach(0, 200, 20) assert(G.hier(w), "Pilot hier") lauf(1) nah(x("distance"), 0, 1, "Pilot hier") nach(0, 260, 10) nah(x("distance"), 60, 2, "ab dort") sat.x = 5 lauf(1) gleich(G.hier(w), false, "mit 5 Satelliten nicht") sat.x = 10
+  an(false) lauf(40) nah(w.fl.liste[1]["trip.last"], 2.0, 0.02, "die Liste zählt den ganzen Flug")
+elseif fall == "ohnesat" then                      -- das GPS sendet keine Satelliten: 15 s ruhig
+  H.liste = { strom, gps } neu() lauf(35) gleich(warte(), "GPS sucht", "ohne Zahl") ort() lauf(10) gleich(x("distance"), nil, "nach 10 s noch nicht") lauf(10) nah(x("distance"), 0, 1, "nach 20 s")
+  gleich(x("satellites"), nil, "keine Satelliten") an(true) nach(0, 100, 10) nah(x("distance"), 100, 3, "fliegt")
+elseif fall == "schalter" then                     -- «Aufzeichnung bei» bestimmt, was zum Trip zählt
+  local sw = H.q("Schalter", nil, nil, nil, -1024, 7) sw.an = false sat.x = 10 ort() neu() w.cfg.swAufz = sw lauf(40)
+  an(true) nach(0, 200, 20) nah(x("distance"), 200, 3, "Distanz auch ohne Aufzeichnung") gleich(x("trip"), nil, "Trip nicht") sw.an, sw.x = true, 1024 nach(0, 400, 20) nah(x("trip"), 0.2, 0.02, "Trip ab dem Schalter")
+  sw.an, sw.x = false, -1024 nach(0, 0, 40) nah(x("trip"), 0.2, 0.02, "steht") sw.an, sw.x = true, 1024 nach(0, 100, 10) nah(x("trip"), 0.1, 0.02, "neue Aufzeichnung") nah(x("distance"), 100, 3, "derselbe Punkt")
+else error("Fall " .. fall) end
+for _, t in ipairs(H.meldungen) do assert(not t:find("Fehler") and not t:find("error"), t) end
+io.write("gut\n")

@@ -5,12 +5,12 @@ local K = {}
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local Z, WERTE, ALARM, TURB, FLUG
 -- Rechenteile je Modellart: Datei, Feld des Moduls, Feld seines Zustands. Geladen nur, wenn das Layout sie braucht.
-local TEILE = { { "segler.lua", "SEGL", "sg" }, { "dlg.lua", "DLG", "dl" }, { "heli.lua", "HELI", "he" }, { "gas.lua", "GAS", "gs" } }
+local TEILE = { { "segler.lua", "SEGL", "sg" }, { "dlg.lua", "DLG", "dl" }, { "heli.lua", "HELI", "he" }, { "gas.lua", "GAS", "gs" }, { "gps.lua", "GPS", "gp" } }
 local TEIL = {}
 local WANN = { ["segler.lua"] = { "glider", "altitudeMax", "releaseHeight", "climbAverage", "thermalGain", "thermalTime", "phaseTime" },
   ["dlg.lua"] = { "dlg", "launchHeight", "launchBest", "launches", "workingTime" }, ["heli.lua"] = { "", "governor", "armed", "pidProfile", "rateProfile" },
   ["gas.lua"] = { "gas", "cylinder1", "cylinder2", "cylinder3", "cylinder4", "cylinder5", "cylinderMax", "cylinderDifference", "fuelUsed", "fuelPressure",
-    "timeLeft", "channelCurrentMax", "engineState", "ignition" } }
+    "timeLeft", "channelCurrentMax", "engineState", "ignition" }, ["gps.lua"] = { "", "distance", "trip", "position", "course", "satellites" } }
 local TEST = nil  -- TESTHAKEN: der Simulator-Ablauf ersetzt genau diese Zeile
 
 local DT = 0.2          -- s: Werte lesen
@@ -206,7 +206,7 @@ local function schluessel(w, t)
     local d = w.D[id]
     if not d then return end
     n = n + 1
-    z[n] = d.text or Z.wert(d.v, d.x, w.de)
+    z[n] = d.text and d.text .. (d.grau and "g" or "") or d.x == nil and d.wart and d.wart[1] or Z.wert(d.v, d.x, w.de)
     n = n + 1
     z[n] = tostring(Z.lageFarbe(d.x, d.regel, w.L.colors))
     if t.stats or t.view == "link" then
@@ -298,7 +298,7 @@ end
 local GELOESCHT = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
   "rxvfr", "zellen2", "bec2", "rxNr", "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",
   "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7",
-  "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX", "kopf" }
+  "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX", "kopf", "gps", "gpsSat", "gpsKurs", "trip" }
 local function dreckig(w)
   w.dateiOffen = true
   if model and model.dirty then pcall(model.dirty) end
@@ -377,6 +377,7 @@ local function fehlendeSuchen(w, now)
   local leer = false
   for _, d in pairs(w.D) do if d.x == nil then leer = true break end end
   for _, f in ipairs(w.basis or {}) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer = true end end
+  if w.D.trip and w.cfg.trip == nil and not (w.leerF and w.leerF.trip) then leer = true end   -- ohne «Trip» rechnet das Lua selbst, der Sensor kann später dazukommen
   local fehlt = w.geloescht or next(w.ersatz) ~= nil   -- ein bekannter Sensor ist noch nicht wieder da
   for f in pairs(w.ids) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer, fehlt = true, true break end end
   leer = leer or fehlt
@@ -698,6 +699,14 @@ local function tun(w, e)
     frage(w, de and "Starts auf 0?" or "Reset launches?", de and "Zahl der Starts und beste Wurfhöhe beginnen neu." or "Launch count and best height start over.", de and "Auf 0" or "Reset", function()
       WERTE.zurueck(w, "starts") dreckig(w) hinweis(w, "Starts auf 0", "Launches reset", true)
     end)
+  elseif e.t.reset == "pilot" then
+    frage(w, de and "Pilot hier?" or "Pilot here?", de and "Die Distanz zählt ab der Stelle,\nan der das Modell jetzt ist." or "The distance counts from where\nthe model is now.", de and "Pilot hier" or "Pilot here", function()
+      if WERTE.zurueck(w, "pilot") then dreckig(w) hinweis(w, "Pilotenpunkt gesetzt", "Pilot position set", true) else hinweis(w, "GPS noch nicht bereit", "GPS not ready yet") end
+    end)
+  elseif e.t.reset == "trip" then
+    frage(w, de and "Trip auf 0?" or "Reset trip?", de and "Die Flugdistanz beginnt wieder bei 0." or "The flight distance starts again from 0.", de and "Auf 0" or "Reset", function()
+      if WERTE.zurueck(w, "trip") then dreckig(w) hinweis(w, "Trip auf 0", "Trip reset", true) else hinweis(w, "Kein Trip-Wert", "No trip value") end
+    end)
   elseif e.t.reset == "time" then                  -- Arbeitszeit: starten sofort, beenden nur mit Frage
     if not w.dl then return end
     local function los() for x in pairs(ALLE) do if x.pfad == w.pfad and x.dl and x.dl ~= w.dl then x.dl.az = w.dl.az and { an = w.dl.az.an, rest = w.dl.az.rest, t0 = w.dl.az.t0, tT = w.dl.az.tT } x.dauer.azU, x.dauer.azR, x.dauer.azC, x.dauer.azT, x.dauer.azZ = w.dauer.azU, w.dauer.azR, w.dauer.azC, w.dauer.azT, w.dauer.azZ end end end
@@ -961,7 +970,7 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
     w.nSens, w.sensL, w.tFehlt = nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     w.hStart, w.tTeleDa, w.boden, w.prozJetzt = nil, nil, nil, nil
-    w.sg, w.dl, w.he, w.gs, w.anVor = nil, nil, nil, nil, nil
+    w.sg, w.dl, w.he, w.gs, w.gp, w.anVor = nil, nil, nil, nil, nil, nil
     WERTE.neu(w)
   end
 end

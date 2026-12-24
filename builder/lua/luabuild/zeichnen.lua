@@ -149,6 +149,7 @@ local function gerundet(x, d)
   return fmt("%." .. d .. "f", x)
 end
 local function einheit(v, de) if not de and v.ue then return v.ue end return v.u or "" end
+local HIMMEL_DE, HIMMEL_EN = { "N", "NO", "O", "SO", "S", "SW", "W", "NW" }, { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
 local function wert(v, x, de)
   if x == nil then return KEIN end
   if v.t then
@@ -156,6 +157,10 @@ local function wert(v, x, de)
     if v.neg and s < 0 then return fmt("-%d:%02d", -s // 60, -s % 60) end   -- Timer von Ethos nach dem Ablauf
     s = max(0, s)
     return fmt("%d:%02d", s // 60, s % 60)
+  end
+  if v.k then                                      -- Kurs: «45° NO»
+    local g = floor(x + 0.5) % 360
+    return fmt("%d° %s", g, (de and HIMMEL_DE or HIMMEL_EN)[floor(g / 45 + 0.5) % 8 + 1])
   end
   return komma(gerundet(x - (v.ab or 0), v.d or 0), de)   -- ab: dBm-Sensoren rechnen intern um 120 höher
 end
@@ -485,8 +490,8 @@ end
 local STAT = { min = "Min", max = "Max", avg = "Ø" }
 local NICHTS = {}
 local EIGEN = { number = true, ring = true, bar = true, column = true, curve = true, status = true, button = true, list = true }
-local KNOPF1 = { mah = { "mAh auf 0", "Reset mAh" }, tank = { "Tank voll", "Tank full" }, starts = { "Starts auf 0", "Reset launches" }, time = { "Arbeitszeit", "Working time" } }   -- ohne Zahl
-local KNOPF = { mah = { "Auf 0", "Reset" }, tank = { "Tank voll", "Tank full" }, starts = { "Auf 0", "Reset" }, time = { "Start / Stopp", "Start / stop" } }
+local KNOPF1 = { mah = { "mAh auf 0", "Reset mAh" }, tank = { "Tank voll", "Tank full" }, starts = { "Starts auf 0", "Reset launches" }, time = { "Arbeitszeit", "Working time" }, pilot = { "Pilot hier", "Pilot here" }, trip = { "Trip auf 0", "Reset trip" } }   -- ohne Zahl
+local KNOPF = { mah = { "Auf 0", "Reset" }, tank = { "Tank voll", "Tank full" }, starts = { "Auf 0", "Reset" }, time = { "Start / Stopp", "Start / stop" }, pilot = { "Pilot hier", "Pilot here" }, trip = { "Auf 0", "Reset" } }
 -- Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst (d.fluege), ab d.oben + 1
 local function gemerkt(F0)                          -- jede Breite nur einmal messen
   local B = { {}, {}, {}, {}, {}, {}, {} }
@@ -697,6 +702,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   if t.img then P.bild(0, 0, w, hh, t.img) end
   local zahl, einh = wert(v, x, de), (v.t or x == nil) and "" or einheit(v, de)
   local voll = einh ~= "" and zahl .. " " .. einh or zahl
+  if x == nil and d.wart then voll, zahl = d.wart[1], d.wart[2] end   -- GPS sucht noch
   local gross = F.b(voll, 1) > (turm and w - 22 or (w - 34 - seite) * ((art == "curve" and titel > 0) and 0.5 or 1)) and zahl or voll
   local schmal = art == "cells" and titel > 0 and F.b(name, 1) > w * 0.62 - 26
   local kopfH = titel > 0 and titel or 14
@@ -775,7 +781,19 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   if art == "status" then
     local st
     for _, s in ipairs(v.st or NICHTS) do if s[1] == x then st = s end end
-    text(P, F, w / 2, titel > 0 and (h + titel + 4) / 2 or h / 2, d and d.text or st and (de and st[2] or st[3]) or KEIN, h * 0.34, st and lesbar(st[4], C.tile) or d and d.farbe and lesbar(d.farbe, C.tile) or C.label, 1, w - 30)
+    local mitte, s0 = titel > 0 and (h + titel + 4) / 2 or h / 2, d and d.text or st and (de and st[2] or st[3]) or KEIN
+    local f0 = d and d.grau and C.label or st and lesbar(st[4], C.tile) or d and d.farbe and lesbar(d.farbe, C.tile) or C.label
+    local z1, z2 = nil, nil
+    if t.value == "position" then z1, z2 = s0:match("^(.-)|(.*)$") end
+    if z1 then                                     -- Breite und Länge untereinander, in niedrigen Kacheln nebeneinander
+      local frei = h - 8 - (titel > 0 and titel + 6 or 0)
+      if frei < 2.1 * winzig then text(P, F, w / 2, mitte, z1 .. "  " .. z2, frei, f0, 1, w - 30)
+      else
+        local will = min(h * 0.34, frei / 2.1)
+        local s = min(fit(F, z1, will, w - 30), fit(F, z2, will, w - 30))
+        text(P, F, w / 2, mitte - s * 0.52, z1, s, f0, 1, w - 30) text(P, F, w / 2, mitte + s * 0.52, z2, s, f0, 1, w - 30)
+      end
+    else text(P, F, w / 2, mitte, s0, h * 0.34, f0, 1, w - 30) end
   elseif art == "curve" then
     local H = d.verlauf or NICHTS
     if #H > 1 then

@@ -11,7 +11,7 @@ export const TOPICS = [
   { id: 'fuel', name: { de: 'Kraftstoff', en: 'Fuel' } }, { id: 'heat', name: { de: 'Temperatur', en: 'Temperature' } },
   { id: 'flight', name: { de: 'Flug', en: 'Flight' } }, { id: 'link', name: { de: 'Empfang', en: 'Reception' } },
   { id: 'supply', name: { de: 'Stromversorgung', en: 'Power supply' } }, { id: 'time', name: { de: 'Zeit und Zähler', en: 'Time and counters' } },
-  { id: 'state', name: { de: 'Status', en: 'Status' } },
+  { id: 'state', name: { de: 'Status', en: 'Status' } }, { id: 'gps', name: { de: 'GPS', en: 'GPS' } },
 ] as const satisfies readonly { readonly id: string; readonly name: LocalText }[]
 type Topic = (typeof TOPICS)[number]['id']
 export interface Preset { readonly topic: Topic; readonly view: ViewKind; readonly stats: readonly Stat[]; readonly off?: Tile['off']; readonly hideTitle?: boolean }
@@ -30,6 +30,7 @@ const P: Readonly<Record<string, readonly [Topic, ViewKind, Stat?]>> = {
   radioVoltage: ['supply', 'battery'], rxBatteryPct: ['supply', 'battery'], rxBattery: ['supply', 'number', 'min'], rxBattery2: ['supply', 'number', 'min'], bec: ['supply', 'number', 'min'], ecuBattery: ['supply', 'number', 'min'], ecuCurrent: ['supply', 'number', 'max'], channelCurrentMax: ['supply', 'number'],
   flightTime: ['time', 'number'], stopwatch: ['time', 'number'], engineTime: ['time', 'number'], workingTime: ['time', 'number'], thermalTime: ['time', 'number'], phaseTime: ['time', 'number'], flights: ['time', 'number'], launches: ['time', 'number'], turbineRuns: ['time', 'number'],
   motorState: ['state', 'status'], turbineState: ['state', 'status'], engineState: ['state', 'status'], ignition: ['state', 'status'], governor: ['state', 'status'], armed: ['state', 'status'], gliderState: ['state', 'status'], flightPhase: ['state', 'status'], pidProfile: ['state', 'number'], rateProfile: ['state', 'number'],
+  distance: ['gps', 'number', 'max'], trip: ['gps', 'number'], position: ['gps', 'status'], course: ['gps', 'number'], satellites: ['gps', 'number'],
 }
 const ORDER = Object.keys(P)
 export function presetOf(id: string): Preset { const [topic, view, stat] = P[id] ?? ['state', 'number']; return { topic, view, stats: stat ? [stat] : [] } }
@@ -38,11 +39,12 @@ const MORE: Readonly<Record<string, readonly (readonly [ViewKind, Stat?])[]>> = 
   batteryPct: [['segments'], ['ring']], packVoltage: [['cells', 'min']], pack2Voltage: [['cells', 'min']], fuelPct: [['ring']], cylinderMax: [['ring', 'max']], linkQuality: [['ring', 'min']], signalPct: [['link']], usedMah: [['button']], fuelMl: [['button']], flights: [['list']],
   altitude: [['curve']], vario: [['curve']], climbAverage: [['curve']], rpm: [['number', 'max']], headSpeed: [['number', 'max']], current: [['curve', 'max']], speed: [['ring', 'max']], egt: [['number', 'max']], turbineRpm: [['number', 'max']],
   timeLeft: [['ring']], launches: [['button']], workingTime: [['ring'], ['button']], rxBatteryPct: [['segments']], rxBattery: [['curve', 'min']],
+  distance: [['column', 'max'], ['button']], trip: [['button']],
 }
 /** Alle fertigen Kacheln eines Werts, der Vorschlag zuerst */
 export function presetsOf(id: string): Preset[] { const p = presetOf(id); return [p, ...(MORE[id] ?? []).map(([view, stat]): Preset => ({ topic: p.topic, view, stats: stat ? [stat] : [] }))] }
-/** Knöpfe als eigene Kachel, ohne Zahl und Titel: Verbrauch auf 0, Tank voll, Starts auf 0, F3K-Arbeitszeit */
-const BUTTONS = ['usedMah', 'fuelPct', 'launches', 'workingTime']
+/** Knöpfe als eigene Kachel, ohne Zahl und Titel: Verbrauch auf 0, Tank voll, Starts auf 0, F3K-Arbeitszeit, Pilot hier, Trip auf 0 */
+const BUTTONS = ['usedMah', 'fuelPct', 'launches', 'workingTime', 'distance', 'trip']
 export const BUTTON_TOPIC: LocalText = { de: 'Knöpfe', en: 'Buttons' }
 export function buttonPresets(values: readonly ValueDef[]): readonly { readonly value: string; readonly preset: Preset; readonly name: LocalText }[] {
   return BUTTONS.filter((id) => values.some((v) => v.id === id)).map((value) => ({ value, name: ONLY_TEXT[resetOf(value)!], preset: { topic: presetOf(value).topic, view: 'button', stats: [], off: ['value'], hideTitle: true } }))

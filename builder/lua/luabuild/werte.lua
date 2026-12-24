@@ -52,13 +52,14 @@ local function ausgefallen(q)
 end
 for i = 1, 5 do BEREICH["cht" .. i] = { -60, 1300 } end
 for i = 1, 8 do BEREICH["kanal" .. i] = { -50, 500 } end
-for k, b in pairs({ druck = { -100, 5000 }, ecuV = { 0, 40 }, impulse = { 0, 1e7 }, fluss = { 0, 10000 }, pid = { 0, 20 }, rate = { 0, 20 }, kopf = { 0, 50000 }, rx2 = { 0, 100 }, rssiX = { -150, 150 } }) do BEREICH[k] = b end
+for k, b in pairs({ druck = { -100, 5000 }, ecuV = { 0, 40 }, impulse = { 0, 1e7 }, fluss = { 0, 10000 }, pid = { 0, 20 }, rate = { 0, 20 }, kopf = { 0, 50000 }, rx2 = { 0, 100 }, rssiX = { -150, 150 }, trip = { 0, 1e5 }, gpsSat = { 0, 60 }, gpsKurs = { -180, 360 } }) do BEREICH[k] = b end
 local UM = {}
 for _, e in ipairs({ { "temp", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "tEgt", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "hoehe", "UNIT_FOOT", 0.3048 },
   { "vario", "UNIT_FOOT_PER_SECOND", 0.3048 }, { "vario", "UNIT_FOOT_PER_MINUTE", 0.00508 }, { "vario", "UNIT_KNOT", 0.514444 },
   { "vario", "UNIT_MILE_PER_HOUR", 0.44704 }, { "vario", "UNIT_KILOMETER_PER_HOUR", 1 / 3.6 },
   { "speed", "UNIT_METER_PER_SECOND", 3.6 }, { "speed", "UNIT_KNOT", 1.852 }, { "speed", "UNIT_MILE_PER_HOUR", 1.609344 },
-  { "speed", "UNIT_FOOT_PER_SECOND", 1.09728 }, { "speed", "UNIT_FOOT_PER_MINUTE", 0.018288 } }) do
+  { "speed", "UNIT_FOOT_PER_SECOND", 1.09728 }, { "speed", "UNIT_FOOT_PER_MINUTE", 0.018288 },
+  { "trip", "UNIT_METER", 0.001 }, { "trip", "UNIT_FOOT", 0.0003048 }, { "trip", "UNIT_MILE", 1.609344 }, { "trip", "UNIT_NAUTICAL_MILE", 1.852 } }) do
   local k = _ENV[e[2]]
   if k ~= nil then
     UM[e[1]] = UM[e[1]] or {}
@@ -200,6 +201,7 @@ function M.neu(w)
   w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, nil, 0, nil, 0, nil
   w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start, w.geflogen = (w.neuS or 0) + 1, nil, nil, nil, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
+  if w.gp then w.gp.trip, w.gp.vorT = 0, nil end
   if w.sg and not w.L.equipment.glider then w.sg.letzt = w.sg.f end   -- ohne Segler gehört die höchste Höhe zum Akku
   if w.tu then w.tu.absch, w.tu.zeit, w.tu.vorher, w.tu.gezaehlt, w.tu.tZaehl = nil, 0, 0, nil, nil end
 end
@@ -245,6 +247,8 @@ function einzeln(w, was)
     if w.gs then return w.GAS.voll(w) end
     return false
   end
+  if was == "pilot" then return w.gp ~= nil and w.GPS.hier(w) end
+  if was == "trip" then return w.gp ~= nil and w.GPS.tripNull(w) end
   if was == "starts" then
     w.dauer.starts, w.dauer.wurfBest = 0, 0
     if w.dl then w.dl.wurf = nil end
@@ -304,7 +308,7 @@ end
 
 local STILL = { cellVoltage = 0.5, cell2Voltage = 0.5, packVoltage = 0.5, pack2Voltage = 0.5, bec = 0.5, rxBattery = 0.5, rxBattery2 = 0.5, ecuBattery = 0.5 }
 -- Werte eines ganzen Flugs: mit «Aus» bleibt stehen, was zuletzt da stand (w.flugW, unabhängig vom Layout)
-M.FLUG = { engineTime = true, altitudeMax = true, releaseHeight = true, thermalGain = true, thermalTime = true, phaseTime = true }
+M.FLUG = { engineTime = true, altitudeMax = true, releaseHeight = true, thermalGain = true, thermalTime = true, phaseTime = true, trip = true }
 local function setze(w, id, x)
   local d = w.D[id]
   if M.FLUG[id] then
@@ -435,7 +439,7 @@ function M.lesen(w, now, dt)
     -- Segler und DLG in der Luft: der Flug endet erst mit der Landung, auch nach langer Lücke
     local q = w.L.equipment
     local luft = (q.dlg and w.dl and w.dl.f or q.glider and not q.dlg and w.sg and w.sg.f) and c.hoehe and SEGELN_S or LUFT_S
-    if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and (w.boden ~= false or now - w.tTeleWeg > luft) then w.hStart = nil abbruch(w) M.neu(w) if rec ~= nil and w.sg then w.SEGL.beginnt(w) end end   -- in der Luft nur eine Lücke im Empfang
+    if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and (w.boden ~= false or now - w.tTeleWeg > luft) then w.hStart = nil abbruch(w) if w.gp then w.GPS.akku(w) end M.neu(w) if rec ~= nil and w.sg then w.SEGL.beginnt(w) end end   -- in der Luft nur eine Lücke im Empfang
     if w.tTeleWeg then w.tTeleDa = now end
     w.tTeleWeg = nil
   elseif w.tTeleWeg == nil then w.tTeleWeg, w.anWeg = now, w.anVor end
@@ -527,6 +531,7 @@ function M.lesen(w, now, dt)
         w.mahHoch, w.tFall = roh, nil
         if (d.mahNull or 0) > 0 then d.mahNull, w.dateiOffen = 0, true end
         w.hStart = nil
+        if w.gp then w.GPS.akku(w, true) end
         M.neu(w)
         if rec ~= nil and w.sg then w.SEGL.beginnt(w) end
       end
@@ -746,6 +751,7 @@ function M.lesen(w, now, dt)
       elseif (w.tu and w.tu.dreht) or (w.gs and w.gs.lauf) or (hoehe and hoehe - (w.hStart or hoehe) > 15) then w.ruhe = nil end
     end
   end
+  if w.gp then w.GPS.lesen(w, now, s, zahl, an, anM, hoehe ~= nil and w.hStart ~= nil and hoehe - w.hStart > 15, ab) end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)
   setze(w, "packVoltage", uGes) setze(w, "pack2Voltage", u2)
