@@ -151,7 +151,7 @@ const BAND: Readonly<Record<string, string>> = { rssi24: '24', vfr24: '24', rssi
 const SECOND_BATTERY: readonly string[] = ['battery2Pct', 'cell2Voltage', 'pack2Voltage']
 /** Alle Werte für die Suche, auch was die Ausrüstung gerade nicht vorsieht */
 /** Weitere Suchwörter */
-const WORDS: Readonly<Record<string, string>> = { flights: 'flugliste liste flugbuch flight list log', distance: 'gps abstand entfernung', trip: 'gps flugdistanz strecke', position: 'gps koordinaten coordinates', course: 'gps richtung heading', satellites: 'gps' }
+const WORDS: Readonly<Record<string, string>> = { flights: 'flugliste liste flugbuch flight list log', distance: 'gps abstand entfernung pilot', trip: 'gps flugdistanz strecke', position: 'gps koordinaten coordinates', course: 'gps richtung heading', satellites: 'gps' }
 export function searchValues(text: string): readonly ValueDef[] { const s = text.trim().toLowerCase(); return VALUES.filter((v) => (s.length > 2 && WORDS[v.id]?.includes(s)) || v.name.de.toLowerCase().includes(s) || v.name.en.toLowerCase().includes(s)) }
 export interface LibraryGroup { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
 /** Werte eines Seglers, die es nur mit Motor gibt */

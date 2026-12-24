@@ -1,6 +1,8 @@
 -- Lua Builder: GPS. Distanz zum Piloten, Trip, Position, Kurs und Satelliten. Nur geladen, wenn das Layout einen dieser Werte zeigt.
--- Pilotenpunkt: Am Boden wandert er mit dem Modell mit, sobald das GPS gut ist (7 Satelliten, Position ruhig). Mit dem Flug steht er fest
--- bis zum Akkuwechsel oder bis zum Knopf «Pilot hier». Beginnt ein Flug vorher, bleibt die Distanz bis nach der Landung leer.
+-- Pilotenpunkt: Am Boden wandert er mit dem Modell mit, sobald das GPS gut ist (7 Satelliten, Position ruhig). Läuft der Antrieb oder fliegt
+-- das Modell, steht er fest, bis zum Akkuwechsel oder bis zum Knopf «Pilot hier». Fehlt er noch, darf der Antrieb schon warmlaufen, solange
+-- das Modell am Platz steht. Hebt es vorher ab, bleibt die Distanz bis nach der Landung leer.
+-- t.luft = sicher in der Luft: schnell über Grund oder am Vario gestiegen. Die Höhe vom GPS und der Schalter der Aufzeichnung zählen dafür nicht.
 local M = {}
 local max, min, floor = math.max, math.min, math.floor
 local GRAD_M = 111320                              -- m je Breitengrad
@@ -9,6 +11,8 @@ local RUHIG_M, RUHIG_S, OHNE_SAT_S = 10, 5, 15     -- m in so vielen s; ohne Zah
 local WEIT_M = 30                                  -- m: erst dann war es ein Flug, sonst nur ein Probelauf des Motors
 local TEMPO = 5                                    -- m/s: schneller ist es geflogen, nicht getragen
 local SPRUNG = 150                                 -- m/s: mehr ist ein Ausreisser, bis er 2 s lang bestätigt ist
+local STEIG_M, HOCH_M = 8, 10                      -- m am Vario: so viel in 15 s oder mit Motor über dem Boden ist geflogen
+local PLATZ_M = 100                                -- m: so genau ist der Ort am Boden, bevor das GPS gut ist
 local SCHRITT_M = 8                                -- m: kleinere Bewegungen zählen nicht zum Trip (Rauschen)
 local SICHERN_S, STAND_S = 60, 300                 -- s: im Flug sichern; so alt darf der Stand nach einem Neustart sein
 function M.neu() return { ring = {}, trip = 0 } end
@@ -29,18 +33,26 @@ end
 -- Position jetzt oder nil. Vor dem ersten Fix meldet der Sensor 0/0, Breite und Länge kommen einzeln an.
 local function ort(w, t, now, s, zahl)
   local roh = s("gps")
+  if roh == nil then t.tWeg = now end
   if roh == nil or OPTION_LATITUDE == nil or OPTION_LONGITUDE == nil then return nil end
   local la, lo = zahl(w.cfg.gps, OPTION_LATITUDE), zahl(w.cfg.gps, OPTION_LONGITUDE)
   if la == nil or lo == nil or la == lo and la == roh then return nil end   -- gewählt ist kein GPS-Sensor
   if la == 0 or lo == 0 or la < -90 or la > 90 or lo < -180 or lo > 180 then return t.p and now - t.tp < 3 and t.p or nil end
   local p = { la, lo }
-  if t.p and abstand(t.p, p) > SPRUNG * max(1.5, now - t.tp + 0.5) then
-    local k = t.sprung
-    if k == nil or abstand(k, p) > SPRUNG * 1.5 then t.sprung = { la, lo, t = now } return t.p end
+  -- gemessen ab der letzten Änderung: das GPS sendet je nach Einstellung 1 bis 10 Mal je Sekunde. Stand der Ort länger still und war der
+  -- Empfang da, dann stand auch das Modell, und ein weiter Satz ist ein Ausreisser.
+  local k, weit = t.sprung, nil
+  if t.p then
+    local seit = now - t.tNeu
+    weit = k and k.m or SPRUNG * (seit > 1.5 and (t.tWeg or -1) < t.tNeu and 0.4 or min(2, seit + 0.3))
+  end
+  if t.p and abstand(t.p, p) > weit then
+    if k == nil or abstand(k, p) > SPRUNG * 1.5 then t.sprung = { la, lo, t = now, m = weit } return t.p end
     k[1], k[2] = la, lo
     if now - k.t < 2 then return t.p end
     t.ring, t.tripP = {}, nil                      -- bestätigt: ab hier neu, die Strecke dazwischen zählt nicht
   end
+  if t.p == nil or t.p[1] ~= la or t.p[2] ~= lo then t.tNeu = now end
   t.sprung, t.p, t.tp = nil, p, now
   return p
 end
@@ -54,33 +66,35 @@ end
 
 -- Für einen Neustart im Flug: Pilotenpunkt, Trip und Uhrzeit in der Modelldatei
 local function merken(w, t, now)
-  local d, P = w.dauer, w.D.distance and t.P
-  d.gpA, d.gpB, d.gpC, d.gpD = nil, nil, nil, nil
-  if P then
+  local d, P = w.dauer, t.P
+  if w.D.distance then d.gpA, d.gpB, d.gpC, d.gpD = nil, nil, nil, nil end   -- ein zweites Widget nur mit Trip lässt den Punkt stehen
+  if w.D.distance and P then
     local a, b = floor((P[1] + 90) * 1e6 + 0.5), floor((P[2] + 180) * 1e6 + 0.5)
     d.gpA, d.gpB, d.gpC, d.gpD = a // 1000, a % 1000, b // 1000, b % 1000
   end
-  d.gpT, d.gpU, t.tSich, w.dateiOffen = min(9999999, floor(t.trip * 1000 + 0.5)), sekunden(), now, true
+  d.gpT, d.gpV, d.gpU, t.tSich, w.dateiOffen = min(9999999, floor(t.trip * 1000 + 0.5)), t.vorT and min(9999999, floor(t.vorT * 1000 + 0.5)) or nil, sekunden(), now, true
 end
 local function vergessen(w, t)
   local d = w.dauer
   t.tSich = nil
-  if d.gpU or d.gpA or d.gpT then d.gpA, d.gpB, d.gpC, d.gpD, d.gpT, d.gpU, w.dateiOffen = nil, nil, nil, nil, nil, nil, true end
+  if d.gpU or d.gpA or d.gpT then d.gpA, d.gpB, d.gpC, d.gpD, d.gpT, d.gpV, d.gpU, w.dateiOffen = nil, nil, nil, nil, nil, nil, nil, true end
 end
 local function holen(w, t)
   local d, u = w.dauer, sekunden()
   t.gelesen = true
   if d.gpU and u and (u - d.gpU) % 1000000 <= STAND_S then
-    t.alt = { trip = (d.gpT or 0) / 1000, P = d.gpA and d.gpC and { (d.gpA * 1000 + (d.gpB or 0)) / 1e6 - 90, (d.gpC * 1000 + (d.gpD or 0)) / 1e6 - 180 } or nil }
+    t.alt = { trip = (d.gpT or 0) / 1000, vorT = d.gpV and d.gpV / 1000, P = d.gpA and d.gpC and { (d.gpA * 1000 + (d.gpB or 0)) / 1e6 - 90, (d.gpC * 1000 + (d.gpD or 0)) / 1e6 - 180 } or nil }
   else vergessen(w, t) end
 end
 
 -- Neuer Akku (werte.lua): neuer Pilotenpunkt. War das Modell zuletzt in der Luft, kann es dort noch sein.
 function M.akku(w, zaehler)
   local t = w.gp
-  if t.f and zaehler then return end               -- der mAh-Zähler begann im Flug von vorn: kein Akkuwechsel
-  t.alt = t.f and t.P and { trip = 0, P = t.P } or nil
+  local fliegt = t.luft or t.weit and t.motor
+  if fliegt and zaehler then return end            -- der mAh-Zähler begann im Flug von vorn: kein Akkuwechsel
+  t.alt = fliegt and t.P and { trip = 0, P = t.P } or nil
   t.P, t.weit, t.gut, t.ring, t.tAlt = nil, nil, nil, {}, nil
+  t.luft, t.motor, t.platz, t.boden, t.hr, t.hOk = nil, nil, nil, nil, nil, nil
   if not t.alt then vergessen(w, t) end
 end
 -- Knopf «Pilot hier». false = die Position ist noch nicht gut
@@ -97,17 +111,43 @@ end
 function M.tripNull(w)
   local t, d = w.gp, w.D.trip
   if d == nil or d.x == nil then return false end
-  if w.gezaehlt then t.vorT = (t.vorT or 0) + t.trip end   -- die Flugliste zählt den ganzen Flug
+  t.vorT = (t.vorT or 0) + t.trip                  -- die Flugliste zählt den ganzen Flug
   t.trip, t.tSich = 0, nil
   if t.alt then t.alt.trip = 0 end
-  if w.flugW then w.flugW.trip = nil end
+  if w.flugW and w.flugW.trip then w.flugW.trip = 0 end
   d.m, d.n, d.summe, d.l = {}, 0, 0, nil
   return true
 end
 
 local function grad(x, plus, minus) return string.format("%s %.5f°", x < 0 and minus or plus, x < 0 and -x or x) end
--- an = es wird geflogen oder aufgezeichnet, motor = ein Antrieb läuft, hoch = über 15 m über dem Start
-function M.lesen(w, now, s, zahl, an, motor, hoch, setze)
+-- Fliegt das Modell? Nur sichere Zeichen; am Boden ist es erst wieder, wenn es 15 s lang ruhig steht und kein Antrieb läuft.
+local function luft(t, now, r, neu, sat, motor, h)
+  if h then
+    if not motor and not t.luft then t.boden = h end
+    local l = t.hr or {}
+    t.hr = l
+    if #l == 0 or now - l[#l].t >= 1 then
+      l[#l + 1] = { h = h, t = now }
+      if #l > OHNE_SAT_S + 1 then table.remove(l, 1) end
+    end
+    for i = 1, #l do if h - l[i].h > STEIG_M then t.luft = true break end end
+    if motor and t.boden and h - t.boden > HOCH_M then t.luft = true end
+  else t.hr = nil end
+  -- schnell: 3 s lang, und nicht nur ein einzelner Sprung der Position
+  local e, a = r[#r], r[#r - 3]
+  if a and neu and (sat == nil or sat >= SAT_GUT) and abstand(a, e) > TEMPO * (e.t - a.t) then
+    local n = 0
+    for i = #r - 2, #r do if abstand(r[i - 1], r[i]) > TEMPO / 2 then n = n + 1 end end
+    if n >= 2 and abstand(r[#r - 1], e) > TEMPO / 2 then t.luft = true end
+  end
+  if not ruhig(r, RUHIG_S) or motor then t.tRuhe = nil else t.tRuhe = t.tRuhe or now end
+  -- ohne Pilotenpunkt vorsichtiger: gegen den Hangwind kann ein Segler stillstehen
+  if t.luft and t.tRuhe and ruhig(r, OHNE_SAT_S) and (t.P or h == nil or t.boden and max(h, t.boden) - min(h, t.boden) < HOCH_M or now - t.tRuhe > 60) then
+    t.luft, t.hr = nil, nil
+  end
+end
+-- an = es wird geflogen oder aufgezeichnet, motor = ein Antrieb läuft, h = Höhe vom Vario (nicht vom GPS)
+function M.lesen(w, now, s, zahl, an, motor, h, setze)
   local t, c, D = w.gp, w.cfg, w.D
   local sat, p, neu = s("gpsSat"), ort(w, t, now, s, zahl), false
   t.jetzt, t.sat = p, sat
@@ -120,22 +160,35 @@ function M.lesen(w, now, s, zahl, an, motor, hoch, setze)
   end
   local gut = p ~= nil and (sat == nil and ruhig(r, OHNE_SAT_S) or sat ~= nil and sat >= SAT_GUT and ruhig(r, RUHIG_S))
   if gut then t.gut = true end
-  local a = #r > 3 and (sat == nil or sat >= SAT_GUT) and r[#r - 3]
-  local schnell = a and abstand(a, r[#r]) / (r[#r].t - a.t) > TEMPO
-  if w.tele then t.f = (an or motor or hoch or schnell or w.rec == nil and w.boden == false) and true or false end
-  local f = t.f
-
-  -- Neustart oder lange Lücke im Flug: Punkt und Trip gelten weiter, am Boden nicht
-  if not t.gelesen then holen(w, t) end
-  if t.alt and (p or c.gps == nil and s("trip")) then
-    t.tAlt = t.tAlt or now
-    if f then
-      t.P, t.weit, t.trip, t.alt = t.alt.P or t.P, true, t.trip + t.alt.trip, nil
-    elseif gut or now - t.tAlt > 20 then t.alt = nil vergessen(w, t) end
+  if w.tele then
+    luft(t, now, r, neu, sat, motor, h)
+    t.motor = motor and true or false
+    if t.gut or t.luft then t.hOk = true end       -- werte.lua: bis dahin gilt die Höhe vom GPS als Boden
+    if p and not motor and not t.luft then t.platz = { p[1], p[2] } end
+    t.f = (an or motor or t.luft or c.gps == nil and w.rec == nil and w.boden == false) and true or false
   end
-  if t.alt == nil and p then
-    if not f and not t.weit then if gut then t.P = { p[1], p[2] } end
-    elseif t.P and abstand(t.P, p) > WEIT_M then t.weit = true end
+  local f, oben = t.f, t.luft or t.motor
+
+  -- Neustart oder lange Lücke im Flug: Punkt und Trip gelten weiter, am Boden nicht. Ein Motor, der erst später anläuft, ist ein neuer Flug.
+  if not t.gelesen then holen(w, t) end
+  if t.alt and w.tele then
+    if t.tAlt == nil then t.tAlt, t.altM = now, nil end
+    if t.motor and now - t.tAlt <= 1 then t.altM = true
+    elseif t.motor and not t.altM and not t.luft then t.alt = nil vergessen(w, t)
+    elseif not t.motor then t.altM = nil end
+  end
+  if t.alt and t.tAlt and (p or c.gps == nil and s("trip")) then
+    if t.luft or t.altM then
+      t.P, t.weit, t.trip, t.vorT, t.alt = t.alt.P or t.P, true, t.trip + t.alt.trip, t.alt.vorT or t.vorT, nil
+    elseif gut and not t.motor or now - t.tAlt > 20 then t.alt = nil vergessen(w, t) end
+  end
+  if t.alt == nil and p and w.tele then
+    local setzen = gut and neu and not t.luft
+    if t.motor then                                -- warmlaufen: nur, wenn der Punkt noch fehlt und das Modell am Platz steht
+      setzen = setzen and t.P == nil and (t.platz and abstand(t.platz, p) < PLATZ_M or h ~= nil and t.boden ~= nil and max(h, t.boden) - min(h, t.boden) < HOCH_M / 2)
+    end
+    if setzen and not t.weit then t.P = { r[#r - RUHIG_S][1], r[#r - RUHIG_S][2] }   -- der Ort vor 5 s: beim Losfliegen rutscht der Punkt nicht mit
+    elseif oben and t.P and (sat == nil or sat >= SAT_GUT) and abstand(t.P, p) > WEIT_M then t.weit = true end
   end
 
   -- Trip: was der Sensor «Trip» von Ethos im Flug dazuzählt. Gibt es ihn nicht, rechnet das Lua die Strecke aus der Position.
@@ -167,7 +220,7 @@ function M.lesen(w, now, s, zahl, an, motor, hoch, setze)
   local weit = t.P and p and abstand(t.P, p) or nil
   setze("distance", weit)
   local warten = nil                               -- bis die Position gut ist: «GPS sucht, 5 Sat»
-  if w.tele and not f and (c.gps or c.gpsSat) and (p == nil or t.P == nil) then
+  if w.tele and not t.luft and not t.weit and (c.gps or c.gpsSat) and (p == nil or t.P == nil) then
     if sat then
       local n = string.format("%d Sat", floor(sat))
       warten = { (w.de and "GPS sucht, " or "Searching, ") .. n, n }

@@ -41,6 +41,8 @@ elseif fall == "normal" then
   lauf(10) nah(x("distance"), 40, 3, "Punkt bleibt") an(true) nach(60, 200, 20) nah(x("distance"), 200, 3, "zweiter Flug") nach(60, 100, 10) an(false) lauf(20)
   -- Akku gewechselt, 100 m daneben: neuer Punkt
   weg(60) sat.x = 5 lauf(6) gleich(x("distance"), nil, "neuer Akku: wartet") gleich(warte(), "GPS sucht, 5 Sat", "wartet") sat.x = 9 lauf(10) nah(x("distance"), 0, 1, "neuer Punkt") gleich(x("trip"), 0, "Trip neu")
+  -- schneller Start ohne Motor (Gummi, Schlepp): der Punkt bleibt am Startplatz, egal wann das GPS sendet
+  for i = 0, 9 do neu() ost, nord = 0, 0 ort() lauf(35 + i / 10) nord = 60 ort() lauf(4) nah(x("distance"), 60, 1, "Sprung " .. i) nach(0, 200, 7) nah(x("distance"), 200, 3, "weg " .. i) end
 elseif fall == "frueh" then                        -- los, bevor das GPS gut ist
   sat.x = 4 ort() neu() lauf(30) an(true) nach(0, 200, 20) gleich(x("distance"), nil, "kein Punkt") sat.x = 12 nach(0, 400, 20) lauf(20) gleich(x("distance"), nil, "nie in der Luft gesetzt") gleich(warte(), nil, "im Flug --")
   nach(0, 30, 30) an(false) gleich(x("distance"), nil, "ganzer Flug leer") lauf(20) nah(x("distance"), 0, 1, "nach der Landung")
@@ -85,6 +87,23 @@ elseif fall == "schalter" then                     -- «Aufzeichnung bei» besti
   local sw = H.q("Schalter", nil, nil, nil, -1024, 7) sw.an = false sat.x = 10 ort() neu() w.cfg.swAufz = sw lauf(40)
   an(true) nach(0, 200, 20) nah(x("distance"), 200, 3, "Distanz auch ohne Aufzeichnung") gleich(x("trip"), nil, "Trip nicht") sw.an, sw.x = true, 1024 nach(0, 400, 20) nah(x("trip"), 0.2, 0.02, "Trip ab dem Schalter")
   sw.an, sw.x = false, -1024 nach(0, 0, 40) nah(x("trip"), 0.2, 0.02, "steht") sw.an, sw.x = true, 1024 nach(0, 100, 10) nah(x("trip"), 0.1, 0.02, "neue Aufzeichnung") nah(x("distance"), 100, 3, "derselbe Punkt")
+  assert(w.GPS.tripNull(w), "Knopf") an(false) sw.an, sw.x = false, -1024 lauf(1) assert(w.GPS.tripNull(w), "Knopf bei «Aus»") lauf(1) gleich(x("trip"), 0, "0 statt --")
+  -- der Schalter ist schon vor dem Start ein: der Punkt entsteht trotzdem
+  W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil sw.an, sw.x = true, 1024 ost, nord = 0, 0 ort() neu() w.cfg.swAufz = sw lauf(40) nah(x("distance"), 0, 0.5, "Schalter schon ein")
+elseif fall == "hoehe" then                        -- Höhe nur vom GPS: der erste Fix liegt weit daneben. Mit Vario: bergauf getragen
+  local gh, alt = H.q("GPS alt.", 0x0820, 3, UNIT_METER, 0), H.q("Altitude", 0x0100, 0, UNIT_METER, 0) H.liste[#H.liste + 1] = gh sat.x = 4 ort() gh.x = 400 neu() lauf(25) sat.x, gh.x = 9, 440 lauf(20)
+  nah(x("distance"), 0, 0.5, "40 m neben dem ersten Fix") gleich(w.gp.f, false, "steht am Boden") an(true) nach(0, 200, 20) nah(x("distance"), 200, 3, "fliegt") an(false) W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil
+  H.liste[#H.liste] = alt ost, nord = 0, 0 ort() neu() lauf(35) local n = 0 H.lauf(W, 100, function(t) n = n + 1 if n % 7 == 0 then ost, alt.x = t, t / 4 ort() end end) lauf(10) nah(x("distance"), 0, 1, "25 m höher getragen")
+elseif fall == "warm" then                         -- der Antrieb läuft am Platz, bevor das GPS gut ist
+  sat.x = 4 ort() neu() lauf(25) an(true) lauf(10) gleich(warte(), "GPS sucht, 4 Sat", "wartet auch mit Motor") sat.x = 12 lauf(10) nah(x("distance"), 0, 0.5, "Punkt beim Warmlaufen") nach(0, 300, 20) nah(x("distance"), 300, 3, "fliegt")
+  nach(0, 100, 20) lauf(20) nah(x("distance"), 100, 3, "schwebt: der Punkt bleibt") an(false) W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil
+  -- weit weg vom Platz schwebend wird er nie gesetzt
+  sat.x = 4 ost, nord = 0, 0 ort() neu() lauf(25) an(true) nach(0, 150, 12) sat.x = 12 lauf(40) gleich(x("distance"), nil, "150 m weg, schwebt") nach(0, 0, 12) an(false) lauf(20) nah(x("distance"), 0, 1, "nach der Landung")
+  -- gleich nach der Landung aus, woanders wieder ein, Motor an vor «GPS bereit»: nicht der alte Punkt
+  an(true) nach(0, 300, 20) nach(0, 5, 20) lauf(61) an(false) lauf(3) neustart(120) sat.x, nord = 4, 105 ort() lauf(8) an(true) lauf(5) gleich(x("distance"), nil, "alter Punkt gilt nicht")
+elseif fall == "sprung" then                       -- Ausreisser und bleibende Sprünge zählen nicht zum Trip
+  sat.x = 9 ort() neu() lauf(35) for _, m in ipairs({ 100, 250, 400 }) do nord = nord + m ort() lauf(20) nah(x("distance"), 0, 1, "Sprung am Boden " .. m) nah(x("trip"), 0, 0.001, "Trip am Boden " .. m) end
+  local n0 = nord an(true) nach(0, n0 + 300, 20) local tr, ho = x("trip"), w.D.distance.m.max for _ = 1, 10 do nord = n0 + 500 ort() lauf(0.4) nord = n0 + 300 ort() lauf(5) end nah(x("trip"), tr, 0.012, "10 Ausreisser") nah(w.D.distance.m.max, ho, 12, "Max")
 else error("Fall " .. fall) end
 for _, t in ipairs(H.meldungen) do assert(not t:find("Fehler") and not t:find("error"), t) end
 io.write("gut\n")

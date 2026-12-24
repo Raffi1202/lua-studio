@@ -3060,8 +3060,8 @@ export const VALUES: readonly ValueDef[] = [
  {
   "id": "distance",
   "name": {
-   "de": "Distanz zum Piloten",
-   "en": "Distance to pilot"
+   "de": "Distanz",
+   "en": "Distance"
   },
   "unit": "m",
   "decimals": 0,

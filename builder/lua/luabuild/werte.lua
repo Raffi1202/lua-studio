@@ -639,6 +639,7 @@ function M.lesen(w, now, dt)
   if nurTurbine then an = turbo elseif turbo then an = true end   -- FES und Turbine: geflogen wird, solange einer von beiden läuft
   local gps = hoehe and gpsHoehe(c.hoehe)          -- GPS: Höhe über Meer, vor dem ersten Fix eine glatte 0
   if hoehe and tele and w.hStart == nil and not (gps and hoehe == 0) then w.hStart = hoehe end
+  if gps and w.gp and not w.gp.hOk and hoehe ~= 0 then w.hStart = hoehe end   -- mit wenig Satelliten liegt die Höhe weit daneben
   local hS = gps and hoehe - (w.hStart or hoehe) or hoehe
   if w.gs then
     local lauf, start = w.GAS.lesen(w, now, dt, rpm or c.rpm == nil and kopf or nil, motorAus, aktiv(c.swChoke), s, ab)
@@ -670,6 +671,7 @@ function M.lesen(w, now, dt)
     -- bis das feststeht, bleibt der Eintrag des vorigen Flugs stehen (fluege.lua)
     w.vorstart = w.start ~= nil and w.start.zeit > 0 and w.gezaehlt and (hoehe ~= nil or now - w.start.t < 30) or nil
   end
+  local antrieb = an                               -- läuft ein Motor? Beim Segler und Wurfgleiter heisst an ab hier «fliegt»
   local motorzeit
   if w.sg then
     local motor = nil                              -- nil = Segler ohne Motor
@@ -751,7 +753,7 @@ function M.lesen(w, now, dt)
       elseif (w.tu and w.tu.dreht) or (w.gs and w.gs.lauf) or (hoehe and hoehe - (w.hStart or hoehe) > 15) then w.ruhe = nil end
     end
   end
-  if w.gp then w.GPS.lesen(w, now, s, zahl, an, anM, hoehe ~= nil and w.hStart ~= nil and hoehe - w.hStart > 15, ab) end
+  if w.gp then w.GPS.lesen(w, now, s, zahl, an, antrieb, not gps and hoehe or nil, ab) end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)
   setze(w, "packVoltage", uGes) setze(w, "pack2Voltage", u2)

@@ -14,7 +14,7 @@ export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
 const MIN_SIZE_PLAIN: Readonly<Record<ViewKind, readonly [number, number]>> = {
   number: [3, 1], ring: [3, 3], bar: [4, 2], column: [3, 3], curve: [6, 2], status: [3, 1], cylinders: [6, 4], battery: [4, 2], segments: [4, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 3],
 }
-export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'>
+export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'> & Partial<Pick<Tile, 'value'>>
 /** Die Zeile mit Min/Max/Ø braucht den Platz eines Titels, alle drei zusammen mindestens sechs Felder Breite */
 export function minSize(t: Look, cell = CELL_H): readonly [number, number] {
   const [w, h] = baseSize(t)
@@ -33,7 +33,7 @@ export function tooSmall(project: Project, page: Page): readonly Tile[] { const 
 function baseSize(t: Look): readonly [number, number] {
   const n = footStats(t).length, [w, h] = (t.hideTitle && !n ? MIN_SIZE_PLAIN : MIN_SIZE)[t.view]
   // Balken mit Titel und Fusszeile: drei Zeilen, sonst bleibt für die Zahl nichts übrig
-  return [n > 2 ? Math.max(6, w) : w, t.view === 'column' && n && !t.hideTitle ? 4 : ['bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : h]
+  return [n > 2 ? Math.max(6, w) : w, t.view === 'column' && n && !t.hideTitle ? 4 : ['bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : t.value === 'position' && !t.hideTitle ? 4 : h] // Breite und Länge brauchen zwei Zeilen
 }
 const VIEWS: readonly ViewKind[] = ['number', 'ring', 'bar', 'column', 'curve', 'status', 'cylinders', 'battery', 'segments', 'cells', 'tank', 'link', 'button', 'list']
 export const START_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
