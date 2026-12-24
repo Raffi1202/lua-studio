@@ -680,7 +680,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   local fuss = (not eng and (#stats > 0 or diff)) and min(18, max(winzig, hh * (mehr and 0.1 or 0.15))) or 0
   -- Zwei Zeilen, wenn eine zu schmal ist. Entschieden wird am Messbereich, damit nichts springt, wenn sich die Werte ändern
   local reihe, zwei = fuss, false
-  if fuss > 0 and not mehr and #stats > 1 and hh - 2 * fuss >= ((art == "ring" or art == "column") and 64 or 40) then   -- Ring und Säule brauchen Höhe, sonst liegt die Zahl auf dem Bogen
+  if fuss > 0 and not mehr and #stats > 1 and hh - 2 * fuss >= (art == "ring" and 64 or art == "column" and 84 or 40) then   -- Ring und Säule brauchen Höhe, sonst liegt die Zahl auf dem Bogen
     local z = {}
     for i, s in ipairs(stats) do
       local a, b = STAT[s] .. " " .. wert(v, v.lo, de), STAT[s] .. " " .. wert(v, v.hi, de)
@@ -768,7 +768,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     text(P, F, w / 2, cy, zahl, r * 0.62, x == nil and C.label or C.text, 1, r * 1.45)
     if einh ~= "" then
       local us = fit(F, einh, max(10, r * 0.2)) * CAP
-      if s * (zahl:find(",", 1, true) and 0.55 or 0.4) < r * 0.72 - us and F.b(einh, 1) <= r then
+      if s * (zahl:find(",", 1, true) and 0.55 or 0.4) < r * 0.72 - us - 1.5 and F.b(einh, 1) <= r then
         text(P, F, w / 2, cy + r * 0.72 - us / 2, einh, max(10, r * 0.2), C.label, 1, r)
       end
     end

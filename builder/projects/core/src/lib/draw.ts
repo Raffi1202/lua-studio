@@ -66,7 +66,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i
   // Zwei Zeilen, wenn eine zu schmal ist. Entschieden wird am Messbereich, damit nichts springt, wenn sich die Werte ändern
   const [low0, high0] = rangeOf(v, i.models), widest = stats.map((s) => { const t = (y: number) => `${STAT_NAME[s]} ${formatValue(v, y, i.language)}`; return textWidth(F, t(low0), 0) > textWidth(F, t(high0), 0) ? t(low0) : t(high0) }).join('  ')
-  const two = row > 0 && !multi && stats.length > 1 && i.h - 2 * row >= (i.view === 'ring' || i.view === 'column' ? 64 : 40) && textWidth(F, widest, 0) > w - 24, foot = two ? 2 * row : row, h = i.h - foot
+  const two = row > 0 && !multi && stats.length > 1 && i.h - 2 * row >= (i.view === 'ring' ? 64 : i.view === 'column' ? 84 : 40) && textWidth(F, widest, 0) > w - 24, foot = two ? 2 * row : row, h = i.h - foot
   const gone = (id: string) => i.view === 'link' && rowHidden(i.rows, (i.parts ?? LINK_PARTS).map((p) => p.id), id)
   const tint = (y: number | null, r?: AlarmRule) => (y === null ? null : levelColor(y, r, C)), stage = (y: number | null, r?: AlarmRule) => (y === null ? 'ok' : levelOf(y, r))
   const hit = gone('main') ? null : tint(x, i.rule), drawn = !['number', 'ring', 'bar', 'column', 'curve', 'status', 'button', 'list'].includes(i.view), color = x === null ? C.label : hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
@@ -120,7 +120,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const s = fit(F, number, r * 0.62, r * 1.45)
     out.push(textItem(F, w / 2, cy, number, r * 0.62, x === null ? C.label : C.text, 'middle', r * 1.45))
     // Im kleinen Ring stünde die Einheit in der Zahl: dann bleibt sie weg
-    const us = unit ? cap(fit(F, unit, Math.max(10, r * 0.2))) : 0; if (unit && s * (number.includes(',') ? 0.55 : 0.4) < r * 0.72 - us && textWidth(F, unit, 0) <= r) out.push(textItem(F, w / 2, cy + r * 0.72 - us / 2, unit, Math.max(10, r * 0.2), C.label, 'middle', r))
+    const us = unit ? cap(fit(F, unit, Math.max(10, r * 0.2))) : 0; if (unit && s * (number.includes(',') ? 0.55 : 0.4) < r * 0.72 - us - 1.5 && textWidth(F, unit, 0) <= r) out.push(textItem(F, w / 2, cy + r * 0.72 - us / 2, unit, Math.max(10, r * 0.2), C.label, 'middle', r))
     return out
   }
   if (!i.hideMark && !isPlainButton(i)) out.push({ t: 'rect', x: 4, y: 5, w: 4, h: Math.max(0, i.h - 10), r: 2, fill: edge })
