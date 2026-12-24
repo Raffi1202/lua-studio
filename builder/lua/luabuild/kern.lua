@@ -493,7 +493,7 @@ local function speichern(w, now)
   local gut = ok and F.datei(F.text(w, stand(w)), w.pfad)
   if gut then
     if w.fehler == "Datei schreiben" then w.fehler = nil end
-  else w.dateiOffen, w.fehler = true, "Datei schreiben" end
+  else w.dateiOffen, w.fehler = true, "Datei schreiben" melde("Datei schreiben", w.pfad) end
   w.tDatei = now + (gut and 2 or 10)
 end
 

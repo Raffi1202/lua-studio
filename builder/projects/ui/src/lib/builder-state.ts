@@ -67,7 +67,7 @@ export class BuilderState {
     try {
       const list = await this.store.list()
       let dropped = 0
-      const projects = list.flatMap((e) => { try { const r = readProject(JSON.parse(e.text)); if (r) { dropped += r.dropped; return [{ ...r.project, id: e.id }] } } catch (x) { logError(x, `Ablage, Projekt ${e.id}`) /* unlesbar: bleibt in der Ablage unberührt */ } return [] })
+      const projects = list.flatMap((e) => { try { const r = readProject(JSON.parse(e.text)); if (r) { dropped += r.dropped; return [{ ...r.project, id: e.id }] } logNote(`Ablage, Projekt ${e.id}: kein gültiges Projekt`) } catch (x) { logError(x, `Ablage, Projekt ${e.id}`) /* unlesbar: bleibt in der Ablage unberührt */ } return [] })
       // Schon angelegt, während die Ablage noch las: bleibt
       this.projects.update((l) => [...l, ...projects.filter((p) => !l.some((x) => x.id === p.id))])
       this.dropped.set(dropped)

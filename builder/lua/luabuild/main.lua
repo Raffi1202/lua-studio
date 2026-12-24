@@ -12,18 +12,33 @@ local gemeldet = {}
 local ANGELEGT = {}   -- vom Lua angelegte Turbinen-Sensoren je Modell; bleibt, wenn der Kern verworfen wird (kern.lua)
 
 -- Jeder Fehler einmal: ins Protokoll von Ethos und in «fehler.txt», damit ihn der Fehlerbericht im Lua Builder mitnehmen kann.
-local ZEILEN, ANZAHL = "", 0
+-- Was vom letzten Einschalten darin steht, bleibt (die letzten 4000 Zeichen). Fehlende Bilder zählen eigen, sonst verdrängen sie den Rest.
+local ALT, ZEILEN, ANZAHL, BILDER = nil, "", 0, 0
 local function melde(wo, f)
   if gemeldet[wo] then return end
-  gemeldet[wo], ANZAHL = true, ANZAHL + 1
+  gemeldet[wo] = true
   print(NAME .. ": Fehler in " .. wo .. ": " .. tostring(f))
-  if ANZAHL > 12 then return end
+  if wo:sub(1, 5) == "Bild " then BILDER = BILDER + 1 else ANZAHL = ANZAHL + 1 end
+  if BILDER > 4 and wo:sub(1, 5) == "Bild " or ANZAHL > 12 then return end
   pcall(function()
     local v, ok, t = system.getVersion and system.getVersion() or {}, pcall(os.date, "%Y-%m-%d %H:%M:%S")
-    ZEILEN = ZEILEN .. (ok and tostring(t) or "?") .. "  " .. wo .. ": " .. tostring(f) .. "\n"
+    ZEILEN = ZEILEN .. (ok and tostring(t) or "?") .. "  " .. wo .. ": " .. tostring(f):sub(1, 300) .. "\n"
+    if ALT == nil then
+      ALT = ""
+      local a = io.open("fehler.txt", "r")
+      if a then
+        for _ = 1, 24 do
+          local s = a:read(512)
+          if type(s) ~= "string" or s == "" then break end
+          ALT = ALT .. s
+        end
+        a:close()
+        if #ALT > 4000 then ALT = ALT:sub(-4000):match("\n(.*)$") or "" end
+      end
+    end
     local d = io.open("fehler.txt", "w")
     if not d then return end
-    d:write("Lua " .. VERSION .. ", Ethos " .. tostring(v.version or (v.major and v.major .. "." .. v.minor .. "." .. v.revision)) .. ", " .. tostring(v.board) .. "\n" .. ZEILEN)
+    d:write(ALT .. "Lua " .. VERSION .. ", Ethos " .. tostring(v.version or (v.major and v.major .. "." .. v.minor .. "." .. v.revision)) .. ", " .. tostring(v.board) .. "\n" .. ZEILEN)
     d:close()
   end)
 end

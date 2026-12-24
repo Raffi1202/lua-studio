@@ -106,11 +106,13 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
     diagnose: (id) => mit(id, async (f) => {
       const o = voll(f, 'luabuild'), e = f.radio ? await fs.readFile(path.join(f.radio, 'radio.bin')).catch(() => null) : null, texts = [], GROSS = 20000
       // «daten/<Modell>.txt» sind die Einstellungen, «daten/<Modell>-fluege.txt» die Flüge
-      const daten = (await fs.readdir(path.join(o, 'daten')).catch(() => [])).filter((n) => n.endsWith('.txt') && !n.endsWith('-fluege.txt') && !n.startsWith('.')).sort()
+      const da = await fs.readdir(path.join(o, 'daten')).catch(() => []), daten = da.filter((n) => (n.endsWith('.txt') || (n.endsWith('.txt.neu') && !da.includes(n.slice(0, -4)))) && !/-fluege\.txt(\.neu)?$/.test(n) && !n.startsWith('.')).sort()   // «.neu» liest das Lua, wenn die fertige Datei fehlt
       for (const n of ['fehler.txt', ...daten.slice(0, 100).map((x) => `daten/${x}`)]) {
         const x = path.join(o, n), s = await fs.lstat(x).catch(() => null); if (!s?.isFile()) continue
-        const h = await fs.open(x, 'r'), b = Buffer.alloc(Math.min(s.size, GROSS)); try { await h.read(b, 0, b.length, 0) } finally { await h.close() }
-        texts.push({ name: path.basename(n), text: b.toString('utf8') + (s.size > GROSS ? '\n… (+)' : '') })
+        try {
+          const h = await fs.open(x, 'r'), b = Buffer.alloc(Math.min(s.size, GROSS)); try { await h.read(b, 0, b.length, 0) } finally { await h.close() }
+          texts.push({ name: path.basename(n), text: b.toString('utf8') + (s.size > GROSS ? '\n… (+)' : '') })
+        } catch (e) { texts.push({ name: path.basename(n), text: `? ${e?.code ?? 'EIO'}` }) }   // eine unlesbare Datei hält die übrigen nicht auf
       }
       if (daten.length > 100) texts.push({ name: '…', text: `+ ${daten.length - 100}` })
       const platz = await fs.statfs(f.ort).catch(() => null)

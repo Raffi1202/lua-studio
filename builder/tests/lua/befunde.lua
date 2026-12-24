@@ -13,7 +13,13 @@ local function boden(s) alt.x, vs.x = 0, 0 H.lauf({ w }, s) end
 local function steht(s) H.t, H.uhr = H.t + s, H.uhr + s end          -- Menü offen: kein wakeup
 local function texte() local l, alt2 = {}, lcd.drawText lcd.drawText = function(_, _, t) l[#l + 1] = t end H.K.zeichne(w) lcd.drawText = alt2 return " " .. table.concat(l, " ") .. " " end
 local function neustart() H.lauf({ w }, 5) w = nil H.aus() w = H.start() end
-local function fehlerlos() for _, m in ipairs(H.meldungen) do assert(not m:find("Fehler") and not m:find("error"), m) end end
+local function fehlerlos()                                            -- «zaehler» lässt das Schreiben absichtlich scheitern: genau das wird gemeldet (jede Stelle nur einmal: das macht main.lua, geprüft in funke.test.mjs)
+  local n = 0
+  for _, m in ipairs(H.meldungen) do
+    if fall == "zaehler" and m:find("Fehler in Datei schreiben", 1, true) then n = n + 1 else assert(not m:find("Fehler") and not m:find("error"), m) end
+  end
+  assert((n > 0) == (fall == "zaehler"), "Schreibfehler gemeldet: " .. n)
+end
 if fall == "zylinder" then
   local rpm, t1, t3 = H.q("RPM", 0x0500, 4, UNIT_RPM, 5000), H.q("CHT 1", 0x0400, 8, UNIT_CELSIUS, 140), H.q("CHT 3", 0x0400, 9, UNIT_CELSIUS, 99)
   H.liste = { vfr, rpm, t1, t3 } w = H.start() H.lauf({ w }, 25) t1.x = 131 H.lauf({ w }, 3)

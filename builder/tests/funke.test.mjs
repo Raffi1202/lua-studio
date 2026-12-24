@@ -3,11 +3,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import fsp from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as K from '../dist/core/fesm2022/lua-builder-core.mjs'
 const { funkenZugriff } = createRequire(import.meta.url)('../electron/funke.cjs')
 
+const LUA54 = [process.env.LUA, '/opt/homebrew/opt/lua@5.4/bin/lua', '/usr/bin/lua5.4', '/usr/local/bin/lua'].find((p) => p && existsSync(p))
 const ID = Buffer.from('0102030405ab', 'hex'), PNG = 'data:image/png;base64,iVBORw0KGgo='
 const einstellung = (sd, v = [0, 2, 29]) => Buffer.from([70, 82, 83, 75, 1, ...v, 9, 9, sd ? 0x7c : 0x5c])
 /** Laufwerke anlegen: { SD: { 'sdcard.cpuid': … }, … } */
@@ -155,6 +158,19 @@ test('Fremde Dateien auf «.neu» stören nicht; ein eigener halber Stand gilt n
   assert.deepEqual(await K.interruptedOnRadio(x.port, id), []); await K.installOnRadio(x.port, id, p, alles(p)); assert.ok(x.da('ETHOS_SD/scripts/luabuild/Meine Notiz.neu'))
   const q = { ...p, name: 'Neuer Name' }; assert.equal(await K.unknownOnRadio(x.port, id, { ...q, synced: `abc.${K.projectMark(p)}` }), null); assert.equal((await K.unknownOnRadio(x.port, id, { ...q, synced: 'abc' })).name, p.name)
   assert.equal(K.readProject(JSON.parse(JSON.stringify({ ...p, synced: `abc.${K.projectMark(p)}` }))).project.synced, `abc.${K.projectMark(p)}`)
+})
+test('Fehlerbericht: Einstellungen nur als «.neu» zählen mit, eine unlesbare Datei hält die übrigen nicht auf', async (t) => {
+  const d0 = 'scripts/luabuild/daten/', x = laufwerke(t, X18({ [d0 + 'a.txt']: 'A', [d0 + 'a.txt.neu']: 'halb', [d0 + 'b.txt.neu']: 'B', [d0 + 'c-fluege.txt.neu']: 'Flug', [d0 + 'zu.txt']: 'Z' })), [f] = await x.port.find(), offen = fsp.open
+  t.after(() => { fsp.open = offen }); fsp.open = (p, ...r) => String(p).endsWith('zu.txt') ? Promise.reject(Object.assign(new Error('zu'), { code: 'EACCES' })) : offen(p, ...r)
+  assert.deepEqual((await x.port.diagnose(f.id)).texts, [{ name: 'a.txt', text: 'A' }, { name: 'b.txt.neu', text: 'B' }, { name: 'zu.txt', text: '? EACCES' }])
+})
+test('Fehlerbericht: Das Lua behält Fehler vom letzten Einschalten, viele fehlende Bilder verdrängen nichts', { skip: !LUA54 && 'Lua 5.4 fehlt' }, (t) => {
+  const o = mkdtempSync(join(tmpdir(), 'lb-melde-')); t.after(() => rmSync(o, { recursive: true, force: true }))
+  const q = readFileSync(new URL('../lua/luabuild/main.lua', import.meta.url), 'utf8'), i = q.indexOf('local function kern(w)'); assert.ok(i > 0)
+  const lauf = (text) => { writeFileSync(join(o, 'x.lua'), `system = {} print = function() end\n${q.slice(0, i)}\n${text}`); execFileSync(LUA54, ['x.lua'], { cwd: o }); return readFileSync(join(o, 'fehler.txt'), 'utf8') }
+  lauf('melde("zeichne", "ALTER ABSTURZ")'); const s = lauf('for i = 1, 20 do melde("Bild " .. i, "fehlt") end melde("wecke", "SPAETER ABSTURZ")')
+  assert.match(s, /ALTER ABSTURZ/); assert.match(s, /SPAETER ABSTURZ/); assert.equal(s.match(/Bild /g).length, 4)
+  let g = ''; for (let i = 0; i < 30; i++) g = lauf(`melde("wecke", "Lauf ${i} " .. ("x"):rep(400))`); assert.ok(g.length < 5000, String(g.length)); assert.match(g, /Lauf 29 /); assert.match(g, /^(Lua|\d{4}-)/)
 })
 test('Fehlerbericht: Angaben der Funke, Fehler und Sensoren, aber keine Flüge und keine Kennung', async (t) => {
   const p = projekt(), x = laufwerke(t, X18({ 'scripts/luabuild/fehler.txt': 'Lua 0.2.0\n2026-12-24 zeichne: kaputt\n', 'scripts/luabuild/daten/SEGLER_Modell_A.txt': 'i_vfr=1:2:3:4', 'scripts/luabuild/daten/SEGLER_Modell_A-fluege.txt': 'geheimer Flug', 'scripts/luabuild/daten/model01.txt': 'x'.repeat(25000) })), [f] = await x.port.find(), id = f.id
