@@ -498,6 +498,15 @@ local NICHTS = {}
 local EIGEN = { number = true, ring = true, bar = true, column = true, curve = true, status = true, button = true, list = true }
 local KNOPF1 = { mah = { "mAh auf 0", "Reset mAh" }, tank = { "Tank voll", "Tank full" }, starts = { "Starts auf 0", "Reset launches" }, time = { "Arbeitszeit", "Working time" }, pilot = { "Startpunkt", "Start point" }, trip = { "Trip Reset", "Reset trip" } }   -- ohne Zahl
 local KNOPF = { mah = { "Auf 0", "Reset" }, tank = { "Tank voll", "Tank full" }, starts = { "Auf 0", "Reset" }, time = { "Start / Stopp", "Start / stop" }, pilot = { "Auf 0", "Reset" }, trip = { "Auf 0", "Reset" } }
+-- Wird es eng, der längste Text, der ganz auf den Knopf passt
+local KNOPFKURZ = { tank = { { "Voll", "Full" }, { "+", "+" } }, time = { { "Start", "Start" }, { "Go", "Go" } } }
+local NULLTEXT = { { "0", "0" } }
+local function knopfText(F, r, de, breite)
+  local i, t = de and 1 or 2, nil
+  t = KNOPF[r][i]
+  for _, k in ipairs(KNOPFKURZ[r] or NULLTEXT) do if F.b(t, 1) > breite then t = k[i] end end
+  return t
+end
 -- Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst (d.fluege), ab d.oben + 1
 local function gemerkt(F0)                          -- jede Breite nur einmal messen
   local B = { {}, {}, {}, {}, {}, {}, {} }
@@ -671,7 +680,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   local fuss = (not eng and (#stats > 0 or diff)) and min(18, max(winzig, hh * (mehr and 0.1 or 0.15))) or 0
   -- Zwei Zeilen, wenn eine zu schmal ist. Entschieden wird am Messbereich, damit nichts springt, wenn sich die Werte ändern
   local reihe, zwei = fuss, false
-  if fuss > 0 and not mehr and #stats > 1 and hh - 2 * fuss >= 40 then
+  if fuss > 0 and not mehr and #stats > 1 and hh - 2 * fuss >= ((art == "ring" or art == "column") and 64 or 40) then   -- Ring und Säule brauchen Höhe, sonst liegt die Zahl auf dem Bogen
     local z = {}
     for i, s in ipairs(stats) do
       local a, b = STAT[s] .. " " .. wert(v, v.lo, de), STAT[s] .. " " .. wert(v, v.hi, de)
@@ -748,6 +757,11 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     local cy, a0, a1 = titel + 14 + r * 1.1, pi * 0.75, pi * 2.25
     if not t.noMark then P.rect(10, 3, w - 20, 4, 2, rand) end
     if titel > 0 then titelMalen(true) end
+    -- Mini-Ring, in den auch die kleinste Schrift nicht passt: nur die Zahl. Entschieden am Messbereich, damit nichts springt
+    if max(F.b(zahl, 1), F.b((wert(v, v.lo, de)), 1), F.b((wert(v, v.hi, de)), 1)) > r * 1.8 + 2 then
+      text(P, F, w / 2, (titel + 10 + h) / 2, gross, min(28, (h - titel - 14) * 0.6), x == nil and C.label or farbe, 1, w - 20)
+      return
+    end
     P.bogen(w / 2, cy, r, a0, a1, C.track, r * 0.2)
     if teil > 0.01 then P.bogen(w / 2, cy, r, a0, a0 + (a1 - a0) * teil, farbe, r * 0.2) end
     local s = fit(F, zahl, r * 0.62, r * 1.45)
@@ -783,7 +797,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     local raum = (hoch and by or h) - oben - 4
     text(P, F, hoch and w - 12 or 14, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, hoch and 2 or 0, hoch and w - 34 or bx - 22)
     P.rect(bx, by, bb, bho, 6, C.track)
-    text(P, F, bx + bb / 2, by + bho / 2, KNOPF[t.reset][de and 1 or 2], min(24, bho * 0.6), C.text, 1, bb - (hoch and 12 or 6))
+    text(P, F, bx + bb / 2, by + bho / 2, knopfText(F, t.reset, de, bb - (hoch and 12 or 6)), min(24, bho * 0.6), C.text, 1, bb - (hoch and 12 or 6))
     return
   end
   if art == "status" then

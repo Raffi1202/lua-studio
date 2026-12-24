@@ -66,7 +66,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const C = i.colors ?? COLORS, v = forModels(i.value, i.models), { w, x } = i
   // Zwei Zeilen, wenn eine zu schmal ist. Entschieden wird am Messbereich, damit nichts springt, wenn sich die Werte ändern
   const [low0, high0] = rangeOf(v, i.models), widest = stats.map((s) => { const t = (y: number) => `${STAT_NAME[s]} ${formatValue(v, y, i.language)}`; return textWidth(F, t(low0), 0) > textWidth(F, t(high0), 0) ? t(low0) : t(high0) }).join('  ')
-  const two = row > 0 && !multi && stats.length > 1 && i.h - 2 * row >= 40 && textWidth(F, widest, 0) > w - 24, foot = two ? 2 * row : row, h = i.h - foot
+  const two = row > 0 && !multi && stats.length > 1 && i.h - 2 * row >= (i.view === 'ring' || i.view === 'column' ? 64 : 40) && textWidth(F, widest, 0) > w - 24, foot = two ? 2 * row : row, h = i.h - foot
   const gone = (id: string) => i.view === 'link' && rowHidden(i.rows, (i.parts ?? LINK_PARTS).map((p) => p.id), id)
   const tint = (y: number | null, r?: AlarmRule) => (y === null ? null : levelColor(y, r, C)), stage = (y: number | null, r?: AlarmRule) => (y === null ? 'ok' : levelOf(y, r))
   const hit = gone('main') ? null : tint(x, i.rule), drawn = !['number', 'ring', 'bar', 'column', 'curve', 'status', 'button', 'list'].includes(i.view), color = x === null ? C.label : hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
@@ -113,6 +113,8 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const r = Math.max(4, Math.min((w / 2 - 10) / 1.1, (h - label - 20) / 1.92)), cy = label + 14 + r * 1.1, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25
     if (!i.hideMark) out.push({ t: 'rect', x: 10, y: 3, w: w - 20, h: 4, r: 2, fill: mark })
     if (label) out.push(title('middle'))
+    // Mini-Ring, in den auch die kleinste Schrift nicht passt: nur die Zahl. Entschieden am Messbereich, damit nichts springt
+    if (Math.max(...[number, formatValue(v, low0, i.language), formatValue(v, high0, i.language)].map((t) => textWidth(F, t, 0))) > r * 1.8 + 2) { out.push(textItem(F, w / 2, (label + 10 + h) / 2, big, Math.min(28, (h - label - 14) * 0.6), color, 'middle', w - 20)); return out }
     out.push({ t: 'arc', x: w / 2, y: cy, r, from: a0, to: a1, stroke: C.track, width: r * 0.2 })
     if (part > 0.01) out.push({ t: 'arc', x: w / 2, y: cy, r, from: a0, to: a0 + (a1 - a0) * part, stroke: color, width: r * 0.2 })
     const s = fit(F, number, r * 0.62, r * 1.45)
@@ -136,7 +138,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
       return out
     }
     const tall = h >= 78, bw = tall ? w - 26 : pushW, bh = tall ? Math.max(20, Math.min(40, h * 0.3)) : h - 14, bx = w - 12 - bw, by = tall ? h - bh - 8 : 7
-    const act = RESET_TEXT[resetOf(v.id) ?? 'mah'][i.language], top = label ? base + 4 : 3, room = (tall ? by : h) - top - 4
+    const what = resetOf(v.id) ?? 'mah', act = [RESET_TEXT[what][i.language], ...RESET_SHORT[what === 'tank' || what === 'time' ? what : 'zero'].map((t) => t[i.language])].reduce((t, k) => (textWidth(F, t, 0) > bw - (tall ? 12 : 6) ? k : t)), top = label ? base + 4 : 3, room = (tall ? by : h) - top - 4
     out.push(textItem(F, tall ? w - 12 : 14, top + room / 2, big, Math.min(room * 0.86, 64), color, tall ? 'end' : 'start', tall ? w - 34 : bx - 22))
     out.push({ t: 'rect', x: bx, y: by, w: bw, h: bh, r: 6, fill: C.track }, textItem(F, bx + bw / 2, by + bh / 2, act, Math.min(24, bh * 0.6), C.text, 'middle', bw - (tall ? 12 : 6)))
     return out
@@ -204,6 +206,8 @@ export function drawTile(i: DrawInput): DrawItem[] {
 function withUnit(before: string, d: ValueDef, y: number | null, language: Language): string { return y === null ? before + NO_VALUE : `${before}${formatValue(d, y, language)} ${unitText(d, language)}` }
 /** Beschriftung des Knopfs, wenn die Kachel keine Zahl zeigt: dann sagt er selbst, was er zurücksetzt */
 export const ONLY_TEXT = { mah: { de: 'mAh auf 0', en: 'Reset mAh' }, tank: { de: 'Tank voll', en: 'Tank full' }, starts: { de: 'Starts auf 0', en: 'Reset launches' }, time: { de: 'Arbeitszeit', en: 'Working time' }, pilot: { de: 'Startpunkt', en: 'Start point' }, trip: { de: 'Trip Reset', en: 'Reset trip' } } as const
+/** Wird es auf dem Knopf eng, der längste Text, der ganz darauf passt */
+const RESET_SHORT = { zero: [{ de: '0', en: '0' }], tank: [{ de: 'Voll', en: 'Full' }, { de: '+', en: '+' }], time: [{ de: 'Start', en: 'Start' }, { de: 'Go', en: 'Go' }] } as const
 /** Beschriftung des Knopfs */
 export const RESET_TEXT = { mah: { de: 'Auf 0', en: 'Reset' }, tank: { de: 'Tank voll', en: 'Tank full' }, starts: { de: 'Auf 0', en: 'Reset' }, time: { de: 'Start / Stopp', en: 'Start / stop' }, pilot: { de: 'Auf 0', en: 'Reset' }, trip: { de: 'Auf 0', en: 'Reset' } } as const
 /** Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst. Zeilen bleiben so hoch, dass man sie antippen kann. */

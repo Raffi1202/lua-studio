@@ -225,10 +225,12 @@ test('Widget-Menü: nur Zeilen, mit denen Layout und Modell etwas anfangen', { s
   assert.ok(menue(['gas'], ['timeLeft', 'engineState'], {}).includes('Motor aus bei'))
 })
 /** Seite, die mit einer Darstellung so voll ist, wie es das Programm zulässt */
-function volleSeite(view, phase, id) {
-  const b = phase ? K.showPhase(K.newProject('T'), true) : K.newProject('T'), werte = id ? [K.valueDef(id)] : K.VALUES.filter((v) => K.viewsFor(v).includes(view)), modell = werte[0].models?.[0] ?? 'electric'
+function volleSeite(view, phase, id, top = 0) {
+  let b = phase ? K.showPhase(K.newProject('T'), true) : K.newProject('T')
+  if (top) b = { ...b, screen: { ...K.screenOf(b), top, alarmSpan: { x: 0, w: 6 } } }   // oben Platz geschaffen, schmale Alarmleiste
+  const werte = id ? [K.valueDef(id)] : K.VALUES.filter((v) => K.viewsFor(v).includes(view)), modell = werte[0].models?.[0] ?? 'electric'
   const p = { ...b, models: [modell], equipment: { cells: '12', cylinders: '5', band: '24+900', batteries: '3' } }, schirm = K.screenOf(p), zelle = K.screenLayout(schirm).cell?.h, tiles = []
-  const frei = (x, y, w, h) => x + w <= 24 && y + h <= 12 && tiles.every((t) => x >= t.x + t.w || t.x >= x + w || y >= t.y + t.h || t.y >= y + h)
+  const frei = (x, y, w, h) => x + w <= 24 && y + h <= 12 && K.isFree({ tiles }, { x, y, w, h }, undefined, schirm)
   for (let y = K.firstRow(schirm); y < 12; y++) for (let x = 0; x < 24; x++) {
     const v = werte[tiles.length % werte.length], t = { id: `k${tiles.length}`, value: v.id, view, ...(K.hasStats(v.id, view) ? { stats: ['min', 'max', 'avg'] } : {}) }, [w, h] = K.minSize(t, zelle)
     if (frei(x, y, w, h)) tiles.push({ ...t, x, y, w, h })
@@ -237,10 +239,11 @@ function volleSeite(view, phase, id) {
 }
 test('Rechengrenze: auch die vollste Seite zeichnet die Funke, und die Auslastung im Programm stimmt', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   const sichten = ['number', 'status', 'bar', 'column', 'ring', 'curve', 'cylinders', 'battery', 'segments', 'cells', 'tank', 'link', 'button', 'list']
-  const seiten = sichten.flatMap((v) => [false, true].map((phase) => volleSeite(v, phase, v === 'cylinders' ? 'cylinderMax' : undefined)))
+  const seiten = sichten.flatMap((v) => [[false, 0], [true, 0], [false, 1], [false, 3], [false, 5], [false, 8]].map(([phase, top]) => volleSeite(v, phase, v === 'cylinders' ? 'cylinderMax' : undefined, top)))
   const befehle = funke('grenzen', 'seiten', ...seiten.map((p) => K.layoutLua(p))).split(' ').map(Number)
+  if (process.env.ZAHLEN) console.log(seiten.map((p, i) => `${sichten[Math.floor(i / 6)]} ${i % 6}: ${p.pages[0].tiles.length} Kacheln, ${befehle[i]} Befehle, Anzeige ${K.pageLoad(p.pages[0], K.screenOf(p)).percent} %`).join('\n'))
   seiten.forEach((p, i) => {
-    const was = `${sichten[i >> 1]}${i % 2 ? ' mit Phasenleiste' : ''}, ${p.pages[0].tiles.length} Kacheln`, soll = K.pageLoad(p.pages[0], K.screenOf(p)).percent, ist = befehle[i] / K.INSTRUCTION_LIMIT * 100
+    const was = `${sichten[Math.floor(i / 6)]} Fall ${i % 6}, ${p.pages[0].tiles.length} Kacheln`, soll = K.pageLoad(p.pages[0], K.screenOf(p)).percent, ist = befehle[i] / K.INSTRUCTION_LIMIT * 100
     assert.ok(ist < 80, `${was}: ${befehle[i]} Befehle`); assert.ok(soll >= ist - 4 && soll <= ist + 20, `${was}: Anzeige ${soll} %, gemessen ${ist.toFixed(0)} %`)
   })
 })
