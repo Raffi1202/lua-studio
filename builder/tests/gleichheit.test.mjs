@@ -121,9 +121,9 @@ for (const [fall, models, values, ausr] of [
   if (fall === 'elektro') assert.equal(funke('aufzeichnung', funkeLayout(models, values, ausr), 'ohneliste'), 'gut')
 })
 const GPS_WERTE = ['distance', 'trip', 'position', 'course', 'satellites', 'flightTime', 'flights', 'current']
-for (const fall of ['normal', 'frueh', 'neustart', 'ausfall', 'zwei', 'loeschen', 'trip', 'ohnesat', 'schalter', 'hoehe', 'warm', 'sprung', 'flug', 'paket', 'gpshoehe', 'akkuschalter', 'ohne']) test(`GPS auf der Funke: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
-  const p = K.addTile({ ...K.newProject('T'), models: ['electric'] }, null, 'flights', 'list').project
-  const q = (fall === 'ohne' ? ['current', 'flightTime'] : fall === 'gpshoehe' ? [...GPS_WERTE, 'altitude'] : GPS_WERTE).reduce((q, v) => { const r = K.addPreset(q, q.pages.at(-1).id, v); return r.project ?? r }, p)
+for (const fall of ['normal', 'frueh', 'neustart', 'ausfall', 'zwei', 'loeschen', 'trip', 'ohnesat', 'schalter', 'hoehe', 'warm', 'sprung', 'flug', 'tiefer', 'hang', 'paket', 'gpshoehe', 'akkuschalter', 'ohne']) test(`GPS auf der Funke: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  const p = K.addTile({ ...K.newProject('T'), models: [fall === 'hang' ? 'glider' : 'electric'] }, null, 'flights', 'list').project
+  const q = (fall === 'ohne' ? ['current', 'flightTime'] : ['gpshoehe', 'tiefer', 'hang'].includes(fall) ? [...GPS_WERTE, 'altitude'] : GPS_WERTE).reduce((q, v) => { const r = K.addPreset(q, q.pages.at(-1).id, v); return r.project ?? r }, p)
   const text = K.layoutLua({ ...q, pages: q.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.view === 'list' && fall !== 'ohne' ? { ...t, cols: [{ value: 'flightTime', stat: 'last' }, { value: 'distance', stat: 'max' }, { value: 'trip', stat: 'last' }] } : t)) })) })
   assert.equal(funke('gps', text, fall), 'gut')
 })

@@ -115,6 +115,16 @@ elseif fall == "flug" then                         -- der Punkt entsteht und wan
   frisch(true) lauf(40) an(true) hoch(0, 800, 60, 30) an(false) hoch(0, 1000, -5, 20) lauf(60) nah(x("distance"), 1000, 3, "Aussenlandung") weg(45) lauf(30) nah(x("distance"), 1000, 3, "nach der Lücke") neustart(20) lauf(40) nah(x("distance"), 1000, 3, "nach dem Neustart")
   -- Motor läuft schon, bevor das GPS eine Position hat
   frisch(false, 0) gps.geo = { 0, 0 } an(true) lauf(20) sat.x = 5 ort() lauf(5) sat.x = 9 lauf(10) nah(x("distance"), 0, 1, "warm ohne Position") nach(0, 300, 20) nah(x("distance"), 300, 3, "fliegt")
+elseif fall == "tiefer" or fall == "hang" then     -- Landung unter dem Start, Akku dort gewechselt: neuer Punkt. hang = Segler
+  local alt = H.q("Altitude", 0x0100, 0, UNIT_METER, 0)
+  local function frisch(sats) W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil an(false) H.liste = { strom, gps, sat, kurs, alt } alt.x, sat.x, ost, nord = 0, sats or 10, 0, 0 ort() neu() end
+  local function hoch(o, n, h, s) local a, b, c, k = ost, nord, alt.x, 0 H.lauf(W, s, function(t) k = k + 1 alt.x = c + (h - c) * t / s if k % 7 == 0 or t >= s then ost, nord = a + (o - a) * t / s, b + (n - b) * t / s ort() end end) lauf(1) end
+  for _, h in ipairs({ -5, -12, -40, 12 }) do
+    frisch() lauf(40) an(fall == "tiefer") hoch(0, 300, 50, 25) an(false) hoch(0, 120, h, 25) lauf(70) nah(x("distance"), 120, 3, h .. " m gelandet") local tr = x("trip")
+    weg(120) alt.x = 0 lauf(30) nah(x("distance"), 0, 1, h .. " m, neuer Akku") if fall == "tiefer" or h < 0 then gleich(x("trip"), 0, "Trip neu") end an(fall == "tiefer") hoch(0, 220, 20, 10) nah(x("distance"), 100, 3, "nächster Flug")
+  end
+  frisch() lauf(40) hoch(100, 0, 25, 100) lauf(20) nah(x("distance"), 0, 1, "bergauf getragen")
+  if fall == "hang" then frisch(5) lauf(20) hoch(0, 30, 15, 3) hoch(60, 40, 3, 12) sat.x = 9 lauf(30) gleich(x("distance"), nil, "steht tief im Hangwind: kein Punkt in der Luft") end
 elseif fall == "paket" then                        -- schnelles Modell, das GPS sendet einmal je Sekunde und Pakete fehlen: der Trip bleibt ganz
   for _, v in ipairs({ 30, 60, 100 }) do
     W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil an(false) sat.x, ost, nord = 12, 0, 0 ort() neu() lauf(40) an(true) nach(0, 300, 12) local a = x("trip")
@@ -123,6 +133,7 @@ elseif fall == "paket" then                        -- schnelles Modell, das GPS 
 elseif fall == "gpshoehe" then                     -- Höhe nur vom GPS, Start mit 5 Satelliten: die Höhe zählt ab dem Boden
   local gh = H.q("GPS alt.", 0x0820, 3, UNIT_METER, 0) H.liste[#H.liste + 1] = gh sat.x, gh.x = 5, 440 ort() neu() lauf(40) an(true)
   H.lauf(W, 20, function(t) gh.x = 440 + 5 * t nord = 10 * t ort() end) lauf(2) nah(x("altitude"), 100, 3, "100 m über dem Start") H.lauf(W, 20, function(t) gh.x = 540 - 5 * t end) lauf(2) nah(x("altitude"), 0, 3, "wieder unten")
+  W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil an(false) sat.x, gh.x, nord = 9, 440, 0 ort() neu() lauf(40) H.lauf(W, 60, function(t) gh.x = 440 + 25 * t / 60 end) lauf(15) nah(x("altitude"), 0, 1, "am Boden nachgewandert")
 elseif fall == "akkuschalter" then                 -- Aufzeichnung per Schalter, der bleibt beim Akkuwechsel ein: trotzdem ein neuer Punkt
   local sw = H.q("Schalter", nil, nil, nil, 1024, 7) for _, s in ipairs({ 45, 100, 200 }) do
     W, w = {}, nil H.aus() H.dateien["daten/a.txt"] = nil an(false) sat.x, ost, nord = 10, 0, 0 ort() neu() w.cfg.swAufz = sw lauf(40) an(true) nach(0, 300, 20) nach(0, 5, 20) an(false) lauf(30)
