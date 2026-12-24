@@ -6,7 +6,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 |---|---|
 | `@lua-builder/core` | Katalog, Projekt, Alarme, Auslastung, Zeichnung. Reines TypeScript, keine Abhängigkeiten |
 | `@lua-builder/ui` | Seite und Assistent als Angular-Bibliothek |
-| `projects/app`, `electron/` | eigenes Programm, dünne Hülle um die beiden Pakete |
+| `projects/app`, `electron/` | eigenes Programm, dünne Hülle um die beiden Pakete; `electron/funke.cjs` liest und schreibt die Funke über das USB-Laufwerk |
 | `lua/luabuild` | das Lua für die Funke, für alle Projekte gleich; die Gestaltung liegt je Projekt als Datei in `layouts/` |
 
 ## Was es kann
@@ -25,6 +25,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Anzeigen aus den bestehenden Luas | Akku liegend/stehend/in Segmenten, Zellen, Tank, Zylinder, Empfang je Funkband |
 | Alarme | je Wert bis 5 Warnungen und ein Alarm, jede Grenze mit eigener Farbe, Ton, Ansage, Vibration |
 | Simulation | laufende Beispielwerte, Alarme, Flugphasen, alle Displaygrössen, mit den Schriftmassen der Funken |
+| Funke | direkt per USB (Modus «Ethos Suite»): Layouts ansehen, laden, bearbeiten, löschen, trennen; das Projekt liegt als `layouts/lb-….json` dabei |
 | Export | ZIP für die FrSky Suite (Lua-Bibliothek, lokale ZIP), samt zugeschnittener Fotos |
 
 | Fotos und Ablage | |

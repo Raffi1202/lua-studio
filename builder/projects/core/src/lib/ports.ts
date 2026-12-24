@@ -1,14 +1,33 @@
-/** Anschluss an die Funke. Die Suite liefert hier ihre eigene Verbindung, das eigene Programm die über USB. */
-export interface RadioInfo { readonly board: string; readonly firmware: string; readonly width: number; readonly height: number }
-export interface RadioSensor { readonly name: string; readonly unit: string; readonly appId?: number }
+import type { RadioFile } from './export'
+
+/**
+ * Anschluss an die Funke. Das eigene Programm liest und schreibt über das USB-Laufwerk, die Suite kann hier ihre eigene
+ * Verbindung einsetzen. Alle Pfade gelten ab dem Ordner «scripts». Fehler: `Error` mit einem RadioFault als `message`.
+ */
+export interface RadioInfo {
+  readonly id: string
+  /** Bezeichnung wie «X18RS»; leer, wenn unbekannt */
+  readonly name: string
+  /** Name des Laufwerks, zum Unterscheiden zweier Funken */
+  readonly drive?: string
+  /** «twice»: zwei Karten mit derselben Kennung stecken; «noCard»: die Funke will ihre Skripte auf der SD-Karte, es steckt aber keine drin; «denied»: das Betriebssystem erlaubt den Zugriff nicht */
+  readonly problem?: 'noCard' | 'twice' | 'denied'
+}
+/** «cut»: beim Tauschen der Dateien unterbrochen, alte und neue Teile sind gemischt */
+export type RadioFault = 'gone' | 'cut' | 'full' | 'denied' | 'verify' | 'other'
+/** `list` nennt auch Reste eines abgebrochenen Ladens, sie enden auf «.neu» */
+export interface RadioEntry { readonly name: string; readonly size: number }
 export interface RadioPort {
-  connect(): Promise<RadioInfo>
-  disconnect(): Promise<void>
-  sensors(): Promise<readonly RadioSensor[]>
-  list(folder: string): Promise<readonly string[]>
-  read(path: string): Promise<Uint8Array>
-  write(path: string, data: Uint8Array, progress?: (part: number) => void): Promise<void>
-  remove(path: string): Promise<void>
+  /** Angeschlossene Funken; wird regelmässig gefragt und muss schnell antworten */
+  find(): Promise<readonly RadioInfo[]>
+  /** Dateien eines Ordners; leer, wenn es ihn nicht gibt */
+  list(radio: string, folder: string): Promise<readonly RadioEntry[]>
+  read(radio: string, path: string): Promise<Uint8Array>
+  /** Erst alle Dateien neben die alten legen und nachlesen, dann in der gegebenen Reihenfolge tauschen */
+  write(radio: string, files: readonly RadioFile[], progress?: (part: number) => void): Promise<void>
+  remove(radio: string, paths: readonly string[]): Promise<void>
+  /** Verbindung sauber lösen; false, wenn das nur von Hand geht */
+  eject(radio: string): Promise<boolean>
 }
 /** Ablage der Projekte. Inhalt ist die Projektdatei als JSON-Text. */
 export interface ProjectStore {

@@ -1,0 +1,140 @@
+import { Injectable, computed, inject, signal } from '@angular/core'
+import { installOnRadio, interruptedOnRadio, layoutId, projectFile, radioLayouts, radioProject, removeFromRadio, unknownOnRadio, type Project, type RadioFault, type RadioFile, type RadioInfo, type RadioLayout } from '@lua-builder/core'
+import { LUA_BUILDER_RADIO } from './providers'
+
+export interface OnRadio extends RadioLayout { /** Projekt aus der Datei auf der Funke, sobald gelesen */ readonly project: Project | null; /** Teile, die diese Fassung nicht kennt */ readonly dropped: number; /** Projektdatei liegt dabei, lässt sich hier aber nicht lesen */ readonly unread: boolean }
+type Work = 'load' | 'remove' | 'eject'
+/** Was angezeigt wird; «cutRemove» bleibt stehen, auch wenn die Funke wieder da ist */
+type Shown = Exclude<RadioFault, 'verify' | 'cut'> | 'cutRemove' | 'locked'
+/** So lange darf eine Funke nach dem Einstecken brauchen, bis alle Laufwerke da sind */
+const MOUNT_MS = 12_000
+const ASK = new Error('unread')
+const PLAIN: readonly string[] = ['full', 'denied']
+
+/** Angeschlossene Funke mit ihren Layouts. Gefragt wird nur, solange eine Seite sie zeigt. */
+@Injectable()
+export class RadioState {
+  private readonly port = inject(LUA_BUILDER_RADIO, { optional: true })
+  /** Kann die Anwendung überhaupt mit einer Funke sprechen? */
+  readonly possible = !!this.port
+  readonly radios = signal<readonly RadioInfo[]>([])
+  private readonly chosen = signal<string | null>(null)
+  /** Bei zwei Funken muss man wählen. Ist die gewählte weg, gilt nicht einfach die andere. */
+  readonly radio = computed<RadioInfo | null>(() => { const l = this.radios(), c = this.chosen(); return l.find((r) => r.id === c) ?? (l.length === 1 && c === null ? l[0] : null) })
+  readonly ready = computed(() => { const r = this.radio(); return !!r && !r.problem })
+  readonly layouts = signal<readonly OnRadio[] | null>(null)
+  readonly busy = signal<Work | null>(null)
+  readonly progress = signal(0)
+  /** Fehler beim Laden, Löschen oder Trennen */
+  readonly fault = signal<Shown | null>(null)
+  /** Fehler beim Lesen der Liste */
+  readonly readFault = signal<Shown | null>(null)
+  /** Zuletzt geladener Stand, als Text der Projektdatei */
+  readonly loaded = signal<string | null>(null)
+  /** Projekt, dem das letzte Laden galt, und ob dabei ein fremder Stand der Funke aufgehoben wurde */
+  readonly target = signal<string | null>(null)
+  readonly kept = signal(false)
+  /** Auf der Funke liegt ein Stand dieses Projekts, der sich nicht lesen lässt: erst nach Rückfrage überschreiben */
+  readonly unread = signal<string | null>(null)
+  /** Je Funke die Layouts, deren Laden unterbrochen wurde. Gilt, bis sie nochmals geladen oder gelöscht sind. */
+  private readonly cuts = signal<ReadonlyMap<string, ReadonlySet<string>>>(new Map())
+  readonly cut = computed<ReadonlySet<string>>(() => { const r = this.radio(), m = this.cuts(); return r ? m.get(r.id) ?? new Set() : new Set([...m.values()].flatMap((s) => [...s])) })
+  private setCut(radio: string, f: (s: Set<string>) => void): void { const s = new Set(this.cuts().get(radio)); f(s); this.cuts.set(new Map(this.cuts()).set(radio, s)) }
+  isCut(p: Pick<Project, 'id'>): boolean { return this.cut().has(layoutId(p)) || (this.target() === p.id && this.cut().has('')) }
+  readonly ejected = signal(false)
+  /** Funke steckt, ihre Laufwerke sind aber noch nicht alle bereit */
+  readonly waiting = signal(false)
+  private since = 0
+  /** Trennen ging nicht von selbst */
+  readonly byHand = signal(false)
+  private watchers = 0
+  private timer?: ReturnType<typeof setTimeout>
+  private shown: string | null = null
+  private round = 0
+  private last: string | null = null
+  /** Hat das Laden schon etwas geschrieben? */
+  private writing = false
+
+  /** Beginnt zu fragen; die Rückgabe beendet es wieder */
+  watch(): () => void {
+    if (!this.port) return () => undefined
+    this.shown = null; if (++this.watchers === 1) void this.look()
+    return () => { if (--this.watchers === 0) { clearTimeout(this.timer); this.round++ } }
+  }
+  choose(id: string): void { if (this.busy()) return; this.chosen.set(id); this.fault.set(null); void this.sync() }
+  private async look(): Promise<void> {
+    clearTimeout(this.timer)
+    if (!this.busy()) {
+      const all = await this.port!.find().catch(() => null)
+      if (all && !this.busy()) {
+        // Nach dem Einstecken kommt die SD-Karte ein paar Sekunden nach dem internen Speicher: so lange keinen Fehler melden
+        const late = all.some((r) => r.problem === 'noCard' || r.problem === 'denied'); if (!late) this.since = 0; else this.since ||= Date.now()
+        const wait = late && Date.now() - this.since < MOUNT_MS, found = wait ? all.filter((r) => !r.problem) : all; this.waiting.set(wait)
+        if (JSON.stringify(found) !== JSON.stringify(this.radios())) this.radios.set(found)
+        if (found.length) this.ejected.set(false); else { this.byHand.set(false); this.chosen.set(null) }
+        void this.sync()
+      }
+    }
+    clearTimeout(this.timer)
+    if (this.watchers) this.timer = setTimeout(() => void this.look(), 2000)
+  }
+  /** Andere Funke als zuletzt gezeigt: Liste neu lesen */
+  private async sync(): Promise<void> {
+    const id = this.ready() ? this.radio()!.id : null
+    // Meldungen gelten, solange dieselbe Funke steckt; neu angesteckt sind alte Fehler erledigt
+    if (id !== this.last) { this.last = id; this.loaded.set(null); this.unread.set(null); if (id && this.fault() !== 'cutRemove') this.fault.set(null) }
+    if (id === this.shown) return
+    this.shown = id; this.round++; this.layouts.set(null); this.readFault.set(null)
+    if (id) await this.read(id)
+  }
+  /** `fresh`: dieses Layout wurde eben geladen, sein Projekt neu lesen */
+  private async read(id: string, fresh?: string): Promise<void> {
+    const round = ++this.round, before = new Map((this.layouts() ?? []).filter((l) => l.id !== fresh).map((l) => [l.id + l.mark, l]))
+    try {
+      const list = await radioLayouts(this.port!, id); if (round !== this.round) return
+      const known = (l: RadioLayout) => before.get(l.id + l.mark)
+      this.layouts.set(list.map((l) => known(l) ?? { ...l, project: null, dropped: 0, unread: l.file && !l.editable })); this.readFault.set(null)
+      const cut = await interruptedOnRadio(this.port!, id); if (round !== this.round) return
+      // Was auf der Karte liegt, gilt: ohne Reste ist nichts gemischt
+      this.setCut(id, (s) => { s.clear(); cut.forEach((x) => s.add(x)) })
+      for (const l of list) if (l.editable && !known(l)?.project) {
+        const r = await radioProject(this.port!, id, l); if (round !== this.round) return
+        this.layouts.update((all) => (all ?? []).map((x) => (x.id === l.id ? { ...x, project: r?.project ?? null, dropped: r?.dropped ?? 0, editable: !!r, unread: !r } : x)))
+      }
+    } catch (e) { if (round === this.round) { this.shown = null; const m = this.text(e); this.readFault.set(m === 'gone' || PLAIN.includes(m) ? (m as Shown) : 'other') } }
+  }
+  private text(e: unknown): string { const m = e instanceof Error ? e.message : ''; if (m !== 'gone' && m !== 'cut' && !PLAIN.includes(m)) console.error(e); return m }
+  private async run(work: Work, f: (id: string) => Promise<void>): Promise<boolean> {
+    const r = this.radio(); if (!this.ready() || !r || this.busy()) return false
+    this.busy.set(work); this.fault.set(null); this.byHand.set(false); this.progress.set(0); this.loaded.set(null); this.target.set(null); this.kept.set(false); this.unread.set(null); this.writing = false; this.round++
+    try { await f(r.id); return true } catch (e) {
+      const id = this.target(); if (e === ASK) { this.unread.set(id); return false }
+      const m = this.text(e), broke = m === 'gone' || m === 'cut'
+      if (broke && work === 'load' && id && this.writing) this.setCut(r.id, (s) => s.add(layoutId({ id })))
+      else this.fault.set(m === 'denied' && work !== 'eject' ? 'locked' : PLAIN.includes(m) ? (m as Shown) : broke && work === 'remove' ? 'cutRemove' : m === 'gone' && work === 'load' ? 'gone' : 'other')
+      return false
+    } finally { this.busy.set(null) }
+  }
+  /**
+   * Projekt laden. Liegt auf der Funke ein Stand, den dieser PC nicht kennt, bekommt ihn `keep`, bevor er überschrieben wird.
+   * Lässt er sich nicht lesen, wird mit `unread` zuerst gefragt; `sure` ist die Antwort darauf. `begun` läuft, bevor das erste Mal geschrieben wird. Rückgabe: ist es drauf?
+   */
+  async load(project: Project, files: () => Promise<readonly RadioFile[]>, keep: (other: Project) => Promise<void>, begun: () => void): Promise<boolean> {
+    let id = ''; const sure = this.unread() === project.id
+    const ok = await this.run('load', async (radio) => {
+      this.target.set(project.id); const data = await files(), other = await unknownOnRadio(this.port!, radio, project); if (other === 'unread') { if (!sure) throw ASK } else if (other) { await keep(other); this.kept.set(true) }
+      await installOnRadio(this.port!, radio, project, data, (n) => { if (!this.writing) { this.writing = true; begun() } this.progress.set(Math.round(n * 100)) }); id = radio
+    })
+    if (ok) { this.loaded.set(projectFile(project)); this.setCut(id, (s) => { s.delete(''); s.delete(layoutId(project)) }) }
+    if (this.ready()) await this.read(this.radio()!.id, id ? layoutId(project) : undefined)
+    return ok
+  }
+  async remove(id: string): Promise<void> {
+    await this.run('remove', async (radio) => { await removeFromRadio(this.port!, radio, id); this.setCut(radio, (s) => s.delete(id)) })
+    if (this.ready()) await this.read(this.radio()!.id)
+  }
+  async eject(): Promise<void> {
+    let clean = false
+    if (await this.run('eject', async (id) => { clean = await this.port!.eject(id) })) { if (clean) { this.radios.set([]); this.chosen.set(null); this.ejected.set(true); await this.sync() } else this.byHand.set(true) }
+  }
+}

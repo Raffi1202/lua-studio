@@ -3,9 +3,9 @@ import { cellLimits, cellScale, cellType, isSailplane, savedAnswer, tankSize, is
 import { colorNumber, colorsOf } from './colors'
 import { plain } from './fonts'
 import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
-import { photoOf } from './photo'
+import { photoOf, tidyPhotos } from './photo'
 import { forProject, phasesOf, phasesSpoken } from './phase-bar'
-import { alarmRule, alarmValues, flightValues } from './project'
+import { alarmRule, alarmValues, flightValues, readProject } from './project'
 import { barSpan, screenOf } from './screen'
 import { zip } from './zip'
 import type { AlarmRule, AlarmStep, Project, Tile, ValueDef } from './types'
@@ -127,12 +127,17 @@ export function layoutLua(project: Project): string {
   const name = plain(project.name).replace(/[^\x20-\x7eÄÖÜäöüßéèàç]/g, '?')
   return `-- Lua Builder: ${name || 'Layout'}\nreturn ${lua(layoutData(project), '\n')}\n`
 }
+/** Das Projekt selbst, damit es sich von der Funke wieder öffnen lässt: ohne Zwischenstände und ohne Bilder, die keine Kachel zeigt. Gleiche Projekte geben denselben Text. Nur ASCII. */
+export function projectFile(project: Project): string {
+  const { saves: _, synced: __, ...p } = project, clean = readProject(tidyPhotos(p))?.project ?? p
+  return JSON.stringify(clean).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+}
 /** Eine Datei auf der Funke; `path` ab dem Ordner «scripts» */
 export interface RadioFile { readonly path: string; readonly data: Uint8Array }
-/** Alles, was auf die Funke kommt: das Lua, die Gestaltung und ihre Bilder */
+/** Alles, was auf die Funke kommt: das Lua, die Gestaltung mit ihren Bildern und das Projekt zum Weiterbearbeiten */
 export function radioFiles(runtime: readonly RadioFile[], project: Project, photos: readonly RadioFile[]): readonly RadioFile[] {
   const at = (path: string, data: Uint8Array) => ({ path: `${RADIO_FOLDER}/${path}`, data })
-  return [...runtime.map((f) => at(f.path, f.data)), at(`layouts/${layoutId(project)}.lua`, utf8(layoutLua(project))), ...photos.map((f) => at(`layouts/${f.path}`, f.data))]
+  return [...runtime.map((f) => at(f.path, f.data)), at(`layouts/${layoutId(project)}.lua`, utf8(layoutLua(project))), at(`layouts/${layoutId(project)}.json`, utf8(projectFile(project))), ...photos.map((f) => at(`layouts/${f.path}`, f.data))]
 }
 /** Paket für die FrSky Suite («Lua-Bibliothek», lokale ZIP). Die Suite legt nur Dateien ab und löscht keine: Gestaltungen anderer Projekte bleiben auf der Funke. */
 export function suitePackage(files: readonly RadioFile[], project: Project): Uint8Array {

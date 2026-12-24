@@ -1,11 +1,15 @@
+import { NgTemplateOutlet } from '@angular/common'
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { MatCheckboxModule } from '@angular/material/checkbox'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, missingOnRadio, newStep, packageName, radioFiles, suitePackage, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type ValueDef } from '@lua-builder/core'
+import { MODEL_TYPES, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, missingOnRadio, newStep, packageName, radioFiles, suitePackage, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type Project, type RadioFile, type ValueDef } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { radioPhotos } from './load-photo'
 import { LUA_BUILDER_RUNTIME } from './providers'
+import { RadioList } from './radio-list'
+import { RadioLoad } from './radio-load'
+import { RadioState } from './radio-state'
 import { CARD_STYLES } from './styles'
 
 interface Line { readonly alarm: boolean; readonly i: number; readonly step: AlarmStep | null }
@@ -77,16 +81,18 @@ export class StepAlarms {
 }
 
 @Component({
-  selector: 'lb-step-radio', imports: [TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: [CARD_STYLES, TABLE, `table { max-width: 620px; margin-bottom: 14px; } td:first-child { font-weight: 500; width: 40%; } td { padding: 10px 12px; } .info { background: var(--fs-info-bg, #e6f7ff); border: 1px solid var(--fs-info-border, #91caff); border-radius: 8px; padding: 12px 14px; max-width: 592px; font-size: 14px; } .err { color: var(--fs-error-fg, #DC2626); } .hint { max-width: 620px; }`],
+  selector: 'lb-step-radio', imports: [NgTemplateOutlet, TranslatePipe, MatButtonModule, RadioList, RadioLoad], changeDetection: ChangeDetectionStrategy.OnPush, styles: [CARD_STYLES, TABLE, `table { max-width: 620px; margin-bottom: 14px; } td:first-child { font-weight: 500; width: 40%; } td { padding: 10px 12px; } .info { background: var(--fs-info-bg, #e6f7ff); border: 1px solid var(--fs-info-border, #91caff); border-radius: 8px; padding: 12px 14px; max-width: 592px; font-size: 14px; } .err { color: var(--fs-error-fg, #DC2626); } .hint { max-width: 620px; } lb-radio-load { max-width: 620px; } .acts { display: flex; flex-wrap: wrap; gap: 8px 12px; } .radio { margin-top: 32px; }`],
   template: `<h2>{{ 'LuaBuilder.Radio.Title' | translate }}</h2><table><tbody>
     <tr><td>{{ 'LuaBuilder.Radio.Model' | translate }}</td><td>{{ models() }}</td></tr><tr><td>{{ 'LuaBuilder.Radio.Pages' | translate }}</td><td>{{ state.project()!.pages.length }}</td></tr>
     <tr><td>{{ 'LuaBuilder.Radio.Tiles' | translate }}</td><td>{{ tiles() }}</td></tr><tr><td>{{ 'LuaBuilder.Radio.Alarms' | translate }}</td><td>{{ alarms() }}</td></tr>
     <tr data-help="build:load"><td>{{ 'LuaBuilder.Radio.Heaviest' | translate }}</td><td>{{ state.heaviest()!.percent }} % · {{ 'LuaBuilder.Build.' + state.heaviest()!.level | translate }} ({{ 'LuaBuilder.Build.LoadHint' | translate }})</td></tr></tbody></table>
     @if (missing()) { <p class="info">{{ 'LuaBuilder.Radio.Missing' | translate: { names: missing() } }}</p> }
-    <p><button mat-flat-button type="button" data-help="radio:save" [disabled]="busy() || !tiles()" (click)="save()">{{ (asked() && full() ? 'LuaBuilder.Radio.SaveAnyway' : 'LuaBuilder.Radio.Save') | translate }}</button></p>
+    @if (radio.possible) { <lb-radio-load [project]="state.project()!"><ng-container [ngTemplateOutlet]="zip" /></lb-radio-load> } @else { <p class="acts"><ng-container [ngTemplateOutlet]="zip" /></p> }
+    <ng-template #zip><button [matButton]="radio.possible ? 'outlined' : 'filled'" type="button" data-help="radio:save" [disabled]="working() || !tiles()" (click)="save()">{{ (asked() && full() ? 'LuaBuilder.Radio.SaveAnyway' : radio.possible ? 'LuaBuilder.Radio.Zip' : 'LuaBuilder.Radio.Save') | translate }}</button></ng-template>
     @if (asked() && full()) { <p class="err" role="alert">{{ 'LuaBuilder.Radio.Full' | translate: { percent: state.heaviest()!.percent } }}</p> }
     @if (failed()) { <p class="err" role="alert">{{ 'LuaBuilder.Radio.Failed' | translate }}</p> }
-    <p class="hint" role="status">{{ (tiles() ? 'LuaBuilder.Radio.How' : 'LuaBuilder.Radio.Empty') | translate }}</p>`,
+    @if (!tiles()) { @if (!radio.possible) { <p class="hint" role="status">{{ 'LuaBuilder.Radio.Empty' | translate }}</p> } } @else if (saved() || !radio.possible) { <p class="hint" role="status">{{ 'LuaBuilder.Radio.How' | translate }}</p> }
+    @if (radio.possible) { <lb-radio-list class="radio" /> }`,
 })
 export class StepRadio {
   protected readonly state = inject(BuilderState)
@@ -101,14 +107,18 @@ export class StepRadio {
   /** Eine Seite über der Grenze von Ethos: erst nach Rückfrage speichern */
   protected readonly full = computed(() => (this.state.heaviest()?.percent ?? 0) >= 100)
   protected readonly asked = signal(false)
+  protected readonly radio = inject(RadioState)
+  protected readonly saved = signal(false)
+  protected readonly working = computed(() => this.busy() || !!this.radio.busy())
+  private async files(p: Project): Promise<readonly RadioFile[]> { return radioFiles(await this.runtime(), p, await radioPhotos(p)) }
   /** Paket für die FrSky Suite als ZIP speichern */
   protected async save(): Promise<void> {
-    const p = this.state.project(); if (!p || this.busy()) return
+    const p = this.state.project(); if (!p || this.working()) return
     if (this.full() && !this.asked()) { this.asked.set(true); return }
     this.busy.set(true); this.failed.set(false)
     try {
-      const data = suitePackage(radioFiles(await this.runtime(), p, await radioPhotos(p)), p), url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/zip' })), a = document.createElement('a')
-      a.href = url; a.download = packageName(p); a.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      const data = suitePackage(await this.files(p), p), url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/zip' })), a = document.createElement('a')
+      a.href = url; a.download = packageName(p); a.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000); this.saved.set(true)
     } catch (e) { console.error(e); this.failed.set(true) } finally { this.busy.set(false) }
   }
 }

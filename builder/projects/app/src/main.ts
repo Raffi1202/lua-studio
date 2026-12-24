@@ -3,6 +3,7 @@ import { bootstrapApplication } from '@angular/platform-browser'
 import { RouterOutlet, provideRouter, withHashLocation } from '@angular/router'
 import { TranslateService, provideTranslateService } from '@ngx-translate/core'
 import { provideLuaBuilder } from '@lua-builder/ui'
+import type { RadioPort } from '@lua-builder/core'
 import { LocalStore } from './local-store'
 
 /** Eigenes Programm: dünne Hülle, die den Lua Builder genauso einbindet wie später die Suite */
@@ -23,6 +24,6 @@ bootstrapApplication(App, {
     provideZonelessChangeDetection(),
     provideTranslateService({ fallbackLang: 'en' }),
     provideRouter([{ path: '', loadChildren: () => import('@lua-builder/ui').then((m) => m.LUA_BUILDER_ROUTES) }], withHashLocation()),
-    provideLuaBuilder({ store: () => new LocalStore(), runtime: async () => (await import('./laufzeit.data')).LAUFZEIT.map(([path, data]) => ({ path, data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) })) }),
+    provideLuaBuilder({ store: () => new LocalStore(), radio: () => (globalThis as { luaBuilderRadio?: RadioPort }).luaBuilderRadio ?? null, runtime: async () => (await import('./laufzeit.data')).LAUFZEIT.map(([path, data]) => ({ path, data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) })) }),
   ],
 }).catch((e) => console.error(e))

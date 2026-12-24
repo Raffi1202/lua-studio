@@ -1,0 +1,92 @@
+import { RADIO_FOLDER, layoutId, projectFile, type RadioFile } from './export'
+import { readProject } from './project'
+import type { RadioPort } from './ports'
+import type { Project } from './types'
+
+/*
+ * Layouts auf der angeschlossenen Funke: ansehen, laden, löschen. Angefasst wird nur der Ordner `luabuild`, darin nie
+ * `daten` (Sensoren und Flüge der Modelle) und nie ein anderes Layout.
+ */
+const LAYOUTS = `${RADIO_FOLDER}/layouts`
+/** Obergrenze der Projektdatei auf der Funke: etwas mehr, als ein Projekt mit allen Bildern braucht */
+const MAX_PROJECT = 6_000_000
+export interface RadioLayout { readonly id: string; readonly name: string; /** ändert sich, wenn die Dateien andere sind */ readonly mark: string; /** liegt das Projekt zum Bearbeiten dabei? */ readonly editable: boolean; /** liegt überhaupt eine Projektdatei dabei? */ readonly file: boolean }
+
+const ascii = (d: Uint8Array): string => { let s = ''; for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode(...d.subarray(i, i + 8192)); return s }
+/** Name aus der ersten Zeile, wie ihn auch das Menü auf der Funke zeigt */
+function nameOf(d: Uint8Array, id: string): string {
+  const line = /^-- Lua Builder: ([^\r\n]+)/.exec(ascii(d.subarray(0, 400)))?.[1]; if (!line) return id
+  try { return decodeURIComponent([...line].map((c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join('')) } catch { return id }
+}
+export async function radioLayouts(port: RadioPort, radio: string): Promise<readonly RadioLayout[]> {
+  const files = new Map((await port.list(radio, LAYOUTS)).map((f) => [f.name, f.size])), out: RadioLayout[] = []
+  for (const name of files.keys()) {
+    const id = /^(lb-[0-9a-z]{7})\.lua$/.exec(name)?.[1]; if (!id) continue
+    // Eine Datei, die sich nicht lesen lässt, sperrt nicht die ganze Liste: sie bleibt löschbar
+    const data = await port.read(radio, `${LAYOUTS}/${name}`).catch((e: unknown) => { if (e instanceof Error && e.message === 'gone') throw e; return new Uint8Array() }), project = files.get(`${id}.json`); let sum = 0; for (const b of data) sum = (sum * 31 + b) >>> 0
+    out.push({ id, name: nameOf(data, id), mark: `${sum} ${project ?? 0}`, editable: project !== undefined && project <= MAX_PROJECT, file: project !== undefined })
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name))
+}
+/** Steht im Gelesenen etwas, das diese Fassung nicht übernommen hat? Was hier neu dazukommt, zählt nicht. */
+function lost(raw: unknown, read: unknown): boolean {
+  if (typeof raw !== 'object' || raw === null) return raw !== read
+  if (typeof read !== 'object' || read === null || (Array.isArray(raw) && raw.length !== (read as unknown[]).length)) return true
+  return Object.entries(raw).some(([k, v]) => !Object.hasOwn(read, k) || lost(v, (read as Record<string, unknown>)[k]))
+}
+/** Projekt eines Layouts und wie viele Teile diese Fassung nicht kennt; null, wenn keines dabeiliegt oder es nicht zu diesem Layout gehört. Der Inhalt gilt als fremd und wird ganz geprüft. */
+export async function radioProject(port: RadioPort, radio: string, layout: Pick<RadioLayout, 'id' | 'editable'>): Promise<{ readonly project: Project; readonly dropped: number } | null> {
+  if (!layout.editable) return null
+  const data = await port.read(radio, `${LAYOUTS}/${layout.id}.json`)
+  try { const raw: unknown = JSON.parse(ascii(data)), r = readProject(raw); if (!r || layoutId(r.project) !== layout.id) return null; const { saves: _, synced: __, ...project } = r.project; return { project, dropped: r.dropped || (lost(raw, JSON.parse(projectFile(project))) ? 1 : 0) } } catch { return null }
+}
+/** Derselbe Stand? Zwischenstände zählen nicht. */
+export function sameProject(a: Project, b: Project): boolean { return projectFile(a) === projectFile(b) }
+
+/** Kennzahl eines Stands, um ihn später wiederzuerkennen */
+export function projectMark(p: Project): string { let a = 7, b = 11; const t = projectFile(p); for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a, 31) + c | 0; b = Math.imul(b ^ c, 0x01000193) } return `${(a >>> 0).toString(36)}z${(b >>> 0).toString(36)}z${t.length.toString(36)}` }
+/**
+ * Stand auf der Funke, den dieser PC noch nie gesehen hat und den das Laden überschreiben würde; sonst null.
+ * «unread»: es liegt einer da, diese Fassung kann ihn aber nicht oder nicht ganz lesen und darum auch nicht aufheben.
+ */
+export async function unknownOnRadio(port: RadioPort, radio: string, project: Project): Promise<Project | 'unread' | null> {
+  const id = layoutId(project), file = (await port.list(radio, LAYOUTS)).find((f) => f.name === `${id}.json`); if (!file) return null
+  const found = await radioProject(port, radio, { id, editable: file.size <= MAX_PROJECT }); if (!found || found.dropped) return 'unread'
+  const other = found.project
+  return sameProject(other, project) || project.synced?.split('.').includes(projectMark(other)) ? null : other
+}
+
+const LEFT = /^[A-Za-z0-9_-]+\.(lua|json|png|wav)\.neu$/i, FOLDERS = [RADIO_FOLDER, LAYOUTS, `${RADIO_FOLDER}/audio`, `${RADIO_FOLDER}/audio/de`, `${RADIO_FOLDER}/audio/en`]
+/** Zu welchem Layout ein Rest gehört; leer: zum Lua, das alle Layouts gemeinsam haben */
+const leftOf = (path: string): string => /\/layouts\/(lb-[0-9a-z]{7})[.-]/.exec(path)?.[1] ?? ''
+/** Layouts, deren Laden unterbrochen wurde: alte und neue Teile können gemischt sein. Leerer Eintrag: das gemeinsame Lua. */
+export async function interruptedOnRadio(port: RadioPort, radio: string): Promise<readonly string[]> {
+  const out = new Set<string>(); for (const f of FOLDERS) for (const e of await port.list(radio, f)) if (LEFT.test(e.name)) out.add(leftOf(`${f}/${e.name}`))
+  return [...out]
+}
+
+const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i])
+/** Ein Projekt laden: nur was sich geändert hat, das Layout selbst zuletzt. `files` kommt aus radioFiles(). */
+export async function installOnRadio(port: RadioPort, radio: string, project: Pick<Project, 'id'>, files: readonly RadioFile[], progress?: (part: number) => void): Promise<void> {
+  const folder = (path: string) => path.slice(0, path.lastIndexOf('/')), there = new Map<string, number>()
+  for (const f of new Set(files.map((x) => folder(x.path)))) for (const e of await port.list(radio, f)) there.set(`${f}/${e.name}`, e.size)
+  const changed: RadioFile[] = []
+  for (const f of files) if (there.get(f.path) !== f.data.length || !equal(await port.read(radio, f.path), f.data)) changed.push(f)
+  const id = layoutId(project), last = `${LAYOUTS}/${id}.lua`; changed.sort((a, b) => Number(a.path === last) - Number(b.path === last))
+  // Von Ethos vorübersetzte Fassungen gehören zum alten Lua
+  const old = changed.map((f) => f.path.replace(/\.lua$/, '.luac')).filter((x) => x.endsWith('.luac') && there.has(x))
+  if (changed.length) progress?.(0) // ab hier wird geschrieben
+  if (old.length) await port.remove(radio, old)
+  if (changed.length) await port.write(radio, changed, progress)
+  const now = new Set(files.map((f) => f.path)), left = [...there.keys()].filter((x) => x.startsWith(`${LAYOUTS}/${id}-`) && x.endsWith('.png') && !now.has(x))
+  // Reste eines früheren Abbruchs sind erledigt, ausser ein anderes Layout ist selbst noch gemischt
+  for (const path of there.keys()) if (LEFT.test(path.slice(path.lastIndexOf('/') + 1))) { const o = leftOf(path); if (!o || o === id || !there.has(`${LAYOUTS}/${o}.lua`)) left.push(path) }
+  if (left.length) await port.remove(radio, left)
+}
+/** Layout mit Bildern und Projekt löschen */
+export async function removeFromRadio(port: RadioPort, radio: string, id: string): Promise<void> {
+  const mine = (await port.list(radio, LAYOUTS)).map((f) => f.name).filter((n) => n.startsWith(id) && /^(\.(lua|luac|json)|-\d+\.png)(\.neu)?$/.test(n.slice(id.length)))
+  // Das Layout zuerst: bricht es danach ab, bleibt nichts Halbes in der Liste
+  mine.sort((a, b) => Number(b === `${id}.lua`) - Number(a === `${id}.lua`))
+  if (mine.length) await port.remove(radio, mine.map((n) => `${LAYOUTS}/${n}`))
+}

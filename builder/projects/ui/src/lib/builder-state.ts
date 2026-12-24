@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateService } from '@ngx-translate/core'
 import { map, startWith } from 'rxjs'
-import { heaviestPage, newProject, pageLoad, readOwnTiles, readProject, screenLayout, screenOf, type Language, type LocalText, type OwnTile, type Project } from '@lua-builder/core'
+import { NAME_MAX, copyProject, keepOther, projectMark, heaviestPage, newProject, pageLoad, readOwnTiles, readProject, replaceProject, screenLayout, screenOf, type Language, type LocalText, type OwnTile, type Project } from '@lua-builder/core'
 import { LUA_BUILDER_STORE } from './providers'
 
 export const STEPS = ['model', 'equipment', 'template', 'build', 'alarms', 'radio'] as const
@@ -64,7 +64,8 @@ export class BuilderState {
       const list = await this.store.list()
       let dropped = 0
       const projects = list.flatMap((e) => { try { const r = readProject(JSON.parse(e.text)); if (r) { dropped += r.dropped; return [{ ...r.project, id: e.id }] } } catch { /* unlesbar: bleibt in der Ablage unberührt */ } return [] })
-      this.projects.set(projects)
+      // Schon angelegt, während die Ablage noch las: bleibt
+      this.projects.update((l) => [...l, ...projects.filter((p) => !l.some((x) => x.id === p.id))])
       this.dropped.set(dropped)
       this.unreadable.set(list.length - projects.length)
     } catch { this.saveError.set(true) }
@@ -97,6 +98,38 @@ export class BuilderState {
     const place = id ? this.places[id] : undefined
     this.openId.set(id); this.step.set(place && STEPS.includes(place.step) ? place.step : 'model'); this.pageId.set(place?.page ?? null); this.tileId.set(null)
   }
+  /** «Bearbeiten»: gleich zum Bauen; was noch leer ist, dort, wo es stehen blieb */
+  edit(id: string): void { this.open(id); if (this.project()?.pages.some((s) => s.tiles.length)) this.step.set('build') }
+  /** Projekt von der Funke hier öffnen. Gibt es davon schon einen Stand, bleibt er als Zwischenstand erhalten. */
+  take(p: Project, dropped = 0): void {
+    const old = this.projects().find((x) => x.id === p.id), next = { ...(old ? replaceProject(old, p, Date.now()) : p), synced: projectMark(p) }
+    if (dropped) this.dropped.set(dropped)
+    this.projects.update((l) => (old ? l.map((x) => (x.id === p.id ? next : x)) : [next, ...l]))
+    this.edit(next.id); this.save(next)
+  }
+  /** Kopie anlegen und gleich zum Bauen öffnen */
+  copy(p: Project): void {
+    // Aus «Extra Kopie» wird «Extra Kopie 2», nicht «Extra Kopie Kopie»
+    const word = this.translate.instant('LuaBuilder.CopyWord'), base = p.name.replace(new RegExp(` ${word}( \\d+)?$`), '')
+    const next = copyProject(p, `${base.slice(0, NAME_MAX - word.length - 1).trimEnd()} ${word}`, this.projects().map((x) => x.name))
+    this.projects.update((l) => [next, ...l]); this.edit(next.id); this.save(next)
+  }
+  /** Stand der Funke, der gleich überschrieben wird, unter den Zwischenständen aufheben */
+  async keepOther(id: string, other: Project): Promise<void> {
+    this.patch(id, (p) => keepOther(p, other, Date.now()))
+    // Erst weiter, wenn er wirklich gespeichert ist
+    const p = this.projects().find((x) => x.id === id); if (p) { clearTimeout(this.waiting.get(id)); await this.write(p) }
+    if (!p || this.saveError()) throw new Error('other')
+  }
+  /** Dieser Stand ist jetzt auf der Funke */
+  /** Kommt gleich auf die Funke: bricht es ab, liegt dort dieser oder der vorige Stand */
+  syncing(id: string, mark: string): void { this.patch(id, (p) => ({ ...p, synced: [...new Set([mark, ...(p.synced?.split('.') ?? [])])].slice(0, 2).join('.') })) }
+  synced(id: string, mark: string): void { this.patch(id, (p) => ({ ...p, synced: mark })) }
+  private patch(id: string, f: (p: Project) => Project): void {
+    const old = this.projects().find((x) => x.id === id), next = old && f(old); if (!next || next === old) return
+    this.projects.update((l) => l.map((x) => (x.id === id ? next : x))); this.save(next)
+  }
+  radioWord(): string { return this.translate.instant('LuaBuilder.OnRadio.Radio') }
   async delete(id: string): Promise<void> {
     clearTimeout(this.waiting.get(id)); this.waiting.delete(id)
     try { await this.store.remove(id) } catch { this.saveError.set(true); return }

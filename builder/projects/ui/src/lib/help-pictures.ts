@@ -16,7 +16,8 @@ const BUILD = fig('app-build', ['Kacheln zum Hinzufügen', 'Tiles to add'], ['Ge
 const TILE = fig('app-tile', ['Unter «Meine» speichern', 'Save under “Mine”'], ['Kachel von der Seite nehmen', 'Remove the tile from the page'], ['Darstellung wählen', 'Choose the display type'], ['Titel aus, an oder eigener Text', 'Title off, on or your own text'], ['Min, Max oder Ø klein darunter', 'Min, max or Ø small below'], ['Eigene Farbe', 'Own colour'], ['Farbiger Strich am Rand', 'Coloured stripe at the edge'])
 const ALARMS = fig('app-alarms', ['Grenze', 'Limit'], ['Farbe', 'Colour'], ['Ton', 'Sound'], ['Ansage', 'Speech'], ['Vibration', 'Vibration'], ['Weitere Warnung', 'Another warning'])
 const SIM = fig('app-sim', ['Seite wechseln', 'Switch pages'], ['Anhalten und weiterlaufen lassen', 'Pause and resume'], ['Alarm auslösen', 'Trigger an alarm'], ['Displaygrösse einer anderen Funke', 'Display size of another radio'])
-const SAVE = fig('app-radio', ['ZIP-Datei für die FrSky Suite speichern', 'Save the ZIP file for the FrSky Suite'])
+const SAVE = fig('app-radio', ['Direkt auf die angeschlossene Funke', 'Straight onto the connected radio'], ['ZIP-Datei für die FrSky Suite', 'ZIP file for the FrSky Suite'], ['Hier steht, ob die Funke verbunden ist', 'Shows whether the radio is connected'], ['Vor dem Abziehen des Kabels drücken', 'Press before unplugging the cable'])
+const ONRADIO = fig('app-onradio', ['Lädt dieses Projekt auf die Funke', 'Loads this project onto the radio'], ['Öffnet das Projekt von der Funke', 'Opens the project from the radio'], ['Löscht es auf der Funke, nach einer Rückfrage', 'Deletes it on the radio after asking'])
 const SUITE = fig('suite', ['«Lua-Bibliothek» öffnen', 'Open “Lua library”'], ['Hier klicken und die ZIP-Datei wählen', 'Click here and choose the ZIP file'])
 const MENU = fig('radio-menu', ['Welches Projekt das Widget zeigt', 'Which project the widget shows'], ['Sensoren zuweisen lassen', 'Have the sensors assigned'], ['Verbrauch, Flugzeit und Min/Max neu beginnen', 'Restart used, flight time and min/max'], ['Sensoren ansehen oder ändern', 'See or change the sensors'], ['Was in diesem Modell anders ist als im Builder', 'What differs in this model from the Builder'])
 const TURBINE = fig('radio-turbine2', ['Erkannter Hersteller', 'Detected manufacturer'], ['Hersteller selbst wählen', 'Choose the manufacturer yourself'], ['Tankgrösse dieses Modells', 'Tank size of this model'], ['Rest oder Verbrauch', 'Remaining or used'])
@@ -37,11 +38,11 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
   'colors': [fig('app-colors', ['Fertige Farbsätze', 'Ready-made colour sets'], ['Jede Farbe einzeln', 'Each colour individually'])],
   'start:5': [ALARMS],
   'start:6': [SIM],
-  'start:7': steps(SAVE, SUITE),
+  'start:7': [SAVE],
   'start:8': [fig('radio-widget', ['Das Widget heisst immer «Lua Builder»', 'The widget is always called “Lua Builder”']), MENU],
   'project:new': [PROJECTS], 'project:name': [MODEL], 'model:type': [MODEL], 'eq:batteryType': [EQUIPMENT],
   'alarm:limit': [ALARMS], 'sim:open': [SIM],
-  'radio:save': [SAVE], 'radio:install': [SUITE],
+  'radio:load': [SAVE], 'radio:list': [ONRADIO], 'radio:edit': [ONRADIO], 'radio:install': [SUITE],
   'radio:widget': steps(
     fig('radio-model', ['Im Modell unten auf dieses Symbol tippen', 'In the model tap this symbol at the bottom']),
     fig('radio-plus', ['«+» legt einen neuen Bildschirm an', '“+” creates a new screen']),

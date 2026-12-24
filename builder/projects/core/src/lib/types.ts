@@ -161,9 +161,11 @@ export interface Project {
   readonly photos?: readonly Photo[]
   /** Fehlt die Angabe, gelten die Standardfarben */
   readonly colors?: Palette
+  /** Kennzahl des Stands, den dieser PC zuletzt auf die Funke geladen oder von ihr geholt hat; nach einem Unterbruch zwei, durch einen Punkt getrennt */
+  readonly synced?: string
   /** Zwischenstände, der neueste zuerst */
   readonly saves?: readonly ProjectSave[]
 }
 /** Fotos stehen nur einmal am Projekt, nicht in jedem Zwischenstand */
-export type ProjectState = Omit<Project, 'saves' | 'photos'>
+export type ProjectState = Omit<Project, 'saves' | 'photos' | 'synced'>
 export interface ProjectSave { readonly id: string; readonly at: number; readonly state: ProjectState }

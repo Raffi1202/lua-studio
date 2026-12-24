@@ -1,0 +1,146 @@
+'use strict'
+// Funke über USB. Im Modus «Ethos Suite» erscheint sie als Laufwerk: «RADIO» (eingebauter Speicher) und die SD-Karte.
+// Zugriff nur auf den Ordner scripts/luabuild. `wurzel` ersetzt im Test die echten Laufwerke durch einen Ordner.
+const fs = require('fs/promises')
+const path = require('path')
+const { execFile } = require('child_process')
+
+const TEIL = '[A-Za-z0-9_-]{1,60}'
+// Gross und klein ist auf der Karte dasselbe, darum «i»
+const ORDNER = new RegExp(`^luabuild(/(?!daten(/|$))${TEIL}){0,3}$`, 'i')
+const DATEI = new RegExp(`^luabuild/(?!daten/)(${TEIL}/){0,3}${TEIL}\\.(lua|json|png|wav)$`, 'i')
+const WEG = new RegExp(`^luabuild/(${TEIL}\\.luac|layouts/lb-[0-9a-z]{7}(\\.(lua|luac|json)|-\\d{1,3}\\.png))$`)
+// Reste eines abgebrochenen Ladens
+const REST = new RegExp(`^luabuild/(?!daten/)(${TEIL}/){0,3}${TEIL}\\.(lua|json|png|wav)\\.neu$`, 'i')
+const MAX = { dateien: 1000, eine: 8e6, alle: 40e6 }
+
+const fehler = (art) => Object.assign(new Error(art), { art })
+const artVon = (e) => e.art ?? ({ ENOSPC: 'full', EDQUOT: 'full', EPERM: 'denied', EACCES: 'denied', EROFS: 'denied', ENOENT: 'gone', ENXIO: 'gone', EIO: 'gone', ENODEV: 'gone', ENOTCONN: 'gone' }[e.code] ?? 'other')
+const ausfuehren = (programm, args, ms = 8000) => new Promise((fertig) => execFile(programm, args, { timeout: ms, maxBuffer: 2e7, windowsHide: true }, (e, aus) => fertig(e ? null : String(aus))))
+
+function funkenZugriff({ wurzel = null, plattform = process.platform, starte = ausfuehren } = {}) {
+  // Ein totes Netzlaufwerk darf nichts aufhalten: Solange die letzte Frage offen ist, warten alle auf dieselbe Antwort, höchstens 1,5 s
+  const offen = new Map()
+  const rechtzeitig = (ort, f) => {
+    let p = offen.get(ort); if (!p) { p = f().catch((e) => ({ fehler: artVon(e) })); offen.set(ort, p); void p.then(() => offen.delete(ort)) }
+    return Promise.race([p, new Promise((r) => setTimeout(r, 1500, null))])
+  }
+  /** Auf dem Mac zuerst am USB nachsehen: ohne Funke werden fremde Laufwerke gar nicht erst angefasst (macOS fragt sonst nach der Erlaubnis) */
+  async function amUsb() {
+    if (wurzel || plattform !== 'darwin') return ['']
+    const text = await starte('/usr/sbin/ioreg', ['-p', 'IOUSB', '-l', '-w0'], 3000); if (text === null) return ['']
+    return text.split('+-o ').filter((x) => /"USB Vendor Name" = "FrSky"/.test(x) || /"idVendor" = 1155\b/.test(x)).map((x) => /"USB Product Name" = "FrSky ([A-Za-z0-9 +-]+?)(?: Interface)?"/.exec(x)?.[1] ?? '')
+  }
+  async function orte() {
+    if (!wurzel && plattform === 'win32') return Array.from({ length: 23 }, (_, i) => `${String.fromCharCode(68 + i)}:\\`)
+    const w = wurzel ?? '/Volumes'
+    return (await fs.readdir(w).catch(() => [])).map((n) => path.join(w, n))
+  }
+  const kennung = async (datei) => { try { const d = await fs.readFile(datei); return d.length && d.length <= 64 ? d.toString('hex') : null } catch (e) { if (['EPERM', 'EACCES'].includes(e.code)) throw e; return null } }
+  const da = (x) => fs.stat(x).then(() => true, () => false)
+
+  /** Kennung → Laufwerke der Funke und der Ordner «scripts», den ihr Ethos benutzt */
+  let laeuft = null, zuletzt = new Map()
+  const suchen = () => (laeuft ??= suche().then((r) => { zuletzt = r.funken; return r }).finally(() => { laeuft = null }))
+  async function suche() {
+    const namen = await amUsb(), funken = new Map(); let verboten = false
+    if (!namen.length) return { funken, verboten }
+    await Promise.all((await orte()).map(async (ort) => {
+      const r = await rechtzeitig(ort, async () => ({ sd: await kennung(path.join(ort, 'sdcard.cpuid')), radio: await kennung(path.join(ort, 'radio.cpuid')) }))
+      if (r?.fehler === 'denied') verboten = true
+      const id = r?.radio ?? r?.sd; if (!id) return
+      const art = r.radio && (!r.sd || (await da(path.join(ort, 'radio.bin')))) ? 'radio' : 'sd', f = funken.get(id) ?? {}
+      if (f[art]) f.doppelt = true; else f[art] = ort
+      funken.set(id, f)
+    }))
+    for (const f of funken.values()) {
+      f.name = funken.size === 1 && namen.length === 1 ? namen[0] : ''
+      let aufSd = true
+      if (f.radio) {
+        // Wie die FrSky Suite: ab Ethos 0.2.19 steht der Speicherort der Skripte im letzten Byte der Einstellungen
+        const e = await fs.readFile(path.join(f.radio, 'radio.bin')).catch(() => null)
+        if (e && e.length > 8) aufSd = (e[5] > 0 || e[6] > 2 || (e[6] === 2 && e[7] >= 19)) && (e[e.length - 1] & 32) !== 0
+        else aufSd = !!f.sd && ((await da(path.join(f.sd, 'scripts', 'luabuild'))) || !(await da(path.join(f.radio, 'scripts', 'luabuild'))))
+      }
+      f.ort = aufSd ? f.sd : f.radio
+      if (!f.ort) f.problem = 'noCard'
+      // Kopierte Karte derselben Funke im Kartenleser: nicht raten, welche gemeint ist
+      if (f.doppelt) { f.ort = null; f.problem = 'twice' }
+    }
+    return { funken, verboten }
+  }
+  /** Laufwerk der Funke. Das zuletzt gefundene gilt weiter, wenn dort noch dieselbe Kennung liegt */
+  const nochDa = async (id, f) => { for (const n of ['sdcard.cpuid', 'radio.cpuid']) if ((await kennung(path.join(f.ort, n)).catch(() => null)) === id) return true; return false }
+  async function funke(id) {
+    const alt = zuletzt.get(id); if (alt?.ort && (await nochDa(id, alt))) return alt
+    const f = (await suchen()).funken.get(id); if (!f?.ort) throw fehler('gone'); return f
+  }
+  /** Geht etwas schief, weil die Funke weg ist, soll es auch so heissen */
+  const mit = async (id, f) => { const x = await funke(id); try { return await f(x) } catch (e) { throw e.art === 'other' || e.art === 'cut' || (await nochDa(id, x)) ? e : fehler('gone') } }
+  /** Virenscanner und Explorer halten Dateien unter Windows manchmal kurz fest */
+  const tausche = async (von, nach) => { for (let i = 0; ; i++) try { return await fs.rename(von, nach) } catch (e) { if (i > 9 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code) || plattform !== 'win32') throw e; await new Promise((r) => setTimeout(r, 100)) } }
+  const voll = (f, rel) => path.join(f.ort, 'scripts', ...rel.split('/'))
+  const pruefe = (x, muster) => { if (typeof x !== 'string' || !muster.test(x)) throw fehler('other'); return x }
+  /** macOS legt auf der Karte manchmal eine Begleitdatei «._…» daneben */
+  const loesche = async (x) => { await fs.rm(x, { force: true }); await fs.rm(path.join(path.dirname(x), `._${path.basename(x)}`), { force: true }) }
+
+  // Schreiben, Löschen und Trennen laufen nie gleichzeitig
+  let reihe = Promise.resolve()
+  let arbeit = 0
+  const nacheinander = (f) => { arbeit++; const p = reihe.then(f).finally(() => arbeit--); reihe = p.catch(() => undefined); return p }
+
+  return {
+    async find() {
+      const { funken, verboten } = await suchen()
+      return funken.size ? [...funken].map(([id, f]) => ({ id, name: f.name, drive: path.basename(f.ort ?? f.sd ?? f.radio) || (f.ort ?? f.sd ?? f.radio).slice(0, 2), ...(f.problem ? { problem: f.problem } : {}) })) : verboten ? [{ id: '', name: '', problem: 'denied' }] : []
+    },
+    async list(id, ordner) {
+      pruefe(ordner, ORDNER)
+      return mit(id, async (f) => {
+        const o = voll(f, ordner), namen = await fs.readdir(o, { withFileTypes: true }).catch(async (e) => { if (e.code === 'ENOENT' && (await nochDa(id, f))) return []; throw e })
+        return Promise.all(namen.filter((n) => n.isFile() && !n.name.startsWith('.')).map(async (n) => ({ name: n.name, size: (await fs.stat(path.join(o, n.name))).size })))
+      })
+    },
+    async read(id, datei) { pruefe(datei, DATEI); return mit(id, async (f) => { const x = voll(f, datei); if ((await fs.stat(x)).size > MAX.eine) throw fehler('other'); return new Uint8Array(await fs.readFile(x)) }) },
+    /** Läuft gerade etwas, das nicht unterbrochen werden darf? */
+    beschaeftigt: () => arbeit > 0, fertig: () => reihe,
+    write: (id, dateien, stand) => nacheinander(async () => {
+      if (!Array.isArray(dateien) || dateien.length > MAX.dateien) throw fehler('other')
+      let alle = 0; for (const d of dateien) { pruefe(d?.path, DATEI); if (!(d.data instanceof Uint8Array) || d.data.length > MAX.eine) throw fehler('other'); alle += d.data.length }
+      if (alle > MAX.alle) throw fehler('other')
+      return mit(id, async (f) => {
+      const neu = dateien.map((d) => ({ ziel: voll(f, d.path), daten: d.data })), vorher = new Set(); let fertig = 0
+      try {
+        for (const o of new Set(neu.map((n) => path.dirname(n.ziel)))) {
+          await fs.mkdir(o, { recursive: true })
+          // Reste eines abgebrochenen Ladens zeigen, dass Teile gemischt sind: sie bleiben, bis nochmals geladen ist
+          for (const rest of await fs.readdir(o)) if (rest.endsWith('.neu')) vorher.add(path.join(o, rest))
+        }
+        for (const n of neu) {
+          const h = await fs.open(`${n.ziel}.neu`, 'w'); try { await h.writeFile(n.daten); await h.sync() } finally { await h.close() }
+          if (!(await fs.readFile(`${n.ziel}.neu`)).equals(n.daten)) throw fehler('verify')
+          fertig += n.daten.length; stand?.(alle ? fertig / alle : 1)
+        }
+      } catch (e) { for (const n of neu) if (!vorher.has(`${n.ziel}.neu`)) await loesche(`${n.ziel}.neu`).catch(() => undefined); throw e }
+      // Ab hier liegt alles geprüft bereit; bricht das Tauschen ab, sind alte und neue Teile gemischt
+      try { for (const n of neu) await tausche(`${n.ziel}.neu`, n.ziel) } catch (e) { console.error('Funke: Tauschen abgebrochen', e); throw fehler('cut') }
+      for (const n of neu) for (const x of [n.ziel, `${n.ziel}.neu`]) await fs.rm(path.join(path.dirname(x), `._${path.basename(x)}`), { force: true }).catch(() => undefined)
+      })
+    }),
+    remove: (id, dateien) => nacheinander(async () => {
+      if (!Array.isArray(dateien) || dateien.length > MAX.dateien) throw fehler('other')
+      dateien.forEach((d) => { if (typeof d !== 'string' || !REST.test(d)) pruefe(d, WEG) }); return mit(id, async (f) => { for (const d of dateien) await loesche(voll(f, d)) })
+    }),
+    eject: (id) => nacheinander(async () => {
+      const f = (await suchen()).funken.get(id); if (!f) return true
+      for (const ort of [f.sd, f.radio].filter(Boolean)) {
+        if (wurzel && starte === ausfuehren) continue
+        if (plattform === 'darwin') { await starte('/usr/sbin/diskutil', ['eject', ort], 20000) } // mit dem ersten kann das zweite schon weg sein: am Schluss zählt, ob sie noch da ist
+        else if (plattform === 'win32') await starte('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(New-Object -ComObject Shell.Application).NameSpace(17).ParseName('${ort.slice(0, 2)}').InvokeVerb('Eject'); Start-Sleep -Seconds 3`], 15000)
+        else return false
+      }
+      return wurzel && starte === ausfuehren ? true : !(await suchen()).funken.has(id)
+    }),
+  }
+}
+module.exports = { funkenZugriff, artVon }

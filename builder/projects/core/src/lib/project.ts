@@ -2,7 +2,7 @@ import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templa
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
-import { PHOTO_VALUE, readPhotos } from './photo'
+import { PHOTO_VALUE, readPhotos, tidyPhotos } from './photo'
 import { closeRows, readPhases, replaceTiles } from './phase-bar'
 import { GRID, barAreas, firstRow, overlaps, readScreen, screenLayout, screenOf } from './screen'
 import type { AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
@@ -266,7 +266,7 @@ export function readRule(data: unknown): AlarmRule {
 }
 
 export const MAX_SAVES = 20
-const stateOf = (p: Project): ProjectState => { const { saves: _, photos: __, ...state } = p; return state }
+const stateOf = (p: Project): ProjectState => { const { saves: _, photos: __, synced: ___, ...state } = p; return state }
 const same = (a: ProjectState, b: ProjectState) => JSON.stringify(a) === JSON.stringify(b)
 /** Jetzigen Stand festhalten. Ist er schon der neueste Zwischenstand, bleibt alles gleich. Mehr als 20 werden nicht behalten. */
 export function saveState(project: Project, at: number): Project {
@@ -282,7 +282,27 @@ export function restoreState(project: Project, saveId: string, at: number): Proj
   let saves = known ? project.saves! : saveState(project, at).saves!
   // Der gewählte Stand bleibt in der Liste, auch wenn er der älteste war
   if (!saves.includes(save)) saves = [...saves.slice(0, MAX_SAVES - 1), save]
-  return { ...save.state, name: project.name, saves, ...(project.photos ? { photos: project.photos } : {}) }
+  return { ...save.state, name: project.name, saves, ...(project.synced ? { synced: project.synced } : {}), ...(project.photos ? { photos: project.photos } : {}) }
+}
+/** Längster Projektname */
+export const NAME_MAX = 40
+/** Kopie als eigenes Projekt, auf der Funke also ein eigenes Layout. Zwischenstände bleiben beim Original. */
+export function copyProject(project: Project, name: string, taken: readonly string[] = []): Project {
+  const { saves: _, synced: __, ...rest } = project, cut = (end: string) => name.slice(0, NAME_MAX - end.length).trimEnd() + end
+  let free = cut(''); for (let i = 2; taken.includes(free); i++) free = cut(` ${i}`)
+  return tidyPhotos({ ...rest, id: newId('p'), name: free })
+}
+const allPhotos = (a: Project, b: Project) => { const l = [...(a.photos ?? []), ...(b.photos ?? []).filter((x) => !a.photos?.some((y) => y.id === x.id))]; return l.length ? { photos: l } : {} }
+/** Stand von der Funke übernehmen. Der Stand vom PC bleibt als Zwischenstand, samt allen Bildern. */
+export function replaceProject(old: Project, next: Project, at: number): Project {
+  const { saves: _, ...rest } = next
+  return { ...rest, id: old.id, saves: saveState(old, at).saves!, ...allPhotos(next, old) }
+}
+/** Fremden Stand desselben Projekts als Zwischenstand aufheben, bevor er auf der Funke überschrieben wird */
+export function keepOther(project: Project, other: Project, at: number): Project {
+  const state = { ...stateOf(other), id: project.id }
+  if (project.saves?.some((s) => same(s.state, state))) return project
+  return { ...project, saves: [{ id: newId('z'), at, state }, ...(project.saves ?? [])].slice(0, MAX_SAVES), ...allPhotos(project, other) }
 }
 export function removeSave(project: Project, saveId: string): Project { return { ...project, saves: (project.saves ?? []).filter((s) => s.id !== saveId) } }
 
@@ -332,7 +352,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
     if (r) { saves.push({ id: s.id, at: s.at, state: { ...stateOf(r.project), id: o.id } }); dropped += r.dropped } else dropped++
   }
   return {
-    project: withDrive({ schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(phases ? { phases } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(saves.length ? { saves } : {}) }),
+    project: withDrive({ schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(phases ? { phases } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(typeof o.synced === 'string' && /^[0-9a-z.]{1,60}$/.test(o.synced) ? { synced: o.synced } : {}), ...(saves.length ? { saves } : {}) }),
     dropped,
   }
 }

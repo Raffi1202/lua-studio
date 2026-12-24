@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, linkedSignal, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
 import { colorsOf, removeSave, restoreState, saveState, screenOf, type Project, type ProjectSave } from '@lua-builder/core'
@@ -9,19 +9,22 @@ import { StepBuild } from './step-build'
 import { StepAlarms, StepRadio } from './step-finish'
 import { HelpPanel } from './help-panel'
 import { HelpTip } from './help-tip'
+import { RadioList } from './radio-list'
+import { RadioLoad } from './radio-load'
+import { RadioState } from './radio-state'
 import { Simulator } from './simulator'
 import { CARD_STYLES } from './styles'
 
 /** Ganze Seite «Lua Builder»: Projektliste und Assistent. Braucht nur provideLuaBuilder(…) und ngx-translate. */
 @Component({
-  selector: 'lb-builder-page', providers: [BuilderState], changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator, HelpPanel, HelpTip],
+  selector: 'lb-builder-page', providers: [BuilderState, RadioState], changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator, HelpPanel, HelpTip, RadioList, RadioLoad],
   styles: [CARD_STYLES, `
     :host { display: block; padding: 20px; color: var(--fs-text-primary, #1B2844); font-family: Roboto, Helvetica, Arial, sans-serif; font-size: 15px; }
-    .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; } .head h2 { margin: 0; } .head input { font-weight: 500; font-size: 16px; width: 240px; } .push { margin-left: auto; }
+    .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; } .head h2 { margin: 0; } h2:focus { outline: none; } .head input { font-weight: 500; font-size: 16px; width: 240px; } .push { margin-left: auto; }
     .steps { display: flex; gap: 6px; margin: 0 0 20px; padding: 0; list-style: none; flex-wrap: wrap; } .steps li { flex: 1; min-width: 84px; }
     .steps button { width: 100%; font: 500 14px/1.3 inherit; font-family: inherit; font-size: clamp(12px, 1.6vw, 14px); padding: 8px 2px; border: 0; border-bottom: 3px solid #d3dbe5; background: none; color: var(--fs-text-secondary, #5A7292); cursor: pointer; } .steps .past { border-color: var(--fs-success-fg, #0E8040); } .steps .now { border-color: var(--fs-brand, #2563EB); color: var(--fs-text-primary, #1B2844); }
-    .foot { display: flex; justify-content: space-between; margin-top: 22px; } .ok { color: var(--fs-success-fg, #0E8040); font-size: 14px; } .saves { margin-bottom: 18px; } .saves .hint { margin: 10px 0 0; } .save { display: grid; gap: 6px; padding: 10px; background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); font-size: 14px; } .err { color: var(--fs-error-fg, #DC2626); font-size: 14px; } .item { position: relative; display: grid; } .count { color: var(--fs-text-secondary, #5A7292); font-size: 13px; font-weight: 400; }`],
+    .foot { display: flex; justify-content: space-between; margin-top: 22px; } .ok { color: var(--fs-success-fg, #0E8040); font-size: 14px; } .saves { margin-bottom: 18px; } .saves .hint { margin: 10px 0 0; } .save { display: grid; gap: 6px; padding: 10px; background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); font-size: 14px; } .err { color: var(--fs-error-fg, #DC2626); font-size: 14px; } .radio { margin-top: 32px; } .project { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--fs-bg-card, #fff); border: 2px solid transparent; border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); font-size: 14px; } .project:hover { border-color: var(--fs-text-muted, #9AB0CA); } .open { display: grid; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; } .acts { display: flex; flex-wrap: wrap; gap: 4px 0; --mat-button-text-horizontal-padding: 7px; --mat-button-outlined-horizontal-padding: 8px; } .acts button { min-width: 0; } .ask { display: grid; gap: 8px; } .item { position: relative; display: grid; } .count { color: var(--fs-text-secondary, #5A7292); font-size: 13px; font-weight: 400; }`],
   template: `
   @if (state.saveError()) { <p class="err" role="alert">{{ 'LuaBuilder.SaveError' | translate }}</p> }
   @if (state.unreadable()) { <div class="note" role="status">{{ (state.unreadable() === 1 ? 'LuaBuilder.UnreadableOne' : 'LuaBuilder.Unreadable') | translate: { count: state.unreadable() } }}</div> }
@@ -34,23 +37,28 @@ import { CARD_STYLES } from './styles'
       <button mat-stroked-button type="button" data-help="project:save" (click)="keep()">{{ 'LuaBuilder.Saves.Save' | translate }}</button>
       @if (p.saves?.length) { <button mat-stroked-button type="button" data-help="project:saves" [attr.aria-expanded]="showSaves()" (click)="showSaves.set(!showSaves())">{{ 'LuaBuilder.Saves.List' | translate: { count: p.saves!.length } }}</button> }
       @if (kept()) { <span class="ok" role="status">{{ 'LuaBuilder.Saves.Done' | translate }}</span> }
-      <button mat-button type="button" class="push" data-help="project:delete" (click)="ask.set(p.id)">{{ 'LuaBuilder.DeleteProject' | translate }}</button><button mat-stroked-button type="button" data-help="project:help" (click)="help.set(true)">{{ 'LuaBuilder.Help.Title' | translate }}</button></div>
-    @if (ask() === p.id) { <div class="note" role="alert"><span>{{ 'LuaBuilder.DeleteAsk' | translate: { name: p.name } }}</span><button mat-flat-button type="button" (click)="remove(p)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" (click)="ask.set(null)">{{ 'LuaBuilder.No' | translate }}</button></div> }
+      <button mat-button type="button" class="push" data-help="project:delete" [disabled]="loading(p)" (click)="asking(p)">{{ 'LuaBuilder.DeleteProject' | translate }}</button><button mat-stroked-button type="button" data-help="project:help" (click)="help.set(true)">{{ 'LuaBuilder.Help.Title' | translate }}</button></div>
+    @if (ask() === p.id) { <div class="note" role="alert"><span>{{ 'LuaBuilder.DeleteAsk' | translate: { name: p.name } }}</span><button mat-flat-button type="button" [disabled]="loading(p)" (click)="remove(p)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" data-first (click)="closed(p)">{{ 'LuaBuilder.No' | translate }}</button></div> }
     @if (showSaves() && p.saves?.length) { <div class="saves" data-help="project:saves"><div class="cards wide">@for (s of p.saves; track s.id) { <div class="save"><lb-page-preview [tiles]="s.state.pages[0].tiles" [colors]="colors(s.state)" [screen]="screen(s.state)" [title]="s.state.name" [project]="s.state" /><b>{{ time(s) }}</b><span class="count">{{ s.state.pages.length }} {{ (s.state.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span><span>@if (askSave() === s.id) { <button mat-flat-button type="button" (click)="drop(s)">{{ 'LuaBuilder.Saves.RemoveYes' | translate }}</button><button mat-button type="button" (click)="askSave.set(null)">{{ 'LuaBuilder.No' | translate }}</button> } @else { <button mat-stroked-button type="button" (click)="restore(s)">{{ 'LuaBuilder.Saves.Restore' | translate }}</button><button mat-button type="button" (click)="askSave.set(s.id)">{{ 'LuaBuilder.Saves.Remove' | translate }}</button> }</span></div> }</div><p class="hint">{{ 'LuaBuilder.Saves.Hint' | translate }}</p></div> }
     @if (simulate()) { <lb-simulator (closed)="simulate.set(false)" /> }
     <ol class="steps" data-help="project:steps">@for (s of steps; track s; let i = $index) { <li><button type="button" [class.now]="s === state.step()" [class.past]="i < index()" [attr.aria-current]="s === state.step() ? 'step' : null" (click)="go(s)">{{ i + 1 }}. {{ 'LuaBuilder.Steps.' + s | translate }}</button></li> }</ol>
     @switch (state.step()) { @case ('model') { <lb-step-model /> } @case ('equipment') { <lb-step-equipment /> } @case ('template') { <lb-step-template /> } @case ('build') { <lb-step-build /> } @case ('alarms') { <lb-step-alarms /> } @case ('radio') { <lb-step-radio /> } }
     <div class="foot"><button mat-stroked-button type="button" [disabled]="index() === 0" (click)="go(steps[index() - 1])">{{ 'LuaBuilder.Back' | translate }}</button>@if (index() < steps.length - 1) { <button mat-flat-button type="button" (click)="go(steps[index() + 1])">{{ 'LuaBuilder.Next' | translate }}</button> }</div>
   } @else {
-    <div class="head"><h2>{{ 'LuaBuilder.Projects' | translate }}</h2><button mat-stroked-button type="button" class="push" data-help="project:help" (click)="help.set(true)">{{ 'LuaBuilder.Help.Title' | translate }}</button><button mat-flat-button type="button" data-help="project:new" (click)="state.create()">+ {{ 'LuaBuilder.NewProject' | translate }}</button></div>
-    @if (state.projects().length) { <div class="cards wide">@for (p of state.projects(); track p.id) { <button type="button" class="card" data-help="project:list" (click)="state.open(p.id)"><lb-page-preview [tiles]="p.pages[0].tiles" [colors]="colors(p)" [screen]="screen(p)" [title]="p.name" [project]="p" [source]="p" /><span class="name">{{ p.name }} <span class="count">· {{ p.pages.length }} {{ (p.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span></span></button> }</div> }
+    <div class="head"><h2 tabindex="-1">{{ 'LuaBuilder.Projects' | translate }}</h2><button mat-stroked-button type="button" class="push" data-help="project:help" (click)="help.set(true)">{{ 'LuaBuilder.Help.Title' | translate }}</button><button mat-flat-button type="button" data-help="project:new" (click)="state.create()">+ {{ 'LuaBuilder.NewProject' | translate }}</button></div>
+    @if (state.projects().length) { <div class="cards wide">@for (p of state.projects(); track p.id) { <div class="project" [attr.data-card]="p.id"><button type="button" class="open" data-help="project:list" (click)="state.open(p.id)"><lb-page-preview [tiles]="p.pages[0].tiles" [colors]="colors(p)" [screen]="screen(p)" [title]="p.name" [project]="p" [source]="p" /><span class="name">{{ p.name }} <span class="count">· {{ p.pages.length }} {{ (p.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span></span></button>
+      @if (ask() === p.id) { <div class="ask" role="alert"><span>{{ 'LuaBuilder.DeleteAsk' | translate: { name: p.name } }}</span><span class="acts"><button mat-flat-button type="button" [disabled]="loading(p)" (click)="remove(p)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" data-first (click)="closed(p)">{{ 'LuaBuilder.No' | translate }}</button></span></div> }
+      @else { <span class="acts"><button mat-stroked-button type="button" [attr.aria-label]="('LuaBuilder.OnRadio.Edit' | translate) + ': ' + p.name" data-help="project:list" (click)="state.edit(p.id)">{{ 'LuaBuilder.OnRadio.Edit' | translate }}</button><button mat-button type="button" data-help="project:copy" [attr.aria-label]="('LuaBuilder.Copy' | translate) + ': ' + p.name" (click)="state.copy(p)">{{ 'LuaBuilder.Copy' | translate }}</button><button mat-button type="button" data-help="project:delete" [disabled]="loading(p)" [attr.aria-label]="('LuaBuilder.OnRadio.Drop' | translate) + ': ' + p.name" (click)="asking(p)">{{ 'LuaBuilder.OnRadio.Drop' | translate }}</button></span> }
+      @if (radio.ready() || radio.target() === p.id || radio.isCut(p)) { <lb-radio-load [project]="p" named /> }</div> }</div> }
     @else { <p class="hint">{{ 'LuaBuilder.NoProjects' | translate }}</p> }
+    @if (radio.possible) { <lb-radio-list class="radio" /> }
   }
   @if (help()) { <lb-help-panel [start]="chapter()" (closed)="help.set(false)" /> }
   <lb-help-tip />`,
 })
 export class BuilderPage {
   protected readonly state = inject(BuilderState)
+  protected readonly radio = inject(RadioState)
   protected readonly steps = STEPS
   // Offene Rückfragen und Listen gehören zum Projekt und schliessen beim Wechsel
   protected readonly ask = linkedSignal<string | null, string | null>({ source: this.state.openId, computation: () => null })
@@ -78,5 +86,17 @@ export class BuilderPage {
   protected index(): number { return STEPS.indexOf(this.state.step()) }
   protected go(s: Step): void { this.state.tileId.set(null); this.state.step.set(s) }
   protected rename(e: Event, done: boolean): void { const el = e.target as HTMLInputElement, name = done ? el.value.trim() : el.value; if (name.trim()) this.state.change((p) => ({ ...p, name })); else if (done) el.value = this.state.project()!.name }
-  protected remove(p: Project): void { this.ask.set(null); void this.state.delete(p.id) }
+  /** Wird gerade auf die Funke geladen: so lange nicht löschen */
+  protected loading(p: Project): boolean { return this.radio.busy() === 'load' && this.radio.target() === p.id }
+  // Der Fokus bleibt in der Karte, wie bei «Auf der Funke»
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
+  private readonly injector = inject(Injector)
+  private focus(f: (el: HTMLElement) => HTMLElement | null | undefined): void { afterNextRender(() => f(this.host.nativeElement)?.focus(), { injector: this.injector }) }
+  protected asking(p: Project): void { this.ask.set(p.id); this.focus((el) => el.querySelector<HTMLElement>(`${this.state.openId() ? '.note' : `.project[data-card="${p.id}"]`} [data-first]`)) }
+  protected closed(p: Project): void { this.ask.set(null); this.focus((el) => el.querySelector<HTMLElement>(`${this.state.openId() ? '.head' : `.project[data-card="${p.id}"]`} [data-help="project:delete"]`)) }
+  protected async remove(p: Project): Promise<void> {
+    if (this.loading(p)) return
+    const at = this.state.projects().findIndex((x) => x.id === p.id); this.ask.set(null); await this.state.delete(p.id)
+    this.focus((el) => { const all = el.querySelectorAll<HTMLElement>('.project [data-help="project:delete"]'); return all[Math.min(at, all.length - 1)] ?? el.querySelector<HTMLElement>('.head h2') })
+  }
 }
