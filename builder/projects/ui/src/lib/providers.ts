@@ -9,12 +9,16 @@ export const LUA_BUILDER_STORE = new InjectionToken<ProjectStore>('LUA_BUILDER_S
 /** Das Lua für die Funke (Inhalt von lua/luabuild, Pfade ab diesem Ordner), erst beim Export geladen */
 export const LUA_BUILDER_RUNTIME = new InjectionToken<() => Promise<readonly RadioFile[]>>('LUA_BUILDER_RUNTIME')
 
-export interface LuaBuilderOptions { readonly store: () => ProjectStore; readonly runtime: () => Promise<readonly RadioFile[]>; readonly radio?: () => RadioPort | null }
+/** Programm, Fassung und Betriebssystem für den Fehlerbericht */
+export const LUA_BUILDER_ABOUT = new InjectionToken<() => Promise<string>>('LUA_BUILDER_ABOUT')
+
+export interface LuaBuilderOptions { readonly about?: () => Promise<string>; readonly store: () => ProjectStore; readonly runtime: () => Promise<readonly RadioFile[]>; readonly radio?: () => RadioPort | null }
 /** Einmal in den Providern der Anwendung aufrufen. Die Texte kommen unter «LuaBuilder.…» zu den vorhandenen dazu. */
 export function provideLuaBuilder(options: LuaBuilderOptions): EnvironmentProviders {
   return makeEnvironmentProviders([
     { provide: LUA_BUILDER_STORE, useFactory: options.store },
     { provide: LUA_BUILDER_RUNTIME, useValue: options.runtime },
+    { provide: LUA_BUILDER_ABOUT, useValue: options.about ?? (async () => '') },
     { provide: LUA_BUILDER_RADIO, useFactory: options.radio ?? (() => null) },
     provideEnvironmentInitializer(() => {
       // ngx-translate lädt eine Sprache nur, solange für sie noch gar nichts gesetzt ist. Darum kommen die eigenen Texte erst

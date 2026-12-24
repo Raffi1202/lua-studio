@@ -11,13 +11,30 @@ local LAGER = setmetatable({}, { __mode = "v" })
 local gemeldet = {}
 local ANGELEGT = {}   -- vom Lua angelegte Turbinen-Sensoren je Modell; bleibt, wenn der Kern verworfen wird (kern.lua)
 
+-- Jeder Fehler einmal: ins Protokoll von Ethos und in «fehler.txt», damit ihn der Fehlerbericht im Lua Builder mitnehmen kann.
+local ZEILEN, ANZAHL = "", 0
+local function melde(wo, f)
+  if gemeldet[wo] then return end
+  gemeldet[wo], ANZAHL = true, ANZAHL + 1
+  print(NAME .. ": Fehler in " .. wo .. ": " .. tostring(f))
+  if ANZAHL > 12 then return end
+  pcall(function()
+    local v, ok, t = system.getVersion and system.getVersion() or {}, pcall(os.date, "%Y-%m-%d %H:%M:%S")
+    ZEILEN = ZEILEN .. (ok and tostring(t) or "?") .. "  " .. wo .. ": " .. tostring(f) .. "\n"
+    local d = io.open("fehler.txt", "w")
+    if not d then return end
+    d:write("Lua " .. VERSION .. ", Ethos " .. tostring(v.version or (v.major and v.major .. "." .. v.minor .. "." .. v.revision)) .. ", " .. tostring(v.board) .. "\n" .. ZEILEN)
+    d:close()
+  end)
+end
+
 local function kern(w)
   local K = (type(w) == "table" and w.kern) or LAGER.k
   if K == nil then
     local f, e = loadfile("kern.lua")
     if not f then error(e, 0) end
     K = f()
-    K.VERSION, K.NAME, K.INFO, K.ANGELEGT = VERSION, NAME, INFO, ANGELEGT
+    K.VERSION, K.NAME, K.INFO, K.ANGELEGT, K.melde = VERSION, NAME, INFO, ANGELEGT, melde
     LAGER.k = K
   end
   if type(w) == "table" and w.kern == nil and w.cfg ~= nil then w.kern = K end
@@ -28,10 +45,7 @@ end
 local function ruf(name, w, ...)
   local ok, a = pcall(function(...) return kern(w)[name](w, ...) end, ...)
   if ok then return a end
-  if not gemeldet[name] then
-    gemeldet[name] = true
-    print(NAME .. ": Fehler in " .. name .. ": " .. tostring(a))
-  end
+  melde(name, a)
   if type(w) == "table" then w.fehler = name .. ": " .. tostring(a) end
   return nil
 end
@@ -39,7 +53,7 @@ end
 local function create()
   local ok, w = pcall(function() local K = kern() local n = K.neu() n.kern = K return n end)
   if ok and type(w) == "table" then return w end
-  print(NAME .. ": Fehler in create: " .. tostring(w))
+  melde("create", w)
   return { fehler = "create: " .. tostring(w) }
 end
 

@@ -17,6 +17,16 @@ export interface RadioInfo {
 export type RadioFault = 'gone' | 'cut' | 'full' | 'denied' | 'verify' | 'other'
 /** `list` nennt auch Reste eines abgebrochenen Ladens, sie enden auf «.neu» */
 export interface RadioEntry { readonly name: string; readonly size: number }
+/** Angaben zur Funke für den Fehlerbericht */
+export interface RadioDiagnosis {
+  /** Fassung der Einstellungen der Funke, wie sie Ethos schreibt */
+  readonly settings: string
+  readonly onCard: boolean
+  /** Freier Platz in Bytes */
+  readonly free: number | null
+  /** Textdateien des Luas: «fehler.txt» und je Modell die Einstellungen mit den zugewiesenen Sensoren */
+  readonly texts: readonly { readonly name: string; readonly text: string }[]
+}
 export interface RadioPort {
   /** Angeschlossene Funken; wird regelmässig gefragt und muss schnell antworten */
   find(): Promise<readonly RadioInfo[]>
@@ -26,6 +36,8 @@ export interface RadioPort {
   /** Erst alle Dateien neben die alten legen und nachlesen, dann in der gegebenen Reihenfolge tauschen */
   write(radio: string, files: readonly RadioFile[], progress?: (part: number) => void): Promise<void>
   remove(radio: string, paths: readonly string[]): Promise<void>
+  /** Nur lesend, für den Fehlerbericht; darf fehlen */
+  diagnose?(radio: string): Promise<RadioDiagnosis>
   /** Verbindung sauber lösen; false, wenn das nur von Hand geht */
   eject(radio: string): Promise<boolean>
 }

@@ -99,6 +99,11 @@ local function abspielen(L)
   end
 end
 
+-- Fehler festhalten (main.lua): einmal je Stelle, ins Protokoll und in die Datei für den Fehlerbericht
+local function melde(wo, f)
+  if K.melde then K.melde(wo, f) else print("Lua Builder: Fehler in " .. wo .. ": " .. tostring(f)) end
+end
+
 -- ===== Layout laden =====
 local function dateien()
   local ok, l = pcall(system.listFiles, "layouts")
@@ -172,7 +177,7 @@ local function laden(w)
   end
   if not ok then
     w.L, w.bildListe = nil, nil
-    if w.leer ~= "kaputt" then print("Lua Builder: Fehler: Layout " .. id .. ": " .. tostring(L)) end
+    if w.leer ~= "kaputt" then melde("Layout " .. id, L) end
     w.leer = "kaputt"
     return
   end
@@ -521,8 +526,9 @@ function K.wecke(w)
     if n == nil then w.bildListe = nil
     elseif w.bilder[n] == nil then
       local ok, b = pcall(lcd.loadBitmap, "layouts/" .. n)
+      if ok and b and b.width and b:width() < 1 then b = nil end   -- fehlt die Datei, liefert Ethos ein Bild ohne Breite (gemessen 24.12.2026)
       w.bilder[n], w.malNeu = ok and b or false, true
-      if not w.bilder[n] then print("Lua Builder: Fehler: Bild " .. n .. " fehlt") end
+      if not w.bilder[n] then melde("Bild " .. n, ok and "fehlt oder ist nicht lesbar" or b) end
     end
     return
   end
@@ -593,7 +599,7 @@ function K.wecke(w)
     w.anlegen, w.anJob, w.ANLEGEN = nil, nil, nil
     collectgarbage()
     if not ok then
-      print("Lua Builder: Fehler beim Anlegen der Sensoren: " .. tostring(t))
+      melde("Sensoren anlegen", t)
       t = w.de and "Sensoren anlegen nicht möglich" or "Cannot create sensors"
     end
     if t and (not ok or (n or 0) > 0) then           -- «schon da» oder «noch keine Werte» ist keine Meldung wert
@@ -623,7 +629,7 @@ function K.wecke(w)
     else
       w.autoOffen, w.turbDa = false, true
       w.fehler = "Suche: " .. tostring(n)
-      print("Lua Builder: Fehler in der Sensorsuche: " .. tostring(n))
+      melde("Sensorsuche", n)
     end
     return
   end
@@ -964,7 +970,7 @@ function K.schreibe(w)
   for _ = 1, 2 do if w.dateiOffen then speichern(w, os.clock()) end end   -- zuerst kommt, was von einem verlassenen Modell noch offen ist
   local weg = F.schreibe(w)
   if weg and weg > 0 and w.L then
-    print("Lua Builder: Speicher von Ethos voll, " .. weg .. " Sensoren nicht gespeichert")
+    melde("Speicher von Ethos", "voll, " .. weg .. " Sensoren nicht gespeichert")
     hinweis(w, weg .. " Sensoren zu viel zum Speichern", weg .. " sensors too many to save")
   end
 end

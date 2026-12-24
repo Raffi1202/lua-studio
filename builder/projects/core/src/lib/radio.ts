@@ -66,6 +66,16 @@ export async function interruptedOnRadio(port: RadioPort, radio: string): Promis
 }
 
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i])
+/** Vergleicht das Lua auf der Funke mit dem dieses Programms, für den Fehlerbericht */
+export async function compareRuntime(port: RadioPort, radio: string, runtime: readonly RadioFile[]): Promise<{ readonly same: number; readonly other: readonly string[]; readonly missing: readonly string[] }> {
+  const there = new Map<string, number>(), other: string[] = [], missing: string[] = []; let same = 0
+  for (const f of FOLDERS) for (const e of await port.list(radio, f)) there.set(`${f}/${e.name}`, e.size)
+  for (const f of runtime) {
+    const path = `${RADIO_FOLDER}/${f.path}`, size = there.get(path)
+    if (size === undefined) missing.push(f.path); else if (size !== f.data.length || (path.endsWith('.lua') && !equal(await port.read(radio, path), f.data))) other.push(f.path); else same++
+  }
+  return { same, other, missing }
+}
 /** Ein Projekt laden: nur was sich geändert hat, das Layout selbst zuletzt. `files` kommt aus radioFiles(). */
 export async function installOnRadio(port: RadioPort, radio: string, project: Pick<Project, 'id'>, files: readonly RadioFile[], progress?: (part: number) => void): Promise<void> {
   const folder = (path: string) => path.slice(0, path.lastIndexOf('/')), there = new Map<string, number>()

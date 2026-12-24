@@ -198,7 +198,7 @@ export const HELP_CHAPTERS: readonly HelpChapterData[] = [
     ['trouble:old', 'Ein geändertes Layout sieht aus wie vorher', 'A changed layout looks the same as before', 'Nach jeder Änderung neu speichern und neu installieren. Auf der Funke ändert sich nichts von selbst.', 'Save and install again after every change. Nothing changes on the radio by itself.'],
     ['trouble:fuel', 'Kein Kraftstoff %', 'No fuel %', 'Beim Verbrenner die Tankgrösse angeben und vor dem Flug «Tank voll» drücken.', 'With a gas engine set the tank size and press “Tank full” before the flight.'],
     ['trouble:speech', 'Keine Ansage', 'No speech', 'Bei Schritt 5 «Ansage» einschalten und auf der Funke die Lautstärke prüfen.', 'Turn on “Speech” in step 5 and check the volume on the radio.'],
-    ['trouble:report', 'Fehler melden', 'Report a problem', 'Ein Foto vom Display schicken und dazu schreiben: Funke, Ethos-Version, Modellart, was du gemacht hast und was passiert ist.', 'Send a photo of the display and write down: radio, Ethos version, model type, what you did and what happened.'],
+    ['trouble:report', 'Fehler melden', 'Report a problem', 'Links unten in der Hilfe «Fehlerbericht» öffnen, kurz schreiben, was passiert ist, und den Bericht herunterladen. Ist die Funke dabei angeschlossen, kommen ihre Angaben, die Sensoren und die Fehler des Luas dazu. Die Datei zusammen mit einem Foto vom Display schicken.', 'Open “Problem report” at the bottom left of the help, briefly write what happened and download the report. If the radio is connected, its details, the sensors and the Lua errors are included. Send the file together with a photo of the display.'],
   ] },
 ]
 

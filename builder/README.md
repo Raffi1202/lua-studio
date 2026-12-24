@@ -25,6 +25,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Anzeigen aus den bestehenden Luas | Akku liegend/stehend/in Segmenten, Zellen, Tank, Zylinder, Empfang je Funkband |
 | Alarme | je Wert bis 5 Warnungen und ein Alarm, jede Grenze mit eigener Farbe, Ton, Ansage, Vibration |
 | Simulation | laufende Beispielwerte, Alarme, Flugphasen, alle Displaygrössen, mit den Schriftmassen der Funken |
+| Fehlerbericht | in der Hilfe: Beschreibung, Projekt ohne Bilder, Angaben der Funke, Sensoren und Fehler des Luas (`luabuild/fehler.txt`) als ZIP, nur lokal gespeichert |
 | Funke | direkt per USB (Modus «Ethos Suite»): Layouts ansehen, laden, bearbeiten, löschen, trennen; das Projekt liegt als `layouts/lb-….json` dabei |
 | Export | ZIP für die FrSky Suite (Lua-Bibliothek, lokale ZIP), samt zugeschnittener Fotos |
 

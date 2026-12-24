@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core'
 import { installOnRadio, interruptedOnRadio, layoutId, projectFile, radioLayouts, radioProject, removeFromRadio, unknownOnRadio, type Project, type RadioFault, type RadioFile, type RadioInfo, type RadioLayout } from '@lua-builder/core'
 import { LUA_BUILDER_RADIO } from './providers'
+import { logError, logNote } from './report-log'
 
 export interface OnRadio extends RadioLayout { /** Projekt aus der Datei auf der Funke, sobald gelesen */ readonly project: Project | null; /** Teile, die diese Fassung nicht kennt */ readonly dropped: number; /** Projektdatei liegt dabei, lässt sich hier aber nicht lesen */ readonly unread: boolean }
 type Work = 'load' | 'remove' | 'eject'
@@ -70,7 +71,7 @@ export class RadioState {
         // Nach dem Einstecken kommt die SD-Karte ein paar Sekunden nach dem internen Speicher: so lange keinen Fehler melden
         const late = all.some((r) => r.problem === 'noCard' || r.problem === 'denied'); if (!late) this.since = 0; else this.since ||= Date.now()
         const wait = late && Date.now() - this.since < MOUNT_MS, found = wait ? all.filter((r) => !r.problem) : all; this.waiting.set(wait)
-        if (JSON.stringify(found) !== JSON.stringify(this.radios())) this.radios.set(found)
+        if (JSON.stringify(found) !== JSON.stringify(this.radios())) { this.radios.set(found); logNote(`Funke: ${found.map((r) => [r.name || '?', r.drive, r.problem].filter(Boolean).join(' ')).join(' | ') || 'keine'}`) }
         if (found.length) this.ejected.set(false); else { this.byHand.set(false); this.chosen.set(null) }
         void this.sync()
       }
@@ -103,13 +104,13 @@ export class RadioState {
       }
     } catch (e) { if (round === this.round) { this.shown = null; const m = this.text(e); this.readFault.set(m === 'gone' || PLAIN.includes(m) ? (m as Shown) : 'other') } }
   }
-  private text(e: unknown): string { const m = e instanceof Error ? e.message : ''; if (m !== 'gone' && m !== 'cut' && !PLAIN.includes(m)) console.error(e); return m }
+  private text(e: unknown): string { const m = e instanceof Error ? e.message : ''; if (m !== 'gone' && m !== 'cut' && !PLAIN.includes(m)) logError(e, 'Funke'); return m }
   private async run(work: Work, f: (id: string) => Promise<void>): Promise<boolean> {
     const r = this.radio(); if (!this.ready() || !r || this.busy()) return false
     this.busy.set(work); this.fault.set(null); this.byHand.set(false); this.progress.set(0); this.loaded.set(null); this.target.set(null); this.kept.set(false); this.unread.set(null); this.writing = false; this.round++
-    try { await f(r.id); return true } catch (e) {
+    try { await f(r.id); logNote(`Funke, ${work}: gut`); return true } catch (e) {
       const id = this.target(); if (e === ASK) { this.unread.set(id); return false }
-      const m = this.text(e), broke = m === 'gone' || m === 'cut'
+      const m = this.text(e), broke = m === 'gone' || m === 'cut'; logNote(`Funke, ${work}: ${m || 'other'}${this.writing ? ', beim Schreiben' : ''}`)
       if (broke && work === 'load' && id && this.writing) this.setCut(r.id, (s) => s.add(layoutId({ id })))
       else this.fault.set(m === 'denied' && work !== 'eject' ? 'locked' : PLAIN.includes(m) ? (m as Shown) : broke && work === 'remove' ? 'cutRemove' : m === 'gone' && work === 'load' ? 'gone' : 'other')
       return false

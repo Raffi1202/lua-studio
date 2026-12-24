@@ -102,6 +102,20 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
       })
     },
     async read(id, datei) { pruefe(datei, DATEI); return mit(id, async (f) => { const x = voll(f, datei); if ((await fs.stat(x)).size > MAX.eine) throw fehler('other'); return new Uint8Array(await fs.readFile(x)) }) },
+    /** Für den Fehlerbericht, nur lesend: Angaben zur Funke, die Fehler des Luas und je Modell seine Einstellungen (nicht die Flüge) */
+    diagnose: (id) => mit(id, async (f) => {
+      const o = voll(f, 'luabuild'), e = f.radio ? await fs.readFile(path.join(f.radio, 'radio.bin')).catch(() => null) : null, texts = [], GROSS = 20000
+      // «daten/<Modell>.txt» sind die Einstellungen, «daten/<Modell>-fluege.txt» die Flüge
+      const daten = (await fs.readdir(path.join(o, 'daten')).catch(() => [])).filter((n) => n.endsWith('.txt') && !n.endsWith('-fluege.txt') && !n.startsWith('.')).sort()
+      for (const n of ['fehler.txt', ...daten.slice(0, 100).map((x) => `daten/${x}`)]) {
+        const x = path.join(o, n), s = await fs.lstat(x).catch(() => null); if (!s?.isFile()) continue
+        const h = await fs.open(x, 'r'), b = Buffer.alloc(Math.min(s.size, GROSS)); try { await h.read(b, 0, b.length, 0) } finally { await h.close() }
+        texts.push({ name: path.basename(n), text: b.toString('utf8') + (s.size > GROSS ? '\n… (+)' : '') })
+      }
+      if (daten.length > 100) texts.push({ name: '…', text: `+ ${daten.length - 100}` })
+      const platz = await fs.statfs(f.ort).catch(() => null)
+      return { settings: e && e.length > 8 ? [...e.subarray(5, 8)].join('.') : '', onCard: f.ort === f.sd, free: platz ? platz.bavail * platz.bsize : null, texts }
+    }),
     /** Läuft gerade etwas, das nicht unterbrochen werden darf? */
     beschaeftigt: () => arbeit > 0, fertig: () => reihe,
     write: (id, dateien, stand) => nacheinander(async () => {

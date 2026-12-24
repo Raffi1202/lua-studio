@@ -11,6 +11,7 @@ import { HelpPanel } from './help-panel'
 import { HelpTip } from './help-tip'
 import { RadioList } from './radio-list'
 import { RadioLoad } from './radio-load'
+import { logNote } from './report-log'
 import { RadioState } from './radio-state'
 import { Simulator } from './simulator'
 import { CARD_STYLES } from './styles'
@@ -79,9 +80,10 @@ export class BuilderPage {
   protected drop(s: ProjectSave): void { this.state.change((p) => removeSave(p, s.id)) }
   constructor() {
     void this.state.start()
-    const save = () => this.state.flush()
+    const save = () => this.state.flush(), wrong = (e: ErrorEvent | PromiseRejectionEvent) => logNote('reason' in e ? `Fehler: ${String(e.reason)}` : `Fehler: ${e.message} ${e.lineno}:${e.colno}`)
+    addEventListener('error', wrong); addEventListener('unhandledrejection', wrong)
     addEventListener('pagehide', save)
-    inject(DestroyRef).onDestroy(() => { clearTimeout(this.keptTimer); removeEventListener('pagehide', save); save() })
+    inject(DestroyRef).onDestroy(() => { clearTimeout(this.keptTimer); removeEventListener('pagehide', save); removeEventListener('error', wrong); removeEventListener('unhandledrejection', wrong); save() })
   }
   protected index(): number { return STEPS.indexOf(this.state.step()) }
   protected go(s: Step): void { this.state.tileId.set(null); this.state.step.set(s) }

@@ -156,3 +156,16 @@ test('Fremde Dateien auf «.neu» stören nicht; ein eigener halber Stand gilt n
   const q = { ...p, name: 'Neuer Name' }; assert.equal(await K.unknownOnRadio(x.port, id, { ...q, synced: `abc.${K.projectMark(p)}` }), null); assert.equal((await K.unknownOnRadio(x.port, id, { ...q, synced: 'abc' })).name, p.name)
   assert.equal(K.readProject(JSON.parse(JSON.stringify({ ...p, synced: `abc.${K.projectMark(p)}` }))).project.synced, `abc.${K.projectMark(p)}`)
 })
+test('Fehlerbericht: Angaben der Funke, Fehler und Sensoren, aber keine Flüge und keine Kennung', async (t) => {
+  const p = projekt(), x = laufwerke(t, X18({ 'scripts/luabuild/fehler.txt': 'Lua 0.2.0\n2026-12-24 zeichne: kaputt\n', 'scripts/luabuild/daten/SEGLER_Modell_A.txt': 'i_vfr=1:2:3:4', 'scripts/luabuild/daten/SEGLER_Modell_A-fluege.txt': 'geheimer Flug', 'scripts/luabuild/daten/model01.txt': 'x'.repeat(25000) })), [f] = await x.port.find(), id = f.id
+  await K.installOnRadio(x.port, id, p, alles(p)); const vorher = JSON.stringify(x.liste('ETHOS_SD/scripts/luabuild')), d = await x.port.diagnose(id); assert.equal(d.onCard, true); assert.ok(d.free > 0); assert.deepEqual(d.texts.map((y) => y.name).sort(), ['SEGLER_Modell_A.txt', 'fehler.txt', 'model01.txt']); assert.match(d.texts.find((y) => y.name === 'model01.txt').text, /^x{20000}\n… \(\+\)$/)
+  const files = await K.compareRuntime(x.port, id, [...LUA, { path: 'neu.lua', data: Buffer.from('x') }, { path: 'kern.lua', data: Buffer.from('-- KERN') }]); assert.deepEqual([files.missing, files.other], [['neu.lua'], ['kern.lua']])
+  const { id: _, ...info } = f
+  for (const language of ['de', 'en']) {
+    const r = { at: new Date(2026, 11, 24, 9, 5), language, about: 'Lua Builder 0.1.0', said: 'Es zeigt nichts', radios: [info], diagnosis: d, files, layouts: await K.radioLayouts(x.port, id), interrupted: [''], project: { ...p, photos: [{ id: 'f', data: PNG }] }, projects: 3, log: ['x  y'] }, s = K.reportText(r)
+    for (const w of ['Es zeigt nichts', 'zeichne: kaputt', 'i_vfr=1:2:3:4', 'neu.lua', p.name, '0.1.0']) assert.ok(s.includes(w), w)
+    for (const w of [ID.toString('hex'), 'geheimer Flug', 'undefined', 'NaN', '[object']) assert.ok(!s.includes(w), w)
+    const l = K.reportFiles(r); assert.equal(l.length, 2); assert.ok(!Buffer.from(l[1].data).toString().includes('base64')); assert.ok(JSON.parse(Buffer.from(l[1].data).toString()).pages); assert.match(K.reportName(r.at, language), /2026-12-24 0905\.zip$/)
+  }
+  assert.ok(K.reportText({ at: new Date(), language: 'de', about: '', said: '', radios: [], diagnosis: null, files: null, layouts: [], interrupted: [], project: null, projects: 0, log: [] }).includes('nicht angeschlossen')); assert.equal(JSON.stringify(x.liste('ETHOS_SD/scripts/luabuild')), vorher)
+})

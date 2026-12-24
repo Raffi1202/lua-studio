@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, provideZonelessChangeDetection, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, ErrorHandler, inject, provideZonelessChangeDetection, signal } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 import { RouterOutlet, provideRouter, withHashLocation } from '@angular/router'
 import { TranslateService, provideTranslateService } from '@ngx-translate/core'
-import { provideLuaBuilder } from '@lua-builder/ui'
+import { logError, provideLuaBuilder } from '@lua-builder/ui'
 import type { RadioPort } from '@lua-builder/core'
 import { LocalStore } from './local-store'
 
@@ -24,6 +24,7 @@ bootstrapApplication(App, {
     provideZonelessChangeDetection(),
     provideTranslateService({ fallbackLang: 'en' }),
     provideRouter([{ path: '', loadChildren: () => import('@lua-builder/ui').then((m) => m.LUA_BUILDER_ROUTES) }], withHashLocation()),
-    provideLuaBuilder({ store: () => new LocalStore(), radio: () => (globalThis as { luaBuilderRadio?: RadioPort }).luaBuilderRadio ?? null, runtime: async () => (await import('./laufzeit.data')).LAUFZEIT.map(([path, data]) => ({ path, data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) })) }),
+    { provide: ErrorHandler, useValue: { handleError: (e: unknown) => logError(e, 'Programm') } },
+    provideLuaBuilder({ about: async () => (await (globalThis as { luaBuilderAbout?: () => Promise<string> }).luaBuilderAbout?.()) ?? navigator.userAgent, store: () => new LocalStore(), radio: () => (globalThis as { luaBuilderRadio?: RadioPort }).luaBuilderRadio ?? null, runtime: async () => (await import('./laufzeit.data')).LAUFZEIT.map(([path, data]) => ({ path, data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) })) }),
   ],
 }).catch((e) => console.error(e))

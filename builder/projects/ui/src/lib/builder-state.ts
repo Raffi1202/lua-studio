@@ -4,6 +4,7 @@ import { TranslateService } from '@ngx-translate/core'
 import { map, startWith } from 'rxjs'
 import { NAME_MAX, copyProject, keepOther, projectMark, heaviestPage, newProject, pageLoad, readOwnTiles, readProject, replaceProject, screenLayout, screenOf, type Language, type LocalText, type OwnTile, type Project } from '@lua-builder/core'
 import { LUA_BUILDER_STORE } from './providers'
+import { logError, logNote } from './report-log'
 
 export const STEPS = ['model', 'equipment', 'template', 'build', 'alarms', 'radio'] as const
 export type Step = (typeof STEPS)[number]
@@ -24,6 +25,9 @@ export class BuilderState {
   /** Welche Flugphase der Editor in der Leiste zeigt: die zuletzt bearbeitete */
   readonly phaseShown = signal(1)
   readonly saveError = signal(false)
+  /** Text und Projekt im Fehlerbericht: bleiben, auch wenn die Hilfe zwischendurch zu ist */
+  readonly reportSaid = signal('')
+  readonly reportProject = signal<string | null>(null)
   readonly dropped = signal(0)
   readonly unreadable = signal(0)
 
@@ -33,7 +37,7 @@ export class BuilderState {
   readonly ownUnread = signal(0)
   private ownRest: readonly unknown[] = []
   /** Speichert zuerst; schlägt das fehl, bleibt die Liste wie sie war */
-  async setOwnTiles(list: readonly OwnTile[]): Promise<boolean> { try { await this.store.saveTiles!(JSON.stringify([...list, ...this.ownRest])); this.ownTiles.set(list); return true } catch { return false } }
+  async setOwnTiles(list: readonly OwnTile[]): Promise<boolean> { try { await this.store.saveTiles!(JSON.stringify([...list, ...this.ownRest])); this.ownTiles.set(list); return true } catch (e) { logError(e, 'Ablage, eigene Kacheln'); return false } }
 
   readonly project = computed(() => this.projects().find((p) => p.id === this.openId()) ?? null)
   readonly page = computed(() => { const p = this.project(); return p ? p.pages.find((s) => s.id === this.pageId()) ?? p.pages[0] : null })
@@ -63,15 +67,16 @@ export class BuilderState {
     try {
       const list = await this.store.list()
       let dropped = 0
-      const projects = list.flatMap((e) => { try { const r = readProject(JSON.parse(e.text)); if (r) { dropped += r.dropped; return [{ ...r.project, id: e.id }] } } catch { /* unlesbar: bleibt in der Ablage unberührt */ } return [] })
+      const projects = list.flatMap((e) => { try { const r = readProject(JSON.parse(e.text)); if (r) { dropped += r.dropped; return [{ ...r.project, id: e.id }] } } catch (x) { logError(x, `Ablage, Projekt ${e.id}`) /* unlesbar: bleibt in der Ablage unberührt */ } return [] })
       // Schon angelegt, während die Ablage noch las: bleibt
       this.projects.update((l) => [...l, ...projects.filter((p) => !l.some((x) => x.id === p.id))])
       this.dropped.set(dropped)
       this.unreadable.set(list.length - projects.length)
-    } catch { this.saveError.set(true) }
+    } catch (e) { logError(e, 'Ablage, Liste'); this.saveError.set(true) }
+    if (this.projects().length || this.unreadable()) logNote(`Start: ${this.projects().length} Projekte, ${this.unreadable()} unlesbar`)
     if (this.store.loadTiles && this.store.saveTiles) {
       // Unlesbar: Gruppe «Meine» bleibt zu, damit nichts überschrieben wird
-      try { const r = readOwnTiles(JSON.parse((await this.store.loadTiles()) ?? '[]')); if (!r) throw new Error(); this.ownRest = r.rest; this.ownUnread.set(r.rest.length); this.ownTiles.set(r.tiles) } catch { this.ownUnread.set(-1) }
+      try { const r = readOwnTiles(JSON.parse((await this.store.loadTiles()) ?? '[]')); if (!r) throw new Error(); this.ownRest = r.rest; this.ownUnread.set(r.rest.length); this.ownTiles.set(r.tiles) } catch (e) { logError(e, 'Ablage, eigene Kacheln lesen'); this.ownUnread.set(-1) }
     }
     await this.resume()
     this.ready.set(true)
@@ -132,7 +137,7 @@ export class BuilderState {
   radioWord(): string { return this.translate.instant('LuaBuilder.OnRadio.Radio') }
   async delete(id: string): Promise<void> {
     clearTimeout(this.waiting.get(id)); this.waiting.delete(id)
-    try { await this.store.remove(id) } catch { this.saveError.set(true); return }
+    try { await this.store.remove(id) } catch (e) { logError(e, 'Ablage, löschen'); this.saveError.set(true); return }
     if (this.openId() === id) this.open(null)
     this.projects.update((l) => l.filter((p) => p.id !== id))
   }
@@ -148,7 +153,7 @@ export class BuilderState {
   }
   private async write(p: Project): Promise<void> {
     this.waiting.delete(p.id)
-    try { await this.store.save(p.id, JSON.stringify(p)); this.saveError.set(false) } catch { this.saveError.set(true) }
+    try { await this.store.save(p.id, JSON.stringify(p)); this.saveError.set(false) } catch (e) { logError(e, 'Ablage, speichern'); this.saveError.set(true) }
   }
   /** Beim Verlassen der Seite: ausstehende Änderungen sofort schreiben */
   flush(): void {

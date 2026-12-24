@@ -9,6 +9,7 @@ import { radioPhotos } from './load-photo'
 import { LUA_BUILDER_RUNTIME } from './providers'
 import { RadioList } from './radio-list'
 import { RadioLoad } from './radio-load'
+import { logError } from './report-log'
 import { RadioState } from './radio-state'
 import { CARD_STYLES } from './styles'
 
@@ -119,6 +120,6 @@ export class StepRadio {
     try {
       const data = suitePackage(await this.files(p), p), url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'application/zip' })), a = document.createElement('a')
       a.href = url; a.download = packageName(p); a.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000); this.saved.set(true)
-    } catch (e) { console.error(e); this.failed.set(true) } finally { this.busy.set(false) }
+    } catch (e) { logError(e, 'ZIP'); this.failed.set(true) } finally { this.busy.set(false) }
   }
 }

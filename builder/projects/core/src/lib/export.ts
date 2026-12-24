@@ -102,7 +102,7 @@ export function layoutData(p: Project): Data {
   }
 }
 
-function utf8(s: string): Uint8Array {
+export function utf8(s: string): Uint8Array {
   const out: number[] = []
   for (const c of s) {
     const n = c.codePointAt(0)!, u = n >= 0xd800 && n < 0xe000 ? 63 : n
