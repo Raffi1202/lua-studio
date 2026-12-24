@@ -1,7 +1,7 @@
 -- Lua Builder: GPS. Distanz zum Piloten, Trip, Position, Kurs und Satelliten. Nur geladen, wenn das Layout einen dieser Werte zeigt.
 -- Pilotenpunkt: Am Boden wandert er mit dem Modell mit, sobald das GPS gut ist (7 Satelliten, Position ruhig). Läuft ein Antrieb, steht er
 -- fest; fehlt er noch, darf der Antrieb schon warmlaufen, solange das Modell nachweislich am Platz steht. Ist es einmal geflogen, verschiebt
--- ihn nur noch ein neuer Akku oder der Knopf «Pilot hier». Im Zweifel bleibt die Distanz leer: lieber keine Zahl als eine falsche.
+-- ihn nur noch ein neuer Akku oder der Knopf «Distanz auf 0». Im Zweifel bleibt die Distanz leer: lieber keine Zahl als eine falsche.
 -- t.luft = sicher in der Luft: schnell über Grund oder über dem Boden. Der Schalter der Aufzeichnung zählt dafür nicht.
 -- t.alt = der Punkt von vor einem Neustart oder einer langen Lücke; er gilt weiter, wenn das Modell noch fliegt oder weit weg liegt.
 local M = {}
@@ -113,7 +113,7 @@ function M.akku(w, zaehler)
   t.hOk, t.t0 = nil, nil
   if zaehler or not t.alt then t.alt, t.boden = nil, nil vergessen(w, t) end
 end
--- Knopf «Pilot hier». false = die Position ist noch nicht gut
+-- Knopf «Distanz auf 0». false = die Position ist noch nicht gut
 function M.hier(w)
   local t = w.gp
   if not (w.tele and t.jetzt) or t.sat and t.sat < SAT_GUT then return false end
@@ -273,7 +273,7 @@ function M.lesen(w, now, s, zahl, an, motor, h, grob, setze)
   setze("distance", weit)
   local warten = nil                               -- bis die Position gut ist: «GPS sucht, 5 Sat»
   if w.tele and not t.luft and not t.weit and (c.gps or c.gpsSat) and (p == nil or t.P == nil) then
-    if t.motor and gut then warten = w.de and { "Pilot hier setzen", "Pilot?" } or { "Set pilot here", "Pilot?" }   -- das GPS ist gut, der Punkt fehlt
+    if t.motor and gut then warten = w.de and { "Distanz auf 0 drücken", "Auf 0?" } or { "Press Reset distance", "Reset?" }   -- das GPS ist gut, der Punkt fehlt
     elseif sat then
       local n = string.format("%d Sat", floor(sat))
       warten = { (w.de and "GPS sucht, " or "Searching, ") .. n, n }

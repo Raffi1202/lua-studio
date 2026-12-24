@@ -700,8 +700,8 @@ local function tun(w, e)
       WERTE.zurueck(w, "starts") dreckig(w) hinweis(w, "Starts auf 0", "Launches reset", true)
     end)
   elseif e.t.reset == "pilot" then
-    frage(w, de and "Pilot hier?" or "Pilot here?", de and "Die Distanz zählt ab der Stelle,\nan der das Modell jetzt ist." or "The distance counts from where\nthe model is now.", de and "Pilot hier" or "Pilot here", function()
-      if WERTE.zurueck(w, "pilot") then dreckig(w) hinweis(w, "Pilotenpunkt gesetzt", "Pilot position set", true) else hinweis(w, "GPS noch nicht bereit", "GPS not ready yet") end
+    frage(w, de and "Distanz auf 0?" or "Reset distance?", de and "Die Distanz zählt ab der Stelle,\nan der das Modell jetzt ist." or "The distance counts from where\nthe model is now.", de and "Distanz auf 0" or "Reset distance", function()
+      if WERTE.zurueck(w, "pilot") then dreckig(w) hinweis(w, "Distanz auf 0", "Distance reset", true) else hinweis(w, "GPS noch nicht bereit", "GPS not ready yet") end
     end)
   elseif e.t.reset == "trip" then
     frage(w, de and "Trip auf 0?" or "Reset trip?", de and "Die Flugdistanz beginnt wieder bei 0." or "The flight distance starts again from 0.", de and "Auf 0" or "Reset", function()
