@@ -264,22 +264,22 @@ const HELD = ['altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest']
 /** Läuft im Flug nur in eine Richtung: Min und Max wären bloss Anfang und jetzt, der Verlauf eine Gerade */
 const ONE_WAY = ['usedMah', 'usedPct', 'energy', 'fuelUsed', 'fuelPct', 'fuelMl', 'timeLeft']
 /** Zeiten ohne Ziel, auf das ein Ring oder Balken zulaufen könnte */
-const OPEN_TIMES = ['thermalTime', 'phaseTime']
+const OPEN_TIMES = ['thermalTime', 'phaseTime', 'stopwatch']
 /** Schwankt der Wert? Nur dann sind Kurve und Min/Max/Ø sinnvoll */
 export function varies(value: string): boolean { return ![...COUNTS, ...HELD, ...ONE_WAY].includes(value) }
 /** Lässt sich der Wert als Füllstand zeigen (Ring, Balken)? */
 export function hasScale(value: string): boolean { return ![...COUNTS, ...OPEN_TIMES].includes(value) }
-function measuredViews(value: ValueDef): ViewKind[] { return allViews(value).filter((x) => (x !== 'curve' || varies(value.id)) && ((x !== 'ring' && x !== 'bar') || hasScale(value.id))) }
+function measuredViews(value: ValueDef): ViewKind[] { return allViews(value).filter((x) => (x !== 'curve' || varies(value.id)) && (!['ring', 'bar', 'column'].includes(x) || hasScale(value.id))) }
 function allViews(value: ValueDef): ViewKind[] {
   if (value.states) return ['status']
-  if (value.id === 'cylinderMax') return ['cylinders', 'ring', 'number', 'bar', 'curve']
-  if (BATTERY.includes(value.id)) return ['battery', 'segments', 'bar', 'ring', 'number', 'curve']
-  if (value.id === 'fuelPct') return ['tank', 'bar', 'ring', 'number', 'curve']
-  if (LINK.includes(value.id)) return ['link', 'ring', 'bar', 'number', 'curve']
-  if (CELLS[value.id]) return ['number', 'cells', 'ring', 'bar', 'curve']
-  if (value.time || Object.keys(value.ranges).length === 0) return ['number', 'ring', 'bar']
-  if (value.unit === '%') return ['ring', 'bar', 'number', 'curve']
-  return ['number', 'ring', 'bar', 'curve']
+  if (value.id === 'cylinderMax') return ['cylinders', 'ring', 'number', 'bar', 'column', 'curve']
+  if (BATTERY.includes(value.id)) return ['battery', 'segments', 'bar', 'column', 'ring', 'number', 'curve']
+  if (value.id === 'fuelPct') return ['tank', 'bar', 'column', 'ring', 'number', 'curve']
+  if (LINK.includes(value.id)) return ['link', 'ring', 'bar', 'column', 'number', 'curve']
+  if (CELLS[value.id]) return ['number', 'cells', 'ring', 'bar', 'column', 'curve']
+  if (value.time || Object.keys(value.ranges).length === 0) return ['number', 'ring', 'bar', 'column']
+  if (value.unit === '%') return ['ring', 'bar', 'column', 'number', 'curve']
+  return ['number', 'ring', 'bar', 'column', 'curve']
 }
 
 /** Heli mit Verbrenner: «Drehzahl» ist jene des Motors, der Kopf hat einen eigenen Wert */

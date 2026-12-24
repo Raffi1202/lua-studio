@@ -18,7 +18,7 @@ export type DrawItem =
 export function unitText(v: ValueDef, language: Language): string { return language === 'en' && v.unit === 'U/min' ? 'rpm' : v.unit }
 export function formatValue(v: ValueDef, x: number | null, language: Language): string {
   if (x === null) return NO_VALUE
-  if (v.time) { const s = Math.max(0, Math.round(x)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+  if (v.time) { const y = v.id === 'stopwatch' ? Math.round(x) : Math.max(0, Math.round(x)), s = Math.abs(y); return `${y < 0 ? '-' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
   const s = x.toFixed(v.decimals)
   return language === 'de' ? s.replace('.', ',') : s
 }
@@ -67,23 +67,25 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const two = row > 0 && !multi && stats.length > 1 && i.h - 2 * row >= 40 && textWidth(F, widest, 0) > w - 24, foot = two ? 2 * row : row, h = i.h - foot
   const gone = (id: string) => i.view === 'link' && rowHidden(i.rows, (i.parts ?? LINK_PARTS).map((p) => p.id), id)
   const tint = (y: number | null, r?: AlarmRule) => (y === null ? null : levelColor(y, r, C)), stage = (y: number | null, r?: AlarmRule) => (y === null ? 'ok' : levelOf(y, r))
-  const hit = gone('main') ? null : tint(x, i.rule), drawn = !['number', 'ring', 'bar', 'curve', 'status', 'button', 'list'].includes(i.view), color = x === null ? C.label : hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
+  const hit = gone('main') ? null : tint(x, i.rule), drawn = !['number', 'ring', 'bar', 'column', 'curve', 'status', 'button', 'list'].includes(i.view), color = x === null ? C.label : hit ?? i.color ?? (drawn ? C.ok : C.value), mark = hit ?? C.ok
   // Anzeigen mit mehreren Werten: der Strich am Rand zeigt den schlimmsten
   const inner = ['cells', 'link'].includes(i.view) ? (i.parts ?? []).filter((p) => p.x !== undefined && !gone(p.id) && tint(p.x, p.rule)).sort((a, b) => Number(stage(b.x!, b.rule) === 'alarm') - Number(stage(a.x!, a.rule) === 'alarm'))[0] : undefined
   const edge = inner && (!hit || stage(x, i.rule) !== 'alarm') ? tint(inner.x!, inner.rule)! : mark
   const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), share = (y: number | null) => (y === null ? 0 : Math.min(1, Math.max(0, (y - lo) / (hi - lo)))), part = share(x)
-  const low = h < (i.view === 'bar' ? 64 : 44), name = i.title || tileName(v, i.view)[i.language], label = i.hideTitle ? 0 : fit(F, name, low ? h * 0.25 : Math.min(17, Math.max(11, h * 0.17)))
+  // Senkrechter Balken: rechts neben der Zahl, in schmalen Kacheln in der Mitte mit der Zahl darunter
+  const col = i.view === 'column', tower = col && (w < 130 || w < h * 0.9), cb = !col ? 0 : tower ? Math.min(60, Math.max(12, w * 0.45)) : Math.min(44, Math.max(14, w * 0.16)), side = col && !tower ? cb + 10 : 0
+  const low = !col && h < (i.view === 'bar' ? 64 : 44), name = i.title || tileName(v, i.view)[i.language], label = i.hideTitle ? 0 : fit(F, name, low ? h * 0.25 : Math.min(17, Math.max(11, h * 0.17)))
   const out: DrawItem[] = [{ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile }]
   // Hintergrundbild: abgedunkelt mit der Kachelfarbe, damit Zahl und Titel lesbar bleiben
   if (i.photo) out.push({ t: 'image', x: 0, y: 0, w, h: i.h, data: i.photo.data, whole: !!i.whole })
   if (i.photo && !i.clear) out.push({ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile, opacity: 0.75 })
   const number = formatValue(v, x, i.language), unit = v.time || x === null ? '' : unitText(v, i.language), full = unit ? `${number} ${unit}` : number
   // Schmale Kachel: lieber die Zahl allein gross als mit Einheit zu klein
-  const big = textWidth(F, full, 0) > (w - 34) * (i.view === 'curve' && label ? 0.5 : 1) ? number : full
+  const big = textWidth(F, full, 0) > (tower ? w - 22 : (w - 34 - side) * (i.view === 'curve' && label ? 0.5 : 1)) ? number : full
   const slim = i.view === 'cells' && !!label && textWidth(F, name, 0) > w * 0.62 - 26 // schmal: Wert unter dem Titel
   // Bei der Kurve steht der Wert oben rechts neben dem Titel: der Wert höchstens die Hälfte und nur so viel, dass der Titel lesbar bleibt
-  const head = label || 14, valueSize = fit(F, big, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 40 - (label ? textWidth(F, name, 0) : 0)))), room0 = i.view === 'curve' ? w - 32 - wide(F, big, valueSize) : i.view === 'cells' && !slim ? w * 0.62 - 26 : w - 24
+  const head = label || 14, valueSize = fit(F, big, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 40 - (label ? textWidth(F, name, 0) : 0)))), room0 = i.view === 'curve' ? w - 32 - wide(F, big, valueSize) : i.view === 'cells' && !slim ? w * 0.62 - 26 : w - 24 - side
   const cap = (size: number) => size * 0.711, base = label + (low ? 2 : 6)
   const title = (anchor: 'start' | 'middle'): DrawItem => textItem(F, anchor === 'start' ? 14 : w / 2, base - cap(label) / 2, name, label, C.label, anchor, room0)
 
@@ -118,7 +120,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const bar = i.view === 'bar', plain = i.view === 'number' || bar, bh = !bar ? 0 : low ? Math.max(4, h * 0.14) : Math.max(10, h * 0.2)
   // Sehr niedrig: Titel und Zahl nebeneinander
   const end = h - 4 - (bar ? bh + 3 : 0), line = plain && low && !!label && end - base - 3 < cap(tiny)
-  if (label && !line) out.push(title('start'))
+  if (label && !line) out.push(title(tower ? 'middle' : 'start'))
   if (i.view === 'list') { out.push(...drawFlights(F, C, i, w, h, label ? base : 0, label ? wide(F, name, label) : 0)); return out }
   if (i.view === 'button') {
     // Knopf unter der Zahl, in niedrigen Kacheln rechts daneben. Antippen lässt sich die ganze Kachel.
@@ -168,6 +170,10 @@ export function drawTile(i: DrawInput): DrawItem[] {
   } else if (line) {
     const mid = (3 + end) / 2, size = (end - 3) / 0.711, lv = fit(F, big, size, w * 0.55), nw = wide(F, big, lv)
     out.push(textItem(F, 14, mid, name, label, C.label, 'start', w - 34 - nw), textItem(F, w - 12, mid, big, size, color, 'end', w * 0.55))
+  } else if (tower) {
+    const want = Math.min(36, Math.max(tiny, h * 0.16)), s = cap(fit(F, big, want, w - 22)), top = label ? base + 6 : 10, tall = Math.max(4, h - 16 - s - top)
+    out.push(textItem(F, w / 2, h - 8 - s / 2, big, want, color, 'middle', w - 22), { t: 'rect', x: w / 2 - cb / 2, y: top, w: cb, h: tall, r: 3, fill: C.track })
+    if (part > 0) out.push({ t: 'rect', x: w / 2 - cb / 2, y: top + tall * (1 - part), w: cb, h: tall * part, r: 3, fill: color })
   } else if (low) {
     const tail = /[,gjpqy]/.test(big) ? 0.2 : 0
     // Wenig Höhe: die Zahl nutzt alles zwischen Titel und Balken
@@ -177,8 +183,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
     out.push(textItem(F, w - 12, Math.max(top + cap(s) / 2, end - Math.max(0, s * tail - spare) - cap(s) / 2), big, want, color, 'end', w - 34))
   } else {
     const top = label ? base + 4 : 3, room = h - top - (bar ? bh + 12 : foot ? Math.max(0, 7 - row * 0.37) : 4)
-    out.push(textItem(F, w - 12, top + room / 2, big, Math.min(room * 0.86, 64), color, 'end', w - 34))
+    out.push(textItem(F, w - 12 - side, top + room / 2, big, Math.min(room * 0.86, 64), color, 'end', w - 34 - side))
   }
+  if (side) { const tall = Math.max(4, h - 16); out.push({ t: 'rect', x: w - 12 - cb, y: 8, w: cb, h: tall, r: 3, fill: C.track }); if (part > 0) out.push({ t: 'rect', x: w - 12 - cb, y: 8 + tall * (1 - part), w: cb, h: tall * part, r: 3, fill: color }) }
   if (bar) { const y = h - bh - (low ? 3 : 9), r = low ? 2 : 3; out.push({ t: 'rect', x: 14, y, w: w - 26, h: bh, r, fill: C.track }); if (part > 0) out.push({ t: 'rect', x: 14, y, w: (w - 26) * part, h: bh, r, fill: color }) }
   return out
 }

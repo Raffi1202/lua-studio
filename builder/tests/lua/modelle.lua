@@ -124,6 +124,7 @@ end
 local function befehle(f, ...) local n = 0 debug.sethook(function() n = n + 100 end, "", 100) f(...) debug.sethook() return n end
 -- Volle Ausrüstung: ein Flug, danach hat jede Kachel einmal einen Wert gezeigt
 if fall == "alles" then
+  H.uhren({ "Uhr", 12 })
   local function zellen(phys, z) local q = H.q("Cells", 0x0300, phys, UNIT_VOLT, 0) q.z, q.x = z, 8 return q end
   local band9 = { H.q("RSSI 900", 0xF101, 2, 0, 70), H.q("VFR 900", 0xF010, 2, UNIT_PERCENT, 90) }
   for _, q in ipairs(band9) do function q:band() return 1 end end
@@ -146,7 +147,7 @@ if fall == "alles" then
     n = n + 1 if befehle(wecke, z) > 15000 then viel = viel + 1 end
     if n % 7 == 0 then malen = math.max(malen, befehle(K.zeichne, z)) end
   end
-  w = H.start({ gas = gas, swMotor = sw }) an(sw, false) H.lauf({ w }, 25)
+  w = H.start({ gas = gas, swMotor = sw, uhr = 1 }) an(sw, false) H.lauf({ w }, 25)
   local function sende(_, i) if i % 10 == 0 then H.sende(0x5125, 16, 5) H.sende(0x5122, 16, 1) for a, v in pairs({ [0x500D] = 90000, [0x500C] = 600, [0x5004] = 13, [0x500E] = 760, [0x5010] = 60, [0x5005] = 1200, [0x5006] = 200, [0x5007] = 100, [0x5001] = 200, [0x5002] = 20, [0x500A] = 5000 }) do H.sende(a, 0x1B, v) end end if i % 20 == 0 then imp.x = imp.x + 10 end end
   local h0 = 0 vs.x = 5 H.lauf({ w }, 40, function(t, i) alt.x = h0 + 5 * t sende(t, i) end) h0 = 200 vs.x = -2 an(sw, true) H.lauf({ w }, 10, function(t, i) alt.x = h0 - 2 * t sende(t, i) end) vs.x = 2 H.lauf({ w }, 20, function(t, i) alt.x = 180 + 2 * t sende(t, i) end) an(sw, false) H.lauf({ w }, 30, function(t, i) sende(t, i) end)
   local menue = befehle(H.menue, w)

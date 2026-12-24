@@ -892,6 +892,29 @@ export const VALUES: readonly ValueDef[] = [
   "time": true
  },
  {
+  "id": "stopwatch",
+  "name": {
+   "de": "Stoppuhr",
+   "en": "Stopwatch"
+  },
+  "unit": "s",
+  "decimals": 0,
+  "sample": 272,
+  "models": [
+   "electric",
+   "heli",
+   "jet",
+   "glider",
+   "dlg",
+   "gas"
+  ],
+  "receiver": false,
+  "ranges": {},
+  "limits": {},
+  "legacy": {},
+  "time": true
+ },
+ {
   "id": "flights",
   "name": {
    "de": "Flüge",

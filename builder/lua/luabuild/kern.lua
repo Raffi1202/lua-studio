@@ -213,7 +213,7 @@ local function schluessel(w, t)
       z[n + 1], z[n + 2], z[n + 3] = Z.wert(d.v, d.m.min, w.de), Z.wert(d.v, d.m.max, w.de), Z.wert(d.v, d.m.avg, w.de)
       n = n + 3
     end
-    if (t.view == "ring" or t.view == "bar" or t.view == "tank") and d.x then n = n + 1 z[n] = floor((d.x - d.v.lo) / (d.v.hi - d.v.lo) * 200) end
+    if (t.view == "ring" or t.view == "bar" or t.view == "column" or t.view == "tank") and d.x then n = n + 1 z[n] = floor((d.x - d.v.lo) / (d.v.hi - d.v.lo) * 200) end
     if t.view == "curve" then n = n + 1 z[n] = w.verlaufS or 0 end
     if (t.view == "cells" or t.view == "cylinders") and d.liste then for _, u in ipairs(d.liste) do n = n + 1 z[n] = u and floor(u * 100 + 0.5) or "-" end end
     n = n + 1
@@ -225,7 +225,7 @@ local function schluessel(w, t)
   return table.concat(z, "|")
 end
 local function leistenSchluessel(w, S)
-  local z = { S.name, S.uhr, S.seite, S.phase or "-", S.meldung and S.meldung.t or "", S.meldung and S.meldung.c or "" }
+  local z = { S.rec and "r" or "", S.name, S.uhr, S.seite, S.phase or "-", S.meldung and S.meldung.t or "", S.meldung and S.meldung.c or "" }
   for i = 1, 4 do
     local f = w.L.header[i]
     local d = f and w.D[f.s]
@@ -250,7 +250,7 @@ local function malen(w, now)
   local J = w.job
   if J == nil then
     local seite = L.pages[w.seite]
-    local S = { name = w.modell or "", uhr = w.uhr or "", seite = w.seite, seiten = #L.pages, de = w.de, phase = w.phase, meldung = w.meldung,
+    local S = { name = w.modell or "", uhr = w.uhr or "", seite = w.seite, seiten = #L.pages, de = w.de, phase = w.phase, meldung = w.meldung, rec = w.rec == true,
       x = function(id) return w.D[id] and w.D[id].x end, regel = function(id) return L.rules[id] end }
     local alt = w.bild
     if alt and (alt.seite ~= w.seite or alt.l ~= l or alt.L ~= L or alt.de ~= w.de) then alt = nil end
@@ -459,7 +459,7 @@ end
 function K.neu()
   Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
   local w = { cfg = { teiler = 1 }, dauer = {}, layout = "", rssiAuto = 0, D = {}, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {},
-    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, kennung = kennung, laufStand = function(w) return WERTE.laufStand(w) end, laufWeiter = function(...) WERTE.laufWeiter(...) end, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
+    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, kennung = kennung, laufStand = function(w) return WERTE.laufStand(w) end, timer = function(...) return WERTE.timer(...) end, laufWeiter = function(...) WERTE.laufWeiter(...) end, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
   local function quelle(kat, m)
     if kat == nil or m == nil then return nil end
     local ok, q = pcall(system.getSource, { category = kat, member = m })

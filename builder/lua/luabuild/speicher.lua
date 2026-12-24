@@ -17,10 +17,10 @@ local ANZAHL = { [1] = 20, [2] = 32 }
 -- Ethos nimmt je Widget höchstens 51 Einträge an (gemessen 26.2.0, «Max size reached»). Seit FORMAT 3 stehen darum nur belegte Felder darin; m1 und m2
 -- sagen, welche (ein Bit je Feld, je 27). Mit fmt, m1, m2, lay und ende und der Länge des Layout-Namens bleiben sicher 42; was darüber liegt, findet die Suche wieder.
 local BITS, HOECHSTENS = 27, 42
-M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf" }
+M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf", "swAufz" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
 M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
-  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 }, { "kopfT", 1, 30 } }
+  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 }, { "kopfT", 1, 30 }, { "uhr", 0, 32 } }
 
 local function istQuelle(v)
   local t = type(v)

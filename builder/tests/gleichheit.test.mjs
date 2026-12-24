@@ -95,9 +95,9 @@ function funkeLayout(models, values, equipment = {}) {
   for (const v of values) { const r = K.addPreset(p, p.pages[p.pages.length - 1].id, v); p = r.project ?? r }
   return K.layoutLua(p)
 }
-function listenLayout() {
+function listenLayout(mehr = []) {
   const p = K.addTile({ ...K.newProject('T'), models: ['electric'] }, null, 'flights', 'list').project
-  return K.layoutLua(['usedMah', 'current', 'flightTime'].reduce((q, v) => { const r = K.addPreset(q, q.pages.at(-1).id, v); return r.project ?? r }, p))
+  return K.layoutLua(['usedMah', 'current', 'flightTime', ...mehr].reduce((q, v) => { const r = K.addPreset(q, q.pages.at(-1).id, v); return r.project ?? r }, p))
 }
 const funke = (name, ...mehr) => execFileSync(LUA, [fileURLToPath(new URL(`./lua/${name}.lua`, import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url)), ...mehr], { encoding: 'utf8' }).trim()
 test('Turbinen-Sensoren entstehen von selbst, fehlende Sensoren werden laufend gesucht', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
@@ -110,6 +110,14 @@ for (const [fall, m, ausr] of [['segler', 'glider', {}], ['esegler', 'glider', {
   test(`Ganze Flüge auf der Funke: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('modelle', funkeLayout([m], alleWerte(m), ausr), fall), 'gut') })
 for (const [m, ausr] of [['electric', { batteries: '2' }], ['heli', {}], ['jet', {}], ['glider', { gliderKind: '2' }], ['dlg', {}], ['gas', { gasTank: 1000, cylinders: '5' }]])
   test(`Jede fertige Kachel bekommt auf der Funke einen Wert: ${m}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('modelle', funkeLayout([m], alleWerte(m), ausr), 'alles'), 'gut') })
+for (const [fall, models, values, ausr] of [
+  ['elektro', ['electric'], ['flightTime', 'flights', 'current', 'usedMah', 'packVoltage'], { capacity: 2000, cells: '6' }],
+  ['segler', ['glider'], ['flightTime', 'flights', 'altitude', 'altitudeMax'], {}], ['turbine', ['jet'], ['flightTime', 'flights', 'engineTime', 'turbineState', 'turbineRpm'], {}],
+  ['wurf', ['dlg'], ['flightTime', 'flights', 'launches'], {}], ['uhr', ['electric'], ['stopwatch'], {}],
+]) test(`Aufzeichnung per Schalter und Stoppuhr: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  assert.equal(funke('aufzeichnung', fall === 'elektro' ? listenLayout(['flights', 'packVoltage']) : funkeLayout(models, values, ausr), fall), 'gut')
+  if (fall === 'elektro') assert.equal(funke('aufzeichnung', funkeLayout(models, values, ausr), 'ohneliste'), 'gut')
+})
 test('Ganze Flüge auf der Funke: Segler mit Turbine', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   assert.equal(funke('modelle', funkeLayout(['glider', 'jet'], ['altitude', 'releaseHeight', 'thermalGain', 'altitudeMax', 'engineTime', 'flightTime', 'flights', 'fuelPct', 'turbineState', 'turbineRpm', 'egt']), 'turbosegler'), 'gut')
 })

@@ -8,18 +8,18 @@ import { GRID, barAreas, firstRow, overlaps, readScreen, screenLayout, screenOf 
 import type { AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [4, 2], ring: [4, 4], bar: [5, 2], curve: [6, 3], status: [4, 2], cylinders: [6, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 4],
+  number: [4, 2], ring: [4, 4], bar: [5, 2], column: [3, 3], curve: [6, 3], status: [4, 2], cylinders: [6, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 4],
 }
 /** Ohne Titel reicht weniger Platz */
 const MIN_SIZE_PLAIN: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [3, 1], ring: [3, 3], bar: [4, 2], curve: [6, 2], status: [3, 1], cylinders: [6, 4], battery: [4, 2], segments: [4, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 3],
+  number: [3, 1], ring: [3, 3], bar: [4, 2], column: [3, 3], curve: [6, 2], status: [3, 1], cylinders: [6, 4], battery: [4, 2], segments: [4, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 3],
 }
 export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'>
 /** Die Zeile mit Min/Max/Ø braucht den Platz eines Titels, alle drei zusammen mindestens sechs Felder Breite */
 export function minSize(t: Look, cell = CELL_H): readonly [number, number] {
   const [w, h] = baseSize(t)
   // Kompakt und mit mehreren Leisten sind die Felder niedriger: dann braucht dieselbe Anzeige mehr Felder
-  const need = ['bar', 'battery', 'segments', 'cells', 'tank', 'link', 'cylinders', 'button', 'list'].includes(t.view) || (t.view === 'status' && t.hideTitle) ? 0.9 : footStats(t).length ? 0.75 : 0.68
+  const need = ['bar', 'column', 'battery', 'segments', 'cells', 'tank', 'link', 'cylinders', 'button', 'list'].includes(t.view) || (t.view === 'status' && t.hideTitle) ? 0.9 : footStats(t).length ? 0.75 : 0.68
   return [w, Math.min(GRID.rows, Math.max(h, Math.ceil((h * CELL_H * need) / cell)))]
 }
 const CELL_H = 33
@@ -33,11 +33,11 @@ export function tooSmall(project: Project, page: Page): readonly Tile[] { const 
 function baseSize(t: Look): readonly [number, number] {
   const n = footStats(t).length, [w, h] = (t.hideTitle && !n ? MIN_SIZE_PLAIN : MIN_SIZE)[t.view]
   // Balken mit Titel und Fusszeile: drei Zeilen, sonst bleibt für die Zahl nichts übrig
-  return [n > 2 ? Math.max(6, w) : w, ['bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : h]
+  return [n > 2 ? Math.max(6, w) : w, t.view === 'column' && n && !t.hideTitle ? 4 : ['bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : h]
 }
-const VIEWS: readonly ViewKind[] = ['number', 'ring', 'bar', 'curve', 'status', 'cylinders', 'battery', 'segments', 'cells', 'tank', 'link', 'button', 'list']
+const VIEWS: readonly ViewKind[] = ['number', 'ring', 'bar', 'column', 'curve', 'status', 'cylinders', 'battery', 'segments', 'cells', 'tank', 'link', 'button', 'list']
 export const START_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [6, 3], ring: [6, 6], bar: [6, 3], curve: [12, 6], status: [6, 3], cylinders: [12, 6], battery: [6, 3], segments: [6, 3], cells: [12, 6], tank: [6, 6], link: [12, 4], photo: [6, 6], button: [6, 3], list: [24, 12],
+  number: [6, 3], ring: [6, 6], bar: [6, 3], column: [6, 6], curve: [12, 6], status: [6, 3], cylinders: [12, 6], battery: [6, 3], segments: [6, 3], cells: [12, 6], tank: [6, 6], link: [12, 4], photo: [6, 6], button: [6, 3], list: [24, 12],
 }
 
 let counter = 0

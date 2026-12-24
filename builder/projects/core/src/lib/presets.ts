@@ -28,7 +28,7 @@ const P: Readonly<Record<string, readonly [Topic, ViewKind, Stat?]>> = {
   linkQuality: ['link', 'link'], signalPct: ['link', 'ring', 'min'], vfr24: ['link', 'ring', 'min'], vfr900: ['link', 'ring', 'min'], rxVfr: ['link', 'ring', 'min'], rx1SignalPct: ['link', 'ring', 'min'], rx2SignalPct: ['link', 'ring', 'min'],
   signalDb: ['link', 'number', 'min'], signal2Db: ['link', 'number', 'min'], rssi24: ['link', 'number', 'min'], rssi900: ['link', 'number', 'min'], activeReceiver: ['link', 'status'],
   radioVoltage: ['supply', 'battery'], rxBatteryPct: ['supply', 'battery'], rxBattery: ['supply', 'number', 'min'], rxBattery2: ['supply', 'number', 'min'], bec: ['supply', 'number', 'min'], ecuBattery: ['supply', 'number', 'min'], ecuCurrent: ['supply', 'number', 'max'], channelCurrentMax: ['supply', 'number'],
-  flightTime: ['time', 'number'], engineTime: ['time', 'number'], workingTime: ['time', 'number'], thermalTime: ['time', 'number'], phaseTime: ['time', 'number'], flights: ['time', 'number'], launches: ['time', 'number'], turbineRuns: ['time', 'number'],
+  flightTime: ['time', 'number'], stopwatch: ['time', 'number'], engineTime: ['time', 'number'], workingTime: ['time', 'number'], thermalTime: ['time', 'number'], phaseTime: ['time', 'number'], flights: ['time', 'number'], launches: ['time', 'number'], turbineRuns: ['time', 'number'],
   motorState: ['state', 'status'], turbineState: ['state', 'status'], engineState: ['state', 'status'], ignition: ['state', 'status'], governor: ['state', 'status'], armed: ['state', 'status'], gliderState: ['state', 'status'], flightPhase: ['state', 'status'], pidProfile: ['state', 'number'], rateProfile: ['state', 'number'],
 }
 const ORDER = Object.keys(P)

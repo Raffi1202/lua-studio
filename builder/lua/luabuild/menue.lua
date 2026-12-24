@@ -56,6 +56,21 @@ return function(w, F, liste, a)
     frage(t("Auf 0 setzen?", "Set to 0?"), t("Verbrauch, Flugzeit und Min/Max beginnen neu.", "Used capacity, flight time and min/max start over."), t("Auf 0", "To 0"), a.auf0)
   end })
 
+  -- Aufzeichnung per Schalter: nur, wo das Layout etwas davon zeigt. Der Wurfgleiter hat eigene Schalter für Start und Landung.
+  local D0, zeit = w.D or {}, w.fl ~= nil
+  for _, s in ipairs(w.L and w.L.pages or {}) do for _, x in ipairs(s.tiles) do if x.stats then zeit = true end end end
+  if w.L and not w.L.equipment.dlg and (zeit or D0.flightTime or D0.flights) then
+    form.addSourceField(form.addLine(t("Aufzeichnung bei", "Record at")), nil, function() return c.swAufz end, function(v) c.swAufz = F.istQuelle(v) and v or nil a.fertig() end)
+  end
+  if D0.stopwatch then
+    local l = { { t("keine", "none"), 0 } }
+    for i = 1, 32 do
+      local n = w.timer(i, "name")
+      if n then l[#l + 1] = { type(n) == "string" and n ~= "" and n or "Timer " .. i, i } end
+    end
+    form.addChoiceField(form.addLine(t("Stoppuhr", "Stopwatch")), nil, l, function() return c.uhr or 0 end, function(v) c.uhr = v a.fertig() end)
+  end
+
   local p = form.addExpansionPanel(t("Sensoren", "Sensors"))
   pcall(p.open, p, false)
   local tp = w.tu and form.addExpansionPanel(t("Turbine", "Turbine"))

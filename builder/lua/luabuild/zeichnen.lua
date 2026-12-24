@@ -152,7 +152,9 @@ local function einheit(v, de) if not de and v.ue then return v.ue end return v.u
 local function wert(v, x, de)
   if x == nil then return KEIN end
   if v.t then
-    local s = max(0, floor(x + 0.5))
+    local s = floor(x + 0.5)
+    if v.neg and s < 0 then return fmt("-%d:%02d", -s // 60, -s % 60) end   -- Timer von Ethos nach dem Ablauf
+    s = max(0, s)
     return fmt("%d:%02d", s // 60, s % 60)
   end
   return komma(gerundet(x - (v.ab or 0), v.d or 0), de)   -- ab: dBm-Sensoren rechnen intern um 120 höher
@@ -225,6 +227,8 @@ local function kopfMalen(P, F, C, H, p, x, w, lb, ls, bw, rechts)
 end
 local function kopf(P, F, L, l, S)
   local C, H, W = L.colors, l.kopf, l.w
+  -- Aufzeichnung per Schalter läuft: roter Punkt im Rand links
+  if S.rec then local d = floor(min(14, H * 0.32) * 0.6) P.rect(2, H / 2 - d / 2, d, d, d / 2, C.alarm) end
   local rand, gap, bw = min(14, H * 0.32), H * 0.4, H * 1.9
   local raum = W - 2 * rand
   local lb = stufe(F, "0", H * 0.45)
@@ -480,7 +484,7 @@ end
 -- ===== Kachel =====
 local STAT = { min = "Min", max = "Max", avg = "Ø" }
 local NICHTS = {}
-local EIGEN = { number = true, ring = true, bar = true, curve = true, status = true, button = true, list = true }
+local EIGEN = { number = true, ring = true, bar = true, column = true, curve = true, status = true, button = true, list = true }
 local KNOPF1 = { mah = { "mAh auf 0", "Reset mAh" }, tank = { "Tank voll", "Tank full" }, starts = { "Starts auf 0", "Reset launches" }, time = { "Arbeitszeit", "Working time" } }   -- ohne Zahl
 local KNOPF = { mah = { "Auf 0", "Reset" }, tank = { "Tank voll", "Tank full" }, starts = { "Auf 0", "Reset" }, time = { "Start / Stopp", "Start / stop" } }
 -- Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst (d.fluege), ab d.oben + 1
@@ -681,18 +685,23 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   end
   if innen and (not treffer or lage(x, d.regel) ~= 2) then rand = innen end
   local teil = anteil(v, x)
-  local niedrig = h < (art == "bar" and 64 or 44)
+  -- Senkrechter Balken: rechts neben der Zahl, in schmalen Kacheln in der Mitte mit der Zahl darunter
+  local saeule = art == "column"
+  local turm = saeule and (w < 130 or w < h * 0.9)
+  local cb = not saeule and 0 or turm and min(60, max(12, w * 0.45)) or min(44, max(14, w * 0.16))
+  local seite = saeule and not turm and cb + 10 or 0
+  local niedrig = not saeule and h < (art == "bar" and 64 or 44)
   local name = t.title or (de and t.de or t.en)
   local titel = t.noTitle and 0 or fit(F, name, niedrig and h * 0.25 or min(17, max(11, h * 0.17)))
   P.rect(0, 0, w, hh, 6, C.tile)
   if t.img then P.bild(0, 0, w, hh, t.img) end
   local zahl, einh = wert(v, x, de), (v.t or x == nil) and "" or einheit(v, de)
   local voll = einh ~= "" and zahl .. " " .. einh or zahl
-  local gross = F.b(voll, 1) > (w - 34) * ((art == "curve" and titel > 0) and 0.5 or 1) and zahl or voll
+  local gross = F.b(voll, 1) > (turm and w - 22 or (w - 34 - seite) * ((art == "curve" and titel > 0) and 0.5 or 1)) and zahl or voll
   local schmal = art == "cells" and titel > 0 and F.b(name, 1) > w * 0.62 - 26
   local kopfH = titel > 0 and titel or 14
   local wertS = art == "curve" and fit(F, gross, kopfH * 1.15, min((w - 34) / 2, max((w - 34) * 0.35, w - 40 - (titel > 0 and F.b(name, 1) or 0)))) or 0
-  local raum0 = art == "curve" and w - 32 - wide(F, gross, wertS) or (art == "cells" and not schmal) and w * 0.62 - 26 or w - 24
+  local raum0 = art == "curve" and w - 32 - wide(F, gross, wertS) or (art == "cells" and not schmal) and w * 0.62 - 26 or w - 24 - seite
   local grund = titel + (niedrig and 2 or 6)
   local function titelMalen(mitte) text(P, F, mitte and w / 2 or 14, grund - titel * CAP / 2, name, titel, C.label, mitte and 1 or 0, raum0) end
 
@@ -741,7 +750,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   local bh = not balken and 0 or niedrig and max(4, h * 0.14) or max(10, h * 0.2)
   local ende = h - 4 - (balken and bh + 3 or 0)
   local neben = (art == "number" or balken) and niedrig and titel > 0 and ende - grund - 3 < winzig * CAP
-  if titel > 0 and not neben then titelMalen(false) end
+  if titel > 0 and not neben then titelMalen(turm) end
 
   if art == "list" then return fluege(P, F, L, t, d, w, h, titel > 0 and grund or 0, titel > 0 and wide(F, name, titel) or 0, de) end
   if art == "button" and aus.value then            -- nur der Knopf: er füllt die Kachel
@@ -828,6 +837,14 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     local nw = wide(F, gross, fit(F, gross, size, w * 0.55))
     text(P, F, 14, mitte, name, titel, C.label, 0, w - 34 - nw)
     text(P, F, w - 12, mitte, gross, size, farbe, 2, w * 0.55)
+  elseif turm then
+    local will = min(36, max(winzig, h * 0.16))
+    local s = fit(F, gross, will, w - 22) * CAP
+    local oben = titel > 0 and grund + 6 or 10
+    local hoch = max(4, h - 16 - s - oben)
+    text(P, F, w / 2, h - 8 - s / 2, gross, will, farbe, 1, w - 22)
+    P.rect(w / 2 - cb / 2, oben, cb, hoch, 3, C.track)
+    if teil > 0 then P.rect(w / 2 - cb / 2, oben + hoch * (1 - teil), cb, hoch * teil, 3, farbe) end
   elseif niedrig then
     local tief = gross:find("[,gjpqy]") and 0.2 or 0
     local oben, spiel = titel > 0 and grund + 3 or 3, balken and 2 or fuss > 0 and reihe * 0.37 - 3 or 3.5
@@ -837,7 +854,12 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   else
     local oben = titel > 0 and grund + 4 or 3
     local raum = h - oben - (balken and bh + 12 or fuss > 0 and max(0, 7 - reihe * 0.37) or 4)
-    text(P, F, w - 12, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, 2, w - 34)
+    text(P, F, w - 12 - seite, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, 2, w - 34 - seite)
+  end
+  if seite > 0 then
+    local hoch = max(4, h - 16)
+    P.rect(w - 12 - cb, 8, cb, hoch, 3, C.track)
+    if teil > 0 then P.rect(w - 12 - cb, 8 + hoch * (1 - teil), cb, hoch * teil, 3, farbe) end
   end
   if balken then
     local y, r = h - bh - (niedrig and 3 or 9), niedrig and 2 or 3

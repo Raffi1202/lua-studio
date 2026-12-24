@@ -3,7 +3,7 @@ export interface LocalText { readonly de: string; readonly en: string }
 export type Language = 'de' | 'en'
 
 export type ModelType = 'electric' | 'heli' | 'jet' | 'glider' | 'dlg' | 'gas' | 'free'
-export type ViewKind = 'number' | 'ring' | 'bar' | 'curve' | 'status' | 'cylinders' | 'battery' | 'segments' | 'cells' | 'tank' | 'link' | 'photo' | 'button' | 'list'
+export type ViewKind = 'number' | 'ring' | 'bar' | 'column' | 'curve' | 'status' | 'cylinders' | 'battery' | 'segments' | 'cells' | 'tank' | 'link' | 'photo' | 'button' | 'list'
 
 export interface ValueState { readonly value: number; readonly name: LocalText; readonly color: string }
 export interface ValueLimits { readonly below: boolean; readonly warn: number | null; readonly alarm: number | null; readonly vibration: boolean }

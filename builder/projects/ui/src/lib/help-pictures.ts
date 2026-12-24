@@ -65,4 +65,4 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
 }
 
 /** Kapitel «Darstellungen»: ein Wert, an dem die Darstellung zu sehen ist */
-export const VIEW_SAMPLES: Readonly<Record<string, string>> = { number: 'current', ring: 'cellVoltage', bar: 'usedMah', curve: 'altitude', status: 'turbineState', battery: 'batteryPct', segments: 'batteryPct', cells: 'packVoltage', cylinders: 'cylinderMax', tank: 'fuelPct', link: 'signalPct', button: 'usedMah' }
+export const VIEW_SAMPLES: Readonly<Record<string, string>> = { number: 'current', ring: 'cellVoltage', bar: 'usedMah', column: 'usedMah', curve: 'altitude', status: 'turbineState', battery: 'batteryPct', segments: 'batteryPct', cells: 'packVoltage', cylinders: 'cylinderMax', tank: 'fuelPct', link: 'signalPct', button: 'usedMah' }

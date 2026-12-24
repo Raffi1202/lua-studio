@@ -40,7 +40,7 @@ return function(ordner)
   end
   H.tele, H.phase = H.q("Tele", nil, nil, nil, 1, 4), H.q("Phase", nil, nil, nil, 0, 6)
   local DIY = { "name", "appId", "physId", "module", "unit", "protocolUnit", "decimals", "protocolDecimals", "minimum", "maximum", "rawValue" }
-  model = { path = function() return H.modell .. ".bin" end, name = function() return H.modell end, dirty = leer, createSensor = function()
+  model = { path = function() return H.modell .. ".bin" end, name = function() return H.modell end, dirty = leer, getTimer = function(i) return H.timer and H.timer[i + 1] end, createSensor = function()
     local s, r = {}, {}
     for _, f in ipairs(DIY) do s[f] = function(_, v) if v ~= nil then r[f] = v end return r[f] end end
     s.value, s.category, s.state, s.subId = function() return r.rawValue or 0 end, function() return 3 end, function() return true end, leer
@@ -88,6 +88,8 @@ return function(ordner)
     if eingerichtet then w.autoOffen, w.turbDa = false, true end
     return w
   end
+  -- Timer von Ethos: Name und Sekunden
+  function H.uhren(...) H.timer = {} for i, x in ipairs({ ... }) do H.timer[i] = { x = x[2], name = function() return x[1] end, value = function(s) return s.x end } end end
   function H.aus() H.K = nil collectgarbage() collectgarbage() H.t = 5 end
   function H.lauf(ws, s, je)
     for i = 1, math.floor(s / 0.05 + 0.5) do
