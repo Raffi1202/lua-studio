@@ -11,6 +11,9 @@ function oeffnen() {
   fenster = new BrowserWindow({ width: 1360, height: 880, minWidth: 760, minHeight: 560, title: 'Lua Builder', backgroundColor: '#f4f7fa', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.cjs') } })
   fenster.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' } })
   fenster.webContents.on('will-navigate', (e) => e.preventDefault())
+  // Kamera, Mikrofon, Mitteilungen usw. braucht das Programm nicht
+  fenster.webContents.session.setPermissionRequestHandler((_, __, antwort) => antwort(false))
+  fenster.webContents.session.setPermissionCheckHandler(() => false)
   // Solange auf die Funke geschrieben wird, bleibt das Fenster offen und schliesst danach von selbst
   fenster.on('close', (e) => { if (funke.beschaeftigt()) { e.preventDefault(); void funke.fertig().then(() => { if (fenster && !fenster.isDestroyed()) fenster.close() }) } })
   fenster.loadFile(path.join(__dirname, '../dist/app/browser/index.html'))

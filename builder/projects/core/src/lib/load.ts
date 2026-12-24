@@ -4,7 +4,7 @@ import type { Page, Project, ViewKind, Screen } from './types'
 /** Ethos bricht ein Lua nach so vielen Befehlen je Zeichenaufruf ab. */
 export const INSTRUCTION_LIMIT = 20000
 /** Gemessen am Lua der Funke (lua/luabuild, Zeichnen mit paint): Befehle je Bild, höchster Wert aus allen Bildschirmen und vollen Seiten */
-export const COST: Readonly<Record<'page' | ViewKind, number>> = { page: 645, number: 165, status: 145, bar: 310, column: 310, ring: 325, curve: 1050, cylinders: 1720, battery: 340, segments: 375, cells: 650, tank: 415, link: 485, photo: 20, button: 225, list: 500 }
+export const COST: Readonly<Record<'page' | ViewKind, number>> = { page: 645, number: 165, status: 175, bar: 310, column: 310, ring: 325, curve: 1050, cylinders: 1720, battery: 340, segments: 375, cells: 650, tank: 415, link: 620, photo: 20, button: 225, list: 500 }
 /** Grosse Flugliste mit dem gewählten Flug daneben */
 const LIST_WIDE = 1600
 const TITLE_COST = 12, BAR_COST = 85

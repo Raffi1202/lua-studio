@@ -59,7 +59,7 @@ function M.fuehre(m, r, x, now)
   elseif ziel < m.s then
     m.auf, m.k = nil, nil
     m.ab, m.h = m.ab or now, max(m.h or ziel, ziel)
-    if now - m.ab >= AUS_S then m.s, m.ab, m.h = m.h, nil, nil end
+    if now - m.ab >= AUS_S then m.s, m.ab, m.h = m.h, ziel < m.h and now or nil, ziel < m.h and ziel or nil end   -- noch weiter unten: gleich weiter, ohne Ansage
   else m.auf, m.ab, m.k, m.h = nil, nil, nil, nil end
   return false
 end
@@ -169,16 +169,21 @@ function M.alle(w, now, zeichnen)
     if m == nil then m = { id = id, s = 0 } w.meld[id] = m end
     local x = d.alarm
     if x == nil then x = d.x elseif x == false then x = nil end
-    if M.fuehre(m, r, x, now) then m.neu = true end
+    if M.fuehre(m, r, x, now) then m.neu, m.tNeu = true, now end
     if m.s > 0 then
       local schwer = m.s > #r.warns
       local rang = schwer and 100 or m.s
       if rang > hoechst then hoechst, gleiche = rang, {} end
       if rang == hoechst then gleiche[#gleiche + 1] = m end
       local faellig = m.ab == nil and m.fehlt == nil and (m.neu or (schwer and now - (m.tAns or -100) >= WIEDER_S))
-      if faellig and (wahl == nil or rang > wahl.rang or (rang == wahl.rang and (m.tAns or -1) < (wahl.tAns or -1))) then
-        m.rang = rang
-        wahl = m
+      if faellig then
+        -- Reihenfolge der Ansagen: neuer Alarm, dann eine Warnung, die schon lange wartet, dann Wiederholungen. Sonst kämen Warnungen neben vier Alarmen nie dran.
+        local r2 = rang
+        if m.neu and schwer then r2 = 300 elseif m.neu and now - (m.tNeu or now) >= WIEDER_S then r2 = 200 end
+        if wahl == nil or r2 > wahl.rang or (r2 == wahl.rang and (m.tAns or -1) < (wahl.tAns or -1)) then
+          m.rang = r2
+          wahl = m
+        end
       end
     else m.neu = false end
   end

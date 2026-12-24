@@ -2,9 +2,10 @@ import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templa
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
-import { PHOTO_VALUE, readPhotos, tidyPhotos } from './photo'
+import { PHOTO_LIMIT, PHOTO_VALUE, readPhotos, tidyPhotos } from './photo'
 import { closeRows, readPhases, replaceTiles } from './phase-bar'
 import { GRID, barAreas, firstRow, overlaps, readScreen, screenLayout, screenOf } from './screen'
+import { cutText } from './text'
 import type { AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
@@ -60,10 +61,10 @@ export function fits(area: Area, look: Look, cell = CELL_H, first = 0, kept = fa
 /** Frei von anderen Kacheln und, mit `screen`, von den Leisten */
 export function isFree(page: Page, area: Area, except?: string, screen?: Screen): boolean { return page.tiles.every((t) => t.id === except || !overlaps(t, area)) && !(screen && barAreas(screen).some((b) => overlaps(b, area))) }
 
-const startSize = (view: ViewKind, cell: number): readonly [number, number] => [START_SIZE[view][0], Math.max(START_SIZE[view][1], minSize({ view }, cell)[1])]
+const startSize = (look: Look, cell: number): readonly [number, number] => [START_SIZE[look.view][0], Math.max(START_SIZE[look.view][1], minSize(look, cell)[1])]
 /** Erster freier Platz in Leserichtung; passt die Startgrösse nicht mehr, wird die Mindestgrösse versucht */
 export function findFree(page: Page, view: ViewKind, cell = CELL_H, size?: { readonly w: number; readonly h: number } | null, screen?: Screen): Area | null {
-  for (const [w, h] of size ? [[size.w, size.h]] : [startSize(view, cell), minSize({ view }, cell)]) {
+  for (const [w, h] of size ? [[size.w, size.h]] : [startSize({ view }, cell), minSize({ view }, cell)]) {
     for (let y = screen ? firstRow(screen) : 0; y + h <= GRID.rows; y++) for (let x = 0; x + w <= GRID.columns; x++) {
       const a = { x, y, w, h }
       if (isFree(page, a, undefined, screen)) return a
@@ -78,8 +79,8 @@ export interface AddResult { readonly project: Project; readonly pageId: string;
 /** Kachel auf den nächsten freien Platz setzen. Ist die Seite voll, kommt sie auf eine neue Seite direkt danach. */
 export function addTile(project: Project, pageId: string, value: string, view: ViewKind, photo?: string): AddResult {
   const page = project.pages.find((s) => s.id === pageId) ?? project.pages[0]
-  const free = findFree(page, view, cellOf(project), null, screenOf(project))
-  return withTile(project, page.id, { value, view, ...(photo ? { photo } : {}), w: startSize(view, cellOf(project))[0], h: startSize(view, cellOf(project))[1] }, free)
+  const cell = cellOf(project), [w, h] = startSize({ value, view }, cell), [mw, mh] = minSize({ value, view }, cell), at = (w: number, h: number) => findFree(page, view, cell, { w, h }, screenOf(project))
+  return withTile(project, page.id, { value, view, ...(photo ? { photo } : {}), w, h }, at(w, h) ?? at(mw, mh))
 }
 /** Kachel an die freie Stelle setzen; ohne Platz auf eine neue Seite direkt nach dieser. Passt sie auch dort nicht, bleibt alles gleich und tileId ist leer. */
 export function withTile(project: Project, pageId: string, look: Omit<Tile, 'id' | 'x' | 'y'>, free: Area | null): AddResult {
@@ -119,7 +120,7 @@ export function setClear(project: Project, pageId: string, tileId: string, clear
 export function setMark(project: Project, pageId: string, tileId: string, show: boolean): Project { return decorate(project, pageId, tileId, { hideMark: !show }) }
 export function setMarks(project: Project, show: boolean): Project { const { hideMarks: _, ...rest } = project; return show ? rest : { ...rest, hideMarks: true } }
 export const TITLE_MAX = 24
-export function setTitleText(project: Project, pageId: string, tileId: string, title: string): Project { return decorate(project, pageId, tileId, { title: title.trim() ? title.slice(0, TITLE_MAX) : undefined }) }
+export function setTitleText(project: Project, pageId: string, tileId: string, title: string): Project { return decorate(project, pageId, tileId, { title: title.trim() ? cutText(title, TITLE_MAX) : undefined }) }
 /** Angaben ohne Einfluss auf die Grösse. Leere Angaben verschwinden, damit «aus und wieder ein» denselben Stand ergibt. */
 function decorate(project: Project, pageId: string, tileId: string, change: Partial<Pick<Tile, 'photo' | 'whole' | 'clear' | 'title' | 'hideMark'>> & { readonly color?: string | null }): Project {
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => {
@@ -158,7 +159,7 @@ const PARTS: readonly TilePart[] = ['total', 'values', 'diff', 'names', 'amount'
 function readRows(data: unknown): Tile['rows'] {
   const rows = Object.entries(data && typeof data === 'object' ? (data as Record<string, RowLook | null>) : {}).flatMap(([id, r]): [string, RowLook][] => {
     if (!r || typeof r !== 'object' || (id !== 'main' && !valueDef(id))) return []
-    const look: RowLook = { ...(r.hide === true ? { hide: true } : {}), ...(typeof r.name === 'string' && r.name.trim() ? { name: r.name.slice(0, ROW_NAME) } : {}), ...(typeof r.color === 'string' && /^#[0-9a-f]{6}$/.test(r.color) ? { color: r.color } : {}), ...(['none', 'rssi', ...STATS].includes(r.side!) ? { side: r.side } : {}) }
+    const look: RowLook = { ...(r.hide === true ? { hide: true } : {}), ...(typeof r.name === 'string' && r.name.trim() ? { name: cutText(r.name, ROW_NAME) } : {}), ...(typeof r.color === 'string' && /^#[0-9a-f]{6}$/.test(r.color) ? { color: r.color } : {}), ...(['none', 'rssi', ...STATS].includes(r.side!) ? { side: r.side } : {}) }
     return Object.keys(look).length ? [[id, look]] : []
   })
   return rows.length ? Object.fromEntries(rows) : undefined
@@ -209,7 +210,7 @@ export function removePage(project: Project, pageId: string): Project {
 
 export function toggleModel(project: Project, model: ModelType): Project {
   const on = project.models.includes(model)
-  if (model === 'free') return { ...project, models: on ? [] : ['free'] }
+  if (model === 'free') return withDrive({ ...project, models: on ? [] : ['free'] })
   const models = on ? project.models.filter((m) => m !== model) : [...project.models.filter((m) => m !== 'free'), model]
   return withDrive({ ...project, models })
 }
@@ -291,23 +292,32 @@ export function restoreState(project: Project, saveId: string, at: number): Proj
 }
 /** Längster Projektname */
 export const NAME_MAX = 40
+/** Mehr Seiten nimmt eine fremde Datei nicht mit */
+const PAGES_MAX = 1000
 /** Kopie als eigenes Projekt, auf der Funke also ein eigenes Layout. Zwischenstände bleiben beim Original. */
 export function copyProject(project: Project, name: string, taken: readonly string[] = []): Project {
-  const { saves: _, synced: __, ...rest } = project, cut = (end: string) => name.slice(0, NAME_MAX - end.length).trimEnd() + end
+  const { saves: _, synced: __, ...rest } = project, cut = (end: string) => cutText(name, NAME_MAX - end.length).trimEnd() + end
   let free = cut(''); for (let i = 2; taken.includes(free); i++) free = cut(` ${i}`)
   return tidyPhotos({ ...rest, id: newId('p'), name: free })
+}
+/** Zusammen haben beide Stände vielleicht mehr Bilder, als die Ablage fasst: dann gehen die ältesten Zwischenstände, nie der neueste */
+function shed(p: Project): Project {
+  let q = p; const over = (x: Project) => (x.photos ?? []).reduce((n, f) => n + f.data.length, 0) > PHOTO_LIMIT.all
+  if (over(q)) q = tidyPhotos(q)
+  while (over(q) && (q.saves?.length ?? 0) > 1) q = tidyPhotos({ ...q, saves: q.saves!.slice(0, -1) })
+  return q
 }
 const allPhotos = (a: Project, b: Project) => { const l = [...(a.photos ?? []), ...(b.photos ?? []).filter((x) => !a.photos?.some((y) => y.id === x.id))]; return l.length ? { photos: l } : {} }
 /** Stand von der Funke übernehmen. Der Stand vom PC bleibt als Zwischenstand, samt allen Bildern. */
 export function replaceProject(old: Project, next: Project, at: number): Project {
   const { saves: _, ...rest } = next
-  return { ...rest, id: old.id, saves: saveState(old, at).saves!, ...allPhotos(next, old) }
+  return shed({ ...rest, id: old.id, saves: saveState(old, at).saves!, ...allPhotos(next, old) })
 }
 /** Fremden Stand desselben Projekts als Zwischenstand aufheben, bevor er auf der Funke überschrieben wird */
 export function keepOther(project: Project, other: Project, at: number): Project {
   const state = { ...stateOf(other), id: project.id }
   if (project.saves?.some((s) => same(s.state, state))) return project
-  return { ...project, saves: [{ id: newId('z'), at, state }, ...(project.saves ?? [])].slice(0, MAX_SAVES), ...allPhotos(project, other) }
+  return shed({ ...project, saves: [{ id: newId('z'), at, state }, ...(project.saves ?? [])].slice(0, MAX_SAVES), ...allPhotos(project, other) })
 }
 export function removeSave(project: Project, saveId: string): Project { return { ...project, saves: (project.saves ?? []).filter((s) => s.id !== saveId) } }
 
@@ -318,11 +328,14 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   let dropped = 0
   const raw = o.pages.flatMap((s) => (Array.isArray(s?.tiles) ? s.tiles : [])).filter((t) => t && [t.x, t.y, t.w, t.h].every(Number.isInteger))
   const photos = readPhotos(o.photos), screen = readScreen(o.screen, raw), first = firstRow(screen ?? screenOf(null))
-  const pages: Page[] = []
+  const pages: Page[] = [], ids = new Set<string>()
+  // Doppelte Kennungen gibt es nur in fremden Dateien: die zweite Kachel oder Seite bekommt eine neue
+  const own = (id: string, prefix: string) => { const x = ids.has(id) ? newId(prefix) : id; ids.add(x); return x }
   for (const s of o.pages) {
-    if (!s || typeof s.id !== 'string' || !Array.isArray(s.tiles)) { dropped++; continue }
-    let page: Page = { id: s.id, name: typeof s.name === 'string' ? s.name : '', tiles: [] }
+    if (!s || typeof s.id !== 'string' || !Array.isArray(s.tiles) || pages.length >= PAGES_MAX) { dropped++; continue }
+    let page: Page = { id: own(s.id, 's'), name: typeof s.name === 'string' ? cutText(s.name, NAME_MAX) : '', tiles: [] }
     for (let t of s.tiles) {
+      if (t && typeof t.id === 'string') t = { ...t, id: own(t.id, 'k') }
       if (t && t.view === 'photo') {
         if (typeof t.id !== 'string' || !fits(t, { view: 'photo' }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
         const known = photos.some((x) => x.id === t.photo)
@@ -337,13 +350,13 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       // Darstellung, die es für diesen Wert nicht mehr gibt: die Kachel bleibt, mit der ersten passenden
       if (v && VIEWS.includes(t.view) && !viewsFor(v).includes(t.view)) t = { ...t, view: viewsFor(v).find((view) => fits(t, { view, hideTitle: t.hideTitle === true, stats: [] }, CELL_H, first, true)) ?? 'number' }
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first, true) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
-      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: t.title.slice(0, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(off.length ? { off } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}), ...(v.id === 'flights' && readCols(t.cols) ? { cols: readCols(t.cols)! } : {}) }] }
+      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: cutText(t.title, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(off.length ? { off } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}), ...(v.id === 'flights' && readCols(t.cols) ? { cols: readCols(t.cols)! } : {}) }] }
     }
     pages.push(page)
   }
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
   const known: readonly string[] = ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas', 'free']
-  const alarms = (Array.isArray(o.alarms) ? o.alarms : []).filter((a) => a && valueDef(a.value)).map(readRule)
+  const alarms = (Array.isArray(o.alarms) ? o.alarms : []).filter((a, i, l) => a && valueDef(a.value) && l.findIndex((b) => b?.value === a.value) === i).map(readRule)
   const equipment = Object.fromEntries(Object.entries(o.equipment && typeof o.equipment === 'object' ? o.equipment : {}).filter(([, x]) => typeof x === 'string' || num(x) !== null))
   // Bis 23.12.2026 gab es nur eine Empfangsfrage «link»
   const { link, ...answers } = equipment
@@ -352,12 +365,12 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   const colors = readColors(o.colors), phases = readPhases(o.phases), header = readHeader(o.header)
   if (header) dropped += (o.header as readonly unknown[]).slice(0, header.length).filter((f, i) => f && !header[i]).length
   const saves: ProjectSave[] = []
-  for (const s of Array.isArray(o.saves) ? o.saves : []) {
+  for (const s of Array.isArray(o.saves) ? o.saves.slice(0, MAX_SAVES) : []) {
     const r = s && typeof s.id === 'string' && num(s.at) !== null ? readProject({ ...s.state, photos, saves: undefined }) : null
-    if (r) { saves.push({ id: s.id, at: s.at, state: { ...stateOf(r.project), id: o.id } }); dropped += r.dropped } else dropped++
+    if (r) { saves.push({ id: own(s.id, 'z'), at: s.at, state: { ...stateOf(r.project), id: o.id } }); dropped += r.dropped } else dropped++
   }
   return {
-    project: withDrive({ schema: 1, id: o.id, name: o.name, models: (Array.isArray(o.models) ? o.models : []).filter((m) => known.includes(m)), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(phases ? { phases } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(typeof o.synced === 'string' && /^[0-9a-z.]{1,60}$/.test(o.synced) ? { synced: o.synced } : {}), ...(saves.length ? { saves } : {}) }),
+    project: withDrive({ schema: 1, id: o.id, name: cutText(o.name, NAME_MAX), models: (Array.isArray(o.models) ? o.models : []).filter((m, i, l) => known.includes(m) && l.indexOf(m) === i), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(phases ? { phases } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(typeof o.synced === 'string' && /^[0-9a-z.]{1,60}$/.test(o.synced) ? { synced: o.synced } : {}), ...(saves.length ? { saves } : {}) }),
     dropped,
   }
 }

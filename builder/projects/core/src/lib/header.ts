@@ -1,3 +1,4 @@
+import { cutText } from './text'
 import { hasScale, forModels, rangeOf, valueDef, withEquipment } from './catalog'
 import { NO_VALUE, formatValue, levelColor, unitText, type DrawItem } from './draw'
 import { FONT, clip, levelFor, textItem, textWidth, type FontSet } from './fonts'
@@ -32,7 +33,7 @@ export function hasHeaderTitle(source: string): boolean { return source !== 'nam
 function clean(f: unknown): HeaderField | null {
   const o = f as Partial<HeaderField> | null
   if (!o || typeof o !== 'object' || typeof o.source !== 'string' || !(isExtra(o.source) || canHead(o.source))) return null
-  return { source: o.source, ...(o.bar === true && canBar(o.source) ? { bar: true } : {}), ...(o.hideTitle === true ? { hideTitle: true } : {}), ...(typeof o.title === 'string' && o.title.trim() ? { title: o.title.slice(0, HEADER_TITLE) } : {}) }
+  return { source: o.source, ...(o.bar === true && canBar(o.source) ? { bar: true } : {}), ...(o.hideTitle === true ? { hideTitle: true } : {}), ...(typeof o.title === 'string' && o.title.trim() ? { title: cutText(o.title, HEADER_TITLE) } : {}) }
 }
 export function readHeader(data: unknown): readonly (HeaderField | null)[] | undefined { return Array.isArray(data) ? HEADER_PLACES.map((_, i) => clean(data[i])) : undefined }
 

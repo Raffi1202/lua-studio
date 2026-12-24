@@ -49,10 +49,14 @@ interface Room { readonly lo: number; readonly hi: number }
 /** Bereich ohne Warnung; ein Hauch Abstand fängt Rundungsfehler beim Umrechnen auf */
 function quiet(project: Rules, id: string): Room {
   let lo = -Infinity, hi = Infinity
-  for (const f of family(project, id)) {
+  // Selbst gesetzte Grenzen gehen den voreingestellten vor
+  const own = (f: { readonly id: string }) => Number(project.alarms.some((x) => x.value === f.id))
+  for (const f of [...family(project, id)].sort((a, b) => own(b) - own(a))) {
     const rule = alarmRule(project, f.id), set = rule ? limitsIn(rule) : []; if (!set.length) continue
     const g = (rule!.below ? Math.max(...set) : Math.min(...set)) / f.factor, bit = f.factor === 1 ? 0 : Math.abs(g) * 1e-9
-    if (rule!.below) lo = Math.max(lo, g + bit); else hi = Math.min(hi, g - bit)
+    // Widersprechen sich die Grenzen zweier zusammenhängender Werte, gilt die erste: beide lassen sich nicht einhalten
+    const a = rule!.below ? Math.max(lo, g + bit) : lo, b = rule!.below ? hi : Math.min(hi, g - bit); if (a > b) continue
+    lo = a; hi = b
   }
   return { lo, hi }
 }

@@ -129,18 +129,47 @@ local function dateien()
   if ok and type(l) == "table" then
     -- in einem Zug statt Datei für Datei: viele Bilder im Ordner kosten so keine Befehle (Grenze im Widget-Menü)
     local ok2, t = pcall(table.concat, l, "\n\n")
-    for n in ("\n" .. (ok2 and t or "") .. "\n"):gmatch("\n([%w%-]+)%.lua\n") do r[#r + 1] = n end
+    for n in ("\n" .. (ok2 and t or "") .. "\n"):gmatch("\n([%w%-]+)%.lua\n") do
+      r[#r + 1] = n
+      if #r >= 400 then break end                  -- mehr kostete im Menü zu viele Befehle
+    end
   end
   table.sort(r)
   return r
 end
--- Name aus der ersten Zeile der Datei
+-- Name aus der ersten Zeile der Datei. Nach dem Laden eines Layouts liest der wakeup die Namen nebenbei, einen je Durchgang: das Menü öffnet dann schnell
+local NAMEN, NAMEN_OFFEN = {}, nil
+local function kopf(pfad)
+  local f = io.open(pfad, "r")
+  local s = f:read(120)
+  f:close()
+  return s:match("^%-%- Lua Builder: ([^\r\n]+)")
+end
 local function nameVon(id)
-  local ok, f = pcall(io.open, "layouts/" .. id .. ".lua", "r")
-  if not (ok and f) then return id end
-  local ok2, s = pcall(f.read, f, 120)
-  pcall(f.close, f)
-  return ok2 and type(s) == "string" and s:match("^%-%- Lua Builder: ([^\r\n]+)") or id
+  local ok, n = pcall(kopf, "layouts/" .. id .. ".lua")
+  n = ok and n or id
+  NAMEN[id] = n
+  return n
+end
+local function namenHolen(l)                       -- l: neue Dateiliste
+  if l then
+    NAMEN, NAMEN_OFFEN = {}, {}
+    for i = min(#l, 100), 1, -1 do NAMEN_OFFEN[#NAMEN_OFFEN + 1] = l[i] end
+  elseif NAMEN_OFFEN and #NAMEN_OFFEN > 0 then nameVon(table.remove(NAMEN_OFFEN)) end
+end
+-- Texte, die noch nicht auf der Karte sind: Pfad -> Text (Modelldatei oder Flugliste). Sie gelten statt der Datei, und das nächste
+-- Widget schreibt sie, auch wenn Ethos das alte inzwischen verworfen hat (main.lua hält die Tabelle fest).
+local OFFEN = {}
+local function SP()
+  local F = lade("speicher.lua")
+  local datei, hole = F.datei, F.hole
+  F.datei = function(text, p)
+    local gut = datei(text, p)
+    OFFEN[p] = not gut and text or nil
+    return gut
+  end
+  F.hole = function(p) if OFFEN[p] then return OFFEN[p] end return hole(p) end
+  return F
 end
 local function uebernehmen(w, L)
   w.L, w.D, w.meld, w.bilder, w.bildListe, w.bildSeite = L, {}, {}, {}, nil, nil
@@ -149,6 +178,7 @@ local function uebernehmen(w, L)
   for _, id in ipairs(L.alarms) do if not (w.D[id] and L.rules[id]) then error("Alarm ohne Wert: " .. tostring(id), 0) end end
   for _, s in ipairs(L.pages) do
     for _, t in ipairs(s.tiles) do
+      local _ = t.x + t.y + t.w + t.h              -- beschädigte Datei: gleich hier als nicht lesbar melden
       if t.view == "curve" and w.D[t.value] then w.D[t.value].verlauf = {} end
     end
   end
@@ -172,9 +202,9 @@ local function uebernehmen(w, L)
   for _, s in ipairs(L.pages) do for _, t in ipairs(s.tiles) do if t.cols then w.flug = true end end end
   if w.flug then
     w.flug = nil
-    if w.pfad == nil then w.pfad = lade("speicher.lua").pfad() end
+    if w.pfad == nil then w.pfad = SP().pfad() end
     FLUG = FLUG or lade("fluege.lua")
-    FLUG.oeffne(w, lade("speicher.lua"))
+    FLUG.oeffne(w, SP())
   end
   if altFl and altFl ~= w.fl and (altFl.offen or altFl.neu) then w.flRest = w.flRest or {} w.flRest[#w.flRest + 1] = altFl end
   w.zeiger, w.flOben, w.flWahl = nil, 0, nil
@@ -183,6 +213,7 @@ local function uebernehmen(w, L)
 end
 local function laden(w)
   local l = dateien()
+  namenHolen(l)
   local id = nil
   for _, n in ipairs(l) do if n == w.layout then id = n end end
   if not id and w.layout == "" and #l == 1 then id = l[1] end
@@ -435,7 +466,6 @@ local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» u
 -- gemeinsamen Stand: Jedes Widget meldet nur, was es selbst geändert hat, und nur dieser Stand kommt in die Datei.
 -- Flüge, Starts und Läufe zählt das erste Widget, das sie erkennt (zaehle); die Zähler sind danach in allen Widgets gleich.
 local STAND, EREIGNIS = {}, {}                     -- EREIGNIS: Pfad -> so oft wurde je Zähler schon gezählt
-local OFFEN = {}                                   -- Pfad -> Text eines verlassenen Modells, der noch nicht auf der Karte ist
 local LESEN = {}                                   -- Pfad -> true: die Modelldatei war beim Einschalten nicht lesbar, vor dem Schreiben nachlesen
 local ZAEHLER, GEMEINSAM = { "fluege", "starts", "laeufe" }, { fluege = true, starts = true, laeufe = true, wurfBest = true }
 local function stand(w)
@@ -490,6 +520,7 @@ local function uebernehmen(w, s)
   for k, v in pairs(s) do w.dauer[k], w.gelesen[k] = v, v end
 end
 function K.neu()
+  OFFEN = K.OFFEN or OFFEN
   Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
   local w = { cfg = { teiler = 1 }, dauer = {}, layout = "", rssiAuto = 0, D = {}, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {},
     seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, kennung = kennung, laufStand = function(w) return WERTE.laufStand(w) end, timer = function(...) return WERTE.timer(...) end, FLUG = WERTE.FLUG, timerNr = function(w) return WERTE.timerNr(w) end, laufWeiter = function(...) WERTE.laufWeiter(...) end, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
@@ -537,14 +568,14 @@ local function nachlesen(w, F)
   return true
 end
 local function speichern(w, now)
-  local ok, F = pcall(lade, "speicher.lua")
+  local ok, F = pcall(SP)
   local p, text = next(OFFEN)
-  if p and now >= (w.tOffen or 0) then             -- zuerst das verlassene Modell; geht es nicht, in 10 s nochmals
-    if ok and F.datei(text, p) then OFFEN[p] = nil else w.tOffen = now + 10 end
+  if p and now >= (w.tOffen or 0) and not (p == w.pfad and w.dateiOffen) then   -- zuerst das verlassene Modell; geht es nicht, in 10 s nochmals
+    if not (ok and F.datei(text, p)) then w.tOffen = now + 10 end
     return
   end
   if not w.dateiOffen then return end
-  w.dateiOffen = false
+  w.dateiOffen = "läuft"                          -- bricht Ethos hier ab, bleibt es offen
   if ok and w.pfad == nil then w.pfad = F.pfad() end
   local pfad = w.pfad
   if ok and LESEN[pfad] and not nachlesen(w, F) then   -- bis dahin wird nichts überschrieben
@@ -559,9 +590,11 @@ local function speichern(w, now)
     gut = F.datei(t, pfad)
   end
   if gut then
+    if w.dateiOffen == "läuft" then w.dateiOffen = false end
     if w.fehler == "Datei schreiben" then w.fehler = nil end
   else w.dateiOffen, w.fehler = true, "Datei schreiben" melde("Datei schreiben", w.pfad) end
   w.tDatei = now + (gut and 2 or 10)
+  if not gut then w.tOffen = now + 10 end
 end
 
 -- Zustand von Segler und Verbrenner: der schwerste Alarm, den das Layout gerade meldet
@@ -582,8 +615,9 @@ local function flReste(w, now)
   if B == w.fl then table.remove(l, 1) return true end
   if now < (w.tFlRest or 0) then return false end
   table.remove(l, 1)
-  if not FLUG.sichern(B, lade("speicher.lua")) then
-    l[#l + 1], w.tFlRest = B, now + 10
+  if not FLUG.sichern(B, SP()) then
+    if not OFFEN[B.pfad] then l[#l + 1] = B end    -- der Text wartet sonst schon in OFFEN
+    w.tFlRest, w.tOffen = now + 10, now + 10
     hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved")
   end
   return true
@@ -601,7 +635,7 @@ function K.wecke(w)
       laden(w)
       collectgarbage()
       if w.leer ~= vor then lcd.invalidate() end
-    end
+    else namenHolen() end
     return
   end
   if w.bildListe then                              -- Bilder einzeln laden
@@ -639,6 +673,10 @@ function K.wecke(w)
     end
     if w.fl then FLUG.lauf(w, w.zeitU) end
     if w.nrNeu then w.nrNeu = nil dreckig(w) end
+    if w.dateiOffen and OFFEN[w.pfad] and now >= (w.tText or 0) then   -- die Karte klemmt: der wartende Text bleibt aktuell, falls das Modell wechselt
+      w.tText = now + 1
+      OFFEN[w.pfad] = SP().text(w, stand(w))
+    end
     geloeschtPruefen(w)
     if TEST and TEST.nach then TEST.nach(w, now) end
     -- Ethos findet Sensoren nacheinander: erst suchen, wenn 3 s lang keiner dazukam
@@ -661,11 +699,12 @@ function K.wecke(w)
   if w.dateiOffen and now >= (w.tDatei or 0) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
   if flReste(w, now) then return end
   if w.fl and w.fl.offen and now >= (w.tFlug or 0) then
-    local gut = FLUG.sichern(w.fl, lade("speicher.lua"))
+    local gut = FLUG.sichern(w.fl, SP())
     w.fl.offen = not gut or nil
     local leer = w.fl.unlesbar == "leer"           -- noch zwei Versuche (fluege.lua)
     if not gut and not leer then hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
     w.tFlug = now + ((gut or leer) and 2 or 10)
+    if not gut then w.tOffen = now + 10 end
     return
   end
   if w.anlegen and not w.tu then w.anlegen = nil end
@@ -731,6 +770,7 @@ function K.wecke(w)
   end
   if w.job or w.malNeu or not w.bild or w.bild.seite ~= w.seite then malen(w, now) end   -- ohne neue Werte gibt es nichts zu zeichnen
   if w.bild and w.bild.seite == w.seite and w.bildSeite ~= w.seite then fotos(w) end
+  if not w.job then namenHolen() end
 end
 
 local TEXTE = { keins = { "Kein Layout auf der Funke", "No layout on the radio" }, fehlt = { "Das gewählte Layout fehlt", "The chosen layout is missing" },
@@ -990,8 +1030,8 @@ end
 
 function K.menue(w)
   if w.pfad == nil then K.lies(w, true) end        -- Ethos öffnet das Menü eines neuen Widgets noch vor dem ersten wakeup
-  local F, liste = lade("speicher.lua"), {}
-  for i, id in ipairs(dateien()) do if i <= 100 or id == w.layout then liste[#liste + 1] = { id, nameVon(id) } end end
+  local F, liste = SP(), {}
+  for i, id in ipairs(dateien()) do if i <= 100 or id == w.layout then liste[#liste + 1] = { id, NAMEN[id] or nameVon(id) } end end
   lade("menue.lua")(w, F, liste, {
     fertig = function()
       if w.L then w.A = WERTE.ausruestung(w) WERTE.anpassen(w) end
@@ -1039,14 +1079,15 @@ function K.menue(w)
 end
 
 function K.lies(w, neu)                          -- neu: Widget ohne eigenen Speicher
-  local F = lade("speicher.lua")
+  local F = SP()
   if w.pfad == nil then collectgarbage() end       -- eben gelöschte Widgets zählen nicht mehr mit
-  w.halb, w.touch = true, nil                      -- bricht Ethos hier ab, liest wecke nochmals
-  if w.pfad and not LESEN[w.pfad] then local s = stand(w) if w.dateiOffen then OFFEN[w.pfad] = F.text(w, s) end end   -- noch nicht Gesichertes des vorigen Modells
+  local halb = w.halb == 2                         -- bricht Ethos hier ab, liest wecke nochmals; 2: die Angaben in w sind schon halb ersetzt
+  w.halb, w.touch, w.L = halb and 2 or 1, nil, nil
+  if w.pfad and not halb and not LESEN[w.pfad] then local s = stand(w) if w.dateiOffen then OFFEN[w.pfad] = F.text(w, s) end end   -- noch nicht Gesichertes des vorigen Modells
   local vor, ziel = w.pfad, F.pfad()
   local text = OFFEN[ziel]                         -- hierher zurück, bevor es gesichert war
-  OFFEN[ziel] = nil
   if text and F.datei(text, ziel) then text = nil end
+  w.halb = 2
   local da, fehler = F.lies(w, neu, text)
   if fehler and not LESEN[w.pfad] then LESEN[w.pfad] = true melde("Modelldatei lesen", w.pfad) end
   w.gelesen, w.idVor = {}, {}
@@ -1080,16 +1121,20 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
     w.nSens, w.sensL, w.tFehlt, w.nSort, w.nKand, w.nListe = nil, nil, nil, nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     w.hStart, w.tTeleDa, w.boden, w.prozJetzt = nil, nil, nil, nil
+    w.hGps, w.gpsH, w.hFort, w.hFrag, w.liegtH = nil, nil, nil, nil, nil
     w.sg, w.dl, w.he, w.gs, w.gp, w.anVor = nil, nil, nil, nil, nil, nil
     WERTE.neu(w)
   end
   w.halb = nil
 end
 function K.schreibe(w)
-  if w.pfad == nil then K.lies(w, true) end
-  local F = lade("speicher.lua")
-  for _ = 1, 2 do if w.dateiOffen then speichern(w, os.clock()) end end   -- zuerst kommt, was von einem verlassenen Modell noch offen ist
-  local weg = F.schreibe(w)
+  if w.pfad == nil or w.halb then K.lies(w, true) end
+  local weg = SP().schreibe(w)                     -- zuerst der Speicher von Ethos: der geht nur hier, die Dateien auch später
+  for _ = 1, 2 do                                  -- zuerst kommt, was von einem verlassenen Modell noch offen ist; klemmt die Karte, übernimmt der wakeup
+    local now = os.clock()
+    if w.dateiOffen and now >= (w.tDatei or 0) - 2 then speichern(w, now) end
+    if (w.tOffen or 0) > now then break end
+  end
   if weg and weg > 0 and w.L then
     melde("Speicher von Ethos", "voll, " .. weg .. " Sensoren nicht gespeichert")
     hinweis(w, weg .. " Sensoren zu viel zum Speichern", weg .. " sensors too many to save")

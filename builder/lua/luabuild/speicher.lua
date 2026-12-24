@@ -180,7 +180,7 @@ function M.ausText(w, text)
   for _, f in ipairs(M.OHNE) do c[f] = c[f] or quelleAus(Z["q_" .. f] or "") end   -- berechneter Sensor ohne Kennung
   local a = tonumber(Z.auto or "")
   if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
-  for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "flL", "flA", "reH", "sgL", "sgA", "azU", "azR", "azC", "azT", "azZ", "gpA", "gpB", "gpC", "gpD", "gpT", "gpV", "gpU", "gpH" }) do
+  for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "flL", "flA", "reH", "sgL", "sgA", "sgN", "azU", "azR", "azC", "azT", "azZ", "gpA", "gpB", "gpC", "gpD", "gpT", "gpV", "gpU", "gpH" }) do
     local x = tonumber(Z["d_" .. k] or "")
     if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
   end

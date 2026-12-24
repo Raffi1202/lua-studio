@@ -55,6 +55,7 @@ for i = 1, 8 do BEREICH["kanal" .. i] = { -50, 500 } end
 for k, b in pairs({ druck = { -100, 5000 }, ecuV = { 0, 40 }, impulse = { 0, 1e7 }, fluss = { 0, 10000 }, pid = { 0, 20 }, rate = { 0, 20 }, kopf = { 0, 50000 }, rx2 = { 0, 100 }, rssiX = { -150, 150 }, trip = { 0, 1e5 }, gpsSat = { 0, 60 }, gpsKurs = { -180, 360 } }) do BEREICH[k] = b end
 local UM = {}
 for _, e in ipairs({ { "temp", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "tEgt", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "hoehe", "UNIT_FOOT", 0.3048 },
+  { "strom", "UNIT_MILLIAMPERE", 0.001 }, { "uGes", "UNIT_MILLIVOLT", 0.001 }, { "bec", "UNIT_MILLIVOLT", 0.001 }, { "bec2", "UNIT_MILLIVOLT", 0.001 }, { "ecuV", "UNIT_MILLIVOLT", 0.001 },
   { "vario", "UNIT_FOOT_PER_SECOND", 0.3048 }, { "vario", "UNIT_FOOT_PER_MINUTE", 0.00508 }, { "vario", "UNIT_KNOT", 0.514444 },
   { "vario", "UNIT_MILE_PER_HOUR", 0.44704 }, { "vario", "UNIT_KILOMETER_PER_HOUR", 1 / 3.6 },
   { "speed", "UNIT_METER_PER_SECOND", 3.6 }, { "speed", "UNIT_KNOT", 1.852 }, { "speed", "UNIT_MILE_PER_HOUR", 1.609344 },
@@ -359,8 +360,8 @@ local function mitVorlauf(w, f)
 end
 -- Lange ohne Telemetrie: ein angefangener Flug gilt als beendet
 local function abbruch(w)
-  if w.sg then w.sg.f, w.sg.boden = nil, nil end
-  if w.dl then w.dl.f = nil end
+  if w.sg then w.sg.f, w.sg.boden, w.sg.null = nil, nil, nil end
+  if w.dl then w.dl.f, w.dl.null = nil, nil end
 end
 local function gpsHoehe(q)
   if q == nil or type(q.appId) ~= "function" then return false end
@@ -638,9 +639,17 @@ function M.lesen(w, now, dt)
   if (w.tu or eq.gas and eq.electric) and strom3 then anE = strom3 >= 3 end
   if nurTurbine then an = turbo elseif turbo then an = true end   -- FES und Turbine: geflogen wird, solange einer von beiden läuft
   local gps = hoehe and gpsHoehe(c.hoehe)          -- GPS: Höhe über Meer, vor dem ersten Fix eine glatte 0
-  if hoehe and tele and w.hStart == nil and not (gps and hoehe == 0) then w.hStart = hoehe end
-  if gps and w.gp and not w.gp.hOk and hoehe ~= 0 then w.hStart = hoehe end   -- mit wenig Satelliten liegt die Höhe weit daneben
-  local hS = gps and hoehe - (w.hStart or hoehe) or hoehe
+  if gps then                                      -- die 0 ohne Fix ist keine Höhe; am Meer (zuletzt um 0 m) ist sie es doch
+    if hoehe == 0 and math.abs(w.hGps or 1e9) > 20 then hoehe = nil else w.hGps = hoehe end
+  end
+  w.gpsH = gps or nil
+  if gps and hoehe and tele and w.hStart == nil then
+    if w.sg and not w.hFrag then w.hStart = w.SEGL.startHoehe(w) end   -- nur gleich nach dem Einschalten
+    w.hFort, w.hFrag = w.hStart ~= nil, true
+  end
+  if hoehe and tele and w.hStart == nil then w.hStart = hoehe end
+  if gps and hoehe and w.gp and not w.gp.hOk and not w.hFort then w.hStart = hoehe end   -- mit wenig Satelliten liegt die Höhe weit daneben
+  local hS = gps and hoehe and hoehe - (w.hStart or hoehe) or hoehe
   if w.gs then
     local lauf, start = w.GAS.lesen(w, now, dt, rpm or c.rpm == nil and kopf or nil, motorAus, aktiv(c.swChoke), s, ab)
     if eq.gas and lauf ~= nil then
@@ -743,7 +752,12 @@ function M.lesen(w, now, dt)
     local f = treibt == "segler" and w.sg.f or treibt == "dlg" and w.dl.f or nil
     if rec ~= nil then w.boden = not rec
     elseif treibt == "segler" or treibt == "dlg" then w.boden = f == nil or f.unten == true
-    else w.boden = not (an or (w.tu and w.tu.dreht) or (hoehe and hoehe - (w.hStart or hoehe) > 15)) end
+    else
+      local hoch, laeuft = hoehe and hoehe - (w.hStart or hoehe) > 15, an or w.tu and w.tu.dreht
+      -- höher gelandet: eine halbe Minute ohne Motor gleich hoch ist nicht geflogen
+      if not hoch or laeuft or math.abs(hoehe - (w.liegtH or 1e9)) > 2 then w.liegtH, w.tLiegt = hoch and hoehe or nil, now end
+      w.boden = not (laeuft or hoch and now - w.tLiegt < 30)
+    end
     -- Zwei Antriebe: am Boden steht es erst, wenn 10 s lang keiner lief und die Höhe gleich blieb. Ein tiefer Überflug ohne Gas ist keine Landung.
     if kombi and (an or not (w.tu and w.tu.dreht)) then   -- die Turbine meldet sich eine Runde früher
       if not w.boden or hoehe and math.abs(hoehe - (w.ruheH or -1e9)) > 2.5 then w.ruheT, w.ruheH = 0, hoehe else w.ruheT = (w.ruheT or 0) + min(dt, 1) end

@@ -90,6 +90,13 @@ local function laenge(t) local _, n = t:gsub("[^\128-\191]", "") return n end
 local function clip(F, t, i, breite)
   if F.b(t, i) <= breite then return t end
   if t:find("^%-?%d") then return (t:gsub(" %S+$", "")) end
+  -- Die Nummer am Ende bleibt: sie unterscheidet zwei gleiche Werte
+  local name, nr = t:match("^(.*%D) (%d)$")
+  if nr then
+    local s = ohneRand(name); nr = ".. " .. nr
+    while laenge(s) > 1 and F.b(s .. nr, i) > breite do s = ohneRand(ohneLetztes(s)) end
+    if F.b(s .. nr, i) <= breite then return s .. nr end
+  end
   t = ohneRand(t)
   while laenge(t) > 1 and F.b(t .. "..", i) > breite do t = ohneRand(ohneLetztes(t)) end
   return t .. ".."

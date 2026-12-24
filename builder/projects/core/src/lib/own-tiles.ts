@@ -1,5 +1,6 @@
 import { findFree, fits, newId, withTile, type AddResult } from './project'
-import { screenOf } from './screen'
+import { GRID, TOP_MAX, screenOf } from './screen'
+import { cutText } from './text'
 import { addPhoto, photoFits, photoOf, readPhotos } from './photo'
 import { readProject } from './project'
 import type { OwnTile, Project, Tile } from './types'
@@ -7,7 +8,7 @@ import type { OwnTile, Project, Tile } from './types'
 /** Gestaltete Kachel für alle Projekte festhalten, samt ihrem Bild */
 export function ownTile(project: Project, tile: Tile, name: string): OwnTile {
   const { id: _, x: __, y: ___, ...look } = tile, photo = photoOf(project, tile)
-  return { id: newId('m'), name: name.trim().slice(0, 40), look, ...(photo ? { photo } : {}) }
+  return { id: newId('m'), name: cutText(name.trim(), 40), look, ...(photo ? { photo } : {}) }
 }
 /** Eigene Kachel einsetzen; ist die Seite voll, auf eine neue Seite. null = ihr Bild hat keinen Platz mehr im Projekt. */
 export function addOwnTile(project: Project, pageId: string, own: OwnTile, cell?: number): AddResult | null {
@@ -30,8 +31,9 @@ export function readOwnTiles(data: unknown): { readonly tiles: OwnTile[]; readon
 /** Wird wie eine Kachel eines Projekts gelesen */
 function readOwn(o: any): OwnTile | null {
   if (!o || typeof o !== 'object' || typeof o.id !== 'string' || typeof o.name !== 'string' || !o.look || typeof o.look !== 'object') return null
-  const photos = readPhotos([o.photo]), r = readProject({ schema: 1, id: 'x', name: 'x', pages: [{ id: 's', tiles: [{ ...o.look, id: 'k', x: 0, y: 0 }] }], photos }), t = r?.project.pages[0].tiles[0]
-  if (!t || !fits(t, t) || r!.dropped) return null
+  // Mit zusätzlichen Zeilen kann eine Kachel höher sein als die normale Seite
+  const photos = readPhotos([o.photo]), y = Math.min(0, GRID.rows - Number(o.look.h)), r = readProject({ schema: 1, id: 'x', name: 'x', screen: { size: 'normal', top: TOP_MAX }, pages: [{ id: 's', tiles: [{ ...o.look, id: 'k', x: 0, y }] }], photos }), t = r?.project.pages[0].tiles[0]
+  if (!t || !fits(t, t, undefined, -TOP_MAX) || r!.dropped) return null
   const { id: _, x: __, y: ___, ...look } = t
-  return { id: o.id, name: o.name.slice(0, 40), look, ...(look.photo && photos[0] ? { photo: photos[0] } : {}) }
+  return { id: o.id, name: cutText(o.name, 40), look, ...(look.photo && photos[0] ? { photo: photos[0] } : {}) }
 }

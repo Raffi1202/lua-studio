@@ -8,6 +8,7 @@ local SINK_S = 3                 -- s: so lange gesunken, dann war der höchste 
 local LUECKE_S = 3               -- s: kurzer Aussetzer, alles bleibt stehen
 local SICHERN_S, MOTOR_S, FORT_S = 60, 30, 180   -- s: so oft kommt der laufende Flug in die Modelldatei; so lange geht er nach einem Neustart weiter
 local OHNE_S = 5                 -- s: so lange fehlt die Höhe, dann gilt das Modell als ohne Höhensensor
+local LIEGT_S, LIEGT_M = 60, 2     -- s, m: so lange gleich hoch und ohne Motor ist es gelandet, auch hoch über dem Start (Hang, Drift des Höhenmessers)
 local STILL_S, STILL_M, STILL_SINK, STILL_AB = 20, 5, 15, 45   -- Kupplung nur am Boden bewegt: so wird trotzdem der höchste Punkt genommen
 local TH_AB, TH_S, TH_AUS, TH_DELLE = 1.0, 3, 10, 2            -- Thermik: ab m/s, so viele s; Ende nach s unter der halben Schwelle; Delle
 
@@ -19,7 +20,7 @@ function M.beginnt(w)
   local t, d = w.sg, w.dauer
   t.f, t.letzt, t.th, t.kand, t.thT, t.thU, t.vor, t.vorM, t.motR, t.hR, t.boden = nil, nil, nil, nil, 0, 0, nil, nil, 0, nil, true
   if d.reH then d.reH, w.dateiOffen = nil, true end
-  if (d.ak or 0) > 0 or d.sgU then d.ak, d.sgT, d.sgU, d.sgH, d.sgM, d.sgL, d.sgA, w.dateiOffen = 0, nil, nil, nil, nil, nil, nil, true end
+  if (d.ak or 0) > 0 or d.sgU then d.ak, d.sgT, d.sgU, d.sgH, d.sgM, d.sgL, d.sgA, d.sgN, w.dateiOffen = 0, nil, nil, nil, nil, nil, nil, nil, true end
 end
 
 -- Ausklinkhöhe; art: 1 Schleppkupplung, 2 Motor aus, 3 höchster Punkt. In der Datei als Höhe + 1, damit sie einen Neustart im Flug
@@ -33,6 +34,13 @@ local function ausgeklinkt(w, f, h, art, fest, still)
   if w.rec ~= false then w.dauer.ak, w.dateiOffen = max(0, floor(h + 0.5)) + 1, true end
 end
 
+-- Höhe vom GPS nach einem Neustart in der Luft: die Höhe des Starts aus der Modelldatei, sonst läge der Boden plötzlich beim Modell
+function M.startHoehe(w)
+  local d, ok, u = w.dauer, pcall(os.time)
+  if d.sgN == nil or d.sgU == nil or not ok or type(u) ~= "number" or (floor(u) - d.sgU) % 1000000 > FORT_S then return nil end
+  return d.sgN - 1000
+end
+
 -- Der laufende Flug kommt in die Modelldatei, damit er einen Neustart in der Luft übersteht
 function M.sichern(w, now, zeit)
   local t, d, ok, u = w.sg, w.dauer, pcall(os.time)
@@ -41,7 +49,7 @@ function M.sichern(w, now, zeit)
   t.tSich, t.merk = now, nil
   if w.rec then d.reH = max(0, floor(f.hmax)) end
   if ok and type(u) == "number" then
-    d.sgT, d.sgU, d.sgH, d.sgM, w.dateiOffen = floor(zeit), floor(u) % 1000000, max(0, floor(f.hmax)), floor(f.mot), true
+    d.sgT, d.sgU, d.sgH, d.sgM, d.sgN, w.dateiOffen = floor(zeit), floor(u) % 1000000, max(0, floor(f.hmax)), floor(f.mot), w.gpsH and w.hStart and max(0, floor(w.hStart + 1000.5)) or nil, true
     if w.tu then d.sgL, d.sgA = floor(w.tu.zeit or 0), not w.tu.dreht and 0 or w.tu.gezaehlt and 2 or 1 end
   end
 end
@@ -79,7 +87,9 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   local quelle, laeuft, ende = e.release or 1, motor == true, nil
   local echt = min(dt, 1800)                       -- stand das Lua still, läuft die Motorzeit trotzdem
   dt = min(dt, 1)
-  if h and h < START_H then t.boden = true end     -- vom Boden an dabei, nicht erst im Flug eingeschaltet
+  if t.null and h then t.null = max(0, min(t.null, h)) if t.null == 0 then t.null = nil end end   -- hinuntergetragen: der Boden geht mit, höchstens bis zum Start
+  local null = t.null or 0                         -- Boden der letzten Landung über dem Start
+  if h and h < null + START_H then t.boden = true end     -- vom Boden an dabei, nicht erst im Flug eingeschaltet
   local kommt = w.tele and h ~= nil
   if kommt then t.tDa = now end
   local luecke = not kommt and t.tDa ~= nil and now - t.tDa < LUECKE_S
@@ -97,10 +107,10 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   elseif f == nil and not luecke then t.vor, t.vorM = nil, nil end
   t.ohneH = w.tele and h == nil and (t.ohneH or 0) + dt or 0
   local ohne = w.cfg.hoehe == nil and h == nil or t.ohneH > OHNE_S
-  if f == nil and w.tele and (h and h > START_H or laeuft and ohne) then   -- ohne Höhe beginnt der laufende Motor den Flug
+  if f == nil and w.tele and (h and h > null + START_H or laeuft and ohne) then   -- ohne Höhe beginnt der laufende Motor den Flug
     f = { hmax = h or 0, peak = h or 0, t = 0, unterT = 0, sinkS = 0, sinkT = 0, ruhig = 0, mot = t.vor or 0, ph = {}, art = 0 }
     local d, ok, u = w.dauer, pcall(os.time)
-    if h and h > START_H and not t.boden then      -- Funke im Flug neu gestartet
+    if h and h > null + START_H and not t.boden then      -- Funke im Flug neu gestartet
       f.mitten = true
       local seit = d.sgU and ok and type(u) == "number" and (floor(u) - d.sgU) % 1000000
       if seit and seit <= FORT_S then f.hmax, f.mot, fort = max(h, d.sgH or 0), d.sgM or 0, (d.sgT or 0) + seit end
@@ -125,7 +135,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
       if h > f.hmax then f.hmax = h end
       if kupplung and t.kVor == false and quelle <= 2 and f.art ~= 1 then ausgeklinkt(w, f, h, 1, true) end
       if t.mVor and motor == false and (quelle == 1 or quelle == 3) and not f.fest then ausgeklinkt(w, f, h, 2, true) end
-      local hoch = not f.mitten and f.hmax > START_H and ((quelle == 4 and not f.fest) or (quelle == 1 and not f.lief and (f.art == 0 or f.still)))
+      local hoch = not f.mitten and f.hmax > null + START_H and ((quelle == 4 and not f.fest) or (quelle == 1 and not f.lief and (f.art == 0 or f.still)))
       if hoch then
         if h > f.peak then f.peak, f.unterT, f.sinkS, f.peakT = h, 0, 0, f.t else f.unterT = f.unterT + dt end
         local sinkt = (vs ~= nil and vs < -0.3) or (vs == nil and h < f.peak - 1)
@@ -139,17 +149,22 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
         end
       end
       thermik(t, vs, h, laeuft, now, dt)
-      if h < END_H and (vs == nil or abs(vs) < 0.5) and not laeuft then
+      local still = (vs == nil or abs(vs) < 0.5) and not laeuft
+      if h < null + END_H and still then
         if f.ruhig == 0 then f.zeitB = zeit end
         f.ruhig = f.ruhig + dt
       else f.ruhig = 0 end
-      f.unten = h < END_H and not laeuft
+      f.unten = h < null + END_H and not laeuft
+      -- höher gelandet
+      if not still or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ = 0, h, h, zeit
+      else f.lT, f.lHi, f.lLo = f.lT + dt, max(h, f.lHi), min(h, f.lLo) end
+      if f.lT >= LIEGT_S and h >= null + END_H then f.ruhig, f.zeitB, f.unten, t.null = RUHIG_S, f.lZ, true, h end
       if f.ruhig >= RUHIG_S then
         ende = f.zeitB
         t.f, t.bewegt = nil, nil
         if w.rec then w.dauer.reH = max(0, floor(f.hmax)) end
         w.dauer.ak, w.dateiOffen = 0, true
-        w.dauer.sgT, w.dauer.sgU, w.dauer.sgH, w.dauer.sgM, w.dauer.sgL, w.dauer.sgA = nil, nil, nil, nil, nil, nil
+        w.dauer.sgT, w.dauer.sgU, w.dauer.sgH, w.dauer.sgM, w.dauer.sgL, w.dauer.sgA, w.dauer.sgN = nil, nil, nil, nil, nil, nil, nil
         if t.th then t.th.an = false end
       end
     end

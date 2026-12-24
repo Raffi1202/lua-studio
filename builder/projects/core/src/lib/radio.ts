@@ -91,11 +91,17 @@ export async function installOnRadio(port: RadioPort, radio: string, project: Pi
   const now = new Set(files.map((f) => f.path)), left = [...there.keys()].filter((x) => x.startsWith(`${LAYOUTS}/${id}-`) && x.endsWith('.png') && !now.has(x))
   // Reste eines früheren Abbruchs sind erledigt, ausser ein anderes Layout ist selbst noch gemischt
   for (const path of there.keys()) if (LEFT.test(path.slice(path.lastIndexOf('/') + 1))) { const o = leftOf(path); if (!o || o === id || !there.has(`${LAYOUTS}/${o}.lua`)) left.push(path) }
-  if (left.length) await port.remove(radio, left)
+  left.push(...orphans([...there.keys()].filter((x) => x.startsWith(`${LAYOUTS}/`)).map((x) => x.slice(LAYOUTS.length + 1)), id).map((n) => `${LAYOUTS}/${n}`))
+  if (left.length) await port.remove(radio, [...new Set(left)])
+}
+/** Bilder, Projekt und Vorübersetztes von Layouts, die es nicht mehr gibt: ein Löschen wurde unterbrochen */
+function orphans(names: readonly string[], except: string): string[] {
+  const cut = new Set(names.filter((n) => LEFT.test(n)).map((n) => n.slice(0, 10)))
+  return names.filter((n) => { const id = /^(lb-[0-9a-z]{7})(\.(luac|json)|-\d{1,3}\.png)$/.exec(n)?.[1]; return !!id && id !== except && !names.includes(`${id}.lua`) && !cut.has(id) })
 }
 /** Layout mit Bildern und Projekt löschen */
 export async function removeFromRadio(port: RadioPort, radio: string, id: string): Promise<void> {
-  const mine = (await port.list(radio, LAYOUTS)).map((f) => f.name).filter((n) => n.startsWith(id) && /^(\.(lua|luac|json)|-\d+\.png)(\.neu)?$/.test(n.slice(id.length)))
+  const all = (await port.list(radio, LAYOUTS)).map((f) => f.name), mine = [...all.filter((n) => n.startsWith(id) && /^(\.luac|(\.(lua|json)|-\d{1,3}\.png)(\.neu)?)$/.test(n.slice(id.length))), ...orphans(all, id)]
   // Das Layout zuerst: bricht es danach ab, bleibt nichts Halbes in der Liste
   mine.sort((a, b) => Number(b === `${id}.lua`) - Number(a === `${id}.lua`))
   if (mine.length) await port.remove(radio, mine.map((n) => `${LAYOUTS}/${n}`))

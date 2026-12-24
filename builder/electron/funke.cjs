@@ -75,8 +75,10 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
     const alt = zuletzt.get(id); if (alt?.ort && (await nochDa(id, alt))) return alt
     const f = (await suchen()).funken.get(id); if (!f?.ort) throw fehler('gone'); return f
   }
+  /** Ein Verweis statt eines Ordners führte aus der Funke hinaus */
+  const keinVerweis = async (f) => { for (const o of ['luabuild', 'luabuild/layouts', 'luabuild/audio']) if ((await fs.lstat(path.join(f.ort, 'scripts', ...o.split('/'))).catch(() => null))?.isSymbolicLink()) throw fehler('denied') }
   /** Geht etwas schief, weil die Funke weg ist, soll es auch so heissen */
-  const mit = async (id, f) => { const x = await funke(id); try { return await f(x) } catch (e) { throw e.art === 'other' || e.art === 'cut' || (await nochDa(id, x)) ? e : fehler('gone') } }
+  const mit = async (id, f) => { const x = await funke(id); try { await keinVerweis(x); return await f(x) } catch (e) { throw e.art === 'other' || e.art === 'cut' || (await nochDa(id, x)) ? e : fehler('gone') } }
   /** Virenscanner und Explorer halten Dateien unter Windows manchmal kurz fest */
   const tausche = async (von, nach) => { for (let i = 0; ; i++) try { return await fs.rename(von, nach) } catch (e) { if (i > 9 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code) || plattform !== 'win32') throw e; await new Promise((r) => setTimeout(r, 100)) } }
   const voll = (f, rel) => path.join(f.ort, 'scripts', ...rel.split('/'))
@@ -141,6 +143,8 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
       // Ab hier liegt alles geprüft bereit; bricht das Tauschen ab, sind alte und neue Teile gemischt
       try { for (const n of neu) await tausche(`${n.ziel}.neu`, n.ziel) } catch (e) { console.error('Funke: Tauschen abgebrochen', e); throw fehler('cut') }
       for (const n of neu) for (const x of [n.ziel, `${n.ziel}.neu`]) await fs.rm(path.join(path.dirname(x), `._${path.basename(x)}`), { force: true }).catch(() => undefined)
+      // Begleitdateien eines früheren Abbruchs
+      for (const o of new Set(neu.map((n) => path.dirname(n.ziel)))) { const da = await fs.readdir(o).catch(() => []); for (const n of da) if (/^\._.+\.neu$/.test(n) && !da.includes(n.slice(2))) await fs.rm(path.join(o, n), { force: true }).catch(() => undefined) }
       })
     }),
     remove: (id, dateien) => nacheinander(async () => {

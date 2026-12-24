@@ -30,4 +30,4 @@ function valid(x: unknown): x is Photo {
   const o = x as Partial<Photo> | null, size = (n: unknown) => Number.isInteger(n) && (n as number) > 0 && (n as number) <= 4000
   return !!o && typeof o === 'object' && typeof o.id === 'string' && typeof o.name === 'string' && size(o.w) && size(o.h) && typeof o.data === 'string' && o.data.length <= PHOTO_LIMIT.one && DATA.test(o.data)
 }
-export function readPhotos(data: unknown): readonly Photo[] { return Array.isArray(data) ? data.filter(valid).map((x) => ({ id: x.id, name: x.name, w: x.w, h: x.h, data: x.data })) : [] }
+export function readPhotos(data: unknown): readonly Photo[] { return Array.isArray(data) ? data.filter((x, i) => valid(x) && data.findIndex((y) => y?.id === x.id) === i).map((x) => ({ id: x.id, name: x.name, w: x.w, h: x.h, data: x.data })) : [] }

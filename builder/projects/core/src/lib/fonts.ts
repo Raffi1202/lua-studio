@@ -34,6 +34,9 @@ export function wide(F: FontSet, text: string, size: number): number { return te
 export function clip(F: FontSet, text: string, level: number, width: number): string {
   let t = plain(text); if (textWidth(F, t, level) <= width) return t
   if (/^-?\d/.test(t)) return t.replace(/ \S+$/, '')
+  // «Receiver battery 2» wird «Receiver b.. 2»: die Nummer am Ende unterscheidet zwei gleiche Werte
+  const [, name, nr] = /^(.*\D) (\d)$/.exec(t) ?? []
+  if (nr) { let s = name.trimEnd(); while (s.length > 1 && textWidth(F, `${s}.. ${nr}`, level) > width) s = s.slice(0, -1).trimEnd(); if (textWidth(F, `${s}.. ${nr}`, level) <= width) return `${s}.. ${nr}` }
   t = t.trimEnd(); while (t.length > 1 && textWidth(F, t + '..', level) > width) t = t.slice(0, -1).trimEnd()
   return t + '..'
 }

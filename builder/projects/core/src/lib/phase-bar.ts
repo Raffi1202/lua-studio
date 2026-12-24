@@ -1,3 +1,4 @@
+import { cutText } from './text'
 import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, overlaps, phaseLetters, screenLayout, screenOf, type BarId } from './screen'
 import { equipmentQuestions, equipmentValue, withEquipment } from './catalog'
 import { colorsOf } from './colors'
@@ -115,6 +116,6 @@ export function withPhases(value: ValueDef, project: Partial<Pick<Project, 'phas
 export function setPhases(project: Project, phases: readonly FlightPhase[]): Project { return { ...project, phases: phases.slice(0, PHASES_MAX) } }
 /** null-sichere Prüfung der gespeicherten Liste; ohne brauchbaren Eintrag gelten wieder die Beispiele */
 export function readPhases(data: unknown): FlightPhase[] | undefined {
-  const list = (Array.isArray(data) ? data : []).filter((p) => p && typeof p.name === 'string').slice(0, PHASES_MAX).map((p): FlightPhase => ({ name: p.name.slice(0, PHASE_NAME), ...(typeof p.color === 'string' && /^#[0-9a-f]{6}$/.test(p.color) ? { color: p.color } : {}), ...(Number.isInteger(p.voice) && p.voice > 0 && p.voice < PHASE_VOICES.length ? { voice: p.voice } : {}) }))
+  const list = (Array.isArray(data) ? data : []).filter((p) => p && typeof p.name === 'string').slice(0, PHASES_MAX).map((p): FlightPhase => ({ name: cutText(p.name, PHASE_NAME), ...(typeof p.color === 'string' && /^#[0-9a-f]{6}$/.test(p.color) ? { color: p.color } : {}), ...(Number.isInteger(p.voice) && p.voice > 0 && p.voice < PHASE_VOICES.length ? { voice: p.voice } : {}) }))
   return list.length ? list : undefined
 }

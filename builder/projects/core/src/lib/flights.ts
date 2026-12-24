@@ -1,3 +1,4 @@
+import { cutText } from './text'
 import { forModels, isPlainButton, sampleOf, valueDef, varies } from './catalog'
 import type { FlightCol, FlightRow, FlightStat, Language, LocalText, ModelType, Project, Tile } from './types'
 
@@ -34,7 +35,7 @@ export function readCols(data: unknown): readonly FlightCol[] | undefined {
   const out = (Array.isArray(data) ? data : []).flatMap((c: Partial<FlightCol> | null): FlightCol[] => {
     if (!c || typeof c !== 'object' || typeof c.value !== 'string') return []
     const can = colStats(c.value); if (!can.length) return []
-    return [{ value: c.value, stat: can.includes(c.stat!) ? c.stat! : can[0], ...(typeof c.name === 'string' && c.name.trim() ? { name: c.name.slice(0, COL_NAME) } : {}) }]
+    return [{ value: c.value, stat: can.includes(c.stat!) ? c.stat! : can[0], ...(typeof c.name === 'string' && c.name.trim() ? { name: cutText(c.name, COL_NAME) } : {}) }]
   }).slice(0, COLS_MAX)
   return out.length ? out : undefined
 }

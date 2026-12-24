@@ -7,6 +7,7 @@ local END_H = 2                  -- m: darunter und ruhig ist es gelandet
 local RUHIG_S, NEU_RUHE_S = 5, 1.5   -- s: gelandet; ab dann darf ein neuer Wurf den alten Flug abschliessen
 local WEG_M, NEU_S = 1, 2        -- so viele m über END_H bleiben so viele s für den neuen Wurf, sonst war es ein Tiefflug
 local WURF_MAX_S = { 6, 15, 15 } -- s: spätestens dann ist der Wurf zu Ende (von selbst, Schalter, Flugphase)
+local LIEGT_S, LIEGT_M = 20, 1   -- s, m: so lange gleich hoch ist es gelandet, auch über dem Start
 local LUECKE_S, OHNE_S = 3, 60
 
 function M.neu() return {} end
@@ -64,6 +65,8 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
   local t, e, d = w.dl, w.L.equipment.dlg or {}, w.dauer
   local f, ende, neu = t.f, nil, nil
   if not t.geladen then t.geladen = true weiter(w) end
+  if t.null and h then t.null = max(0, min(t.null, h)) if t.null == 0 then t.null = nil end end
+  local unten = END_H + (t.null or 0)   -- Boden der letzten Landung über dem Start
   local azAn = t.az ~= nil and t.az.an
   if azAn and not t.azVor then t.treffer, t.ziel = 0, nil end   -- neue Runde
   t.azVor = azAn
@@ -73,8 +76,8 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
     if f.landT then
       if f.weg then
         f.weg = f.weg + sch
-        if f.weg > NEU_S or (h and h < END_H) then f.landT, f.weg = nil, nil end
-      elseif h and h > END_H + WEG_M then f.weg = 0
+        if f.weg > NEU_S or (h and h < unten) then f.landT, f.weg = nil, nil end
+      elseif h and h > unten + WEG_M then f.weg = 0
       elseif h == nil and w.tele and (f.ohneH or 0) >= LUECKE_S then f.landT = nil end
     end
   end
@@ -119,7 +122,11 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
         if f.ohneH >= LUECKE_S then f.ruhig = 0 end
       else
         f.ohneH = nil
-        if h < END_H and (vs == nil or abs(vs) < 0.5) then
+        local still = vs == nil or abs(vs) < 0.5
+        if not still or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ = 0, h, h, zeit
+        else f.lT, f.lHi, f.lLo = f.lT + sch, max(h, f.lHi), min(h, f.lLo) end
+        if f.lT >= LIEGT_S and h >= unten and e.land ~= 2 then f.ruhig, f.unten, f.landT, f.tRuhe, t.null = RUHIG_S, true, f.lZ, f.lZ, h
+        elseif h < unten and still then
           if f.ruhig == 0 and not f.unten then f.tRuhe = zeit end
           f.ruhig, f.unten = f.ruhig + sch, true
           if f.ruhig >= NEU_RUHE_S - 0.05 and f.landT == nil then f.landT, f.weg = f.tRuhe, nil end
