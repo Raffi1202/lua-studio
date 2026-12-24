@@ -144,6 +144,7 @@ local function nameVon(id)
 end
 local function uebernehmen(w, L)
   w.L, w.D, w.meld, w.bilder, w.bildListe, w.bildSeite = L, {}, {}, {}, nil, nil
+  w.l, w.touch = nil, nil                          -- Fenster und angefangene Berührung gehören zum alten Layout
   for wid, v in pairs(L.values) do w.D[wid] = { m = {}, n = 0, summe = 0, regel = L.rules[wid], v = v } end
   for _, id in ipairs(L.alarms) do if not (w.D[id] and L.rules[id]) then error("Alarm ohne Wert: " .. tostring(id), 0) end end
   for _, s in ipairs(L.pages) do
@@ -173,9 +174,9 @@ local function uebernehmen(w, L)
     w.flug = nil
     if w.pfad == nil then w.pfad = lade("speicher.lua").pfad() end
     FLUG = FLUG or lade("fluege.lua")
-    FLUG.oeffne(w)
+    FLUG.oeffne(w, lade("speicher.lua"))
   end
-  if altFl and altFl ~= w.fl and (altFl.offen or altFl.neu) then w.flRest = altFl end
+  if altFl and altFl ~= w.fl and (altFl.offen or altFl.neu) then w.flRest = w.flRest or {} w.flRest[#w.flRest + 1] = altFl end
   w.zeiger, w.flOben, w.flWahl = nil, 0, nil
   w.seite = min(w.seite or 1, #L.pages)
   if #L.pages < 1 or not (L.screen and L.header and L.colors and L.colors.tile) then error("unvollständig", 0) end
@@ -263,6 +264,7 @@ end
 
 -- Ein Durchgang: geänderte Teile neu rechnen, am Ende alles auf einmal austauschen
 local function hinweis(w, de, en, gut)
+  if w.L == nil then return end
   w.hinweis = { t = w.de and de or en, c = gut and w.L.colors.ok or w.L.colors.warn, bis = os.clock() + 4 }
 end
 local function malen(w, now)
@@ -401,7 +403,9 @@ local function fehlendeSuchen(w, now)
   local fehlt = w.geloescht or next(w.ersatz) ~= nil   -- ein bekannter Sensor ist noch nicht wieder da
   for f in pairs(w.ids) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer, fehlt = true, true break end end
   leer = leer or fehlt
-  if not leer or not (system.getSources and CATEGORY_TELEMETRY_SENSOR) then return end
+  -- Kommt ein Sensor dazu, verteilt die Suche ihre eigenen Zuweisungen neu (suche.lua), aber nie im Flug: dann nach dem nächsten Akku
+  local sort = next(w.selbst) ~= nil and not w.gezaehlt and not (w.sg and w.sg.f) and not (w.dl and w.dl.f)
+  if not (leer or sort) or not (system.getSources and CATEGORY_TELEMETRY_SENSOR) then return end
   local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
   l = ok and type(l) == "table" and l or {}
   local n = #l
@@ -417,8 +421,14 @@ local function fehlendeSuchen(w, now)
     fehlt = w.geloescht
     for f, k in pairs(w.ids) do if not da[k] and (w.cfg[f] == nil or w.ersatz[f]) and not (w.leerF and w.leerF[f]) then fehlt = true break end end
   end
-  if n > 0 and fehlt and n ~= w.nSens and n ~= w.nKand then w.nKand, w.tFehlt = n, now + 3 return end   -- Ethos sucht vielleicht noch
-  if n > 0 and (n ~= w.nSens or w.sensL ~= w.L) then w.nSens, w.sensL, w.suche, w.geloescht, w.nKand = n, w.L, "fehlt", nil, nil end
+  if n == 0 then return end
+  if leer and (n ~= w.nSens or w.sensL ~= w.L) then
+    if fehlt and n ~= w.nSens and n ~= w.nKand then w.nKand, w.tFehlt = n, now + 3 return end   -- Ethos sucht vielleicht noch
+    w.nSens, w.sensL, w.suche, w.geloescht, w.nKand = n, w.L, "fehlt", nil, nil
+  elseif sort and n ~= w.nSort then
+    if n ~= w.nKand then w.nKand, w.tFehlt = n, now + 3 return end
+    w.nSort, w.nSens, w.suche, w.nKand, w.tFehlt = n, nil, "sort", nil, now + 1   -- danach noch einmal nach dem, was jetzt fehlt
+  end
 end
 local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» und «Tank voll» gelten für alle desselben Modells
 -- Zwei Widgets im selben Modell schreiben dieselbe Datei, zählen aber je nach Layout Verschiedenes. Darum gibt es je Modell einen
@@ -426,6 +436,7 @@ local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» u
 -- Flüge, Starts und Läufe zählt das erste Widget, das sie erkennt (zaehle); die Zähler sind danach in allen Widgets gleich.
 local STAND, EREIGNIS = {}, {}                     -- EREIGNIS: Pfad -> so oft wurde je Zähler schon gezählt
 local OFFEN = {}                                   -- Pfad -> Text eines verlassenen Modells, der noch nicht auf der Karte ist
+local LESEN = {}                                   -- Pfad -> true: die Modelldatei war beim Einschalten nicht lesbar, vor dem Schreiben nachlesen
 local ZAEHLER, GEMEINSAM = { "fluege", "starts", "laeufe" }, { fluege = true, starts = true, laeufe = true, wurfBest = true }
 local function stand(w)
   local s = STAND[w.pfad] or {}
@@ -466,7 +477,8 @@ local function einsteigen(w)
   w.gez = {}
   for _, k in ipairs(ZAEHLER) do
     local n = e[k] or 0
-    for x in pairs(ALLE) do
+    local selbst = k == "fluege" and w.gezaehlt or k == "laeufe" and w.tu and w.tu.gezaehlt   -- hat dieses Widget ihn schon gezählt, bleibt es dabei
+    for x in pairs(selbst and {} or ALLE) do
       if x ~= w and x.pfad == w.pfad and (k == "fluege" and x.gezaehlt or k == "laeufe" and x.tu and x.tu.gezaehlt) then n = max(0, (e[k] or 0) - 1) end
     end
     w.gez[k] = n
@@ -501,6 +513,29 @@ local function rest(w, now)                        -- alle 2 s: Name, Uhr, Flugp
   if TEST and TEST.modell then w.modell = TEST.modell end
   w.uhr = TEST and TEST.uhr or uhrzeit()
 end
+-- Die Modelldatei war nicht lesbar: nachholen. Einstellungen gelten wieder, seither Gezähltes kommt dazu. Rückgabe false: immer noch nicht
+local function nachlesen(w, F)
+  local p = w.pfad
+  local text, fehler = F.hole(p)
+  if fehler == true or fehler and LESEN[p] ~= 3 then LESEN[p] = fehler == true or (LESEN[p] == true and 1 or LESEN[p] + 1) return false end   -- dreimal leer: sie ist es
+  LESEN[p] = nil
+  if text == nil then return true end
+  local s, S = stand(w), nil
+  STAND[p] = {}
+  for x in pairs(ALLE) do if x.pfad == p then
+    x.dauer, x.rssiAuto, x.leerF = {}, 0, {}
+    x.saetze = { { ids = {}, ersatz = {}, selbst = {} } }
+    if F.ausText(x, text) then x.autoOffen = false end
+    S = S or x.saetze
+    x.saetze, x.nr, x.idVor, x.gelesen = S, x.nr or 1, {}, {}
+    S[x.nr] = S[x.nr] or { ids = {}, ersatz = {}, selbst = {} }
+    x.ids, x.ersatz, x.selbst = S[x.nr].ids, S[x.nr].ersatz, S[x.nr].selbst
+    for _, k in ipairs(ZAEHLER) do if s[k] then x.dauer[k] = (x.dauer[k] or 0) + s[k] end end
+    if x.L then x.A = WERTE.ausruestung(x) WERTE.anpassen(x) end
+    for k, v in pairs(x.dauer) do x.gelesen[k], STAND[p][k] = v, v end
+  end end
+  return true
+end
 local function speichern(w, now)
   local ok, F = pcall(lade, "speicher.lua")
   local p, text = next(OFFEN)
@@ -511,7 +546,18 @@ local function speichern(w, now)
   if not w.dateiOffen then return end
   w.dateiOffen = false
   if ok and w.pfad == nil then w.pfad = F.pfad() end
-  local gut = ok and F.datei(F.text(w, stand(w)), w.pfad)
+  local pfad = w.pfad
+  if ok and LESEN[pfad] and not nachlesen(w, F) then   -- bis dahin wird nichts überschrieben
+    w.dateiOffen, w.tDatei = true, now + 2
+    if LESEN[pfad] == true then hinweis(w, "Modelldatei nicht lesbar", "Model file not readable") end
+    return
+  end
+  local gut = ok
+  if gut then
+    local t = F.text(w, stand(w))
+    if w.pfad ~= pfad then return end              -- inzwischen ein anderes Modell
+    gut = F.datei(t, pfad)
+  end
   if gut then
     if w.fehler == "Datei schreiben" then w.fehler = nil end
   else w.dateiOffen, w.fehler = true, "Datei schreiben" melde("Datei schreiben", w.pfad) end
@@ -527,12 +573,28 @@ local function zustaende(w)
   if g then g.x = not w.tele and 0 or s + 1 end
   if w.gs then w.GAS.zustand(w, s) end
 end
+-- Flüge verlassener Modelle oder Layouts sichern. Rückgabe true: hatte zu tun
+local function flReste(w, now)
+  local l = w.flRest
+  if l == nil then return false end
+  local B = l[1]
+  if B == nil then w.flRest = nil return false end
+  if B == w.fl then table.remove(l, 1) return true end
+  if now < (w.tFlRest or 0) then return false end
+  table.remove(l, 1)
+  if not FLUG.sichern(B, lade("speicher.lua")) then
+    l[#l + 1], w.tFlRest = B, now + 10
+    hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved")
+  end
+  return true
+end
 function K.wecke(w)
   local now = os.clock()
   if w.tL == nil then w.tL, w.tR = now - DT, now - DT end
   if w.L == nil then
     if next(OFFEN) and now >= (w.tOffen or 0) then speichern(w, now) end   -- auch wenn dieses Modell kein Layout hat
-    if w.pfad == nil then K.lies(w, true) end      -- frisch eingesetzt: Ethos ruft read nicht auf, die Zahlen und Zähler des Modells gelten trotzdem
+    if w.pfad == nil or w.halb then K.lies(w, true) end   -- frisch eingesetzt: Ethos ruft read nicht auf, die Zahlen und Zähler des Modells gelten trotzdem
+    flReste(w, now)
     if now >= (w.tLade or 0) then
       w.tLade = now + 2
       local vor = w.leer
@@ -579,6 +641,12 @@ function K.wecke(w)
     if w.nrNeu then w.nrNeu = nil dreckig(w) end
     geloeschtPruefen(w)
     if TEST and TEST.nach then TEST.nach(w, now) end
+    -- Ethos findet Sensoren nacheinander: erst suchen, wenn 3 s lang keiner dazukam
+    if w.tele and w.suche == nil and next(w.ids) == nil and (w.autoOffen or w.tu and not w.turbDa) and now >= (w.tAuto or 0) then
+      local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
+      l = ok and type(l) == "table" and #l or 0
+      if l ~= w.nListe then w.nListe, w.tAuto = l, now + 3 end
+    end
     if w.autoOffen and w.tele and w.suche == nil and now >= (w.tAuto or 0) then
       w.tAuto, w.nAuto, w.suche = now + 5, (w.nAuto or 0) + 1, "auto"
     elseif w.tu and not w.turbDa and w.tele and w.suche == nil and not w.autoOffen and now >= (w.tAuto or 0) then
@@ -591,20 +659,13 @@ function K.wecke(w)
     return
   end
   if w.dateiOffen and now >= (w.tDatei or 0) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
-  if w.flRest then                                 -- Flüge des vorigen Modells oder Layouts
-    local B = w.flRest
-    if B == w.fl then w.flRest = nil
-    elseif now >= (w.tFlRest or 0) then
-      if FLUG.sichern(B, lade("speicher.lua")) then w.flRest = nil
-      else w.tFlRest = now + 10 hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
-      return
-    end
-  end
+  if flReste(w, now) then return end
   if w.fl and w.fl.offen and now >= (w.tFlug or 0) then
     local gut = FLUG.sichern(w.fl, lade("speicher.lua"))
     w.fl.offen = not gut or nil
-    if not gut then hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
-    w.tFlug = now + (gut and 2 or 10)
+    local leer = w.fl.unlesbar == "leer"           -- noch zwei Versuche (fluege.lua)
+    if not gut and not leer then hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
+    w.tFlug = now + ((gut or leer) and 2 or 10)
     return
   end
   if w.anlegen and not w.tu then w.anlegen = nil end
@@ -630,12 +691,17 @@ function K.wecke(w)
     if ok and (n or 0) > 0 then w.turbDa = true dreckig(w) end
     return
   end
-  if w.suche then                                  -- Sensorsuche in Schritten
+  w.sucheDran = w.suche ~= nil and not w.sucheDran
+  if w.sucheDran then                              -- Sensorsuche in Schritten; jedes zweite Mal wird gezeichnet, sonst steht das Bild so lange still
     w.SUCHE = w.SUCHE or lade("suche.lua")
     if w.suchJob == nil then for _, f in ipairs(GELOESCHT) do merken(w, f) end end   -- zuerst alle eigenen, sonst gilt ein eigener als Vertretung
-    local ok, n = pcall(w.SUCHE, w)
+    local ok, n
+    for _ = 1, 6 do                                -- die Regeln am Schluss sind kurz: mehrere auf einmal
+      ok, n = pcall(w.SUCHE, w)
+      if not ok or n ~= nil or w.suchJob == nil or w.suchJob.schritt ~= "rueckfall" or os.clock() - now > ZEIT_BILD then break end
+    end
     if ok and n == nil then return end
-    local auto, turb, fehlt = w.suche ~= "menue", w.suche == "turb", w.suche == "fehlt"
+    local auto, turb, fehlt = w.suche ~= "menue", w.suche == "turb", w.suche == "fehlt" or w.suche == "sort"
     w.suche, w.suchJob, w.SUCHE = nil, nil, nil
     collectgarbage()
     if ok then
@@ -925,7 +991,7 @@ end
 function K.menue(w)
   if w.pfad == nil then K.lies(w, true) end        -- Ethos öffnet das Menü eines neuen Widgets noch vor dem ersten wakeup
   local F, liste = lade("speicher.lua"), {}
-  for i, id in ipairs(dateien()) do if i <= 100 then liste[i] = { id, nameVon(id) } end end
+  for i, id in ipairs(dateien()) do if i <= 100 or id == w.layout then liste[#liste + 1] = { id, nameVon(id) } end end
   lade("menue.lua")(w, F, liste, {
     fertig = function()
       if w.L then w.A = WERTE.ausruestung(w) WERTE.anpassen(w) end
@@ -944,7 +1010,7 @@ function K.menue(w)
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then x.leerF = {} end end
     end,
     auf0 = function()
-      for x in pairs(ALLE) do if x == w or x.pfad == w.pfad and x.L then
+      for x in pairs(ALLE) do if x == w or x.pfad == w.pfad and x.L then   -- eben ein anderes Layout gewählt: w.L fehlt kurz
         if x.mahHoch then x.dauer.mahNull = floor(x.mahHoch + 0.5) end   -- ohne eigenen Sensor gilt der Nullpunkt der anderen
         WERTE.neu(x)
         WERTE.ankerMit(x)
@@ -966,7 +1032,7 @@ function K.menue(w)
       w.autoOffen, w.rssiAuto = false, w.rssiAuto & ~bit
       for x in pairs(ALLE) do                      -- steht in der Modelldatei, gilt also für alle Widgets des Modells
         if x == w or x.pfad == w.pfad then x.leerF = x.leerF or {} x.leerF[f] = w.cfg[f] == nil or nil end
-        if (x == w or x.pfad == w.pfad) and (x == w or x.cfg[f] == nil) then x.ids[f], x.idVor[f], x.ersatz[f] = nil, nil, nil end   -- wird gleich neu gemerkt
+        if (x == w or x.pfad == w.pfad) and (x == w or x.cfg[f] == nil) then x.ids[f], x.idVor[f], x.ersatz[f], x.selbst[f] = nil, nil, nil, nil end   -- wird gleich neu gemerkt
       end
     end,
   })
@@ -974,12 +1040,15 @@ end
 
 function K.lies(w, neu)                          -- neu: Widget ohne eigenen Speicher
   local F = lade("speicher.lua")
-  if w.pfad then local s = stand(w) if w.dateiOffen then OFFEN[w.pfad] = F.text(w, s) end end   -- noch nicht Gesichertes des vorigen Modells
+  if w.pfad == nil then collectgarbage() end       -- eben gelöschte Widgets zählen nicht mehr mit
+  w.halb, w.touch = true, nil                      -- bricht Ethos hier ab, liest wecke nochmals
+  if w.pfad and not LESEN[w.pfad] then local s = stand(w) if w.dateiOffen then OFFEN[w.pfad] = F.text(w, s) end end   -- noch nicht Gesichertes des vorigen Modells
   local vor, ziel = w.pfad, F.pfad()
   local text = OFFEN[ziel]                         -- hierher zurück, bevor es gesichert war
   OFFEN[ziel] = nil
   if text and F.datei(text, ziel) then text = nil end
-  local da = F.lies(w, neu, text)
+  local da, fehler = F.lies(w, neu, text)
+  if fehler and not LESEN[w.pfad] then LESEN[w.pfad] = true melde("Modelldatei lesen", w.pfad) end
   w.gelesen, w.idVor = {}, {}
   local mit, lebt = nil, {}                      -- läuft schon ein Widget dieses Modells, ist sein Stand neuer als die Datei
   for x in pairs(ALLE) do if x.pfad then lebt[x.pfad] = true mit = mit or x ~= w and x.pfad == w.pfad and x or nil end end
@@ -991,28 +1060,30 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
     if nr == nil or nr > F.WIDGETS or voll[nr] then nr = 1 while voll[nr] and nr < F.WIDGETS do nr = nr + 1 end end
     w.nrNeu = nr ~= w.nr or nil
     if neu or w.nrNeu or S[nr] == nil then
-      S[nr] = { ids = {}, ersatz = {} }
+      S[nr] = { ids = {}, ersatz = {}, selbst = {} }
       for f, k in pairs(mit.ids) do S[nr].ids[f] = k end
+      for f in pairs(mit.selbst) do S[nr].selbst[f] = true end
     end
     w.saetze, w.nr = S, nr
-  else w.nr = w.nr or 1 w.saetze[w.nr] = w.saetze[w.nr] or { ids = {}, ersatz = {} } end
-  w.ids, w.ersatz = w.saetze[w.nr].ids, w.saetze[w.nr].ersatz
+  else w.nr = w.nr or 1 w.saetze[w.nr] = w.saetze[w.nr] or { ids = {}, ersatz = {}, selbst = {} } end
+  w.ids, w.ersatz, w.selbst = w.saetze[w.nr].ids, w.saetze[w.nr].ersatz, w.saetze[w.nr].selbst
   if mit then uebernehmen(w, stand(mit)) else STAND[w.pfad] = {} end
   einsteigen(w)
   for k, v in pairs(w.dauer) do w.gelesen[k], STAND[w.pfad][k] = v, v end
   w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = text ~= nil, not da, 0, 0
   w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
   w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil
-  if w.fl and (w.fl.offen or w.fl.neu) and vor ~= w.pfad then w.flRest = w.fl end   -- gesichert wird im wakeup
+  if w.fl and (w.fl.offen or w.fl.neu) and vor ~= w.pfad then w.flRest = w.flRest or {} w.flRest[#w.flRest + 1] = w.fl end   -- gesichert wird im wakeup
   if vor ~= w.pfad then
     w.fl, w.flHalt = nil, nil
     w.tu, w.anlegen, w.anJob, w.hinweis, w.suche, w.suchJob = nil, nil, nil, nil, nil, nil
-    w.nSens, w.sensL, w.tFehlt = nil, nil, nil
+    w.nSens, w.sensL, w.tFehlt, w.nSort, w.nKand, w.nListe = nil, nil, nil, nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     w.hStart, w.tTeleDa, w.boden, w.prozJetzt = nil, nil, nil, nil
     w.sg, w.dl, w.he, w.gs, w.gp, w.anVor = nil, nil, nil, nil, nil, nil
     WERTE.neu(w)
   end
+  w.halb = nil
 end
 function K.schreibe(w)
   if w.pfad == nil then K.lies(w, true) end

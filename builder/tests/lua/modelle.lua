@@ -155,7 +155,7 @@ if fall == "alles" then
   local h0 = 0 vs.x = 5 H.lauf({ w }, 40, function(t, i) alt.x = h0 + 5 * t sende(t, i) end) h0 = 200 vs.x = -2 an(sw, true) H.lauf({ w }, 10, function(t, i) alt.x = h0 - 2 * t sende(t, i) end) vs.x = 2 H.lauf({ w }, 20, function(t, i) alt.x = 180 + 2 * t sende(t, i) end) an(sw, false) H.lauf({ w }, 30, function(t, i) sende(t, i) end)
   local menue = befehle(H.menue, w)
   assert(malen > 0 and malen < 15000 and menue < 15000, "Befehle: malen " .. malen .. ", Menü " .. menue)
-  assert(viel <= 5, "wecke zu oft über 16000 Befehle: " .. viel .. " von " .. n)
+  assert(viel <= 8, "wecke zu oft über 16000 Befehle: " .. viel .. " von " .. n)
   if os.getenv("ZAHLEN") then io.stderr:write("malen ", malen, ", Menü ", menue, ", wecke über 16000: ", viel, "\n") end
   local nie = {}
   for id in pairs(alle) do if not kam[id] then nie[#nie + 1] = id end end

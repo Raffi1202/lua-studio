@@ -101,7 +101,7 @@ local function zuordnen(w, neu)
     local frei = q == nil and not (w.leerF and w.leerF[f])   -- im Menü geleert bleibt leer
     if q ~= nil then
       local a, n = rufe(q, "appId"), rufe(q, "name")
-      frei = a == e.a or (a == nil and n == "---")
+      frei = a == e.a or (a == nil and n == "---") or w.selbst[f] and type(a) == "number" and not marke(a)   -- die Suche hatte nur einen allgemeinen Sensor
     end
     if frei then c[f], w.ersatz[f] = e.q, nil end
   end

@@ -24,7 +24,7 @@ local function neu(pfad, werte, cols, equipment)
     um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true, rssiAuto = 0, pfad = pfad, zeit = 0, laufStand = W.laufStand, laufWeiter = W.laufWeiter }
   for _, id in ipairs(werte) do w.L.values[id] = {} w.D[id] = { m = {}, n = 0, summe = 0, v = w.L.values[id] } end
   w.A = W.ausruestung(w)
-  if cols then FL.oeffne(w) end
+  if cols then FL.oeffne(w, SP) end
   return w
 end
 local t, strom, mah, volt, an = 0, q(0), q(0), q(25.2), true
@@ -96,7 +96,7 @@ weg()
 do
   mah.x = 0 local w = dran(neu("daten/wechsel.txt", FLUG, COLS)) lauf({ w }, 40, 80, 200) lauf({ w }, 10, 20, 50) gleich(#w.fl.liste, 1, "läuft")
   local D = w.D w.fl = nil lauf({ w }, 20, 20, 50)
-  for _, d in pairs(D) do d.m, d.n, d.summe = {}, 0, 0 end FL.oeffne(w) lauf({ w }, 40, 25, 100)
+  for _, d in pairs(D) do d.m, d.n, d.summe = {}, 0, 0 end FL.oeffne(w, SP) lauf({ w }, 40, 25, 100)
   gleich(#w.fl.liste, 1, "nach dem Wechsel derselbe Flug") gleich(w.fl.liste[1]["current.max"], 80, "Höchststrom bleibt")
 end
 weg()

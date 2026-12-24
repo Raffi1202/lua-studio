@@ -23,6 +23,7 @@ function M.basis(w)
   if e.dlg or e.glider then t = "hoehe vario " end
   if e.gas then t = t .. "rpm " end
   local eMotor = e.glider and (e.glider.kind or 1) ~= 1          -- auch neben einer Turbine (FES)
+  if w.tu then t = t .. "tRpm tStatus " end           -- die laufende Turbine ist der Flug
   if not e.gas and (eMotor or not w.tu and not e.glider and not e.dlg) then t = t .. "strom" end
   local l = {}
   for f in t:gmatch("%w+") do l[#l + 1] = f end
@@ -33,7 +34,7 @@ function M.felder(w, leer)
   local ja = {}
   for id, d in pairs(w.D) do
     if not leer or d.x == nil or id == "trip" and w.cfg.trip == nil then   -- den Trip rechnet das Lua auch ohne Sensor
-      for f in ((w.gs and not w.tu and GBRAUCHT[id] or BRAUCHT[id] or "") .. " " .. (not leer and DAZU[id] or "")):gmatch("%w+") do ja[f] = true end
+      for f in ((id == "headSpeed" and not w.gs and "rpm" or w.gs and not w.tu and GBRAUCHT[id] or BRAUCHT[id] or "") .. " " .. (not leer and DAZU[id] or "")):gmatch("%w+") do ja[f] = true end
     end
   end
   for _, f in ipairs(w.basis or {}) do ja[f] = true end

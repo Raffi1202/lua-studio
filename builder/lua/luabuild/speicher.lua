@@ -83,17 +83,37 @@ function M.pfad()
   end
   return "daten/" .. p:gsub("%.bin$", ""):gsub("[^%w%-]", "_") .. ".txt"
 end
-local function liesDatei(pfad, laenge)               -- laenge: so viele Zeichen werden erwartet, sonst höchstens 32 KB (6 Widgets mit allen Sensoren: rund 9 KB)
+-- Zweiter Wert true: die Datei ist da, lässt sich aber nicht lesen. Dann darf sie niemand überschreiben (Härtetest 25.12.2026).
+local function liesDatei(pfad, laenge)               -- laenge: so viele Zeichen werden erwartet, sonst höchstens 128 KB (6 Widgets mit allen Sensoren: rund 9 KB, 50 Flüge mit 50 Spalten: 61 KB)
   local ok, f = pcall(io.open, pfad, "r")
-  if not ok or not f then return nil end
+  if not ok or not f then
+    local ordner, name = pfad:match("^(.*)/([^/]+)$")
+    local okl, l = pcall(system and system.listFiles, ordner)
+    for _, n in ipairs(okl and type(l) == "table" and l or {}) do if n == name then return nil, true end end
+    return nil
+  end
   local t = {}
-  for i = 1, laenge and laenge // 512 + 2 or 64 do
-    local ok2, s = pcall(f.read, f, 512)
-    if not ok2 or type(s) ~= "string" or s == "" then break end
+  for i = 1, laenge and laenge // 512 + 2 or 256 do
+    local ok2, s, e = pcall(f.read, f, 512)
+    if not ok2 or s == nil and e ~= nil then pcall(f.close, f) return nil, true end
+    if type(s) ~= "string" or s == "" then break end
     t[i] = s
   end
   pcall(f.close, f)
+  if #t == 0 then return nil, "leer" end
   return table.concat(t)
+end
+-- Beide Dateien des Modells enden mit dieser Zeile. Fehlt sie in der «.neu», brach das Schreiben ab: sie gilt nicht.
+local SCHLUSS = "ende=1\n"
+local function ganzDa(t) return t ~= nil and t:sub(-#SCHLUSS) == SCHLUSS end
+-- Inhalt einer Datei, sonst der ihrer vollständigen «.neu». Zweiter Wert true: gerade nicht lesbar; "leer": da, aber ohne Inhalt.
+-- Ob sie wirklich leer ist oder nur nichts herkam, zeigt erst ein zweiter Versuch.
+function M.hole(ziel)
+  local t, fehler = liesDatei(ziel)
+  if t or fehler == true then return t, fehler end
+  t = liesDatei(ziel .. ".neu")
+  if ganzDa(t) then return t end
+  return nil, fehler
 end
 
 -- Rückgabe true, wenn die Sensoren schon gesucht oder von Hand gesetzt sind (sonst sucht das Lua selbst)
@@ -102,7 +122,8 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
   w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa, w.leerF = c, {}, "", 0, nil, {}
   -- Je Widget ein Satz, die Nummer steht in seinem Ethos-Speicher. ids: Feld -> Kennung des zuletzt zugewiesenen Sensors (kern.lua),
   -- ersatz: Feld -> true, vertritt nur den gemerkten Sensor, der noch fehlt (suche.lua)
-  w.saetze, w.nr = { { ids = {}, ersatz = {} } }, nil
+  -- selbst: Feld -> true, von der Suche zugewiesen, nicht von Hand
+  w.saetze, w.nr = { { ids = {}, ersatz = {}, selbst = {} } }, nil
   if storage and storage.read and not neu then
     local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
     local fmt = hol("fmt") or 0
@@ -123,40 +144,46 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
     end
   end
   w.pfad = M.pfad()
-  local text = ersatz or liesDatei(w.pfad) or liesDatei(w.pfad .. ".neu")
-  if text then
-    local Z = {}
-    for k, v in text:gmatch("([%w_]+)=([^\r\n]*)") do Z[k] = v end
-    da = da or Z.such == "1"
-    for _, f in ipairs(M.ZAHLEN) do
-      local x = tonumber(Z[f[1]] or "")
-      if x and x >= f[2] and x <= f[3] then c[f[1]] = math.floor(x) end
-    end
-    for _, k in ipairs(M.KANAL) do c[k] = quelleAus(Z["q_" .. k] or "") end
-    c.gasInv = Z.gasInv == "1"
-    c.uhrN = Z.uhrN ~= "" and Z.uhrN or nil        -- Name des Timers der Stoppuhr
-    w.layout = Z.layout or ""
-    w.turbDa = Z.turb == "1" or nil
-    for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
-    for nr = 1, M.WIDGETS do
-      local a, x = nr > 1 and nr or "", { ids = {}, ersatz = {} }
-      for _, f in ipairs(M.FELDER) do x.ids[f] = (Z["i" .. a .. "_" .. f] or ""):match("^%-?%d+:%-?%d+:%-?%d+:%-?%d+$") end
-      for f in (Z["ers" .. a] or ""):gmatch("%w+") do x.ersatz[f] = x.ids[f] and true or nil end
-      if nr == 1 or next(x.ids) then w.saetze[nr] = x end
-    end
-    for _, f in ipairs(M.OHNE) do c[f] = c[f] or quelleAus(Z["q_" .. f] or "") end   -- berechneter Sensor ohne Kennung
-    local a = tonumber(Z.auto or "")
-    if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
-    for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "flL", "flA", "reH", "sgL", "sgA", "azU", "azR", "azC", "azT", "azZ", "gpA", "gpB", "gpC", "gpD", "gpT", "gpV", "gpU", "gpH" }) do
-      local x = tonumber(Z["d_" .. k] or "")
-      if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
-    end
-  end
+  local text, fehler = ersatz, nil
+  if text == nil then text, fehler = M.hole(w.pfad) end
+  if text then da = M.ausText(w, text) or da end
   if type(eigen) == "string" and #eigen > 1 then   -- «=» vorn, damit nie ein leerer Text im Speicher steht
     local l, nr = eigen:match("^=(.-)|(%d)$")
     w.layout, w.nr = l or eigen:sub(2), tonumber(nr or 1)
   end
   if neu then w.rssiAuto, w.turbDa, da = 0, nil, false end   -- noch keine Sensoren: selbst suchen
+  return da, fehler
+end
+-- Inhalt der Modelldatei übernehmen; Rückgabe wie M.lies
+function M.ausText(w, text)
+  local c, da = w.cfg, false
+  local Z = {}
+  for k, v in text:gmatch("([%w_]+)=([^\r\n]*)") do Z[k] = v end
+  da = Z.such == "1"
+  for _, f in ipairs(M.ZAHLEN) do
+    local x = tonumber(Z[f[1]] or "")
+    if x and x >= f[2] and x <= f[3] then c[f[1]] = math.floor(x) end
+  end
+  for _, k in ipairs(M.KANAL) do c[k] = quelleAus(Z["q_" .. k] or "") end
+  c.gasInv = Z.gasInv == "1"
+  c.uhrN = Z.uhrN ~= "" and Z.uhrN or nil        -- Name des Timers der Stoppuhr
+  if w.layout == "" then w.layout = Z.layout or "" end
+  w.turbDa = Z.turb == "1" or nil
+  for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
+  for nr = 1, M.WIDGETS do
+    local a, x = nr > 1 and nr or "", { ids = {}, ersatz = {}, selbst = {} }
+    for _, f in ipairs(M.FELDER) do x.ids[f] = (Z["i" .. a .. "_" .. f] or ""):match("^%-?%d+:%-?%d+:%-?%d+:%-?%d+$") end
+    for f in (Z["ers" .. a] or ""):gmatch("%w+") do x.ersatz[f] = x.ids[f] and true or nil end
+    for f in (Z["von" .. a] or ""):gmatch("%w+") do x.selbst[f] = true end
+    if nr == 1 or next(x.ids) then w.saetze[nr] = x end
+  end
+  for _, f in ipairs(M.OHNE) do c[f] = c[f] or quelleAus(Z["q_" .. f] or "") end   -- berechneter Sensor ohne Kennung
+  local a = tonumber(Z.auto or "")
+  if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
+  for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "ak", "starts", "wurfBest", "gasMl", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "flL", "flA", "reH", "sgL", "sgA", "azU", "azR", "azC", "azT", "azZ", "gpA", "gpB", "gpC", "gpD", "gpT", "gpV", "gpU", "gpH" }) do
+    local x = tonumber(Z["d_" .. k] or "")
+    if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
+  end
   return da
 end
 -- Rückgabe: so viele zugewiesene Sensoren hatten keinen Platz
@@ -187,17 +214,19 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   if #l > 0 then z[#z + 1] = "leer=" .. table.concat(l, ",") end
   z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
   for nr = 1, M.WIDGETS do
-    local a, x = nr > 1 and nr or "", (w.saetze or {})[nr] or { ids = {}, ersatz = {} }
+    local a, x = nr > 1 and nr or "", (w.saetze or {})[nr] or { ids = {}, ersatz = {}, selbst = {} }
     for _, f in ipairs(M.FELDER) do if x.ids[f] then z[#z + 1] = "i" .. a .. "_" .. f .. "=" .. x.ids[f] end end
-    l = {}
-    for f in pairs(x.ersatz) do l[#l + 1] = f end
-    table.sort(l)
-    if #l > 0 then z[#z + 1] = "ers" .. a .. "=" .. table.concat(l, ",") end
+    for k, s in pairs({ ers = x.ersatz, von = x.selbst }) do   -- «von»: von der Suche
+      l = {}
+      for f in pairs(s) do l[#l + 1] = f end
+      table.sort(l)
+      if #l > 0 then z[#z + 1] = k .. a .. "=" .. table.concat(l, ",") end
+    end
   end
   for _, f in ipairs(M.OHNE) do if c[f] and not (w.ids and w.ids[f]) then z[#z + 1] = "q_" .. f .. "=" .. quelleText(c[f]) end end
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
   for k, x in pairs(dauer or w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
-  return table.concat(z, "\n") .. "\n"
+  return table.concat(z, "\n") .. "\n" .. SCHLUSS
 end
 local function da(p)
   local ok, f = pcall(io.open, p, "r")
@@ -210,8 +239,10 @@ function M.datei(text, ziel)
   if os and os.mkdir then pcall(os.mkdir, "daten") end
   local neu = ziel .. ".neu"
   if not da(ziel) and da(neu) then
-    pcall(os.rename, neu, ziel)
-    if not da(ziel) then return false end
+    if ganzDa(liesDatei(neu)) then
+      pcall(os.rename, neu, ziel)
+      if not da(ziel) then return false end
+    else pcall(os.remove, neu) end                   -- abgebrochen: gilt nicht
   end
   local ok, f = pcall(io.open, neu, "w")
   if not ok or not f then return false end

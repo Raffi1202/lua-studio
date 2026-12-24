@@ -32,6 +32,8 @@ return function(w, F, liste, a)
     pcall(form.openDialog, { title = titel, message = text, buttons = {   -- Ethos zeigt den letzten Knopf links und wählt ihn vor
       { label = ja, action = function() pcall(tat) return true end }, { label = t("Abbrechen", "Cancel"), action = function() return true end } } })
   end
+  local pfad = w.pfad                              -- eine Frage gilt nur für das Modell, bei dem sie aufging
+  local function auf0() if w.pfad == pfad then a.auf0() end end
   form.addStaticText(form.addLine("Lua Builder"), nil, "Version " .. tostring(w.version))
   local wahl, jetzt = { { #liste > 1 and t("bitte wählen", "please choose") or t("automatisch", "automatic"), 0 } }, 0
   for i, l in ipairs(liste) do
@@ -43,6 +45,7 @@ return function(w, F, liste, a)
     jetzt = #liste + 1
   end
   form.addChoiceField(form.addLine("Layout"), nil, wahl, function() return jetzt end, function(v)
+    if v == #liste + 1 then return end             -- «… (fehlt)» nochmals gewählt: nichts ändern
     jetzt = v
     a.layout(liste[v] and liste[v][1] or "")
   end)
@@ -54,7 +57,8 @@ return function(w, F, liste, a)
       or da and t("angelegt", "created") or t("automatisch, sobald die ECU sendet", "automatic once the ECU sends"))
   end
   form.addButton(form.addLine(t("Verbrauch, Flugzeit, Min/Max", "Used, flight time, min/max")), nil, { text = t("Auf 0", "To 0"), press = function()
-    frage(t("Auf 0 setzen?", "Set to 0?"), t("Verbrauch, Flugzeit und Min/Max beginnen neu.", "Used capacity, flight time and min/max start over."), t("Auf 0", "To 0"), a.auf0)
+    frage(t("Auf 0 setzen?", "Set to 0?"), w.dl and t("Verbrauch, Flugzeit, Min/Max, Starts\nund beste Wurfhöhe beginnen neu.", "Used capacity, flight time, min/max,\nlaunches and best launch height start over.")
+      or t("Verbrauch, Flugzeit und Min/Max beginnen neu.", "Used capacity, flight time and min/max start over."), t("Auf 0", "To 0"), auf0)
   end })
 
   -- Aufzeichnung per Schalter: nur, wo das Layout etwas davon zeigt oder schon einer gewählt ist. Der Wurfgleiter hat eigene Schalter für Start und Landung.

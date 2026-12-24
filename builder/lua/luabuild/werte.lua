@@ -202,7 +202,7 @@ function M.neu(w)
   w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start, w.geflogen = (w.neuS or 0) + 1, nil, nil, nil, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
   if w.gp then w.gp.trip, w.gp.vorT = 0, nil end
-  if w.sg and not w.L.equipment.glider then w.sg.letzt = w.sg.f end   -- ohne Segler gehört die höchste Höhe zum Akku
+  if w.sg and w.L and not w.L.equipment.glider then w.sg.letzt = w.sg.f end   -- ohne Segler gehört die höchste Höhe zum Akku
   if w.tu then w.tu.absch, w.tu.zeit, w.tu.vorher, w.tu.gezaehlt, w.tu.tZaehl = nil, 0, 0, nil, nil end
 end
 local function sekunden()

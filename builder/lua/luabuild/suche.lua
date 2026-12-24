@@ -98,8 +98,9 @@ local REGELN = {
 local function gesperrte(w, modus)                   -- Feld -> true: diese Suche fasst es nicht an
   local z = {}
   if modus ~= "menue" then for f in pairs(w.leerF or {}) do z[f] = true end end
-  if modus ~= "fehlt" then return z end
-  local ja = loadfile("bedarf.lua")().felder(w, true)
+  if modus ~= "fehlt" and modus ~= "sort" then return z end
+  local ja = loadfile("bedarf.lua")().felder(w, modus == "fehlt")
+  if modus == "sort" then for f in pairs(w.selbst) do ja[f] = true end end   -- leere Felder nur, wenn das Layout sie braucht
   return setmetatable({}, { __index = function(_, f) return z[f] or not ja[f] end })
 end
 
@@ -139,10 +140,53 @@ local function bereich(id)
   return id - id % 16
 end
 
+-- Neu verteilen (Härtetest 25.12.2026): Ethos findet Sensoren nacheinander. Was die Suche selbst eingetragen hat (w.selbst), sucht sie
+-- darum neu, wenn später weitere dazukommen («sort», kern.lua: nie im Flug) oder bei «Sensoren suchen». Das Ergebnis ist dann dasselbe,
+-- wie wenn alle von Anfang an da gewesen wären. Von Hand Gewähltes bleibt, auch die Empfangsquelle wechselt nie. Gerechnet wird mit einer
+-- Kopie der Zuweisungen, damit unterwegs kein Wert verschwindet.
+local BLEIBT = { rssi = true, rssi2 = true, vfr = true, vfr2 = true, rxvfr = true, lq = true, rx2 = true, rssiX = true, rxNr = true }
+local function kopie(w, J)
+  J.c, J.vor, J.war, J.nachId = {}, {}, {}, {}
+  for f, q in pairs(w.cfg) do J.c[f], J.vor[f] = q, q end
+end
+local function freigeben(w, J, alle, ist)
+  if J.modus ~= "sort" and J.modus ~= "menue" then return end
+  for _, f in ipairs(alle) do                      -- fehlt ein gemerkter Sensor, geht es nur um ihn (Vertretung)
+    if w.ersatz[f] or w.ids[f] and not ist[w.ids[f]] then return end
+  end
+  local kopf = w.D.headSpeed ~= nil and w.gs ~= nil and J.c.kopf == nil   -- die Kopfdrehzahl zieht unten samt Teiler um
+  for _, f in ipairs(alle) do
+    if w.selbst[f] and J.c[f] ~= nil and not BLEIBT[f] and not (kopf and f == "rpm") then
+      J.war[f], J.c[f], J.neu = w.ids[f] or false, nil, true
+    end
+  end
+end
+-- Ergebnis übernehmen. Was inzwischen im Menü geändert wurde, geht vor. Ein Feld, das nichts Neues fand, behält seinen Sensor.
+local function fertig(w, J)
+  local n, weg, felder = 0, {}, { "kopf" }          -- «kopf» auch ohne Governor-Kachel
+  for _, f in ipairs(J.alle or {}) do if f ~= "kopf" then felder[#felder + 1] = f end end
+  for _, f in ipairs(felder) do if J.c[f] ~= nil then weg[w.kennung(J.c[f]) or J.c[f]] = true end end
+  for _, f in ipairs(felder) do
+    local alt, x = J.vor[f], J.c[f]
+    if x == nil and J.war[f] and not weg[J.war[f]] then x = alt weg[J.war[f]] = true end
+    if w.cfg[f] == alt then
+      local gleich = J.war[f] and x ~= nil and w.kennung(x) == J.war[f]
+      if gleich and w.qAlt and w.qAlt[f] == alt then w.qAlt[f] = x end
+      if x ~= nil and (alt == nil or J.war[f] ~= nil) and not J.nachId[f] then w.selbst[f] = true end
+      if (x == nil) ~= (alt == nil) or x ~= nil and w.kennung(x) ~= w.kennung(alt) then n = n + 1 end
+      if J.war[f] ~= nil and not gleich then w.ids[f], w.idVor[f] = nil, nil end   -- kern.lua merkt gleich den neuen
+      w.cfg[f] = x
+    end
+  end
+  for _, k in ipairs({ "kopfT", "teiler" }) do if J.c[k] ~= J.vor[k] then w.cfg[k] = J.c[k] end end
+  return n
+end
+
 -- Start: Sensorliste holen, kennung.lua laden und indizieren (eine Liste von Einträgen je Bereich)
 local function start(w)
   local J = { schritt = "lesen", i = 0, S = {}, nach = {}, n = 0, regel = 0, modus = w.suche, sperre = gesperrte(w, w.suche) }
   for f in pairs(w.ersatz) do J.sperre[f] = false end
+  kopie(w, J)
   w.suchHinweis = {}
   if system.getSources and CATEGORY_TELEMETRY_SENSOR then
     local ok, liste = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
@@ -187,7 +231,7 @@ local function vfrErlaubt(w, J, c, feld)
   if rs == nil then return true end
   if (J.auto or 0) & bit ~= 0 then return true end
   if J.modus == "fehlt" then return true end       -- hier sind nur Felder von Werten frei, die gerade keine Quelle haben: nichts wechselt
-  if J.modus == "auto" then return false end
+  if J.modus == "auto" or J.modus == "sort" then return false end
   return (w.rssiAuto or 0) & bit ~= 0
 end
 
@@ -211,12 +255,12 @@ local function vertreten(w, J)
 end
 
 return function(w)
-  local c = w.cfg
   local J = w.suchJob
   if J == nil then
     w.suchJob = start(w)
     return nil
   end
+  local c = J.c
 
   if J.schritt == "index" then                       -- kennung.lua laden, dann je Aufruf höchstens 50 Einträge
     if J.K == nil then
@@ -300,6 +344,7 @@ return function(w)
     for _, s in ipairs(J.S) do if s.ken then ist[s.ken] = true end end
     for f in pairs(J.modus ~= "turb" and w.ersatz or {}) do zurueck = zurueck or ist[w.ids[f]] == true end
     for f in pairs(zurueck and w.ersatz or {}) do c[f] = nil end
+    freigeben(w, J, alle, ist)
     for _, feld in ipairs(#J.S > 0 and alle or {}) do      -- ohne Sensorliste nichts leeren
       local q = c[feld]
       local kat = q ~= nil and rufe(q, "category") or nil
@@ -317,17 +362,19 @@ return function(w)
     end
     -- Zuerst dieselben Sensoren wie vor dem Löschen, über die gemerkte Kennung (kern.lua), auch von Hand gewählte
     for _, feld in ipairs(alle) do
-      local ken = c[feld] == nil and not (w.leerF and w.leerF[feld]) and w.ids and w.ids[feld]
+      local ken = c[feld] == nil and J.war[feld] == nil and not (w.leerF and w.leerF[feld]) and w.ids and w.ids[feld]
       ken = ken and ist[ken] and ken
       for _, s in ipairs(ken and J.S or {}) do
         if not s.vergeben and ken == s.ken then
-          c[feld], s.vergeben, s.turb, J.n = s.q, true, feld:find("^t%u") ~= nil, J.n + 1
+          c[feld], s.vergeben, s.turb, J.nachId[feld], J.n = s.q, true, feld:find("^t%u") ~= nil, true, J.n + 1
           if feld == "rssi" then J.auto = (J.auto or 0) | 1 elseif feld == "rssi2" then J.auto = (J.auto or 0) | 2 end
           break
         end
       end
     end
-    local function vor(a, b)
+    local function vor(a, b, feld)
+      local war = J.war[feld]                                            -- gleich gut: der bisherige bleibt
+      if war and (a.ken == war) ~= (b.ken == war) then return a.ken == war end
       if a.wert ~= b.wert then return a.wert end                         -- (a) liefert gerade einen Wert
       local ia, ib = (a.id or 0) % 16, (b.id or 0) % 16
       if ia ~= ib then return ia < ib end                                -- (b) niedrigste Instanz
@@ -357,7 +404,7 @@ return function(w)
             for _, s in ipairs(J.nach[key] or {}) do
               if not s.turb and darf(s, key) and not (nur and s.phys ~= PHYS_TURBINE) and not (key == "kraftstoff_proz" and s.ml) then
                 anz = anz + 1
-                if beste == nil or vor(s, beste) then beste = s end
+                if beste == nil or vor(s, beste, feld) then beste = s end
               end
             end
             if beste then
@@ -377,7 +424,7 @@ return function(w)
         end
       end
     end
-    if J.modus == "turb" then w.suchJob = nil vertreten(w, J) return J.n end             -- nur die Turbine kam dazu: der Rest bleibt
+    if J.modus == "turb" then local n = fertig(w, J) w.suchJob = nil vertreten(w, J) return n end             -- nur die Turbine kam dazu: der Rest bleibt
     local function nimm(feld, s) c[feld], s.vergeben, J.n = s.q, true, J.n + 1 end
     if w.gs then
       local l, zyl = {}, (w.L.equipment.gas or {}).cylinders or 5
@@ -400,7 +447,7 @@ return function(w)
       for _, feld in ipairs(GFOLGE) do
         for _, key in ipairs(c[feld] == nil and not J.sperre[feld] and not (carb and feld == "ecuV") and GRANG[feld] or {}) do
           local beste = nil
-          for _, s in ipairs(J.nach[key] or {}) do if not s.vergeben and (beste == nil or vor(s, beste)) then beste = s end end
+          for _, s in ipairs(J.nach[key] or {}) do if not s.vergeben and (beste == nil or vor(s, beste, feld)) then beste = s end end
           if beste then nimm(feld, beste) break end
         end
       end
@@ -424,7 +471,7 @@ return function(w)
     if kopf and c.kopf == nil and not J.sperre.kopf then
       local beste = nil
       for _, s in ipairs(J.S) do if not s.vergeben and hat(s.name, HNAMEN[1][2]) then beste = s break end end
-      for _, s in ipairs(beste == nil and J.nach.rpm or {}) do if not s.vergeben and (beste == nil or vor(s, beste)) then beste = s end end
+      for _, s in ipairs(beste == nil and J.nach.rpm or {}) do if not s.vergeben and (beste == nil or vor(s, beste, "kopf")) then beste = s end end
       if beste then nimm("kopf", beste) end
     end
     local namen = {}
@@ -446,7 +493,7 @@ return function(w)
             if not s.vergeben and not (feld == "zellen2" and (c.zellen == nil or s.phys == physZ))
               and not (feld == "zellen3" and (c.zellen2 == nil or s.phys == physZ or s.phys == phys2)) and not (feld == "rx2" and c.vfr == nil) and not (feld == "rssiX" and c.rssi == nil) then
               anz = anz + 1
-              if beste == nil or vor(s, beste) then beste = s end
+              if beste == nil or vor(s, beste, feld) then beste = s end
             end
           end
           if beste then
@@ -494,8 +541,9 @@ return function(w)
     if fertig then J.regel, J.pos = nr + 1, 0 end
     if J.regel <= 2 * #REGELN then return nil end
   end
+  local n = fertig(w, J)
   w.suchJob = nil
   vertreten(w, J)
   if J.auto then w.rssiAuto, w.dateiOffen = (w.rssiAuto or 0) | J.auto, true end   -- Merker in der Datei (FORMAT 5)
-  return J.n
+  return n
 end

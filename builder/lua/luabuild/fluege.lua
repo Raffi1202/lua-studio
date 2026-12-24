@@ -9,37 +9,30 @@ local RUHE_S = 10        -- s: nach dem Flug einmal nachsichern, danach auch am 
 local VOLL = {}          -- Pfad -> Liste, schwach: verschwindet mit dem letzten Widget
 setmetatable(VOLL, { __mode = "v" })
 
-local function lies(pfad)
-  local ok, f = pcall(io.open, pfad, "r")
-  if not (ok and f) then return nil end
-  local t = {}
-  for i = 1, 64 do
-    local ok2, s = pcall(f.read, f, 512)
-    if not ok2 or type(s) ~= "string" or s == "" then break end
-    t[i] = s
+local function eintraege(text)
+  local l = {}
+  for z in (text or ""):gmatch("[^\r\n]+") do
+    local e = {}
+    for k, v in z:gmatch("([%w%.]+)=([^;]*)") do
+      if k == "date.last" or k == "clock.last" then e[k] = v
+      else
+        local x = tonumber(v)
+        if x and x > -1e10 and x < 1e10 then e[k] = x end   -- auch gegen inf und nan
+      end
+    end
+    if e.n and e.n >= 1 and e.n < 1e6 and #l < HOECHST then
+      e.n = math.floor(e.n)
+      l[#l + 1] = e
+    end
   end
-  pcall(f.close, f)
-  return table.concat(t)
+  return l
 end
-function M.oeffne(w)
+function M.oeffne(w, F)
   local pfad = w.pfad:gsub("%.txt$", "") .. "-fluege.txt"
   local B = VOLL[pfad]
   if B == nil then
-    B = { pfad = pfad, modell = w.pfad, liste = {}, rev = 0, felder = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
-    for z in (lies(pfad) or lies(pfad .. ".neu") or ""):gmatch("[^\r\n]+") do
-      local e = {}
-      for k, v in z:gmatch("([%w%.]+)=([^;]*)") do
-        if k == "date.last" or k == "clock.last" then e[k] = v
-        else
-          local x = tonumber(v)
-          if x and x > -1e10 and x < 1e10 then e[k] = x end   -- auch gegen inf und nan
-        end
-      end
-      if e.n and e.n >= 1 and e.n < 1e6 and #B.liste < HOECHST then
-        e.n = math.floor(e.n)
-        B.liste[#B.liste + 1] = e
-      end
-    end
+    local text, fehler = F.hole(pfad)
+    B = { pfad = pfad, modell = w.pfad, unlesbar = fehler, liste = eintraege(text), rev = 0, felder = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
     -- war der letzte Flug beim Ausschalten noch offen, kann er nach einem kurzen Neustart weitergehen
     local z = B.liste[#B.liste]
     if z and z.t then B.fort = z end
@@ -100,9 +93,12 @@ end
 -- nach jeder Leserunde
 function M.lauf(w, now)
   local B = w.fl
-  if B.herr[1] and B.herr[1].fl ~= B then B.herr[1] = nil end   -- das Widget zeigt keine Liste mehr
+  local echt = os.clock()
+  -- das Widget zeigt keine Liste mehr oder läuft seit 3 s nicht mehr (in Ethos gelöscht)
+  if B.herr[1] and B.herr[1] ~= w and (B.herr[1].fl ~= B or echt - (B.herrT or echt) > 3) then B.herr[1] = nil end
   if B.herr[1] == nil then B.herr[1], B.neuS = w, w.gezaehlt and B.akt and w.neuS or B.neuS end
   if B.herr[1] ~= w then return end
+  B.herrT = echt
   -- Neustart im Flug: lief der Motor beim letzten Sichern und läuft er beim ersten Telemetriewert schon, ist es derselbe Flug
   local f = B.fort
   if f and w.gezaehlt then B.fort = nil zu(f)
@@ -155,6 +151,21 @@ function M.lauf(w, now)
   if B.ruht ~= ruht then B.ruht, B.rev = ruht, B.rev + 1 end
 end
 function M.sichern(B, F)
+  if B.unlesbar then                               -- beim Öffnen war die Datei nicht lesbar: erst nachholen, nie überschreiben
+    local text, fehler = F.hole(B.pfad)
+    if fehler == true then return false end
+    if fehler and (B.leer or 0) < 3 then B.leer = (B.leer or 0) + 1 return false end   -- dreimal leer: sie ist es
+    B.unlesbar = nil
+    local l = eintraege(text)
+    local n = #l > 0 and l[#l].n or 0
+    if n > 0 then
+      zu(l[#l])
+      for _, e in ipairs(B.liste) do e.n = e.n + n l[#l + 1] = e end
+      while #l > HOECHST do table.remove(l, 1) end
+      B.liste, B.rev = l, B.rev + 1
+      zaehler(B, l[#l].n)
+    end
+  end
   local z = {}
   for i, e in ipairs(B.liste) do
     local t = { "n=" .. string.format("%d", e.n) }
@@ -166,7 +177,7 @@ function M.sichern(B, F)
     z[i] = table.concat(t, ";")
   end
   B.offen, B.neu = nil, nil
-  return F.datei(table.concat(z, "\n") .. "\n", B.pfad)
+  return F.datei(table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n", B.pfad)   -- letzte Zeile: siehe speicher.lua
 end
 -- Einen Flug löschen: spätere Nummern rücken nach, der Zähler geht um eins zurück
 function M.loeschen(w, e)

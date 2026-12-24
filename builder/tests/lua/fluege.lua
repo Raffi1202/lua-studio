@@ -20,7 +20,7 @@ local function neu(werte, cols, equipment)
     um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {}, de = true, rssiAuto = 0, pfad = "daten/test.txt", zeit = 0, laufStand = W.laufStand, laufWeiter = W.laufWeiter }
   for _, id in ipairs(werte) do w.L.values[id] = {} w.D[id] = { m = {}, n = 0, summe = 0, v = w.L.values[id] } end
   w.A = W.ausruestung(w)
-  FL.oeffne(w)
+  FL.oeffne(w, SP)
   return w
 end
 local COLS = { { id = "date", s = "last" }, { id = "clock", s = "last" }, { id = "flightTime", s = "last" }, { id = "usedMah", s = "last" }, { id = "current", s = "max" } }
