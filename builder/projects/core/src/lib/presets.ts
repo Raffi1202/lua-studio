@@ -43,7 +43,7 @@ const MORE: Readonly<Record<string, readonly (readonly [ViewKind, Stat?])[]>> = 
 }
 /** Alle fertigen Kacheln eines Werts, der Vorschlag zuerst */
 export function presetsOf(id: string): Preset[] { const p = presetOf(id); return [p, ...(MORE[id] ?? []).map(([view, stat]): Preset => ({ topic: p.topic, view, stats: stat ? [stat] : [] }))] }
-/** Knöpfe als eigene Kachel, ohne Zahl und Titel: Verbrauch auf 0, Tank voll, Starts auf 0, F3K-Arbeitszeit, Distanz auf 0, Trip auf 0 */
+/** Knöpfe als eigene Kachel, ohne Zahl und Titel: Verbrauch auf 0, Tank voll, Starts auf 0, F3K-Arbeitszeit, Startpunkt, Trip Reset */
 const BUTTONS = ['usedMah', 'fuelPct', 'launches', 'workingTime', 'distance', 'trip']
 export const BUTTON_TOPIC: LocalText = { de: 'Knöpfe', en: 'Buttons' }
 export function buttonPresets(values: readonly ValueDef[]): readonly { readonly value: string; readonly preset: Preset; readonly name: LocalText }[] {

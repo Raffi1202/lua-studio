@@ -498,7 +498,7 @@ test('Export: Paket für die Suite, gültiges Lua auch bei bösen Namen, feste D
 test('Knöpfe als eigene Kachel: nur der Knopf, ohne Zahl und Titel, je Modellart nur was dazu passt', () => {
   const namen = (m) => K.buttonPresets(K.VALUES.filter((v) => v.models.includes(m))).map((b) => b.value)
   assert.deepEqual(namen('electric'), ['usedMah', 'distance', 'trip']); assert.ok(namen('jet').includes('fuelPct'))
-  for (const [s, n] of [['distanz auf 0', 1], ['trip', 1], ['knopf', 6], ['tank voll', 1], ['mAh auf', 1], ['starts auf', 1], ['arbeitszeit', 1], ['reset', 6], ['gibtsnicht', 0], ['temperatur', 0]]) assert.equal(K.searchButtons(s).length, n, s)
+  for (const [s, n] of [['startpunkt', 1], ['trip', 1], ['knopf', 6], ['tank voll', 1], ['mAh auf', 1], ['starts auf', 1], ['arbeitszeit', 1], ['reset', 6], ['gibtsnicht', 0], ['temperatur', 0]]) assert.equal(K.searchButtons(s).length, n, s)
   for (const b of K.searchButtons('knopf')) {
     let p = K.newProject('x'); const r = K.addPreset(p, p.pages[0].id, b.value, b.preset), t = r.project.pages[0].tiles[0]; p = r.project
     assert.deepEqual([t.view, t.off, t.hideTitle], ['button', ['value'], true]); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 })

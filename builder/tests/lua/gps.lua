@@ -1,4 +1,4 @@
--- GPS ohne Simulator, mit dem echten Kern: Pilotenpunkt, Distanz, Trip, Ausfälle. arg: Ordner, Layout, Fall
+-- GPS ohne Simulator, mit dem echten Kern: Startpunkt, Distanz, Trip, Ausfälle. arg: Ordner, Layout, Fall
 local ordner, hier = arg[1], arg[0]:match("^(.*)/")
 local H = dofile(hier .. "/funke.lua")(ordner)
 local gleich, nah, fall = H.gleich, H.nah, arg[3]
@@ -78,7 +78,7 @@ elseif fall == "trip" then                         -- der Sensor von Ethos zähl
   local function km(d, s) local a = trip.x H.lauf(W, s, function(t) trip.x = a + d * t / s end) lauf(1) end
   an(true) lauf(1) km(1.2, 40) nah(x("trip"), 1.2, 0.01, "Trip vom Sensor") trip.x = 0 lauf(2) km(0.5, 10) nah(x("trip"), 1.7, 0.01, "Ethos-Sensor auf 0 gestellt")
   local G = w.GPS assert(G.tripNull(w), "Knopf") lauf(1) nah(x("trip"), 0, 0.01, "auf 0") km(0.3, 10) nah(x("trip"), 0.3, 0.01, "ab dem Knopf")
-  nach(0, 200, 20) assert(G.hier(w), "Distanz auf 0") lauf(1) nah(x("distance"), 0, 1, "Distanz auf 0") nach(0, 260, 10) nah(x("distance"), 60, 2, "ab dort") sat.x = 5 lauf(1) gleich(G.hier(w), false, "mit 5 Satelliten nicht") sat.x = 10
+  nach(0, 200, 20) assert(G.hier(w), "Startpunkt") lauf(1) nah(x("distance"), 0, 1, "Startpunkt") nach(0, 260, 10) nah(x("distance"), 60, 2, "ab dort") sat.x = 5 lauf(1) gleich(G.hier(w), false, "mit 5 Satelliten nicht") sat.x = 10
   an(false) lauf(40) nah(w.fl.liste[1]["trip.last"], 2.0, 0.02, "die Liste zählt den ganzen Flug")
 elseif fall == "ohnesat" then                      -- das GPS sendet keine Satelliten: 15 s ruhig
   H.liste = { strom, gps } neu() lauf(35) gleich(warte(), "GPS sucht", "ohne Zahl") ort() lauf(10) gleich(x("distance"), nil, "nach 10 s noch nicht") lauf(10) nah(x("distance"), 0, 1, "nach 20 s")

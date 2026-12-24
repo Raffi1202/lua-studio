@@ -490,7 +490,7 @@ end
 local STAT = { min = "Min", max = "Max", avg = "Ø" }
 local NICHTS = {}
 local EIGEN = { number = true, ring = true, bar = true, column = true, curve = true, status = true, button = true, list = true }
-local KNOPF1 = { mah = { "mAh auf 0", "Reset mAh" }, tank = { "Tank voll", "Tank full" }, starts = { "Starts auf 0", "Reset launches" }, time = { "Arbeitszeit", "Working time" }, pilot = { "Distanz auf 0", "Reset distance" }, trip = { "Trip auf 0", "Reset trip" } }   -- ohne Zahl
+local KNOPF1 = { mah = { "mAh auf 0", "Reset mAh" }, tank = { "Tank voll", "Tank full" }, starts = { "Starts auf 0", "Reset launches" }, time = { "Arbeitszeit", "Working time" }, pilot = { "Startpunkt", "Start point" }, trip = { "Trip Reset", "Reset trip" } }   -- ohne Zahl
 local KNOPF = { mah = { "Auf 0", "Reset" }, tank = { "Tank voll", "Tank full" }, starts = { "Auf 0", "Reset" }, time = { "Start / Stopp", "Start / stop" }, pilot = { "Auf 0", "Reset" }, trip = { "Auf 0", "Reset" } }
 -- Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst (d.fluege), ab d.oben + 1
 local function gemerkt(F0)                          -- jede Breite nur einmal messen

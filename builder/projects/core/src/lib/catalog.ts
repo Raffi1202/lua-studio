@@ -254,7 +254,7 @@ export function tileName(value: ValueDef, view: ViewKind): LocalText { return vi
 
 /** Darstellungen, die zu einem Wert passen; die erste ist der Vorschlag */
 export function viewsFor(value: ValueDef): ViewKind[] { return [...measuredViews(value), ...(resetOf(value.id) ? ['button' as const] : value.id === 'flights' ? ['list' as const] : [])] }
-/** Was der Knopf dieser Kachel auf der Funke tut: verbrauchte mAh, Tank oder Starts zurücksetzen, die F3K-Arbeitszeit starten, den Pilotenpunkt setzen, den Trip auf 0 */
+/** Was der Knopf dieser Kachel auf der Funke tut: verbrauchte mAh, Tank oder Starts zurücksetzen, die F3K-Arbeitszeit starten, den Startpunkt setzen, den Trip Reset */
 export function resetOf(value: string): ResetKind | null { return value === 'usedMah' || value === 'usedPct' ? 'mah' : value === 'fuelPct' || value === 'fuelMl' ? 'tank' : value === 'launches' || value === 'launchBest' ? 'starts' : value === 'workingTime' ? 'time' : value === 'distance' ? 'pilot' : value === 'trip' ? 'trip' : null }
 export type ResetKind = 'mah' | 'tank' | 'starts' | 'time' | 'pilot' | 'trip'
 /** Zähler und Nummern: nur die Zahl. Füllstand, Verlauf, Min/Max und Alarm sagen dort nichts aus */
