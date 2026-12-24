@@ -768,7 +768,8 @@ local function treffer(w, E, x, y)
   local best, weit
   for _, e in ipairs(E) do
     local d = max(e.x - x, x - e.x - e.w, e.y - y, y - e.y - e.h)
-    if d <= RAND and (weit == nil or d < weit) then best, weit = e, d end
+    local start = e.t.reset == "time" and not (w.dl and w.dl.az and w.dl.az.an)   -- startet ohne Rückfrage: nur genau getroffen
+    if d <= RAND and not start and (weit == nil or d < weit) then best, weit = e, d end
   end
   if best then return best, true end
   for _, t in ipairs(w.L.pages[w.seite].tiles) do
@@ -830,9 +831,10 @@ function K.ereignis(w, kat, wert, x, y)
       w.touch.e, w.touch.knopf = treffer(w, E, x, y)
       if w.zeiger then zeige(w, nil) end
       return false
+    elseif TOUCH_LONG and wert == TOUCH_LONG and t and (t.rollt or t.mein) then return true   -- mitten im Ziehen: weiter wie bisher
     elseif TOUCH_LONG and wert == TOUCH_LONG and t and t.knopf then
       w.touch = nil                                -- lange gedrückt: danach meldet Ethos das Loslassen nicht mehr, darum hier auslösen
-      if t.e and not t.rollt then tun(w, t.e) end
+      if t.e then tun(w, t.e) end
       return true
     elseif wert == TOUCH_MOVE and t and not t.mein and not t.ethos then
       local dx, dy = x - t.x, y - t.y
@@ -846,10 +848,13 @@ function K.ereignis(w, kat, wert, x, y)
         if abs(dx) <= RUTSCH and abs(dy) <= RUTSCH then return true end
         t.e = nil
       end
-      if t.knopf and abs(dx) > RUTSCH then t.knopf = nil end   -- weit zur Seite: ein Wisch, wie neben dem Knopf
+      if t.knopf then
+        if abs(dx) <= RUTSCH then return true end
+        t.knopf = nil                              -- weit zur Seite: ein Wisch, wie neben dem Knopf
+      end
     elseif wert == TOUCH_END and t and t.knopf and not (t.mein or t.ethos) then
       w.touch = nil
-      if t.e and not t.rollt then tun(w, t.e) end
+      if t.e and not t.rollt and abs(x - t.x) <= RUTSCH and abs(y - t.y) <= RUTSCH then tun(w, t.e) end
       return true                                  -- sonst öffnet Ethos sein Menü «Widget konfigurieren»
     end
   end
@@ -857,6 +862,7 @@ function K.ereignis(w, kat, wert, x, y)
   local function blaettern(k)
     w.seite = max(1, min(n, w.seite + k))
     w.job, w.zeiger, w.flOben, w.flWahl = nil, nil, 0, nil
+    if w.touch then w.touch.e = nil end            -- der Knopf der alten Seite zählt nicht mehr
   end
   if kat == EVT_KEY and (wert == KEY_ROTARY_RIGHT or wert == KEY_ROTARY_LEFT) then
     blaettern(wert == KEY_ROTARY_RIGHT and 1 or -1)

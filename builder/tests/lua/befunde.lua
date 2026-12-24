@@ -215,7 +215,17 @@ elseif fall == "finger" then                      -- rutschen, knapp daneben, la
     H.K.ereignis(w, EVT_TOUCH, TOUCH_START, x0, my) if dx then H.K.ereignis(w, EVT_TOUCH, TOUCH_MOVE, x0 + dx, my + dy) end
     gleich(H.K.ereignis(w, EVT_TOUCH, zu or TOUCH_END, x0 + (dx or 0), my + (dy or 0)), soll ~= nil, was .. ": verbraucht") gleich(H.dialoge - n, soll or 0, was .. ": Rückfragen") end
   finger("tippen", nil, nil, 1) finger("rutschen", 25, 4, 1) finger("lange drücken", nil, nil, 1, TOUCH_LONG) finger("knapp daneben", nil, nil, 1, nil, bx + bb + 8)
-  finger("nach unten weg", 5, 90, 0) finger("weiter Wisch", -200, 4, nil) finger("weit daneben", nil, nil, nil, nil, bx + bb + 60)
+  finger("nach unten weg", 5, 90, 0) finger("weiter Wisch", 200, 4, nil) finger("weit daneben", nil, nil, nil, nil, bx + bb + 60)
+  local n = H.dialoge H.K.ereignis(w, EVT_TOUCH, TOUCH_START, mx, my) gleich(H.K.ereignis(w, EVT_TOUCH, TOUCH_END, mx - 200, my), true, "Loslassen weit weg") gleich(H.dialoge, n, "löst nichts aus")
+  -- Flugliste auf der zweiten Seite: Rutschen auf leerer Fläche, langes Ziehen, Seitenwechsel während der Berührung
+  H.K.ereignis(w, EVT_TOUCH, TOUCH_START, mx, my) H.K.ereignis(w, EVT_KEY, KEY_ROTARY_RIGHT) gleich(w.seite, 2, "Seite") H.lauf({ w }, 1)
+  H.K.ereignis(w, EVT_TOUCH, TOUCH_END, mx, my) gleich(H.dialoge, n, "Knopf der alten Seite")
+  bx, by, bb, bh = Z.box(w.l, w.L.pages[2].tiles[1])
+  finger("leere Liste, rutschen", -25, 4, 0, nil, bx + bb / 2)
+  for i = 1, 30 do w.fl.liste[i] = { n = i } end w.job = nil H.lauf({ w }, 2)
+  local g = w.D.flights.lage local x0, y0 = bx + (g.x or 0) + 30, by + g.y + g.rh * (g.n - 0.5)
+  H.K.ereignis(w, EVT_TOUCH, TOUCH_START, x0, y0) H.K.ereignis(w, EVT_TOUCH, TOUCH_MOVE, x0, y0 - g.rh * 1.2) gleich(H.K.ereignis(w, EVT_TOUCH, TOUCH_LONG, x0, y0 - g.rh * 1.2), true, "lange beim Ziehen")
+  local o = w.flOben H.K.ereignis(w, EVT_TOUCH, TOUCH_MOVE, x0, y0 - g.rh * 2.5) assert(w.flOben > o, "rollt nicht weiter") gleich(H.K.ereignis(w, EVT_TOUCH, TOUCH_END, x0, y0 - g.rh * 2.5), true, "Ziehen fertig") gleich(H.dialoge, n, "keine Rückfrage")
 elseif fall == "neusuche" then                     -- in Ethos alle Sensoren gelöscht und dieselben neu gesucht
   H.liste = { vfr } w = H.start() H.lauf({ w }, 20) gleich(x("signalPct"), 98, "vorher")
   local neu = H.q("VFR", 0xF010, 1, UNIT_PERCENT, 97)

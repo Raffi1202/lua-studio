@@ -210,7 +210,11 @@ for (const [fall, m, values, ausr] of [
       for (let i = 1; i <= 5; i++) { p = K.addPhoto(p, { id: `b${i}`, name: 'B', w: 10, h: 10, data: 'data:image/png;base64,AAA' + 'ABCDE'[i - 1] }); const s = K.addPage(p); p = K.addTile(s.project, s.pageId, 'photo', 'photo', `b${i}`).project }
       p = { ...p, pages: p.pages.slice(1) }
     }
-    if (fall === 'finger') p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.value === 'usedMah' ? { ...t, view: 'button' } : t)) })) }
+    if (fall === 'finger') { // Knopf auf Seite 1, Flugliste auf Seite 2
+      p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.filter((t) => t.value !== 'flights').map((t) => (t.value === 'usedMah' ? { ...t, view: 'button' } : t)) })) }
+      p = K.addPage(p).project
+      p = K.addPreset(p, p.pages.at(-1).id, 'flights', { topic: 'state', view: 'list', stats: [] }).project
+    }
     if (fall === 'akkumenue') p = K.addTile(p, p.pages[0].id, 'cellVoltage', 'cells').project
     assert.equal(funke('befunde', fall, K.layoutLua(p), ...(['zweizaehler', 'zweitakt', 'wuerfe'].includes(fall) ? [funkeLayout(['electric'], ['current', 'packVoltage'])] : fall === 'zaehler' ? [listenLayout()] : [])), 'gut')
   })
