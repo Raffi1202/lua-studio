@@ -459,7 +459,7 @@ end
 function K.neu()
   Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
   local w = { cfg = { teiler = 1 }, dauer = {}, layout = "", rssiAuto = 0, D = {}, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {},
-    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, kennung = kennung, laufStand = function(w) return WERTE.laufStand(w) end, timer = function(...) return WERTE.timer(...) end, laufWeiter = function(...) WERTE.laufWeiter(...) end, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
+    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, kennung = kennung, laufStand = function(w) return WERTE.laufStand(w) end, timer = function(...) return WERTE.timer(...) end, timerNr = function(c) return WERTE.timerNr(c) end, laufWeiter = function(...) WERTE.laufWeiter(...) end, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
   local function quelle(kat, m)
     if kat == nil or m == nil then return nil end
     local ok, q = pcall(system.getSource, { category = kat, member = m })
@@ -884,7 +884,7 @@ function K.menue(w)
         if x ~= w and x.pfad == w.pfad and w.pfad then
           for _, f in ipairs(F.ZAHLEN) do x.cfg[f[1]] = w.cfg[f[1]] end
           for _, k in ipairs(F.KANAL) do x.cfg[k] = w.cfg[k] end
-          x.cfg.gasInv = w.cfg.gasInv
+          x.cfg.gasInv, x.cfg.uhrN = w.cfg.gasInv, w.cfg.uhrN
           if x.L then x.A = WERTE.ausruestung(x) WERTE.anpassen(x) end
         end
       end

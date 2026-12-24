@@ -56,7 +56,7 @@ test('Funke und Vorschau zeichnen dasselbe', { skip: !LUA && 'Lua 5.4 fehlt' }, 
         live[id] = { x, m, liste: /^cylinder/.test(id) ? Array.from({ length: Number(p.equipment.cylinders ?? 2) }, () => rund(80 + r() * 100)) : /voltage/i.test(id) ? Array.from({ length: Math.floor(r() * 9) }, () => rund(3.2 + r())) : [], verlauf: Array.from({ length: Math.floor(r() * 45) }, () => rund(lo + (hi - lo) * r())) } }
       const colors = K.colorsOf(p), regel = (id) => K.alarmRule(p, id), phasen = K.phasesOf(p, language), meldung = r() < 0.6 ? { t: 'Zelle  3,31 V', c: farbe(r() < 0.5 ? colors.warn : colors.alarm) } : null, phase = phasen[Math.floor(r() * phasen.length)].name
       const basis = { layout: datei, fonts: d.fonts, w, h, de, live, name: 'Mein Modell W' }
-      faelle.push({ ...basis, seite: 0, phase, meldung }); soll.push([`${n} Leisten ${d.id}`, bausteine(K.drawBars(L, { title: 'Mein Modell W', language, colors, fields: K.headerOf(p), models: p.models, page: 1, pages: p.pages.length, phases: phasen, rule: regel, live: (id) => live[id]?.x ?? null, now: { phase, alarm: meldung && { text: meldung.t, level: 'warn', color: '#' + meldung.c.toString(16).padStart(6, '0') } } }))])
+      faelle.push({ ...basis, seite: 0, phase, meldung }); soll.push([`${n} Leisten ${d.id}`, bausteine(K.drawBars(L, { title: 'Mein Modell W', language, colors, fields: K.headerOf(p), models: p.models, equipment: p.equipment, page: 1, pages: p.pages.length, phases: phasen, rule: regel, live: (id) => live[id]?.x ?? null, now: { phase, alarm: meldung && { text: meldung.t, level: 'warn', color: '#' + meldung.c.toString(16).padStart(6, '0') } } }))])
       p.pages.forEach((s, si) => s.tiles.forEach((t, ti) => {
         const v = K.forProject(K.valueDef(t.value), p), b = K.boxOf(L, t), q = live[t.value], cols = K.flightCols(p, t.cols), flights = t.view === 'list' && n % 3 ? K.sampleFlights(p, cols, (n * 7) % 30).map((e) => ({ ...e, v: e.v.map((x, k) => (k === n % 7 ? null : typeof x === 'number' ? rund(x) : x)) })) : []
         const liste = t.view === 'list' ? { fluege: flights.map((e) => ({ n: e.n, ...Object.fromEntries(cols.map((c, k) => [`${c.value}.${c.stat}`, e.v[k]])) })) } : undefined
@@ -114,9 +114,21 @@ for (const [fall, models, values, ausr] of [
   ['elektro', ['electric'], ['flightTime', 'flights', 'current', 'usedMah', 'packVoltage'], { capacity: 2000, cells: '6' }],
   ['segler', ['glider'], ['flightTime', 'flights', 'altitude', 'altitudeMax'], {}], ['turbine', ['jet'], ['flightTime', 'flights', 'engineTime', 'turbineState', 'turbineRpm'], {}],
   ['wurf', ['dlg'], ['flightTime', 'flights', 'launches'], {}], ['uhr', ['electric'], ['stopwatch'], {}],
+  ['akku', ['electric'], ['flightTime', 'flights', 'current', 'usedMah', 'packVoltage', 'batteryPct'], { capacity: 2000, cells: '6' }],
+  ['esegler', ['glider'], ['flightTime', 'flights', 'altitude', 'altitudeMax', 'releaseHeight', 'engineTime', 'batteryPct', 'usedMah'], { gliderKind: '2', capacity: 2000, cells: '6' }],
 ]) test(`Aufzeichnung per Schalter und Stoppuhr: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   assert.equal(funke('aufzeichnung', fall === 'elektro' ? listenLayout(['flights', 'packVoltage']) : funkeLayout(models, values, ausr), fall), 'gut')
   if (fall === 'elektro') assert.equal(funke('aufzeichnung', funkeLayout(models, values, ausr), 'ohneliste'), 'gut')
+})
+/** Flugliste mit bestimmten Spalten */
+function spaltenLayout(models, equipment, cols, mehr = []) {
+  const p = K.addTile({ ...K.newProject('T'), models, equipment }, null, 'flights', 'list').project
+  const q = mehr.reduce((q, v) => { const r = K.addPreset(q, q.pages.at(-1).id, v); return r.project ?? r }, p)
+  return K.layoutLua({ ...q, pages: q.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.view === 'list' ? { ...t, cols } : t)) })) })
+}
+test('Flugliste: Kraftstoff steht nach «Aus», Stoppuhr als Spalte', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  assert.equal(funke('aufzeichnung', spaltenLayout(['gas'], { gasTank: 1000 }, [{ value: 'fuelUsed', stat: 'last' }, { value: 'engineTime', stat: 'last' }], ['engineTime', 'flightTime']), 'gasliste'), 'gut')
+  assert.equal(funke('aufzeichnung', spaltenLayout(['electric'], {}, [{ value: 'stopwatch', stat: 'last' }], ['stopwatch', 'current', 'flightTime']), 'uhrliste'), 'gut')
 })
 test('Ganze Flüge auf der Funke: Segler mit Turbine', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   assert.equal(funke('modelle', funkeLayout(['glider', 'jet'], ['altitude', 'releaseHeight', 'thermalGain', 'altitudeMax', 'engineTime', 'flightTime', 'flights', 'fuelPct', 'turbineState', 'turbineRpm', 'egt']), 'turbosegler'), 'gut')

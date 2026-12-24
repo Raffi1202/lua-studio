@@ -359,7 +359,7 @@ function M.lesen(w, now, dt, s, setze)
   setze("engineTime", t.zeit) setze("turbineRuns", w.dauer.laeufe or 0) setze("turbineState", g)
   if D.turbineState then D.turbineState.text = text end
   if D.ecuBattery then D.ecuBattery.alarm = v.ecu and v.ecu >= 1 and v.ecu or false end   -- ECU-Akku noch nicht angesteckt
-  if D.engineTime then D.engineTime.alarm = tele and t.zeit or false end
+  if D.engineTime then D.engineTime.alarm = tele and D.engineTime.x or false end
   -- JetCat liefert Höhe und Speed, Xicoy das Gas: Ersatz, wenn kein eigener Sensor da ist
   local h, sp = hol(t.R[1], "hoehe"), hol(t.R[1], "speed")
   return h, sp, v.gas

@@ -81,7 +81,7 @@ local function fuellen(w, e)
     if d then
       local x
       if f[2] == "last" then x = d.l else x = d.m[f[2]] end
-      if f[1] == "fuelUsed" and w.gs and x and f[2] ~= "min" then x = w.gs.flug end   -- je Flug, nicht seit dem Tanken
+      if f[1] == "fuelUsed" and w.gs and x and f[2] ~= "min" then if w.rec == false then x = e[k] else x = w.gs.flug end end   -- je Flug, nicht seit dem Tanken
       -- vor «Auf 0» im selben Flug
       if x and w.mahVor and (f[2] == "last" or f[2] == "max") then
         if f[1] == "usedMah" then x = x + w.mahVor
@@ -105,6 +105,7 @@ function M.lauf(w, now)
   -- Neustart im Flug: lief der Motor beim letzten Sichern und läuft er beim ersten Telemetriewert schon, ist es derselbe Flug
   local f = B.fort
   if f and w.gezaehlt then B.fort = nil zu(f)
+  elseif f and w.rec == false then B.fort, B.offen = nil, true zu(f)   -- Aufzeichnung per Schalter ist aus: er ist zu Ende
   elseif f and w.tele then
     B.tFort = B.tFort or now
     local t = uhr()

@@ -162,6 +162,16 @@ function M.timer(nr, was)
   local ok2, x = pcall(t[was or "value"], t)
   return ok2 and x or nil
 end
+-- Welcher Timer die Stoppuhr ist: Nummer und Name. Wird davor einer gelöscht, rücken die Nummern nach, dann gilt der Name; nil = keiner oder gelöscht
+function M.timerNr(c)
+  local nr, n = c.uhr or 0, c.uhrN
+  if nr < 1 then return nil end
+  if n == nil or M.timer(nr, "name") == n then return nr end
+  for i = 1, 32 do
+    local x = M.timer(i, "name")
+    if x == nil then return nil elseif x == n then return i end
+  end
+end
 function M.telemetrie(w)
   local q = w.qTele
   if q == nil then return true end
@@ -202,6 +212,12 @@ end
 function M.ankerMit(w)
   local p = w.prozJetzt
   w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe = p and { p, 0 } or nil, p and true or nil, nil, p
+end
+-- Neuer Flug mit demselben Akku: der mAh-Zähler läuft weiter, also auch Wh, Zellenzahl und der Startwert für Akku % samt seinem mAh-Stand
+local function gleicherAkku(w)
+  local wh, a, alt, t, p, z = w.wh, w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.zVoll
+  M.neu(w)
+  w.wh, w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.zVoll = wh, a, alt, t, p, z
 end
 -- Knopf einer Kachel: «mah» setzt den Verbrauch auf 0, «tank» meldet den Tank als voll. Flugzeit und die übrigen Min/Max bleiben.
 -- Rückgabe false = kein Sensor, nichts gemacht
@@ -275,11 +291,17 @@ function M.anpassen(w)
 end
 
 local STILL = { cellVoltage = 0.5, cell2Voltage = 0.5, packVoltage = 0.5, pack2Voltage = 0.5, bec = 0.5, rxBattery = 0.5, rxBattery2 = 0.5, ecuBattery = 0.5 }
+-- Werte eines ganzen Flugs: ohne laufende Aufzeichnung steht hier der letzte Flug
+local FLUG = { engineTime = 0, altitudeMax = false, releaseHeight = false, thermalGain = false, thermalTime = false, phaseTime = false }
 local function setze(w, id, x)
   local d = w.D[id]
   if d == nil then return end                      -- dieses Layout zeigt den Wert nicht
+  if w.rec == false then                           -- Aufzeichnung per Schalter ist aus: Min, Max, Ø und der letzte Wert bleiben stehen
+    if FLUG[id] ~= nil then x = d.l or FLUG[id] or nil end
+    d.x = x
+    return
+  end
   d.x = x
-  if w.rec == false then return end                -- Aufzeichnung per Schalter ist aus: Min, Max, Ø und der letzte Wert bleiben stehen
   if x == nil or (STILL[id] and x <= STILL[id]) then return end
   d.l = x                                          -- letzter Wert, für die Flugliste
   local m = d.m
@@ -306,10 +328,7 @@ local function neuerFlug(w, ende)
   if not (w.gezaehlt or (w.zeit or 0) > 0) then return end
   local e = ende and w.fl and w.fl.akt
   if e and e["flightTime.last"] then e["flightTime.last"] = ende end
-  local wh = w.wh
-  M.neu(w)
-  M.ankerMit(w)
-  w.wh = wh
+  gleicherAkku(w)
 end
 -- Segler: was seit dem Anlassen am Boden gelaufen ist, gehört zum neuen Flug
 local function mitVorlauf(w, f)
@@ -337,7 +356,9 @@ function M.whNach(wh, zeit, s) return wh + ((zeit or 0) >= 10 and wh / zeit * s 
 -- Mit Flüge-Seite macht das fluege.lua, beim Segler segler.lua.
 -- Laufzeit von Turbine oder Verbrenner und ob er gerade läuft (0 = nein, 1 = ja, 2 = ja und der Lauf ist gezählt); nach einem Neustart im Flug geht sie dort weiter
 function M.laufStand(w)
-  if w.tu then return w.tu.zeit or 0, not w.tu.dreht and 0 or w.tu.gezaehlt and 2 or 1 elseif w.gs then return w.gs.lz or 0, w.gs.lauf and 1 or 0 end
+  if w.tu then return w.tu.zeit or 0, not w.tu.dreht and 0 or w.tu.gezaehlt and 2 or 1
+  elseif w.rec ~= nil and w.sg and w.L.equipment.glider then return w.sg.motR or 0, w.sg.mVor and 1 or 0   -- Segler mit Schalter: segler.lua
+  elseif w.gs then return w.gs.lz or 0, w.gs.lauf and 1 or 0 end
 end
 function M.laufWeiter(w, zeit, a, s)
   if zeit == nil then return end
@@ -348,6 +369,7 @@ function M.laufWeiter(w, zeit, a, s)
     if laeuft then t.zeit, t.vorher, t.gezaehlt, t.dreht, w.drehVor = zeit, alt < 30 and 0 or alt, a ~= 1 or nil, true, true
     elseif t.dreht then t.zeit, t.vorher = zeit + (t.zeit or 0) - (t.vorher or 0), zeit   -- seither schon wieder angelassen
     else t.zeit, t.vorher = zeit, 0 end
+  elseif w.rec ~= nil and w.sg and w.L.equipment.glider then w.sg.motR = zeit + (w.sg.motR or 0)
   elseif w.gs then w.gs.lz = zeit end
 end
 local function flugMerken(w, now, tele, an)
@@ -356,7 +378,7 @@ local function flugMerken(w, now, tele, an)
     w.tFort = w.tFort or now
     local u = d.flU and sekunden()
     local seit = u and (u - d.flU) % 1000000
-    if d.flU == nil or w.gezaehlt or seit == nil or seit > LUFT_S or now - w.tFort > 8 then w.fortDa = true if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
+    if d.flU == nil or w.rec == false or w.gezaehlt or seit == nil or seit > LUFT_S or now - w.tFort > 8 then w.fortDa = true if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
     elseif an then
       w.fortDa, w.geflogen, w.zeit, w.wh, w.gezaehlt, w.tFlug0 = true, true, (w.zeit or 0) + (d.flT or 0) + seit, (w.wh or 0) + M.whNach((d.flW or 0) / 100, d.flT, seit), true, now
       M.laufWeiter(w, d.flL or w.tu and w.zeit - seit or nil, d.flA, seit)
@@ -380,10 +402,8 @@ local function aufzeichnung(w)
   local vor = w.rec
   w.rec = r
   if r and vor == false then                       -- eingeschaltet: neuer Flug mit demselben Akku
-    local wh = w.wh
-    M.neu(w)
-    M.ankerMit(w)
-    w.wh = wh
+    gleicherAkku(w)
+    if w.sg then w.SEGL.beginnt(w) end
   end
   if w.tu and (r ~= nil or vor ~= nil) then w.tu.imFlug = r ~= nil or nil end   -- weitere Läufe der Turbine zählen zum selben Flug
   return r
@@ -396,7 +416,7 @@ function M.lesen(w, now, dt)
     -- Segler und DLG in der Luft: der Flug endet erst mit der Landung, auch nach langer Lücke
     local q = w.L.equipment
     local luft = (q.dlg and w.dl and w.dl.f or q.glider and not q.dlg and w.sg and w.sg.f) and c.hoehe and SEGELN_S or LUFT_S
-    if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and (w.boden ~= false or now - w.tTeleWeg > luft) then w.hStart = nil abbruch(w) M.neu(w) end   -- in der Luft nur eine Lücke im Empfang
+    if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and (w.boden ~= false or now - w.tTeleWeg > luft) then w.hStart = nil abbruch(w) M.neu(w) if rec ~= nil and w.sg then w.SEGL.beginnt(w) end end   -- in der Luft nur eine Lücke im Empfang
     if w.tTeleWeg then w.tTeleDa = now end
     w.tTeleWeg = nil
   elseif w.tTeleWeg == nil then w.tTeleWeg, w.anWeg = now, w.anVor end
@@ -489,6 +509,7 @@ function M.lesen(w, now, dt)
         if (d.mahNull or 0) > 0 then d.mahNull, w.dateiOffen = 0, true end
         w.hStart = nil
         M.neu(w)
+        if rec ~= nil and w.sg then w.SEGL.beginnt(w) end
       end
     else w.mahHoch, w.tFall = roh, nil end
   end
@@ -721,7 +742,7 @@ function M.lesen(w, now, dt)
   if not w.tu then
     local x = treibt == "gas" and (eq.electric and w.gs.lz or w.zeit or 0) or motorzeit or (eq.gas and w.gs and w.gs.lz) or nil
     setze(w, "engineTime", x)
-    if w.D.engineTime then w.D.engineTime.alarm = tele and x or false end
+    if w.D.engineTime then w.D.engineTime.alarm = tele and w.D.engineTime.x or false end
   end
   local fp = w.D.flightPhase
   if fp then                                       -- Name aus Ethos, Farbe aus der Phasenliste des Projekts
@@ -756,7 +777,11 @@ function M.lesen(w, now, dt)
   setze(w, "rssi24", e24) setze(w, "rssi900", e900) setze(w, "vfr24", v24) setze(w, "vfr900", v900) setze(w, "rxVfr", rxv)
   setze(w, "bec", bec) setze(w, "rxBattery", bec) setze(w, "rxBattery2", bec2)
   setze(w, "activeReceiver", s("rxNr")) setze(w, "radioVoltage", zahl(w.qSender))
-  if w.D.stopwatch then w.D.stopwatch.x = M.timer(c.uhr) end   -- läuft auch ohne Modell
+  local su = w.D.stopwatch
+  if su then                                       -- läuft auch ohne Modell; in die Flugliste kommt der Stand, solange geflogen wird
+    su.x = M.timer(M.timerNr(c))
+    if an and tele and su.x then su.l = su.x end
+  end
   -- Einzelwerte der Zellenanzeige; der Alarm auf die Zelle nimmt zelleA
   local D = w.D
   for _, id in ipairs({ "cellVoltage", "packVoltage" }) do if D[id] then D[id].liste = z end end
@@ -768,7 +793,7 @@ function M.lesen(w, now, dt)
   -- Flugzeit und Energie bleiben nach der Landung stehen; ohne Telemetrie meldet sich dann nichts mehr
   for _, id in ipairs({ "flightTime", "energy", "fuelMl", "fuelPct", "fuelUsed", "timeLeft" }) do if D[id] then D[id].alarm = tele and D[id].x or false end end
   -- Werte, die nach der Landung stehen bleiben, melden sich nur im Flug
-  local fliegt = tele and (w.sg and w.sg.f or w.dl and w.dl.f)
+  local fliegt = tele and rec ~= false and (w.sg and w.sg.f or w.dl and w.dl.f)
   for _, id in ipairs({ "thermalGain", "thermalTime", "phaseTime", "altitudeMax", "releaseHeight", "launchHeight", "launchBest" }) do
     if D[id] then D[id].alarm = fliegt and D[id].x or false end
   end

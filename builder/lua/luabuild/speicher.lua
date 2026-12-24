@@ -133,6 +133,7 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
     end
     for _, k in ipairs(M.KANAL) do c[k] = quelleAus(Z["q_" .. k] or "") end
     c.gasInv = Z.gasInv == "1"
+    c.uhrN = Z.uhrN ~= "" and Z.uhrN or nil        -- Name des Timers der Stoppuhr
     w.layout = Z.layout or ""
     w.turbDa = Z.turb == "1" or nil
     for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
@@ -176,6 +177,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   local c, z = w.cfg, { "# Lua Builder: Einstellungen dieses Modells", "layout=" .. (w.layout or ""):gsub("[\r\n]", "") }
   for _, f in ipairs(M.ZAHLEN) do z[#z + 1] = f[1] .. "=" .. string.format("%d", math.floor(c[f[1]] or f[2])) end
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
+  if c.uhrN then z[#z + 1] = "uhrN=" .. c.uhrN:gsub("[\r\n]", " ") end
   z[#z + 1] = "such=" .. (w.autoOffen and "0" or "1")
   if w.turbDa then z[#z + 1] = "turb=1" end
   local l = {}

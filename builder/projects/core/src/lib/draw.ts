@@ -74,7 +74,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const state = v.states?.find((s) => s.value === x)
   const [lo, hi] = rangeOf(v, i.models), share = (y: number | null) => (y === null ? 0 : Math.min(1, Math.max(0, (y - lo) / (hi - lo)))), part = share(x)
   // Senkrechter Balken: rechts neben der Zahl, in schmalen Kacheln in der Mitte mit der Zahl darunter
-  const col = i.view === 'column', tower = col && (w < 130 || w < h * 0.9), cb = !col ? 0 : tower ? Math.min(60, Math.max(12, w * 0.45)) : Math.min(44, Math.max(14, w * 0.16)), side = col && !tower ? cb + 10 : 0
+  const col = i.view === 'column', tower = col && (w < 130 || w < h * 0.9), cb = !col ? 0 : tower ? Math.min(60, Math.max(12, w * 0.45)) : Math.min(44, Math.max(14, w * 0.16), Math.max(8, (h - 16) * 0.6)), side = col && !tower ? cb + 10 : 0
   const low = !col && h < (i.view === 'bar' ? 64 : 44), name = i.title || tileName(v, i.view)[i.language], label = i.hideTitle ? 0 : fit(F, name, low ? h * 0.25 : Math.min(17, Math.max(11, h * 0.17)))
   const out: DrawItem[] = [{ t: 'rect', x: 0, y: 0, w, h: i.h, r: 6, fill: C.tile }]
   // Hintergrundbild: abgedunkelt mit der Kachelfarbe, damit Zahl und Titel lesbar bleiben
@@ -97,9 +97,10 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const apart = !diff || !each.length ? [] : [i.view === 'cells' ? `Δ ${spread.toFixed(2).replace('.', i.language === 'de' ? ',' : '.')} V` : `Diff ${Math.round(spread)} °C`]
     const line = [...apart, ...stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, i.measured ? i.measured[s] ?? null : x === null ? null : statSample(v, x, s), i.language)}`)]
     // Was nicht mehr hineinpasst, fällt von hinten weg
+    const room = tower ? w - 14 : w - 24
     const write = (part: string[], up: number) => {
-      while (part.length > 1 && textWidth(F, part.join('  '), 0) > w - 24) part.pop()
-      const size = row * 0.86, all = part.join('  '); if (all) out.push(textItem(F, w / 2 + 3, i.h - 6 - up - cap(fit(F, all, size, w - 24)) / 2, all, size, C.label, 'middle', w - 24))
+      while (part.length && textWidth(F, part.join('  '), 0) > room) part.pop()
+      const size = row * 0.86, all = part.join('  '); if (all) out.push(textItem(F, w / 2 + 3, i.h - 6 - up - cap(fit(F, all, size, room)) / 2, all, size, C.label, 'middle', room))
     }
     const half = two ? Math.ceil(line.length / 2) : 0; if (two) write(line.slice(0, half), row); write(line.slice(half), 0)
   }
@@ -171,9 +172,9 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const mid = (3 + end) / 2, size = (end - 3) / 0.711, lv = fit(F, big, size, w * 0.55), nw = wide(F, big, lv)
     out.push(textItem(F, 14, mid, name, label, C.label, 'start', w - 34 - nw), textItem(F, w - 12, mid, big, size, color, 'end', w * 0.55))
   } else if (tower) {
-    const want = Math.min(36, Math.max(tiny, h * 0.16)), s = cap(fit(F, big, want, w - 22)), top = label ? base + 6 : 10, tall = Math.max(4, h - 16 - s - top)
-    out.push(textItem(F, w / 2, h - 8 - s / 2, big, want, color, 'middle', w - 22), { t: 'rect', x: w / 2 - cb / 2, y: top, w: cb, h: tall, r: 3, fill: C.track })
-    if (part > 0) out.push({ t: 'rect', x: w / 2 - cb / 2, y: top + tall * (1 - part), w: cb, h: tall * part, r: 3, fill: color })
+    const want = Math.min(36, Math.max(tiny, h * 0.16)), s = cap(fit(F, big, want, w - 22)), top = label ? base + 6 : 10, tall = Math.max(4, h - 16 - s - top), cb1 = Math.min(cb, Math.max(6, tall * 0.6)) // nie breiter als hoch
+    out.push(textItem(F, w / 2, h - 8 - s / 2, big, want, color, 'middle', w - 22), { t: 'rect', x: w / 2 - cb1 / 2, y: top, w: cb1, h: tall, r: 3, fill: C.track })
+    if (part > 0) out.push({ t: 'rect', x: w / 2 - cb1 / 2, y: top + tall * (1 - part), w: cb1, h: tall * part, r: 3, fill: color })
   } else if (low) {
     const tail = /[,gjpqy]/.test(big) ? 0.2 : 0
     // Wenig Höhe: die Zahl nutzt alles zwischen Titel und Balken

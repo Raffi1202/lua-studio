@@ -688,7 +688,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   -- Senkrechter Balken: rechts neben der Zahl, in schmalen Kacheln in der Mitte mit der Zahl darunter
   local saeule = art == "column"
   local turm = saeule and (w < 130 or w < h * 0.9)
-  local cb = not saeule and 0 or turm and min(60, max(12, w * 0.45)) or min(44, max(14, w * 0.16))
+  local cb = not saeule and 0 or turm and min(60, max(12, w * 0.45)) or min(44, max(14, w * 0.16), max(8, (h - 16) * 0.6))   -- nie breiter als hoch
   local seite = saeule and not turm and cb + 10 or 0
   local niedrig = not saeule and h < (art == "bar" and 64 or 44)
   local name = t.title or (de and t.de or t.en)
@@ -715,12 +715,13 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
       zeile[1] = art == "cells" and "Δ " .. komma(gerundet(b - a, 2), de) .. " V" or fmt("Diff %d °C", floor(b - a + 0.5))
     end
     for _, s in ipairs(stats) do zeile[#zeile + 1] = STAT[s] .. " " .. wert(v, m[s], de) end
+    local platz = turm and w - 14 or w - 24
     local function schreib(von, bis, hoch)
-      while bis > von and F.b(table.concat(zeile, "  ", von, bis), 1) > w - 24 do bis = bis - 1 end
+      while bis >= von and F.b(table.concat(zeile, "  ", von, bis), 1) > platz do bis = bis - 1 end
       local alles = table.concat(zeile, "  ", von, bis)
       if alles ~= "" then
         local size = reihe * 0.86
-        text(P, F, w / 2 + 3, hh - 6 - hoch - fit(F, alles, size, w - 24) * CAP / 2, alles, size, C.label, 1, w - 24)
+        text(P, F, w / 2 + 3, hh - 6 - hoch - fit(F, alles, size, platz) * CAP / 2, alles, size, C.label, 1, platz)
       end
     end
     local halb = zwei and math.ceil(#zeile / 2) or 0
@@ -843,6 +844,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     local oben = titel > 0 and grund + 6 or 10
     local hoch = max(4, h - 16 - s - oben)
     text(P, F, w / 2, h - 8 - s / 2, gross, will, farbe, 1, w - 22)
+    cb = min(cb, max(6, hoch * 0.6))
     P.rect(w / 2 - cb / 2, oben, cb, hoch, 3, C.track)
     if teil > 0 then P.rect(w / 2 - cb / 2, oben + hoch * (1 - teil), cb, hoch * teil, 3, farbe) end
   elseif niedrig then

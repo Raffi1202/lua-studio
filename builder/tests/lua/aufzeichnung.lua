@@ -39,6 +39,37 @@ if fall == "elektro" or fall == "ohneliste" then
   -- ohne Schalter wieder von selbst
   local z = H.menue(w)("Aufzeichnung bei") assert(z, "Zeile im Menü") z.setze(nil) gleich(w.cfg.swAufz, nil, "abgewählt") gleich(w.rec, true, "bis zur nächsten Runde") lauf(1) gleich(w.rec, nil, "von selbst")
   strom.x = 0 local f = x("flightTime") lauf(20) nah(x("flightTime"), f, 0.2, "Motor aus: Zeit steht") strom.x = 20 lauf(5) nah(x("flightTime"), f + 5, 0.5, "Motor ein: Zeit läuft")
+elseif fall == "akku" then                         -- 2000 mAh, 6S voll: Akku % zählt über mehrere Flüge richtig herunter
+  H.liste = { strom, mah, uGes } uGes.x = 25.2
+  w = H.start(cfg, true) an(false) lauf(20) nah(x("batteryPct"), 100, 0.5, "voll")
+  an(true) strom.x, uGes.x = 30, 23 lauf(100, function(t) mah.x = 10 * t end) nah(x("batteryPct"), 50, 1, "nach 1000 mAh")
+  an(false) lauf(5) an(true) lauf(0.3) nah(x("batteryPct"), 50, 1, "gleich nach dem zweiten Einschalten") lauf(10) nah(m("batteryPct", "min"), 50, 1, "Min im zweiten Flug")
+  strom.x, uGes.x = 0, 22.8 an(false) lauf(10) an(true) for _ = 1, 10 do lauf(0.3) nah(x("batteryPct"), 50, 1, "in Ruhe eingeschaltet") end
+  strom.x = 30 lauf(50, function(t) mah.x = 1000 + 10 * t end) nah(x("batteryPct"), 25, 1, "nach 1500 mAh")
+  -- Neustart mit dem Schalter auf «Aus», gleich danach ein: neuer Flug
+  lauf(30) an(false) local n = x("flights") w = nil H.aus() w = H.start(cfg, true) lauf(2) an(true) lauf(3) nah(x("flightTime"), 3, 0.5, "nicht der alte Flug") gleich(x("flights"), n + 1, "neuer Flug")
+elseif fall == "esegler" then                      -- dasselbe ohne Schalter: jeder Start ist ein neuer Flug mit demselben Akku
+  H.liste = { alt, vs, strom, mah, uGes } uGes.x = 25.2
+  local c = { hoehe = alt, vario = vs, strom = strom, mah = mah, uGes = uGes }
+  local function flug(s, dh, je) local h = alt.x vs.x = dh / s lauf(s, function(t) alt.x = h + dh * t / s if je then je(t) end end) vs.x = 0 end
+  local function start(ab) strom.x, uGes.x = 30, 23 flug(20, 100, function(t) mah.x = ab + 20 * t end) strom.x, uGes.x = 0, 24 lauf(1) end
+  w = H.start(c, true) lauf(20) start(0) flug(40, -100) lauf(20) nah(x("batteryPct"), 80, 1, "erster Flug") start(400) nah(x("batteryPct"), 60, 1, "zweiter Start")
+  flug(40, -100) lauf(20) gleich(x("flights"), 2, "zwei Flüge")
+  -- mit Schalter: Höhen, Motorzeit und Phasen über alle Starts derselben Aufzeichnung, auch in der Luft eingeschaltet
+  c.swAufz = sw an(false) w = nil H.aus() w = H.start(c, true) lauf(15) start(800) flug(5, -10) gleich(x("altitudeMax"), nil, "ohne Aufzeichnung keine höchste Höhe") gleich(x("engineTime"), 0, "keine Motorzeit") gleich(x("releaseHeight"), nil, "keine Ausklinkhöhe")
+  flug(10, -40) an(true) lauf(1) nah(x("altitudeMax"), 50, 1, "ab dem Einschalten") gleich(x("engineTime"), 0, "Motorzeit ab dem Einschalten")
+  start(1200) nah(x("altitudeMax"), 150, 1, "höchste Höhe") nah(x("engineTime"), 20, 0.5, "Motorzeit") nah(x("releaseHeight") or -1, 150, 3, "Ausklinkhöhe") flug(60, -150) lauf(20)
+  nah(x("altitudeMax"), 150, 1, "nach der Landung") strom.x, uGes.x = 30, 23 flug(10, 60) strom.x, uGes.x = 0, 24 lauf(1) nah(x("altitudeMax"), 150, 1, "zweiter Start, dieselbe Aufzeichnung") nah(x("engineTime"), 30, 0.7, "beide Motorläufe")
+  nah(x("releaseHeight") or -1, 60, 3, "Ausklinkhöhe des zweiten Starts")
+  an(false) lauf(0.3) strom.x = 30 flug(20, 200) nah(x("altitudeMax"), 150, 1, "steht") nah(x("engineTime"), 30, 0.7, "Motorzeit steht") nah(x("releaseHeight") or -1, 60, 3, "Ausklinkhöhe steht")
+  strom.x = 0 an(true) lauf(1) nah(x("altitudeMax"), 260, 1, "neu") nah(x("engineTime"), 0, 0.2, "Motorzeit neu")
+elseif fall == "gasliste" then                     -- Kraftstoff in der Flugliste steht nach «Aus»
+  local rpm, imp = H.q("RPM", 0x0500, 4, UNIT_RPM, 0), H.q("Impulse", 0x5102, 5, 0, 0)
+  H.liste = { rpm, imp }
+  w = H.start({ rpm = rpm, impulse = imp, swAufz = sw }, true) an(false) lauf(5)
+  local function verbrauch(_, i) if i % 20 == 0 then imp.x = imp.x + 10 end end
+  rpm.x = 5000 an(true) lauf(60, verbrauch) an(false) lauf(2, verbrauch) local e = w.fl.liste[1] local f = e["fuelUsed.last"] assert(f and f > 0, "Kraftstoff in der Liste")
+  local z = x("engineTime") lauf(80, verbrauch) gleich(e["fuelUsed.last"], f, "Kraftstoff steht") gleich(x("engineTime"), z, "Laufzeit steht")
 elseif fall == "segler" then
   H.liste = { alt, vs }
   w = H.start({ swAufz = sw, hoehe = alt, vario = vs }, true) an(false) lauf(20)
@@ -59,8 +90,16 @@ elseif fall == "uhr" then
   H.uhren({ "Rahmen", 65 }, { "", 5 })
   w = H.start() lauf(3) gleich(x("stopwatch"), nil, "keiner gewählt")
   local z = H.menue(w)("Stoppuhr") gleich(#z.wahl, 3, "zwei Timer") gleich(z.wahl[2][1], "Rahmen", "Name") gleich(z.wahl[3][1], "Timer 2", "ohne Namen") gleich(H.menue(w)("Aufzeichnung bei"), nil, "ohne Flugzeit keine Zeile")
-  z.setze(1) lauf(0.3) gleich(x("stopwatch"), 65, "Wert") H.tele.an, H.tele.x = false, 0 H.timer[1].x = -5 lauf(0.3) gleich(x("stopwatch"), -5, "ohne Empfang")
+  z.setze(2) z.setze(1) lauf(0.3) gleich(x("stopwatch"), 65, "Wert") H.tele.an, H.tele.x = false, 0 H.timer[1].x = -5 lauf(0.3) gleich(x("stopwatch"), -5, "ohne Empfang")
   local Z = dofile(ordner .. "/zeichnen.lua") gleich(Z.wert(w.D.stopwatch.v, -65, true), "-1:05", "abgelaufen") gleich(Z.wert(w.D.stopwatch.v, 65, true), "1:05", "Zeit")
-  lauf(5) w = nil H.aus() w = H.start() lauf(1) gleich(x("stopwatch"), -5, "nach dem Neustart") H.timer[1] = nil lauf(0.3) gleich(x("stopwatch"), nil, "Timer gelöscht")
+  lauf(5) w = nil H.aus() w = H.start() lauf(1) gleich(x("stopwatch"), -5, "nach dem Neustart") gleich(w.cfg.uhrN, "Rahmen", "Name gemerkt")
+  -- ein Timer davor gelöscht oder dazugekommen: der Name zählt; ist er selbst gelöscht, zeigt sie nichts und das Menü sagt es
+  H.uhren({ "Neu", 7 }, { "Rahmen", 33 }) lauf(0.3) gleich(x("stopwatch"), 33, "verschoben") gleich(H.menue(w)("Stoppuhr").hole(), 2, "im Menü verschoben")
+  H.uhren({ "Neu", 7 }) lauf(0.3) gleich(x("stopwatch"), nil, "Timer gelöscht") z = H.menue(w)("Stoppuhr") gleich(z.wahl[#z.wahl][1], "Rahmen (fehlt)", "im Menü") gleich(z.hole(), z.wahl[#z.wahl][2], "gewählt")
+  z.setze(z.wahl[#z.wahl][2]) gleich(w.cfg.uhr, 1, "bleibt") z.setze(0) lauf(0.3) gleich(w.cfg.uhrN, nil, "abgewählt")
+elseif fall == "uhrliste" then                     -- Stoppuhr als Spalte der Flugliste: Stand am Ende des Flugs
+  H.liste = { strom, mah, uGes } H.uhren({ "Rahmen", 100 })
+  w = H.start({ strom = strom, mah = mah, uGes = uGes, uhr = 1 }, true) strom.x = 20 lauf(40) H.timer[1].x = 60 lauf(2) strom.x = 0 lauf(2) H.timer[1].x = 10 lauf(20)
+  gleich(w.fl.liste[1]["stopwatch.last"], 60, "Stand beim letzten Motorlauf") gleich(x("stopwatch"), 10, "die Kachel läuft weiter")
 end
 fehlerlos() io.write("gut\n")

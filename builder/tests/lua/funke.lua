@@ -73,7 +73,7 @@ return function(ordner)
     form.addLine = function(n) H.zeilen[#H.zeilen + 1] = { n = n } return H.zeilen[#H.zeilen] end
     form.addStaticText = function(z, _, t) z.text = t end
     form.addExpansionPanel = function() return { open = leer } end
-    for _, f in ipairs({ "addChoiceField", "addSourceField", "addNumberField", "addBooleanField" }) do form[f] = function(z, _, a, b, c, d) z.wahl, z.setze = type(a) == "table" and a or nil, f == "addNumberField" and d or f == "addChoiceField" and c or b return nil end end
+    for _, f in ipairs({ "addChoiceField", "addSourceField", "addNumberField", "addBooleanField" }) do form[f] = function(z, _, a, b, c, d) z.wahl, z.setze = type(a) == "table" and a or nil, f == "addNumberField" and d or f == "addChoiceField" and c or b if f == "addChoiceField" then z.hole = b end return nil end end
     form.addButton = function(z, _, k) z.knopf = k end
     H.K.menue(w)
     return function(n) for _, z in ipairs(H.zeilen) do if z.n == n then return z end end end
