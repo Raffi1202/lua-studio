@@ -175,7 +175,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   if t.f and w.tele and not f.unten and (t.merk or now - (t.tSich or now) >= (laeuft and MOTOR_S or SICHERN_S)) then M.sichern(w, now, zeit) end
   if not luecke then t.kVor, t.mVor = kupplung, motor end
   if now - (t.tRing or -10) >= 1 then
-    t.tRing = now
+    t.tRing = now - (t.tRing or -10) < 1.5 and t.tRing + 1 or now   -- 20 Werte sind 20 s
     local r, s, n = t.ring, 0, 0
     r[#r + 1] = w.tele and vs or false
     if #r > 20 then table.remove(r, 1) end

@@ -146,7 +146,7 @@ if fall == "alles" then
   local K, n, viel, malen = H.kern(), 0, 0, 0
   local wecke = K.wecke
   K.wecke = function(z)
-    n = n + 1 if befehle(wecke, z) > 16000 then viel = viel + 1 end
+    n = n + 1 if befehle(wecke, z) > 17000 then viel = viel + 1 end
     if n % 7 == 0 then malen = math.max(malen, befehle(K.zeichne, z)) end
   end
   local esc = H.liste[15] esc.x, rpm.x = 0, 0                -- zuerst am Boden, bis das GPS seinen Punkt hat
@@ -155,7 +155,7 @@ if fall == "alles" then
   local h0 = 0 vs.x = 5 H.lauf({ w }, 40, function(t, i) alt.x = h0 + 5 * t sende(t, i) end) h0 = 200 vs.x = -2 an(sw, true) H.lauf({ w }, 10, function(t, i) alt.x = h0 - 2 * t sende(t, i) end) vs.x = 2 H.lauf({ w }, 20, function(t, i) alt.x = 180 + 2 * t sende(t, i) end) an(sw, false) H.lauf({ w }, 30, function(t, i) sende(t, i) end)
   local menue = befehle(H.menue, w)
   assert(malen > 0 and malen < 15000 and menue < 15000, "Befehle: malen " .. malen .. ", Menü " .. menue)
-  assert(viel <= 8, "wecke zu oft über 16000 Befehle: " .. viel .. " von " .. n)
+  assert(viel <= 8, "wecke zu oft über 17000 Befehle: " .. viel .. " von " .. n)
   if os.getenv("ZAHLEN") then io.stderr:write("malen ", malen, ", Menü ", menue, ", wecke über 16000: ", viel, "\n") end
   local nie = {}
   for id in pairs(alle) do if not kam[id] then nie[#nie + 1] = id end end

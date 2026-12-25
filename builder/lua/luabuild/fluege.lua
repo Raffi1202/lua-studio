@@ -56,8 +56,17 @@ local function merke(w, e)
 end
 local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j, e.k = nil, nil, nil, nil, nil, nil, nil end   -- Motor aus oder Flug abgeschlossen
 local function weiter(w, f, s)
-  w.geflogen, w.zeit, w.wh, w.mahVor, w.gezaehlt = true, (f.z or 0) + s, (w.wh or 0) + (f.w or 0) * ((f.z or 0) >= 10 and 1 + s / f.z or 1), f.v, true
-  if w.gs then w.gs.flug = f["fuelUsed.last"] or 0 end
+  local wh = (w.wh or 0) + (f.w or 0) * ((f.z or 0) >= 10 and 1 + s / f.z or 1)
+  if f.w and f.m and w.mahHoch and w.uZuletzt and w.mahHoch >= f.m then wh = f.w + (w.mahHoch - f.m) / 1000 * w.uZuletzt end   -- genauer: der mAh-Zähler lief weiter
+  w.geflogen, w.zeit, w.wh, w.mahVor, w.gezaehlt = true, (f.z or 0) + s, wh, f.v, true
+  -- Min und Max gehen in der Kachel weiter, soweit sie in der Flugliste stehen
+  for k, c in pairs(w.fl and w.fl.felder or {}) do
+    local d, x = w.D[c[1]], f[k]
+    if d and type(x) == "number" and c[1] ~= "fuelUsed" then
+      if c[2] == "min" then d.m.min = math.min(d.m.min or x, x) elseif c[2] == "max" and d.m.min then d.m.max = math.max(d.m.max or x, x) end
+    end
+  end
+  if w.gs then w.gs.flug = (f["fuelUsed.last"] or 0) + (w.gs.nach or 0) end
   w.laufWeiter(w, f.j, f.k, s)
 end
 

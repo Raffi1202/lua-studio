@@ -19,6 +19,8 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
     c('Flüge zählen auch, wenn keine Kachel Turbinenwerte zeigt.', 'Flights are counted even if no tile shows turbine values.', 'jet'),
     c('Bei einer neuen Sensorsuche gilt die Kopfdrehzahl vor der Drehzahl des Reglers. Deine heutige Zuweisung bleibt. Zeigt sie die Drehzahl des Reglers, stelle sie im Widget-Menü um.', 'In a new sensor search the head speed comes before the speed of the ESC. Your present assignment stays. If it shows the speed of the ESC, change it in the widget menu.', 'heli'),
     c('Tippen auf oder knapp neben einen Knopf und in die Flugliste öffnet das Menü von Ethos nicht mehr. Dafür eine andere Kachel antippen.', 'Tapping on or just beside a button and in the flight list no longer opens the Ethos menu. Tap another tile for that.'),
+    c('Der Mittelwert (Ø) zählt nur den Flug, nicht mehr die Zeit am Boden davor und danach. Er fällt dadurch meist höher aus.', 'The average (avg) counts only the flight, no longer the time on the ground before and after. It is therefore usually higher.'),
+    c('Bei zwei oder mehr Turbinen zeigen Kraftstoff % und ml die Turbine mit dem kleinsten Rest.', 'With two or more turbines, fuel % and ml show the turbine with the smallest remainder.', 'jet'),
     c('Ein neuer Alarm wird vor den Wiederholungen der anderen angesagt.', 'A new alarm is announced before the repetitions of the others.'),
     c('Im Widget-Menü steht neu «Aufzeichnung bei». Bleibt die Zeile leer, erkennt das Lua den Flug wie bisher selbst.', 'The widget menu has the new row “Record at”. If it stays empty, the Lua detects the flight by itself as before.'),
   ],
@@ -26,6 +28,9 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
     c('Akku % zählt über mehrere Flüge mit demselben Akku richtig.', 'Battery % counts correctly over several flights with the same battery.'),
     c('Volle Seiten mit vielen Kurven werden nicht mehr abgebrochen.', 'Full pages with many curves are no longer cut off.'),
     c('Klemmt die Karte oder fällt der Strom beim Speichern aus, bleiben die schon gespeicherten Sensoren und Flüge erhalten.', 'If the card stalls or the power fails while saving, the sensors and flights already saved are kept.'),
+    c('Startet der Regler im Flug neu, zählen mAh und Akku % weiter. Ein halb leerer Akku steht nicht mehr als voll da.', 'If the ESC restarts in flight, mAh and battery % keep counting. A half-empty battery is no longer shown as full.'),
+    c('Nach einem Neustart der Funke im Flug fehlt beim Kraftstoff kein Verbrauch mehr.', 'After a restart of the radio in flight, no fuel consumption is missing any more.', 'gas'),
+    c('Weitere Einheiten werden umgerechnet, zum Beispiel Ah, PSI, kPa, cm und mA.', 'More units are converted, for example Ah, PSI, kPa, cm and mA.'),
     c('Sensoren, die erst später dazukommen, werden gefunden.', 'Sensors that appear later are found.'),
   ],
 }]

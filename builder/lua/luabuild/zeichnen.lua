@@ -153,7 +153,8 @@ local function komma(t, de) if de then return (t:gsub("%.", ",")) end return t e
 local function gerundet(x, d)
   local g = 10 ^ d
   if x * 8 % 1 == 0 and (x < 0 and -x or x) * g % 1 == 0.5 then x = x + (x < 0 and -0.01 or 0.01) / g end
-  return fmt("%." .. d .. "f", x)
+  local t = fmt("%." .. d .. "f", x)
+  return t:byte() == 45 and not t:find("[1-9]") and t:sub(2) or t   -- nie «-0»
 end
 local function einheit(v, de) if not de and v.ue then return v.ue end return v.u or "" end
 local HIMMEL_DE, HIMMEL_EN = { "N", "NO", "O", "SO", "S", "SW", "W", "NW" }, { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }

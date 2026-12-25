@@ -6,6 +6,8 @@ local LAEUFT = 300               -- U/min: ab hier läuft der Motor
 local MAX_SCHRITT, MAX_ML_S = 20, 10   -- ml: grösster glaubhafter Sprung des Zählers, dazu je Sekunde Lücke
 local REST_AB, RING_S = 30, 5    -- s: Restzeit erst nach so viel Motorlauf; Abstand der Messpunkte
 local LUECKE_S = 3
+local NACH_S, NACH_ML = 180, 1000   -- s, ml: höchstens so viel wird nach einem Neustart nachgeholt
+local function sekunden() local ok, u = pcall(os.time) return ok and type(u) == "number" and floor(u) % 1000000 or nil end
 function M.neu() return { pt = {}, pv = {}, vorl = 0, flug = 0, lz = 0 } end
 local function tank(w) return (w.cfg.tank or 0) > 0 and w.cfg.tank or (w.L.equipment.tank or 0) > 0 and w.L.equipment.tank or nil end
 -- Knopf «Tank voll». false, Grund: die Tankgrösse fehlt
@@ -13,14 +15,15 @@ function M.voll(w)
   if not tank(w) then return false, "groesse" end
   local t = w.gs
   if not (t.tQ or w.cfg.impulse or w.cfg.fluss) then return false end   -- ohne Kraftstoffsensor gibt es nichts zu zählen
-  t.ml, t.pt, t.pv, t.rest, w.dauer.gasMl, w.dateiOffen = 0, {}, {}, nil, 0, true
+  t.ml, t.pt, t.pv, t.rest, w.dauer.gasMl, w.dauer.gasImp, w.dauer.gasU, w.dateiOffen = 0, {}, {}, nil, 0, t.imp, nil, true
   for _, id in ipairs({ "fuelMl", "fuelPct", "fuelUsed" }) do local e = w.D[id] if e then e.m, e.n, e.summe = {}, 0, 0 end end
   return true
 end
 
 local function kraftstoff(w, t, now, dt, s, lauf)
   local zu, imp, fs = nil, s("impulse"), s("fluss")
-  if t.impQ ~= w.cfg.impulse then t.impQ, t.imp, t.tImp, t.vorl = w.cfg.impulse, nil, nil, 0 end
+  local d0, erst = w.dauer, t.ml == nil
+  if t.impQ ~= w.cfg.impulse then if t.impQ then d0.gasImp = nil end t.impQ, t.imp, t.tImp, t.vorl = w.cfg.impulse, nil, nil, 0 end
   if imp then
     imp = floor(imp)
     if t.imp then
@@ -41,6 +44,20 @@ local function kraftstoff(w, t, now, dt, s, lauf)
   end
   t.fsVor = fs or t.fsVor
   t.ml = t.ml or w.dauer.gasMl or 0
+  -- Neustart: was seit dem letzten Sichern verbraucht wurde, aus dem Zähler oder dem Durchfluss nachholen
+  if erst then t.tErst, t.offen = now, true end
+  if t.offen then
+    local plus
+    if imp and d0.gasImp then
+      if imp >= d0.gasImp then plus = (imp - d0.gasImp) * ((w.cfg.mlImp or 0) > 0 and w.cfg.mlImp or 100) / 1000 zu = nil t.nur = true end
+    elseif fs and lauf and d0.gasU and not w.cfg.impulse then
+      local u = sekunden()
+      local s = u and (u - d0.gasU) % 1000000
+      if s and s <= NACH_S then plus = fs * s / 60 zu = nil end
+    end
+    if plus or now - t.tErst > 10 then t.offen = nil end
+    if plus and plus <= NACH_ML then plus = max(0, plus - (t.nur and t.flug or 0)) t.ml, t.nach, t.flug = min(t.ml + plus, 1e6), plus, t.flug + plus end
+  end
   if zu and zu > 0 then t.ml, t.flug = min(t.ml + zu, 1e6), t.flug + zu end   -- flug: nur dieser Flug, für die Flugliste
   if imp or fs then
     if t.tQ == nil and w.stand then local n = w.stand(w).gasMl if n and n ~= w.dauer.gasMl then t.ml, w.dauer.gasMl = n, n end end   -- Sensor kam später dazu: Stand des Modells
@@ -63,7 +80,9 @@ local function kraftstoff(w, t, now, dt, s, lauf)
   local da = t.tQ ~= nil and now - t.tQ < LUECKE_S
   if not da then t.rest = nil end
   -- sichern: beim Abstellen und jede Minute
-  if floor(t.ml) ~= (w.dauer.gasMl or 0) and (t.liefVor and not lauf or now - (t.tSich or now) >= 60) then w.dauer.gasMl, w.dateiOffen, t.tSich = floor(t.ml), true, now end
+  if floor(t.ml) ~= (w.dauer.gasMl or 0) and (t.liefVor and not lauf or now - (t.tSich or now) >= 60) then
+    d0.gasMl, w.dateiOffen, t.tSich, d0.gasImp, d0.gasU = floor(t.ml), true, now, t.imp, lauf and sekunden() or nil
+  elseif d0.gasU and t.liefVor and not lauf then d0.gasU, w.dateiOffen = nil, true end
   t.tSich = t.tSich or now
   if not (t.tQ or t.ml > 0 and (w.cfg.impulse or w.cfg.fluss)) then rest = nil end   -- nie ein voller Tank ohne Sensor
   return rest, rest and rest / gr * 100 or nil, fs or (da and t.ring) or nil, t.tQ ~= nil and t.ml or nil
@@ -83,18 +102,18 @@ function M.lesen(w, now, dt, rpm, motorAus, choke, s, setze)
   elseif w.cfg.rpm then lauf, t.lauf = false, false end
   if lauf and w.tele then t.lz = t.lz + (t.liefVor and min(dt, 1800) or 0) end
   local zyl, hi, lo = (w.L.equipment.gas or {}).cylinders or 5, nil, nil
-  local l, dm = {}, w.D.cylinderMax
+  local l, dm, da = {}, w.D.cylinderMax, 0
   local hoch = dm and (dm.m.hoch or {}) or {}
   for i = 1, 5 do
     local x = i <= zyl and s("cht" .. i) or nil
     setze("cylinder" .. i, x)
     if x and (hi == nil or x > hi) then t.heiss = i end
-    if x then hi, lo, hoch[i] = max(hi or x, x), min(lo or x, x), max(hoch[i] or x, x) end
+    if x then da = da + 1 hi, lo, hoch[i] = max(hi or x, x), min(lo or x, x), max(hoch[i] or x, x) end
     if i <= zyl then l[i] = x or false end
   end
   setze("cylinderMax", hi)
   if dm then dm.liste, dm.m.hoch = l, hoch end      -- Einzelwerte und ihre Höchstwerte für die Zylinderanzeige
-  setze("cylinderDifference", hi and zyl > 1 and s("cht2") and hi - lo or nil)
+  setze("cylinderDifference", da > 1 and hi - lo or nil)
   local kmax = nil
   for i = 1, 8 do local x = s("kanal" .. i) if x then kmax = max(kmax or x, x) end end
   setze("channelCurrentMax", kmax) setze("fuelPressure", s("druck"))

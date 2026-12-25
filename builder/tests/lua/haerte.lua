@@ -79,5 +79,26 @@ elseif fall == "kreist" then                        -- DLG kreist 60 s lang auf 
 elseif fall == "hang" then                         -- Segler 30 m unter dem Start, das GPS meldet Fahrt: nicht gelandet
   local v = q("GPS speed", 0x0830, 4, UNIT_KILOMETER_PER_HOUR, 0) H.liste = { hoehe, vario, v } local w = H.start() H.lauf({ w }, 20) v.x = 40
   auf(w, 40, 10) auf(w, -30, 30) H.lauf({ w }, 60) local zeit = w.zeit assert(zeit > 90, "fliegt weiter") v.x = 0 H.lauf({ w }, 60) nah(w.zeit, zeit, 5, "gelandet") gleich(w.dauer.fluege, 1, "ein Flug")
+elseif fall == "regler" then                        -- der Regler startet im Flug neu, sein mAh-Zähler springt auf 0: derselbe Akku. Am Boden nach dem Stillstand: neuer Akku
+  local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 24), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { u, i, m }
+  local function flieg(w, s, a) i.x = a H.lauf({ w }, s, function() m.x = m.x + a * 0.05 / 3.6 end) end
+  local w = H.start({ uGes = u, strom = i, mah = m }, true) flieg(w, 10, 0) u.x = 22 flieg(w, 100, 60) local p = w.D.batteryPct.x m.x = 0 flieg(w, 10, 60)
+  nah(w.D.batteryPct.x, p - 3.3, 1, "Akku % im Flug") nah(w.D.usedMah.x, 1833, 25, "mAh im Flug") gleich(w.dauer.fluege, 1, "ein Flug") flieg(w, 20, 0) u.x, m.x = 25.2, 0 flieg(w, 10, 0) nah(w.D.usedMah.x, 0, 1, "neuer Akku") nah(w.D.batteryPct.x, 100, 1, "voll")
+elseif fall == "ruhe" then                          -- halb leerer Akku: Motor an, bevor 2 s Ruhe gemessen sind, oder 2,5 A Ruhestrom. Nie «voll»
+  for _, x in ipairs({ { 1, 0 }, { 60, 2.5 } }) do H.dateien["daten/a.txt"] = nil local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 22.2), q("Current", 0x0200, 1, UNIT_AMPERE, x[2]), q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 0)
+    H.liste = { u, i, m } local w = H.start({ uGes = u, strom = i, mah = m }, true) H.lauf({ w }, x[1]) i.x, u.x = 60, 21 H.lauf({ w }, 5) assert(w.D.batteryPct.x < 25, "nicht voll: " .. tostring(w.D.batteryPct.x)) w = nil H.aus() end
+elseif fall == "schnitt" then                       -- Ø des Flugs ohne die Zeit am Boden davor und danach
+  local i = q("Current", 0x0200, 1, UNIT_AMPERE, 0.5) H.liste = { i } local w = H.start({ strom = i }, true) H.lauf({ w }, 300) i.x = 40 H.lauf({ w }, 120) i.x = 0.5 H.lauf({ w }, 200) nah(w.D.current.m.avg, 40, 2.5, "Ø")
+elseif fall == "einheit" then                       -- Zähler in Ah, Kraftstoffdruck in PSI
+  local m, d = q("Used", 0x0B50, 1, UNIT_AMPERE_HOUR, 2), q("Pressure", 0x0D30, 4, UNIT_PSI, 21.7557) H.liste = { m, d } local w = H.start({ mah = m, druck = d }, true) H.lauf({ w }, 5) m.x = 3 H.lauf({ w }, 5) nah(w.D.usedMah.x, 3000, 5, "mAh aus Ah") nah(w.D.fuelPressure.x, 1.5, 0.01, "bar")
+elseif fall == "zweitank" then                      -- zwei Turbinen: % und ml von der mit dem kleinsten Rest, «Tank voll» gilt für beide
+  local function s(a, b) return function(_, n) if n % 5 == 0 then for k, ml in ipairs({ a, b }) do local x, p = 0x5000 + (k - 1) * 256, k == 1 and 0x1B or 0x0D H.sende(x + 13, p, 0) H.sende(x + 12, p, 30) H.sende(x + 4, p, 0) H.sende(x + 5, p, ml) H.sende(x + 16, p, ml // 20) end end end end
+  local w = H.start({}, true) H.lauf({ w }, 1) H.lauf({ w }, 10, s(1600, 1400)) nah(w.D.fuelMl.x, 1400, 1, "ml") nah(w.D.fuelPct.x, 70, 1, "%")
+  assert(loadfile("werte.lua")().zurueck(w, "tank"), "Knopf") w.dateiOffen = true H.lauf({ w }, 3, s(1600, 1400)) nah(w.D.fuelMl.x, 2000, 1, "voll ml") nah(w.D.fuelPct.x, 100, 1, "voll %") H.lauf({ w }, 5, s(1500, 1100)) nah(w.D.fuelMl.x, 1700, 1, "Verbrauch der zweiten")
+elseif fall == "kuehlt" then                        -- der Anlasser kühlt die Turbine nach dem Lauf: kein neuer Start, die Laufzeit steht
+  local r = q("Tmp RPM", 0x0500, 0x1B, UNIT_RPM, 0) H.liste = { r } local w = H.start({ tRpm = r }, true) H.lauf({ w }, 3) r.x = 90000 H.lauf({ w }, 60) r.x = 2500 H.lauf({ w }, 60) nah(w.D.engineTime.x, 60, 2, "Laufzeit") gleich(w.D.turbineRuns.x, 1, "Läufe")
+elseif fall == "impulse" then                       -- Neustart im Flug: der Verbrauch seit dem letzten Sichern fehlt nicht
+  local r, z = q("RPM", 0x0500, 4, UNIT_RPM, 4000), q("Pulse", 0x5102, 4, 0, 0) H.liste = { r, z } local w = H.start({ rpm = r, impulse = z }, true) H.lauf({ w }, 5) H.lauf({ w }, 100, function() z.x = z.x + 1 end) local v = w.D.fuelUsed.x assert(v > 1, "zählt: " .. tostring(v))
+  w = nil H.aus() z.x = z.x + 100 H.uhr = H.uhr + 10 w = H.start({ rpm = r, impulse = z }, true) H.lauf({ w }, 5) nah(w.D.fuelUsed.x, v + 10, 1, "Verbrauch")
 else error("Fall " .. tostring(fall)) end
 io.write("gut\n")

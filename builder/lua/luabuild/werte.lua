@@ -60,7 +60,11 @@ for _, e in ipairs({ { "temp", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "tEgt", "
   { "vario", "UNIT_MILE_PER_HOUR", 0.44704 }, { "vario", "UNIT_KILOMETER_PER_HOUR", 1 / 3.6 },
   { "speed", "UNIT_METER_PER_SECOND", 3.6 }, { "speed", "UNIT_KNOT", 1.852 }, { "speed", "UNIT_MILE_PER_HOUR", 1.609344 },
   { "speed", "UNIT_FOOT_PER_SECOND", 1.09728 }, { "speed", "UNIT_FOOT_PER_MINUTE", 0.018288 },
-  { "trip", "UNIT_METER", 0.001 }, { "trip", "UNIT_FOOT", 0.0003048 }, { "trip", "UNIT_MILE", 1.609344 }, { "trip", "UNIT_NAUTICAL_MILE", 1.852 } }) do
+  { "trip", "UNIT_METER", 0.001 }, { "trip", "UNIT_FOOT", 0.0003048 }, { "trip", "UNIT_MILE", 1.609344 }, { "trip", "UNIT_NAUTICAL_MILE", 1.852 }, { "trip", "UNIT_CENTIMETER", 0.00001 },
+  { "hoehe", "UNIT_CENTIMETER", 0.01 }, { "hoehe", "UNIT_KILOMETER", 1000 }, { "hoehe", "UNIT_MILE", 1609.344 }, { "hoehe", "UNIT_NAUTICAL_MILE", 1852 }, { "vario", "UNIT_CENTIMETER_PER_SECOND", 0.01 }, { "vario", "UNIT_METER_PER_MINUTE", 1 / 60 },
+  { "speed", "UNIT_CENTIMETER_PER_SECOND", 0.036 }, { "speed", "UNIT_METER_PER_MINUTE", 0.06 }, { "mah", "UNIT_AMPERE_HOUR", 1000 },
+  { "druck", "UNIT_PSI", 0.0689476 }, { "druck", "UNIT_KPA", 0.01 }, { "druck", "UNIT_PA", 0.00001 }, { "druck", "UNIT_MPA", 10 },
+  { "tStrom", "UNIT_MILLIAMPERE", 0.001 }, { "kanal1", "UNIT_MILLIAMPERE", 0.001 }, { "tEcu", "UNIT_MILLIVOLT", 0.001 }, { "tPumpe", "UNIT_MILLIVOLT", 0.001 } }) do
   local k = _ENV[e[2]]
   if k ~= nil then
     UM[e[1]] = UM[e[1]] or {}
@@ -68,6 +72,7 @@ for _, e in ipairs({ { "temp", "UNIT_FAHRENHEIT", 5 / 9, -160 / 9 }, { "tEgt", "
   end
 end
 for i = 1, 5 do UM["cht" .. i] = UM.temp end
+for i = 2, 8 do UM["kanal" .. i] = UM.kanal1 end
 -- Einheit, die am Sender eingestellt ist (Grad F, Fuss, Knoten …), auf jene des Builders umrechnen; alle 2 s nachsehen
 local function umgerechnet(w, feld, q, x, now)
   if x == nil then return nil end
@@ -198,7 +203,7 @@ end
 -- Alles neu: Min/Max/Ø, Verlauf, Flugzeit, Akku-Rechnung (neuer Akku oder Knopf «Auf 0»)
 function M.neu(w)
   for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.verlauf = {}, 0, 0, nil, d.verlauf and {} or nil end
-  w.mahVor, w.flugW = nil, nil
+  w.mahVor, w.flugW, w.flugAb, w.oeAus, w.ruheProz = nil, nil, nil, nil, nil
   w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, nil, 0, nil, 0, nil
   w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start, w.geflogen = (w.neuS or 0) + 1, nil, nil, nil, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
@@ -325,8 +330,10 @@ local function setze(w, id, x)
   local m = d.m
   if m.min == nil or x < m.min then m.min = x end
   if m.max == nil or x > m.max then m.max = x end
-  d.n, d.summe = d.n + 1, d.summe + x
-  m.avg = d.summe / d.n
+  if not (w.oeAus and d.n > 0) then                -- Ø ohne die Zeit am Boden nach dem Flug
+    d.n, d.summe = d.n + 1, d.summe + x
+    m.avg = d.summe / d.n
+  end
   local v = w.sg and w.sg.vorM                     -- Segler, Motor läuft schon am Boden: gehört zum nächsten Flug
   if v then
     local e = v[id]
@@ -354,6 +361,7 @@ local function mitVorlauf(w, f)
   if w.gs then w.gs.flug = f.sprit end
   for id, e in pairs(f.vorM or {}) do
     local d = w.D[id]
+    w.flugAb = true                                -- der Ø des Flugs beginnt mit dem Anlassen
     if d and e[3] > 0 then d.m.min, d.m.max, d.n, d.summe, d.m.avg = e[1], e[2], e[3], e[4], e[4] / e[3] end
   end
   f.vorM = nil
@@ -517,6 +525,8 @@ function M.lesen(w, now, dt)
   zelleA = zelleA or zelle
 
   -- Verbrauch ab dem Nullpunkt; beginnt der Sensor selbst von vorn (2 s am Stück geglaubt), ist es ein neuer Akku
+  if strom3 and strom3 >= 3 then w.tLast = now end
+  if roh and w.mahPlus then roh = roh + w.mahPlus end
   if roh and w.mahHoch and roh > w.mahHoch + SPRUNG_MAH then   -- Sprung nach oben: erst nach 2 s am Stück geglaubt
     w.tSprung, w.mahRoh = w.tSprung or now, roh
     if now - w.tSprung < 2 then roh = w.mahHoch end
@@ -529,15 +539,20 @@ function M.lesen(w, now, dt)
     local hoch = w.mahHoch or ((d.mahNull or 0) > 0 and d.mahNull or nil)
     if hoch and roh < hoch - 5 then
       w.tFall = w.tFall or now
-      if now - w.tFall >= 2 then
-        w.mahHoch, w.tFall = roh, nil
+      if w.mahHoch and w.tLast and w.tFall - w.tLast < (w.boden == false and 60 or 4) then   -- eben lief der Motor noch oder das Modell ist in der Luft: der Regler hat neu gestartet, der Akku ist derselbe
+        w.rohFall = min(w.rohFall or roh, roh)
+        if now - w.tFall >= 2 then w.mahPlus, w.tFall, w.rohFall = (w.mahPlus or 0) + hoch - w.rohFall, nil, nil end
+        roh = hoch
+      elseif now - w.tFall >= 2 then
+        roh = roh - (w.mahPlus or 0)
+        w.mahHoch, w.tFall, w.mahPlus, w.tLast, w.rohFall = roh, nil, nil, nil, nil
         if (d.mahNull or 0) > 0 then d.mahNull, w.dateiOffen = 0, true end
         w.hStart = nil
         if w.gp then w.GPS.akku(w, true) end
         M.neu(w)
         if rec ~= nil and w.sg then w.SEGL.beginnt(w) end
       end
-    else w.mahHoch, w.tFall = roh, nil end
+    else w.mahHoch, w.tFall, w.rohFall = roh, nil, nil end
   end
   local mah = roh and max(0, roh - (d.mahNull or 0)) or nil
   local kap = (mah and A.kapaz > 0) and mah / A.kapaz * 100 or nil
@@ -548,13 +563,17 @@ function M.lesen(w, now, dt)
   if prozS3 then proz = prozS
   elseif aus.proz then proz = nil
   elseif mittel and mittel > 0.5 then
-    local ruhe = (strom3 == nil or strom3 < 2) and (rpm3 == nil or rpm3 < 300) and (strom3 ~= nil or rpm3 ~= nil or not (aus.strom or aus.rpm))
+    local ruhe = (strom3 == nil or strom3 < (w.tLast == nil and 3 or 2)) and   -- lief der Motor schon, ist die Spannung bei 2 bis 3 A noch eingebrochen
+      (rpm3 == nil or rpm3 < 300) and (strom3 ~= nil or rpm3 ~= nil or not (aus.strom or aus.rpm))
     if roh then ankerHolen(w, roh) end
     local ak = w.anker
     if ak and ak[2] == nil then
       if not ruhe then ak[2] = 0 elseif mah then ak[2] = mah end
       ankerMerken(w)
     end
+    -- Motor an, bevor die Ruhespannung 2 s lang stand: die höchste bis dahin gilt, nicht «voll»
+    if ruhe and w.anker == nil then w.ruheProz = max(w.ruheProz or 0, zelleProzent(mittel, A.typ))
+    elseif not ruhe and w.anker == nil and w.ruheProz then w.anker, w.ruheProz = { w.ruheProz, mah or 0 }, nil ankerMerken(w) end
     if not ruhe then w.tRuhe = nil
     elseif w.anker == nil or w.ankerAlt then
       w.tRuhe = w.tRuhe or now
@@ -577,7 +596,7 @@ function M.lesen(w, now, dt)
     local s = dt + (w.leistVor and w.leistAus or 0)   -- leistAus: so lange fehlte der Wert (Empfangslücke)
     if s > 0 and s <= 5 then w.wh = (w.wh or 0) + leistung * s / 3600
     elseif s <= PAUSE_S and strom >= 3 and w.leistVor then w.wh = (w.wh or 0) + (leistung + w.leistVor) / 2 * s / 3600 end   -- vorher und nachher lief der Motor
-    w.leistVor, w.leistAus = strom >= 3 and leistung or nil, 0
+    w.leistVor, w.leistAus, w.uZuletzt = strom >= 3 and leistung or nil, 0, uGes
   else w.leistAus = (w.leistAus or 0) + dt end
 
   -- Empfang: dBm (negativ, ELRS/Crossfire) läuft intern um 120 höher. Eine 0, bevor der Sensor je gesendet hat, zählt nicht, sobald ein
@@ -741,6 +760,10 @@ function M.lesen(w, now, dt)
       if treibt == "segler" then w.SEGL.sichern(w, now, w.zeit) end   -- damit er nach einem Neustart als gezählt gilt
     end
   end
+  if an and tele and w.teleDa then
+    w.tFlieg, w.oeAus = now, nil
+    if not w.flugAb then w.flugAb = true for _, x in pairs(w.D) do x.n, x.summe = 0, 0 end end   -- Ø ab hier: ohne die Zeit am Boden davor
+  elseif w.flugAb and w.boden ~= false and now - (w.tFlieg or now) > 5 then w.oeAus = true end
   if not w.fl and treibt ~= "segler" and treibt ~= "dlg" then flugMerken(w, now, tele, an) end
   w.anVor = an
 

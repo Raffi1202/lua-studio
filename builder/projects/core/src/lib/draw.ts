@@ -21,7 +21,7 @@ export function formatValue(v: ValueDef, x: number | null, language: Language): 
   if (x === null) return NO_VALUE
   if (v.time) { const y = v.id === 'stopwatch' ? Math.round(x) : Math.max(0, Math.round(x)), s = Math.abs(y); return `${y < 0 ? '-' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
   if (v.compass) { const g = ((Math.round(x) % 360) + 360) % 360; return `${g}° ${COMPASS[language][Math.round(g / 45) % 8]}` }
-  const s = x.toFixed(v.decimals)
+  const f = x.toFixed(v.decimals), s = /^-[0.]+$/.test(f) ? f.slice(1) : f // nie «-0»
   return language === 'de' ? s.replace('.', ',') : s
 }
 const reached = (x: number, rule: AlarmRule, s: AlarmStep | null) => s !== null && (rule.below ? x < s.at : x > s.at)

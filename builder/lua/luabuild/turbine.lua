@@ -212,7 +212,9 @@ local function zustand(w, b, roh, tab)
   b.text, b.g, b.ansage = statusText(w, tab, code)
   if b.g == nil and b.rpm then                     -- ohne bekannten Status zählt die Drehzahl
     local leer = (w.cfg.leerlauf or 0) > 0 and w.cfg.leerlauf or 10000
-    b.g = b.rpm >= leer and 3 or b.rpm >= STEHT_RPM and 2 or 1
+    if b.rpm >= leer then b.lief = true elseif b.rpm < STEHT_RPM then b.lief = nil end
+    -- nach dem Lauf dreht sie zum Abkühlen weiter: das ist kein neuer Start
+    b.g = b.rpm >= leer and 3 or b.rpm < STEHT_RPM and 1 or not b.lief and 2 or b.rpm >= leer * 0.6 and 3 or 1
   end
   if b.text == nil and code ~= nil then b.text = "Code " .. code end
 end
@@ -235,6 +237,11 @@ function M.voll(w)
   if p and p <= 10 then return false, "ecu" end
   if t.rohMl then d.tankMl = floor(t.rohMl + 0.5) + 1 end
   if t.rohPz then d.tankPz = floor(t.rohPz + 0.5) + 1 end
+  for n = 2, t.n do
+    local b = t.tb[n]
+    if b.rohMl then d["tankMl" .. n] = floor(b.rohMl + 0.5) + 1 end
+    if b.rohPz then d["tankPz" .. n] = floor(b.rohPz + 0.5) + 1 end
+  end
   t.fl = nil
   for _, id in ipairs({ "fuelMl", "fuelPct" }) do local e = w.D[id] if e then e.m, e.n, e.summe = {}, 0, 0 end end
   return true
@@ -272,6 +279,7 @@ function M.lesen(w, now, dt, s, setze)
   -- dauer.tankMl und tankPz: Stand + 1, 0 = nicht gesetzt
   local d, art0 = w.dauer, kraftArt(w)
   t.rohMl, t.rohPz = v.ml, v.proz
+  for n = 2, t.n do t.tb[n].rohMl, t.tb[n].rohPz = hol(t.R[n], "ml"), hol(t.R[n], "proz") end
   if v.ml and (d.tankMl or 0) > 0 and art0 then
     local n = d.tankMl - 1
     if (art0 == 2 and v.ml < n - 5) or (art0 == 1 and v.ml > n + 50) then d.tankMl, w.dateiOffen = 0, true
@@ -294,6 +302,7 @@ function M.lesen(w, now, dt, s, setze)
   if v.proz == nil and rest and tank and t.R[1].proz_t == nil and not w.aus.tProz then v.proz = max(0, min(100, rest / tank * 100)) end
   -- ml ohne Angabe, ob Rest oder Verbrauch (Xicoy, Swiwin): dann aus den %
   if rest == nil and v.proz and tank and (t.R[1].ml_t == nil or art == nil) and not w.aus.tMl then rest = v.proz * tank / 100 end
+  if ((d.tankMl or 0) > 0 or (d.tankPz or 0) > 0) and (v.proz == 0 or rest == 0) then v.proz, rest = v.proz and 0, rest and 0 end   -- leer ist leer
   -- Fluss aus der Änderung der ml, wenn die ECU keinen sendet: Zeit zwischen zwei Wertwechseln, geglättet
   local x, fl = rest, t.fl
   if v.fluss == nil and x and t.g == 3 then
@@ -324,6 +333,20 @@ function M.lesen(w, now, dt, s, setze)
     if b.rpm then b.rpm = b.rpm * f end
     zustand(w, b, (hol(r, "status")), 1)
     local e, p, u = hol(r, "egt"), hol(r, "proz"), hol(r, "ecu")
+    local m, pn, mn = b.rohMl, (d["tankPz" .. n] or 0) - 1, (d["tankMl" .. n] or 0) - 1
+    if p and pn >= 0 then                          -- «Tank voll» gilt für jede Turbine ab ihrem eigenen Stand
+      if p > pn + 3 then d["tankPz" .. n], w.dateiOffen = 0, true else p = p <= 1 and 0 or max(0, 100 - max(0, pn - p)) end
+    end
+    if m and art == 1 then
+      if mn >= 0 then
+        if m > mn + 50 then d["tankMl" .. n], w.dateiOffen = 0, true else m = m <= (tank or mn) / 100 and 0 or max(0, (tank or mn) - max(0, mn - m)) end
+      end
+    elseif m and art == 2 and tank then
+      if mn >= 0 then if m < mn - 5 then d["tankMl" .. n], w.dateiOffen = 0, true else m = max(0, m - mn) end end
+      m = max(0, tank - m)
+    else m = nil end
+    if p == nil and m and tank then p = max(0, min(100, m / tank * 100)) elseif m == nil and p and tank then m = p * tank / 100 end
+    if m and (rest == nil or m < rest) then rest = m end
     if e and (v.egt == nil or e > v.egt) then v.egt = e end
     if p and (v.proz == nil or p < v.proz) then v.proz = p end
     if u and (v.ecu == nil or u < v.ecu) then v.ecu = u end

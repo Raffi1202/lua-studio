@@ -255,8 +255,9 @@ function M.lesen(w, now, s, zahl, an, motor, h, grob, setze)
     t.tripP = p
   elseif neu then
     local weg = t.tripP and abstand(t.tripP, p)
-    if weg and weg >= SCHRITT_M and zaehlt then t.trip = t.trip + weg / 1000 end
-    if weg == nil or weg >= SCHRITT_M then t.tripP = p end
+    local schritt = (t.tempo or 0) > 5 and 3 or SCHRITT_M      -- schnell: auch enge Kreise ganz zählen
+    if weg and weg >= schritt and zaehlt then t.trip = t.trip + weg / 1000 end
+    if weg == nil or weg >= schritt then t.tripP = p end
   end
   local fern = t.weit and p and t.P and abstand(t.P, p) > FERN_M     -- weit weg gelandet: gilt noch beim Suchen, auch nach einem Neustart
   if (f or steigt or fern) and w.tele and not t.alt then
