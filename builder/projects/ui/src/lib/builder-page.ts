@@ -10,6 +10,7 @@ import { StepAlarms, StepRadio } from './step-finish'
 import { HelpPanel } from './help-panel'
 import { HelpTip } from './help-tip'
 import { RadioList } from './radio-list'
+import { RadioLua } from './radio-lua'
 import { RadioLoad } from './radio-load'
 import { logNote } from './report-log'
 import { RadioState } from './radio-state'
@@ -19,7 +20,7 @@ import { CARD_STYLES } from './styles'
 /** Ganze Seite «Lua Builder»: Projektliste und Assistent. Braucht nur provideLuaBuilder(…) und ngx-translate. */
 @Component({
   selector: 'lb-builder-page', providers: [BuilderState, RadioState], changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator, HelpPanel, HelpTip, RadioList, RadioLoad],
+  imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator, HelpPanel, HelpTip, RadioList, RadioLua, RadioLoad],
   styles: [CARD_STYLES, `
     :host { display: block; padding: 20px; color: var(--fs-text-primary, #1B2844); font-family: Roboto, Helvetica, Arial, sans-serif; font-size: 15px; }
     .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; } .head h2 { margin: 0; } h2:focus { outline: none; } .head input { font-weight: 500; font-size: 16px; width: 240px; } .push { margin-left: auto; }
@@ -47,6 +48,7 @@ import { CARD_STYLES } from './styles'
     <div class="foot"><button mat-stroked-button type="button" [disabled]="index() === 0" (click)="go(steps[index() - 1])">{{ 'LuaBuilder.Back' | translate }}</button>@if (index() < steps.length - 1) { <button mat-flat-button type="button" (click)="go(steps[index() + 1])">{{ 'LuaBuilder.Next' | translate }}</button> }</div>
   } @else {
     <div class="head"><h2 tabindex="-1">{{ 'LuaBuilder.Projects' | translate }}</h2><button mat-stroked-button type="button" class="push" data-help="project:help" (click)="help.set(true)">{{ 'LuaBuilder.Help.Title' | translate }}</button><button mat-flat-button type="button" data-help="project:new" (click)="state.create()">+ {{ 'LuaBuilder.NewProject' | translate }}</button></div>
+    @if (radio.possible) { <lb-radio-lua /> }
     @if (state.projects().length) { <div class="cards wide">@for (p of state.projects(); track p.id) { <div class="project" [attr.data-card]="p.id"><button type="button" class="open" data-help="project:list" (click)="state.open(p.id)"><lb-page-preview [tiles]="p.pages[0].tiles" [colors]="colors(p)" [screen]="screen(p)" [title]="p.name" [project]="p" [source]="p" /><span class="name">{{ p.name }} <span class="count">· {{ p.pages.length }} {{ (p.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span></span></button>
       @if (ask() === p.id) { <div class="ask" role="alert"><span>{{ 'LuaBuilder.DeleteAsk' | translate: { name: p.name } }}</span><span class="acts"><button mat-flat-button type="button" [disabled]="loading(p)" (click)="remove(p)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" data-first (click)="closed(p)">{{ 'LuaBuilder.No' | translate }}</button></span></div> }
       @else { <span class="acts"><button mat-stroked-button type="button" [attr.aria-label]="('LuaBuilder.OnRadio.Edit' | translate) + ': ' + p.name" data-help="project:list" (click)="state.edit(p.id)">{{ 'LuaBuilder.OnRadio.Edit' | translate }}</button><button mat-button type="button" data-help="project:copy" [attr.aria-label]="('LuaBuilder.Copy' | translate) + ': ' + p.name" (click)="state.copy(p)">{{ 'LuaBuilder.Copy' | translate }}</button><button mat-button type="button" data-help="project:delete" [disabled]="loading(p)" [attr.aria-label]="('LuaBuilder.OnRadio.Drop' | translate) + ': ' + p.name" (click)="asking(p)">{{ 'LuaBuilder.OnRadio.Drop' | translate }}</button></span> }

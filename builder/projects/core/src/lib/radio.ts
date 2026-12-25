@@ -1,4 +1,5 @@
 import { RADIO_FOLDER, layoutId, projectFile, type RadioFile } from './export'
+import { compareVersions } from './lua-changes'
 import { readProject } from './project'
 import type { RadioPort } from './ports'
 import type { Project } from './types'
@@ -76,18 +77,38 @@ export async function compareRuntime(port: RadioPort, radio: string, runtime: re
   }
   return { same, other, missing }
 }
-/** Ein Projekt laden: nur was sich geändert hat, das Layout selbst zuletzt. `files` kommt aus radioFiles(). */
-export async function installOnRadio(port: RadioPort, radio: string, project: Pick<Project, 'id'>, files: readonly RadioFile[], progress?: (part: number) => void): Promise<void> {
+const versionOf = (d: Uint8Array): string => /local VERSION = "(\d+(?:\.\d+)*)"/.exec(ascii(d))?.[1] ?? '0'
+export interface RadioLua { readonly state: 'same' | 'old' | 'newer'; /** Fassung auf der Funke; «0»: nicht erkennbar */ readonly version: string; /** Fassung dieses Programms */ readonly mine: string }
+/** Ist das Lua auf der Funke noch dieses? null: es liegt keines dort. Bei gleicher Nummer und anderem Inhalt gilt das der Funke als älter. */
+export async function luaOnRadio(port: RadioPort, radio: string, runtime: readonly RadioFile[]): Promise<RadioLua | null> {
+  const there = await port.list(radio, RADIO_FOLDER), main = runtime.find((f) => f.path === 'main.lua')
+  if (!main || !there.some((f) => /\.luac?$/.test(f.name))) return null
+  const mine = versionOf(main.data), version = there.some((f) => f.name === 'main.lua') ? versionOf(await port.read(radio, `${RADIO_FOLDER}/main.lua`)) : '0', d = compareVersions(version, mine)
+  if (d) return { state: d > 0 ? 'newer' : 'old', version, mine }
+  const { other, missing } = await compareRuntime(port, radio, runtime); return { state: other.length || missing.length ? 'old' : 'same', version, mine }
+}
+/** Nur das Lua mit seinen Ansagen ersetzen. Layouts, Bilder, Projekte und der Ordner `daten` bleiben, wie sie sind. */
+export async function updateLua(port: RadioPort, radio: string, runtime: readonly RadioFile[], progress?: (part: number) => void): Promise<void> {
+  const files = runtime.map((f) => ({ path: `${RADIO_FOLDER}/${f.path}`, data: f.data })), there = await put(port, radio, files, `${RADIO_FOLDER}/main.lua`, progress)
+  const left = [...there.keys()].filter((x) => LEFT.test(x.slice(x.lastIndexOf('/') + 1)) && !leftOf(x)); if (left.length) await port.remove(radio, left)
+}
+/** Schreibt, was auf der Funke anders ist, `last` zuletzt. Rückgabe: was vorher in den Ordnern lag. */
+async function put(port: RadioPort, radio: string, files: readonly RadioFile[], last: string, progress?: (part: number) => void): Promise<ReadonlyMap<string, number>> {
   const folder = (path: string) => path.slice(0, path.lastIndexOf('/')), there = new Map<string, number>()
   for (const f of new Set(files.map((x) => folder(x.path)))) for (const e of await port.list(radio, f)) there.set(`${f}/${e.name}`, e.size)
   const changed: RadioFile[] = []
   for (const f of files) if (there.get(f.path) !== f.data.length || !equal(await port.read(radio, f.path), f.data)) changed.push(f)
-  const id = layoutId(project), last = `${LAYOUTS}/${id}.lua`; changed.sort((a, b) => Number(a.path === last) - Number(b.path === last))
+  changed.sort((a, b) => Number(a.path === last) - Number(b.path === last))
   // Von Ethos vorübersetzte Fassungen gehören zum alten Lua
   const old = changed.map((f) => f.path.replace(/\.lua$/, '.luac')).filter((x) => x.endsWith('.luac') && there.has(x))
   if (changed.length) progress?.(0) // ab hier wird geschrieben
   if (old.length) await port.remove(radio, old)
   if (changed.length) await port.write(radio, changed, progress)
+  return there
+}
+/** Ein Projekt laden: nur was sich geändert hat, das Layout selbst zuletzt. `files` kommt aus radioFiles(). */
+export async function installOnRadio(port: RadioPort, radio: string, project: Pick<Project, 'id'>, files: readonly RadioFile[], progress?: (part: number) => void): Promise<void> {
+  const id = layoutId(project), there = await put(port, radio, files, `${LAYOUTS}/${id}.lua`, progress)
   const now = new Set(files.map((f) => f.path)), left = [...there.keys()].filter((x) => x.startsWith(`${LAYOUTS}/${id}-`) && x.endsWith('.png') && !now.has(x))
   // Reste eines früheren Abbruchs sind erledigt, ausser ein anderes Layout ist selbst noch gemischt
   for (const path of there.keys()) if (LEFT.test(path.slice(path.lastIndexOf('/') + 1))) { const o = leftOf(path); if (!o || o === id || !there.has(`${LAYOUTS}/${o}.lua`)) left.push(path) }

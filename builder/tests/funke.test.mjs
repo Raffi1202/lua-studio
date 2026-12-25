@@ -192,3 +192,42 @@ test('Fehlerbericht: Angaben der Funke, Fehler und Sensoren, aber keine Flüge u
   }
   assert.ok(K.reportText({ at: new Date(), language: 'de', about: '', said: '', radios: [], diagnosis: null, files: null, layouts: [], interrupted: [], project: null, projects: 0, log: [] }).includes('nicht angeschlossen')); assert.equal(JSON.stringify(x.liste('ETHOS_SD/scripts/luabuild')), vorher)
 })
+
+test('Lua aktualisieren: nur das Programm wird ersetzt, alles andere bleibt Byte für Byte', async (t) => {
+  const v = (n, mehr = '') => new Uint8Array(Buffer.from(`local VERSION = "${n}"\n${mehr}`)), lua = (n, mehr) => [{ path: 'kern.lua', data: v('x', mehr) }, { path: 'main.lua', data: v(n) }, { path: 'neu.lua', data: v('neu') }, { path: 'audio/de/akku.wav', data: new Uint8Array(500).fill(3) }]
+  const neu = lua('0.3.0', 'neu'), p = projekt(), id7 = K.layoutId(p), O = 'ETHOS_SD/scripts/luabuild'
+  const x = laufwerke(t, X18({ 'scripts/luabuild/daten/M.txt': 'sensoren', 'scripts/luabuild/daten/M-fluege.txt': 'fluege', 'scripts/luabuild/fehler.txt': 'f', 'scripts/luabuild/main.luac': 'alt', 'scripts/luabuild/kern.luac': 'alt', 'scripts/heli/main.lua': 'fremd' })), [{ id }] = await x.port.find()
+  assert.equal(await K.luaOnRadio(x.port, id, []), null)
+  await K.installOnRadio(x.port, id, p, K.radioFiles(lua('0.2.0', 'alt').filter((f) => f.path !== 'neu.lua'), p, [{ path: `${id7}-1.png`, data: new Uint8Array([1, 2]) }]))
+  writeFileSync(join(x.w, L, 'lb-0000001.lua'), 'ohne Projekt'); writeFileSync(join(x.w, L, `${id7}.luac`), 'uebersetzt')
+  const rest = () => Object.fromEntries(readdirSync(x.w, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)).filter((f) => !/luabuild\/([a-z]+\.luac?|audio\/.*)$/.test(f)).map((f) => [f, readFileSync(f, 'latin1')]))
+  const vorher = rest(); assert.equal(Object.keys(vorher).length, 13)
+  assert.equal((await K.luaOnRadio(x.port, id, neu)).state, 'old')
+  let pfade = null; const mit = { ...x.port, write: (i, d, s) => { pfade = d.map((y) => y.path); return x.port.write(i, d, s) } }, teile = []
+  writeFileSync(join(x.w, O, 'kern.luac'), 'alt'); await K.updateLua(mit, id, neu, (n) => teile.push(n)); assert.equal(teile.at(-1), 1)
+  assert.deepEqual(pfade, ['luabuild/kern.lua', 'luabuild/neu.lua', 'luabuild/main.lua'], 'gleiche Ansagen nicht nochmals, main.lua zuletzt'); assert.ok(!x.da(`${O}/kern.luac`)); assert.deepEqual(rest(), vorher)
+  assert.equal((await K.luaOnRadio(x.port, id, neu)).state, 'same'); pfade = null; await K.updateLua(mit, id, neu); assert.equal(pfade, null, 'zweites Mal schreibt nichts')
+  // Nummern werden als Zahlen verglichen; gleiche Nummer mit anderem Inhalt oder fehlenden Teilen gilt als älter
+  for (const [n, art] of [['0.10.0', 'newer'], ['0.3.1', 'newer'], ['0.3', 'old'], ['0.2.9', 'old'], ['1.0', 'newer'], ['0.3.0', 'same']]) { writeFileSync(join(x.w, O, 'main.lua'), v(n)); assert.deepEqual(await K.luaOnRadio(x.port, id, neu), { state: art, version: n, mine: '0.3.0' }, n) }
+  writeFileSync(join(x.w, O, 'kern.lua'), 'anders'); assert.equal((await K.luaOnRadio(x.port, id, neu)).state, 'old')
+  rmSync(join(x.w, O, 'main.lua')); assert.equal((await K.luaOnRadio(x.port, id, neu)).state, 'old')
+})
+
+test('Lua aktualisieren: ein Abbruch bleibt erkennbar und ist mit nochmals Aktualisieren behoben', async (t) => {
+  const p = projekt(), x = laufwerke(t, X18()), [{ id }] = await x.port.find(); await K.installOnRadio(x.port, id, p, alles(p)); const vorher = x.lies(`${L}/${K.layoutId(p)}.lua`)
+  const neu = [...LUA.slice(0, 2).map((f) => ({ ...f, data: new Uint8Array(Buffer.from('-- neu ' + f.path)) })), LUA[2]], O = join(x.w, 'ETHOS_SD/scripts/luabuild')
+  const echt = fsp.rename; let n = 0; fsp.rename = async (a, b) => { if (++n === 2) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return echt(a, b) }
+  try { await assert.rejects(K.updateLua(x.port, id, neu), /cut|gone/) } finally { fsp.rename = echt }
+  assert.deepEqual(await K.interruptedOnRadio(x.port, id), ['']); writeFileSync(join(O, 'layouts', 'lb-0000001.lua.neu'), 'x')
+  await K.updateLua(x.port, id, neu); assert.equal((await K.luaOnRadio(x.port, id, neu)).state, 'same'); assert.deepEqual(await K.interruptedOnRadio(x.port, id), ['lb-0000001'], 'Reste eines Layouts gehören dem Layout')
+  assert.equal(x.lies(`${L}/${K.layoutId(p)}.lua`), vorher)
+})
+
+test('Vor dem Aktualisieren steht, was sich ändert: nur Neueres und nur zu den Modellarten der Funke', () => {
+  const nummer = /local VERSION = "([\d.]+)"/.exec(readFileSync(new URL('../lua/luabuild/main.lua', import.meta.url), 'utf8'))[1]
+  assert.equal(K.LUA_VERSIONS[0].version, nummer, 'zu jeder neuen Nummer gehört ein Eintrag in lua-changes.ts')
+  for (const v of K.LUA_VERSIONS) for (const x of [...v.resets, ...v.changed, ...v.fixed]) for (const s of ['de', 'en']) assert.ok(x.text[s].trim() && !/undefined|ß/.test(x.text[s]))
+  const heli = K.luaChanges('0.2.0', nummer, ['heli']), alle = K.luaChanges('0.2.0', nummer, null), text = (l) => l.changed.map((x) => x.text.de).join(' ')
+  assert.match(text(heli), /Kopfdrehzahl/); assert.doesNotMatch(text(heli), /Turbinenwerte|Landung/); assert.ok(alle.changed.length > heli.changed.length); assert.match(text(alle), /Turbinenwerte/)
+  assert.deepEqual(K.luaChanges(nummer, nummer, null), { resets: [], changed: [], fixed: [] })
+})

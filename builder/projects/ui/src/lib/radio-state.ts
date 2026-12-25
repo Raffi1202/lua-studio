@@ -1,10 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core'
-import { installOnRadio, interruptedOnRadio, layoutId, projectFile, radioLayouts, radioProject, removeFromRadio, unknownOnRadio, type Project, type RadioFault, type RadioFile, type RadioInfo, type RadioLayout } from '@lua-builder/core'
-import { LUA_BUILDER_RADIO } from './providers'
+import { RADIO_FOLDER, installOnRadio, interruptedOnRadio, layoutId, luaChanges, luaOnRadio, projectFile, radioLayouts, radioProject, removeFromRadio, unknownOnRadio, updateLua, type Project, type RadioFault, type RadioFile, type RadioInfo, type RadioLayout, type RadioLua } from '@lua-builder/core'
+import { LUA_BUILDER_RADIO, LUA_BUILDER_RUNTIME } from './providers'
 import { logError, logNote } from './report-log'
 
 export interface OnRadio extends RadioLayout { /** Projekt aus der Datei auf der Funke, sobald gelesen */ readonly project: Project | null; /** Teile, die diese Fassung nicht kennt */ readonly dropped: number; /** Projektdatei liegt dabei, lässt sich hier aber nicht lesen */ readonly unread: boolean }
-type Work = 'load' | 'remove' | 'eject'
+type Work = 'load' | 'remove' | 'eject' | 'update'
 /** Was angezeigt wird; «cutRemove» bleibt stehen, auch wenn die Funke wieder da ist */
 type Shown = Exclude<RadioFault, 'verify' | 'cut'> | 'cutRemove' | 'locked'
 /** So lange darf eine Funke nach dem Einstecken brauchen, bis alle Laufwerke da sind */
@@ -16,6 +16,7 @@ const PLAIN: readonly string[] = ['full', 'denied']
 @Injectable()
 export class RadioState {
   private readonly port = inject(LUA_BUILDER_RADIO, { optional: true })
+  private readonly runtime = inject(LUA_BUILDER_RUNTIME)
   /** Kann die Anwendung überhaupt mit einer Funke sprechen? */
   readonly possible = !!this.port
   readonly radios = signal<readonly RadioInfo[]>([])
@@ -42,6 +43,16 @@ export class RadioState {
   readonly cut = computed<ReadonlySet<string>>(() => { const r = this.radio(), m = this.cuts(); return r ? m.get(r.id) ?? new Set() : new Set([...m.values()].flatMap((s) => [...s])) })
   private setCut(radio: string, f: (s: Set<string>) => void): void { const s = new Set(this.cuts().get(radio)); f(s); this.cuts.set(new Map(this.cuts()).set(radio, s)) }
   isCut(p: Pick<Project, 'id'>): boolean { return this.cut().has(layoutId(p)) || (this.target() === p.id && this.cut().has('')) }
+  /** Das Lua auf der Funke, verglichen mit dem dieses Programms */
+  readonly lua = signal<RadioLua | null>(null)
+  /** Lua auf der Funke eben aktualisiert */
+  readonly updated = signal(false)
+  /** Was sich mit dem neuen Lua ändert, nur zu den Modellarten auf dieser Funke; bleibt nach dem Aktualisieren stehen */
+  readonly changes = signal<ReturnType<typeof luaChanges> | null>(null)
+  /** Das gemeinsame Lua ist nur halb ausgetauscht */
+  readonly luaCut = computed(() => this.cut().has(''))
+  /** Letzter Fehler galt dem Aktualisieren */
+  readonly updating = signal(false)
   readonly ejected = signal(false)
   /** Funke steckt, ihre Laufwerke sind aber noch nicht alle bereit */
   readonly waiting = signal(false)
@@ -83,9 +94,9 @@ export class RadioState {
   private async sync(): Promise<void> {
     const id = this.ready() ? this.radio()!.id : null
     // Meldungen gelten, solange dieselbe Funke steckt; neu angesteckt sind alte Fehler erledigt
-    if (id !== this.last) { this.last = id; this.loaded.set(null); this.unread.set(null); if (id && this.fault() !== 'cutRemove') this.fault.set(null) }
+    if (id !== this.last) { this.last = id; this.changes.set(null); this.loaded.set(null); this.updated.set(false); this.unread.set(null); if (id && this.fault() !== 'cutRemove') this.fault.set(null) }
     if (id === this.shown) return
-    this.shown = id; this.round++; this.layouts.set(null); this.readFault.set(null)
+    this.shown = id; this.round++; this.layouts.set(null); this.lua.set(null); this.readFault.set(null)
     if (id) await this.read(id)
   }
   /** `fresh`: dieses Layout wurde eben geladen, sein Projekt neu lesen */
@@ -98,21 +109,27 @@ export class RadioState {
       const cut = await interruptedOnRadio(this.port!, id); if (round !== this.round) return
       // Was auf der Karte liegt, gilt: ohne Reste ist nichts gemischt
       this.setCut(id, (s) => { s.clear(); cut.forEach((x) => s.add(x)) })
+      const lua = await luaOnRadio(this.port!, id, await this.runtime()).catch((e: unknown) => { if (this.text(e) === 'gone') throw e; return null }); if (round !== this.round) return
+      this.lua.set(lua); if (lua?.state === 'old') this.changes.set(luaChanges(lua.version, lua.mine, null))
       for (const l of list) if (l.editable && !known(l)?.project) {
         const r = await radioProject(this.port!, id, l); if (round !== this.round) return
         this.layouts.update((all) => (all ?? []).map((x) => (x.id === l.id ? { ...x, project: r?.project ?? null, dropped: r?.dropped ?? 0, editable: !!r, unread: !r } : x)))
       }
+      // Von einem Layout ohne Projekt ist die Modellart nicht bekannt: dann gilt alles
+      const all = this.layouts() ?? [], typed = all.length > 0 && all.every((l) => l.project)
+      if (lua?.state === 'old') this.changes.set(luaChanges(lua.version, lua.mine, typed ? [...new Set(all.flatMap((l) => l.project!.models))] : null))
     } catch (e) { if (round === this.round) { this.shown = null; const m = this.text(e); this.readFault.set(m === 'gone' || PLAIN.includes(m) ? (m as Shown) : 'other') } }
   }
   private text(e: unknown): string { const m = e instanceof Error ? e.message : ''; if (m !== 'gone' && m !== 'cut' && !PLAIN.includes(m)) logError(e, 'Funke'); return m }
   private async run(work: Work, f: (id: string) => Promise<void>): Promise<boolean> {
     const r = this.radio(); if (!this.ready() || !r || this.busy()) return false
-    this.busy.set(work); this.fault.set(null); this.byHand.set(false); this.progress.set(0); this.loaded.set(null); this.target.set(null); this.kept.set(false); this.unread.set(null); this.writing = false; this.round++
+    this.busy.set(work); this.fault.set(null); this.byHand.set(false); this.progress.set(0); this.loaded.set(null); this.updated.set(false); this.updating.set(work === 'update'); this.target.set(null); this.kept.set(false); this.unread.set(null); this.writing = false; this.round++
     try { await f(r.id); logNote(`Funke, ${work}: gut`); return true } catch (e) {
       const id = this.target(); if (e === ASK) { this.unread.set(id); return false }
       const m = this.text(e), broke = m === 'gone' || m === 'cut'; logNote(`Funke, ${work}: ${m || 'other'}${this.writing ? ', beim Schreiben' : ''}`)
-      if (broke && work === 'load' && id && this.writing) this.setCut(r.id, (s) => s.add(layoutId({ id })))
-      else this.fault.set(m === 'denied' && work !== 'eject' ? 'locked' : PLAIN.includes(m) ? (m as Shown) : broke && work === 'remove' ? 'cutRemove' : m === 'gone' && work === 'load' ? 'gone' : 'other')
+      if (broke && work === 'update' && this.writing) this.setCut(r.id, (s) => s.add(''))
+      else if (broke && work === 'load' && id && this.writing) this.setCut(r.id, (s) => s.add(layoutId({ id })))
+      else this.fault.set(m === 'denied' && work !== 'eject' ? 'locked' : PLAIN.includes(m) ? (m as Shown) : broke && work === 'remove' ? 'cutRemove' : m === 'gone' && (work === 'load' || work === 'update') ? 'gone' : 'other')
       return false
     } finally { this.busy.set(null) }
   }
@@ -123,12 +140,21 @@ export class RadioState {
   async load(project: Project, files: () => Promise<readonly RadioFile[]>, keep: (other: Project) => Promise<void>, begun: () => void): Promise<boolean> {
     let id = ''; const sure = this.unread() === project.id
     const ok = await this.run('load', async (radio) => {
-      this.target.set(project.id); const data = await files(), other = await unknownOnRadio(this.port!, radio, project); if (other === 'unread') { if (!sure) throw ASK } else if (other) { await keep(other); this.kept.set(true) }
+      this.target.set(project.id); let data = await files(); const other = await unknownOnRadio(this.port!, radio, project); if (other === 'unread') { if (!sure) throw ASK } else if (other) { await keep(other); this.kept.set(true) }
+      // Ein neueres Lua auf der Funke bleibt, es zeigt auch dieses Layout
+      if (!this.luaCut() && (await luaOnRadio(this.port!, radio, await this.runtime()))?.state === 'newer') data = data.filter((f) => f.path.startsWith(`${RADIO_FOLDER}/layouts/`))
       await installOnRadio(this.port!, radio, project, data, (n) => { if (!this.writing) { this.writing = true; begun() } this.progress.set(Math.round(n * 100)) }); id = radio
     })
     if (ok) { this.loaded.set(projectFile(project)); this.setCut(id, (s) => { s.delete(''); s.delete(layoutId(project)) }) }
     if (this.ready()) await this.read(this.radio()!.id, id ? layoutId(project) : undefined)
     return ok
+  }
+  /** Nur das Lua auf der Funke ersetzen; Layouts, Einstellungen, Sensoren und Flüge bleiben */
+  async update(): Promise<void> {
+    let id = ''
+    const ok = await this.run('update', async (radio) => { await updateLua(this.port!, radio, await this.runtime(), (n) => { this.writing = true; this.progress.set(Math.round(n * 100)) }); id = radio })
+    if (ok) { this.setCut(id, (s) => s.delete('')); this.updated.set(true) }
+    if (this.ready()) await this.read(this.radio()!.id)
   }
   async remove(id: string): Promise<void> {
     await this.run('remove', async (radio) => { await removeFromRadio(this.port!, radio, id); this.setCut(radio, (s) => s.delete(id)) })

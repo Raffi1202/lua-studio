@@ -8,6 +8,7 @@ import { BuilderState } from './builder-state'
 import { radioPhotos } from './load-photo'
 import { LUA_BUILDER_RUNTIME } from './providers'
 import { RadioList } from './radio-list'
+import { RadioLua } from './radio-lua'
 import { RadioLoad } from './radio-load'
 import { logError } from './report-log'
 import { RadioState } from './radio-state'
@@ -82,12 +83,13 @@ export class StepAlarms {
 }
 
 @Component({
-  selector: 'lb-step-radio', imports: [NgTemplateOutlet, TranslatePipe, MatButtonModule, RadioList, RadioLoad], changeDetection: ChangeDetectionStrategy.OnPush, styles: [CARD_STYLES, TABLE, `table { max-width: 620px; margin-bottom: 14px; } td:first-child { font-weight: 500; width: 40%; } td { padding: 10px 12px; } .info { background: var(--fs-info-bg, #e6f7ff); border: 1px solid var(--fs-info-border, #91caff); border-radius: 8px; padding: 12px 14px; max-width: 592px; font-size: 14px; } .err { color: var(--fs-error-fg, #DC2626); } .hint { max-width: 620px; } lb-radio-load { max-width: 620px; } .acts { display: flex; flex-wrap: wrap; gap: 8px 12px; } .radio { margin-top: 32px; }`],
+  selector: 'lb-step-radio', imports: [NgTemplateOutlet, TranslatePipe, MatButtonModule, RadioList, RadioLoad, RadioLua], changeDetection: ChangeDetectionStrategy.OnPush, styles: [CARD_STYLES, TABLE, `table { max-width: 620px; margin-bottom: 14px; } td:first-child { font-weight: 500; width: 40%; } td { padding: 10px 12px; } .info { background: var(--fs-info-bg, #e6f7ff); border: 1px solid var(--fs-info-border, #91caff); border-radius: 8px; padding: 12px 14px; max-width: 592px; font-size: 14px; } .err { color: var(--fs-error-fg, #DC2626); } .hint { max-width: 620px; } lb-radio-load { max-width: 620px; } .acts { display: flex; flex-wrap: wrap; gap: 8px 12px; } .radio { margin-top: 32px; }`],
   template: `<h2>{{ 'LuaBuilder.Radio.Title' | translate }}</h2><table><tbody>
     <tr><td>{{ 'LuaBuilder.Radio.Model' | translate }}</td><td>{{ models() }}</td></tr><tr><td>{{ 'LuaBuilder.Radio.Pages' | translate }}</td><td>{{ state.project()!.pages.length }}</td></tr>
     <tr><td>{{ 'LuaBuilder.Radio.Tiles' | translate }}</td><td>{{ tiles() }}</td></tr><tr><td>{{ 'LuaBuilder.Radio.Alarms' | translate }}</td><td>{{ alarms() }}</td></tr>
     <tr data-help="build:load"><td>{{ 'LuaBuilder.Radio.Heaviest' | translate }}</td><td>{{ state.heaviest()!.percent }} % · {{ 'LuaBuilder.Build.' + state.heaviest()!.level | translate }} ({{ 'LuaBuilder.Build.LoadHint' | translate }})</td></tr></tbody></table>
     @if (missing()) { <p class="info">{{ 'LuaBuilder.Radio.Missing' | translate: { names: missing() } }}</p> }
+    @if (radio.possible) { <lb-radio-lua /> }
     @if (radio.possible) { <lb-radio-load [project]="state.project()!"><ng-container [ngTemplateOutlet]="zip" /></lb-radio-load> } @else { <p class="acts"><ng-container [ngTemplateOutlet]="zip" /></p> }
     <ng-template #zip><button [matButton]="radio.possible ? 'outlined' : 'filled'" type="button" data-help="radio:save" [disabled]="working() || !tiles()" (click)="save()">{{ (asked() && full() ? 'LuaBuilder.Radio.SaveAnyway' : radio.possible ? 'LuaBuilder.Radio.Zip' : 'LuaBuilder.Radio.Save') | translate }}</button></ng-template>
     @if (asked() && full()) { <p class="err" role="alert">{{ 'LuaBuilder.Radio.Full' | translate: { percent: state.heaviest()!.percent } }}</p> }

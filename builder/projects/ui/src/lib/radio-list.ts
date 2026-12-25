@@ -30,7 +30,7 @@ interface Item { readonly on: OnRadio; readonly local: Project | null; readonly 
       @if (list.length) { <div class="cards wide">@for (i of list; track i.on.id) { <div class="on" [attr.data-card]="i.on.id" [class.mine]="i.local && i.local.id === state.openId()">
         @if (i.show; as p) { <lb-page-preview [tiles]="p.pages[0].tiles" [colors]="colors(p)" [screen]="screen(p)" [title]="p.name" [project]="p" [source]="p" /> } @else { <div class="blank small">{{ (i.reading ? 'LuaBuilder.OnRadio.Reading' : i.on.unread ? 'LuaBuilder.OnRadio.Unread' : 'LuaBuilder.OnRadio.Old') | translate }}</div> }
         <b>{{ i.show?.name ?? i.on.name }}</b>
-        @if (radio.cut().has(i.on.id) || radio.cut().has('')) { <span class="err">{{ 'LuaBuilder.OnRadio.Half' | translate }}</span> }
+        @if (radio.cut().has(i.on.id)) { <span class="err">{{ 'LuaBuilder.OnRadio.Half' | translate }}</span> }
         @if (i.local && !i.reading && !i.on.project) { <span class="small">{{ (i.on.unread ? 'LuaBuilder.OnRadio.UnreadLocal' : 'LuaBuilder.OnRadio.OldLocal') | translate }}</span> }
         @if (i.on.dropped) { <span class="small">{{ 'LuaBuilder.OnRadio.Newer' | translate }}</span> }
         @if (i.differs) { <span class="small">{{ 'LuaBuilder.OnRadio.Differs' | translate }}</span> }
@@ -62,9 +62,9 @@ export class RadioList {
     return { on, local, reading, show: reading ? null : on.project ?? local, differs: !!on.project && !!local && !sameProject(on.project, local) }
   }))
   /** Fehler beim Laden stehen beim Projekt selbst; hier nur, wenn es gerade nicht zu sehen ist */
-  protected readonly fault = computed(() => { const t = this.radio.target(), o = this.state.openId(); return t && (o ? o === t : this.state.projects().some((p) => p.id === t)) ? null : this.radio.fault() })
+  protected readonly fault = computed(() => { const t = this.radio.target(), o = this.state.openId(); return this.radio.updating() || t && (o ? o === t : this.state.projects().some((p) => p.id === t)) ? null : this.radio.fault() })
   /** Unterbrochenes Laden, das bei keinem sichtbaren Projekt steht */
-  protected readonly cut = computed(() => { const c = this.radio.cut(), o = this.state.openId(), seen = this.state.projects().filter((p) => !o || p.id === o); return c.size > 0 && !seen.some((p) => this.radio.isCut(p)) })
+  protected readonly cut = computed(() => { const c = this.radio.cut(), o = this.state.openId(), seen = this.state.projects().filter((p) => !o || p.id === o); return [...c].some((x) => x) && !seen.some((p) => this.radio.isCut(p)) })
   constructor() { inject(DestroyRef).onDestroy(this.radio.watch()) }
   protected ask(i: Item): void { this.pick.set(null); this.drop.set(i.on.id); this.focus(i, '[data-first]') }
   protected async remove(i: Item): Promise<void> {
