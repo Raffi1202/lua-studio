@@ -24,7 +24,7 @@ test('Akku % auf der Funke: Spannung, Berechnungsart, Tabelle, Verzögerung, Flu
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/prozent.lua', import.meta.url)), LUA, K.layoutLua(p), K.layoutLua(t)], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
 })
 test('Modell aus: die letzten Werte bleiben grau stehen', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
-  const p = mit('current', 'escTemp', 'usedMah', 'packVoltage', 'batteryPct', 'cellVoltage', 'signalPct'), aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/rest.lua', import.meta.url)), LUA, K.layoutLua(p)], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
+  const q = mit('current', 'escTemp', 'usedMah', 'batteryPct', 'cellVoltage', 'signalPct'), z = K.addPreset(q, q.pages.at(-1).id, 'packVoltage', { view: 'cells', stats: ['min'] }), p = z.project; assert.ok(z.tileId); const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/rest.lua', import.meta.url)), LUA, K.layoutLua(p)], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
 })
 test('Berechnungsart und Tabelle nur, wo danach gefragt wird', () => {
   const q = K.setCurve(K.setPercentFrom(mit('batteryPct'), 3), EIGEN), d = K.layoutData({ ...q, models: ['jet'] }).equipment; assert.equal(d.percent, undefined); assert.equal(d.curve, undefined); assert.equal(K.layoutData(q).equipment.percent, 3)
@@ -72,9 +72,16 @@ test('Flugphasen übernehmen: Farbe und Ansage bekannter Namen bleiben', () => {
   const p = K.setPhases(K.newProject('x'), [{ name: 'Thermik', color: '#112233', voice: 2 }, { name: 'Alt' }]), q = K.takePhases(p, ['Reise', 'thermik', ' ', 'Reise', 'Landung Ä'], 'de')
   assert.deepEqual(q.phases, [{ name: 'Reise' }, { name: 'thermik', color: '#112233', voice: 2 }, { name: 'Landung Ä' }]); assert.equal(K.takePhases(p, [], 'de'), p); assert.equal(K.takePhases(p, Array.from({ length: 40 }, (_, i) => 'P' + i), 'de').phases.length, K.PHASES_MAX)
 })
-test('Modelle der Funke: nur Name und Flugphasen, nur lesend', async (t) => {
+test('Flugphasen erkennen: das Modell mit diesem Layout zählt, eigene Namen werden nie still ersetzt', () => {
+  const p = K.newProject('x'), l = K.layoutId(p), m = (name, layout, ...phases) => ({ name, layout, phases }), s = (q, ...x) => K.matchPhases(q, l, x), A = m('A', l, 'Reise', 'Speed'), B = m('B', 'lb-2', 'Start'), C = m('C', l, 'speed', 'Kreisen')
+  assert.deepEqual(s(p, B, A), { state: 'take', names: ['Reise', 'Speed'], models: ['A'] }); assert.deepEqual(s(p, A, B, C).names, ['Reise', 'Speed', 'Kreisen']); assert.equal(s(p, B).state, 'take'); assert.equal(s(p, B, m('D', '', 'X')).state, 'choose'); assert.equal(s(p).state, 'none')
+  const q = K.takePhases(p, ['Reise', 'Speed'], 'de'); assert.equal(q.phasesFromRadio, true); assert.equal(s(q, A).state, 'same'); assert.equal(s(wieder(q), m('A', l, 'Reise', 'Thermik')).state, 'take')
+  const f = K.setPhases(q, [{ name: 'Reise', color: '#112233' }, { name: 'Speed' }]); assert.equal(f.phasesFromRadio, true); assert.deepEqual(K.takePhases(f, ['Cruise', 'Speed'], 'de').phases, [{ name: 'Cruise', color: '#112233' }, { name: 'Speed' }])
+  const e = K.setPhases(f, [{ name: 'Mein' }, { name: 'Speed' }]); assert.equal('phasesFromRadio' in e, false); assert.equal(s(e, A).state, 'differs'); assert.equal(K.usesPhases(p), false); assert.equal(K.usesPhases(K.showPhase(p, true)), true)
+})
+test('Modelle der Funke: nur Name, Layout und Flugphasen, nur lesend', async (t) => {
   const w = mkdtempSync(join(tmpdir(), 'lb-modelle-')), o = join(w, 'SD/scripts/luabuild/daten'); t.after(() => rmSync(w, { recursive: true, force: true })); mkdirSync(join(w, 'SD'), { recursive: true }); writeFileSync(join(w, 'SD/sdcard.cpuid'), Buffer.from('0102', 'hex'))
   const port = funkenZugriff({ wurzel: w }), [f] = await port.find(); assert.deepEqual(await port.models(f.id), []) // noch kein Ordner
   mkdirSync(o, { recursive: true }); for (const [n, x] of Object.entries({ 'extra.txt': '# 2\nlayout=lb-1\nmodell=Extra 330\nphasen=Reise\tLandung Ä\ni_uGes=1:2:3:4\nende=1\n', 'ohne.txt': '# 2\nlayout=lb-1\nende=1\n', 'extra-fluege.txt': 'phasen=falsch\n', 'model01.txt': 'phasen=Start\n', 'x.txt.neu': 'phasen=falsch\n', '._extra.txt': 'phasen=falsch\n' })) writeFileSync(join(o, n), x)
-  const vorher = readdirSync(o); assert.deepEqual(await port.models(f.id), [{ name: 'Extra 330', phases: ['Reise', 'Landung Ä'] }, { name: 'model01', phases: ['Start'] }]); assert.deepEqual(readdirSync(o), vorher); await assert.rejects(port.models('ffff'), /gone/)
+  const vorher = readdirSync(o); assert.deepEqual(await port.models(f.id), [{ name: 'Extra 330', phases: ['Reise', 'Landung Ä'], layout: 'lb-1' }, { name: 'model01', phases: ['Start'], layout: '' }]); assert.deepEqual(readdirSync(o), vorher); await assert.rejects(port.models('ffff'), /gone/)
 })

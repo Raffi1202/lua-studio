@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, output, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { PHASES_MAX, PHASE_NAME, PHASE_VOICES, colorsOf, phasesOf, phasesSpoken, screenOf, setPhaseText, setPhases, takePhases, type FlightPhase, type RadioModel } from '@lua-builder/core'
+import { PHASES_MAX, PHASE_NAME, PHASE_VOICES, colorsOf, phasesOf, phasesSpoken, screenOf, setPhaseText, setPhases, type FlightPhase, type RadioModel } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
+import { PhaseSync } from './phase-sync'
 import { RadioState } from './radio-state'
 import { CARD_STYLES } from './styles'
 
@@ -18,8 +19,8 @@ const tidy = ({ name, color, voice }: FlightPhase): FlightPhase => ({ name, ...(
         @for (p of phases(); track $index; let i = $index) { <div class="phase"><input type="color" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.Alarms.Color' | translate)" [value]="p.color ?? green()" (focus)="show(i)" (input)="phase(i, { color: $any($event.target).value })" /><input #word type="text" [attr.aria-label]="('LuaBuilder.View.PhaseName' | translate) + ' ' + (i + 1)" [attr.maxlength]="nameMax" [value]="p.name" (focus)="show(i)" (change)="rename(i, $event)" />@if (spoken()) { <select [attr.aria-label]="p.name + ': ' + ('LuaBuilder.View.PhaseVoice' | translate)" data-help="eq:phaseCall" (focus)="show(i)" (change)="phase(i, { voice: +$any($event.target).value })">@for (v of voices(); track $index) { <option [value]="$index" [selected]="(p.voice ?? 0) === $index">{{ v }}</option> }</select> }@if (p.color) { <button type="button" class="x" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.Build.ResetColor' | translate)" (click)="word.focus(); phase(i, { color: undefined })">↺</button> }@if (phases().length > 1) { <button type="button" class="x" [attr.aria-label]="p.name + ': ' + ('LuaBuilder.View.DropPhase' | translate)" (click)="drop(i)">×</button> }</div> }</div>
         @if (phases().length < phasesMax) { <button type="button" class="chip" (click)="add()">+ {{ 'LuaBuilder.View.AddPhase' | translate }}</button> }
         @if (radio.canModels) { <button type="button" class="chip" data-help="phase:take" [disabled]="reading()" (click)="fetch()">{{ 'LuaBuilder.View.TakePhases' | translate }}</button> }
-        @if (models(); as l) { <div class="models" role="group" [attr.aria-label]="'LuaBuilder.View.WhichModel' | translate"><span>{{ 'LuaBuilder.View.WhichModel' | translate }}</span>@for (m of l; track $index) { <button type="button" class="chip" (click)="take(m)">{{ m.name }} <small>({{ m.phases.length }})</small></button> }</div> }
-        @if (said(); as m) { <p class="hint" role="status">{{ 'LuaBuilder.View.' + m.key | translate: { name: m.name, count: m.count } }}</p> }<p class="hint">{{ 'LuaBuilder.View.PhaseHint' | translate }}</p></div></div>
+        @if (choice(); as l) { <div class="models" role="group" [attr.aria-label]="'LuaBuilder.View.WhichModel' | translate"><span>{{ 'LuaBuilder.View.WhichModel' | translate }}</span>@for (m of l; track $index) { <button type="button" class="chip" (click)="choose(m)">{{ m.name }} <small>({{ m.phases.length }})</small></button> }</div> }
+        @if (note(); as m) { <p class="hint" role="status">{{ 'LuaBuilder.View.' + m.key | translate: { name: m.name, list: m.list } }}</p> }<p class="hint">{{ 'LuaBuilder.View.PhaseHint' | translate }}</p></div></div>
     }`,
 })
 export class PhasePanel {
@@ -37,17 +38,23 @@ export class PhasePanel {
   protected readonly voices = computed(() => PHASE_VOICES.map((v) => this.state.text(v)))
   protected readonly green = computed(() => colorsOf(this.state.project()).ok)
   protected readonly radio = inject(RadioState)
+  private readonly sync = inject(PhaseSync)
   protected readonly reading = signal(false)
-  /** Zur Wahl stehende Modelle der Funke */
-  protected readonly models = signal<readonly RadioModel[] | null>(null)
-  protected readonly said = signal<{ readonly key: 'TakeConnect' | 'TakeNone' | 'Taken'; readonly name?: string; readonly count?: number } | null>(null)
+  private readonly missing = signal(false)
+  protected readonly choice = computed(() => { const n = this.sync.news(); return n?.state === 'choose' ? n.all : null })
+  protected readonly note = computed((): { readonly key: string; readonly name?: string; readonly list?: string } | null => {
+    const n = this.sync.news(); if (this.missing() && !n) return { key: 'TakeConnect' }
+    if (!n || n.state === 'choose') return null
+    if (n.state === 'none') return { key: 'TakeNone' }
+    const now = this.phases().map((p) => p.name.trim().toLowerCase()), same = n.names.every((x) => now.includes(x.trim().toLowerCase())) && now.length === n.names.length
+    return { key: same ? 'Taken' : 'TakeDiffers', name: n.models.join(', '), list: n.names.join(', ') }
+  })
   constructor() { if (this.radio.canModels) inject(DestroyRef).onDestroy(this.radio.watch()) }
   protected async fetch(): Promise<void> {
-    this.models.set(null); this.said.set(null); this.reading.set(true)
-    const l = await this.radio.models(); this.reading.set(false)
-    if (!l) this.said.set({ key: 'TakeConnect' }); else if (!l.length) this.said.set({ key: 'TakeNone' }); else if (l.length === 1) this.take(l[0]); else this.models.set(l)
+    this.reading.set(true); this.missing.set(!(await this.sync.read())); this.reading.set(false)
+    const n = this.sync.news(); if (n?.state === 'differs') this.sync.take(n.names)
   }
-  protected take(m: RadioModel): void { this.models.set(null); this.state.change((p) => takePhases(p, m.phases, this.state.language())); this.said.set({ key: 'Taken', name: m.name, count: m.phases.length }) }
+  protected choose(m: RadioModel): void { this.sync.choose(m) }
   protected text(x: number): void { this.state.change((p) => setPhaseText(p, x)) }
   protected phase(i: number, c: Partial<FlightPhase>): void { const list = this.phases(); this.state.change((p) => setPhases(p, list.map((x, k) => (k === i ? tidy({ ...x, ...c }) : x)))); this.show(i) }
   protected show(i: number): void { this.state.phaseShown.set(i) }

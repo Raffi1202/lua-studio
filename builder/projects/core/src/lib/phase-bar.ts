@@ -3,6 +3,7 @@ import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf
 import { equipmentQuestions, equipmentValue, withEquipment } from './catalog'
 import { colorsOf } from './colors'
 import { SIM_PHASES } from './simulate'
+import type { RadioModel } from './ports'
 import type { Area, FlightPhase, Language, LocalText, Page, PhaseBar, Project, Screen, Span, ValueDef } from './types'
 
 /*
@@ -119,16 +120,44 @@ export function withPhases(value: ValueDef, project: Partial<Pick<Project, 'phas
   const de = phasesOf(project, 'de'), en = phasesOf(project, 'en'), ok = colorsOf(project).ok
   return { ...value, sample: Math.min(value.sample, de.length), states: de.map((p, i) => ({ value: i + 1, name: { de: p.name, en: en[i].name }, color: p.color ?? ok })) }
 }
-export function setPhases(project: Project, phases: readonly FlightPhase[]): Project { return { ...project, phases: phases.slice(0, PHASES_MAX) } }
+const phaseKey = (s: string) => s.trim().toLowerCase()
+const sameNames = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => phaseKey(x) === phaseKey(b[i]))
+export function setPhases(project: Project, phases: readonly FlightPhase[]): Project {
+  const { phasesFromRadio: _, ...rest } = project, keeps = project.phasesFromRadio && sameNames((project.phases ?? []).map((p) => p.name), phases.map((p) => p.name))
+  return { ...rest, phases: phases.slice(0, PHASES_MAX), ...(keeps ? { phasesFromRadio: true } : {}) }
+}
 /** null-sichere Prüfung der gespeicherten Liste; ohne brauchbaren Eintrag gelten wieder die Beispiele */
 export function readPhases(data: unknown): FlightPhase[] | undefined {
   const list = (Array.isArray(data) ? data : []).filter((p) => p && typeof p.name === 'string').slice(0, PHASES_MAX).map((p): FlightPhase => ({ name: cutText(p.name, PHASE_NAME), ...(typeof p.color === 'string' && /^#[0-9a-f]{6}$/.test(p.color) ? { color: p.color } : {}), ...(Number.isInteger(p.voice) && p.voice > 0 && p.voice < PHASE_VOICES.length ? { voice: p.voice } : {}) }))
   return list.length ? list : undefined
 }
 
-/** Namen der Flugphasen eines Modells übernehmen. Farbe und Ansage bleiben bei jenen, die es hier schon gibt. */
+/** Namen, wie sie hier stehen können: ohne Doppelte, nicht zu lang, nicht zu viele */
+function tidyNames(names: readonly string[]): readonly string[] {
+  const out: string[] = []
+  for (const n of names) { const name = cutText(n.trim(), PHASE_NAME); if (name && out.length < PHASES_MAX && !out.some((x) => phaseKey(x) === phaseKey(name))) out.push(name) }
+  return out
+}
+/** Namen der Flugphasen von der Funke übernehmen. Farbe und Ansage bleiben bei jenen, die es hier schon gibt, auch wenn sie nur umbenannt sind. */
 export function takePhases(project: Project, names: readonly string[], language: Language): Project {
-  const key = (s: string) => s.trim().toLowerCase(), old = new Map(phasesOf(project, language).map((p) => [key(p.name), p])), list: FlightPhase[] = []
-  for (const n of names) { const name = cutText(n.trim(), PHASE_NAME); if (name && list.length < PHASES_MAX && !list.some((x) => key(x.name) === key(name))) list.push({ ...old.get(key(name)), name }) }
-  return list.length ? setPhases(project, list) : project
+  const list = tidyNames(names), old = phasesOf(project, language), known = new Map(old.map((p) => [phaseKey(p.name), p])); if (!list.length) return project
+  // Umbenannt: gleich viele Phasen, und an dieser Stelle fehlt der alte Name jetzt überall
+  const renamed = (i: number) => (project.phases && old.length === list.length && !list.some((n) => phaseKey(n) === phaseKey(old[i].name)) ? old[i] : undefined)
+  return { ...setPhases(project, list.map((name, i) => ({ ...(known.get(phaseKey(name)) ?? renamed(i)), name }))), phasesFromRadio: true }
+}
+/** Zeigt oder sagt dieses Projekt irgendwo die Flugphase? */
+export function usesPhases(project: Project): boolean { return !!screenOf(project).phase || project.pages.some((s) => s.tiles.some((t) => t.value === 'flightPhase')) || phasesSpoken(project) }
+/** «take»: von selbst übernehmen; «differs»: eigene Liste, die Funke hat andere Namen; «choose»: unklar, welches Modell gemeint ist */
+export interface PhaseMatch { readonly state: 'same' | 'take' | 'differs' | 'choose' | 'none'; readonly names: readonly string[]; readonly models: readonly string[] }
+/**
+ * Passende Flugphasen auf der Funke. Es zählen die Modelle, die dieses Layout zeigen; bei mehreren gelten alle ihre Phasen.
+ * Zeigt es noch keins, muss es eindeutig sein: nur ein Modell da.
+ */
+export function matchPhases(project: Project, layout: string, models: readonly RadioModel[]): PhaseMatch {
+  const own = models.filter((m) => m.layout === layout), from = own.length ? own : models.length === 1 ? models : []
+  if (!from.length) return { state: models.length ? 'choose' : 'none', names: [], models: [] }
+  const names = tidyNames(from.flatMap((m) => m.phases)), match = { names, models: from.map((m) => m.name) }
+  if (!names.length) return { ...match, state: 'none' }
+  if (project.phases && sameNames(names, project.phases.map((p) => p.name))) return { ...match, state: 'same' }
+  return { ...match, state: !project.phases || project.phasesFromRadio ? 'take' : 'differs' }
 }

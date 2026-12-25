@@ -13,13 +13,14 @@ import { RadioList } from './radio-list'
 import { RadioLua } from './radio-lua'
 import { RadioLoad } from './radio-load'
 import { logNote } from './report-log'
+import { PhaseSync } from './phase-sync'
 import { RadioState } from './radio-state'
 import { Simulator } from './simulator'
 import { CARD_STYLES } from './styles'
 
 /** Ganze Seite «Lua Builder»: Projektliste und Assistent. Braucht nur provideLuaBuilder(…) und ngx-translate. */
 @Component({
-  selector: 'lb-builder-page', host: { '(document:keydown)': 'key($event)' }, providers: [BuilderState, RadioState], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'lb-builder-page', host: { '(document:keydown)': 'key($event)' }, providers: [BuilderState, RadioState, PhaseSync], changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator, HelpPanel, HelpTip, RadioList, RadioLua, RadioLoad],
   styles: [CARD_STYLES, `
     :host { display: block; padding: 20px; color: var(--fs-text-primary, #1B2844); font-family: Roboto, Helvetica, Arial, sans-serif; font-size: 15px; }
@@ -44,6 +45,7 @@ import { CARD_STYLES } from './styles'
       <button mat-button type="button" class="push" data-help="project:delete" [disabled]="loading(p)" (click)="asking(p)">{{ 'LuaBuilder.DeleteProject' | translate }}</button><button mat-stroked-button type="button" data-help="project:help" (click)="help.set(true)">{{ 'LuaBuilder.Help.Title' | translate }}</button></div>
     @if (ask() === p.id) { <div class="note" role="alert"><span>{{ 'LuaBuilder.DeleteAsk' | translate: { name: p.name } }}</span><button mat-flat-button type="button" [disabled]="loading(p)" (click)="remove(p)">{{ 'LuaBuilder.Yes' | translate }}</button><button mat-button type="button" data-first (click)="closed(p)">{{ 'LuaBuilder.No' | translate }}</button></div> }
     @if (showSaves() && p.saves?.length) { <div class="saves" data-help="project:saves"><div class="cards wide">@for (s of p.saves; track s.id) { <div class="save"><lb-page-preview [tiles]="s.state.pages[0].tiles" [colors]="colors(s.state)" [screen]="screen(s.state)" [title]="s.state.name" [project]="s.state" /><b>{{ time(s) }}</b><span class="count">{{ s.state.pages.length }} {{ (s.state.pages.length === 1 ? 'LuaBuilder.Build.Page' : 'LuaBuilder.Radio.Pages') | translate }}</span><span>@if (askSave() === s.id) { <button mat-flat-button type="button" (click)="drop(s)">{{ 'LuaBuilder.Saves.RemoveYes' | translate }}</button><button mat-button type="button" (click)="askSave.set(null)">{{ 'LuaBuilder.No' | translate }}</button> } @else { <button mat-stroked-button type="button" (click)="restore(s)">{{ 'LuaBuilder.Saves.Restore' | translate }}</button><button mat-button type="button" (click)="askSave.set(s.id)">{{ 'LuaBuilder.Saves.Remove' | translate }}</button> }</span></div> }</div><p class="hint">{{ 'LuaBuilder.Saves.Hint' | translate }}</p></div> }
+    @if (phases.news(); as n) { @if (n.state === 'take') { <div class="note" role="status"><span>{{ 'LuaBuilder.View.PhasesNew' | translate: { name: n.models.join(', '), list: n.names.join(', ') } }}</span><button mat-button type="button" (click)="phases.seen()">{{ 'LuaBuilder.View.PhasesOk' | translate }}</button></div> } }
     @if (simulate()) { <lb-simulator (closed)="simulate.set(false)" /> }
     <ol class="steps" data-help="project:steps">@for (s of steps; track s; let i = $index) { <li><button type="button" [class.now]="s === state.step()" [class.past]="i < index()" [attr.aria-current]="s === state.step() ? 'step' : null" (click)="go(s)">{{ i + 1 }}. {{ 'LuaBuilder.Steps.' + s | translate }}</button></li> }</ol>
     @switch (state.step()) { @case ('model') { <lb-step-model /> } @case ('equipment') { <lb-step-equipment /> } @case ('template') { <lb-step-template /> } @case ('build') { <lb-step-build /> } @case ('alarms') { <lb-step-alarms /> } @case ('radio') { <lb-step-radio /> } }
@@ -64,6 +66,7 @@ import { CARD_STYLES } from './styles'
 export class BuilderPage {
   protected readonly state = inject(BuilderState)
   protected readonly radio = inject(RadioState)
+  protected readonly phases = inject(PhaseSync)
   protected readonly steps = STEPS
   // Offene Rückfragen und Listen gehören zum Projekt und schliessen beim Wechsel
   protected readonly ask = linkedSignal<string | null, string | null>({ source: this.state.openId, computation: () => null })

@@ -126,7 +126,7 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
       const alle = await Promise.all(namen.slice(0, 200).map(async (n) => {
         const x = path.join(o, n), s = await fs.stat(x).catch(() => null); if (!s || s.size > 200000) return null
         const t = await fs.readFile(x, 'utf8').catch(() => ''), zeile = (k) => new RegExp(`^${k}=([^\\r\\n]*)`, 'm').exec(t)?.[1] ?? '', phasen = zeile('phasen').split('\t').map((p) => p.trim()).filter(Boolean)
-        return phasen.length ? { name: (zeile('modell').trim() || n.slice(0, -4)).slice(0, 60), phases: phasen.slice(0, 20).map((p) => p.slice(0, 60)) } : null
+        return phasen.length ? { name: (zeile('modell').trim() || n.slice(0, -4)).slice(0, 60), phases: phasen.slice(0, 20).map((p) => p.slice(0, 60)), layout: zeile('layout').trim().slice(0, 60) } : null
       }))
       return alle.filter(Boolean)
     }),

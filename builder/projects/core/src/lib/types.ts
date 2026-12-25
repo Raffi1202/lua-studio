@@ -172,6 +172,8 @@ export interface Project {
   readonly screen?: Screen
   /** Flugphasen mit Farben; fehlt die Angabe: die Beispiele */
   readonly phases?: readonly FlightPhase[]
+  /** Die Namen kommen von der Funke und folgen ihr, sobald sie angeschlossen ist. Wer einen Namen ändert, hat wieder seine eigene Liste. */
+  readonly phasesFromRadio?: boolean
   /** true = keine Kachel hat den farbigen Strich am Rand */
   readonly hideMarks?: boolean
   /** Kopfleiste: links, Mitte, rechts, rechts aussen. Fehlt die Angabe: Modellname und VFR */

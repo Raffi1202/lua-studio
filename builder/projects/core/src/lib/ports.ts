@@ -28,7 +28,7 @@ export interface RadioDiagnosis {
   readonly texts: readonly { readonly name: string; readonly text: string }[]
 }
 /** Modell auf der Funke, das das Widget «Lua Builder» schon einmal offen hatte */
-export interface RadioModel { readonly name: string; readonly phases: readonly string[] }
+export interface RadioModel { readonly name: string; readonly phases: readonly string[]; /** Kennung des Layouts, das dieses Modell zeigt; leer, wenn keins */ readonly layout?: string }
 export interface RadioPort {
   /** Angeschlossene Funken; wird regelmässig gefragt und muss schnell antworten */
   find(): Promise<readonly RadioInfo[]>
