@@ -775,3 +775,19 @@ test('Titel und Wert ausrichten', () => {
   assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }); assert.match(K.layoutLua(p), /ta=3/); assert.match(K.layoutLua(p), /va=2/)
   assert.equal(K.setAlign(p, s, id, 'valueAlign', null).pages[0].tiles[0].valueAlign, undefined)
 })
+
+test('Jede Vorlage bringt die Flugliste als eigene Seite mit', () => {
+  const listen = (p) => p.pages.filter((s) => s.tiles.some((t) => t.view === 'list'))
+  for (const t of K.TEMPLATES) for (const screen of [undefined, { size: 'normal' }, { size: 'compact' }, { size: 'normal', phase: { x: 0, y: 10, w: 24, h: 2 } }, { size: 'compact', alarmSpan: { x: 0, w: 12 } }]) {
+    const leer = { ...K.newProject('T'), models: [t.model], ...(screen ? { screen } : {}) }, p = K.applyTemplate(K.readProject(leer).project, t.id), wo = t.id + ' ' + JSON.stringify(screen)
+    assert.equal(p.pages.length, 2, wo); assert.ok(K.isFlightPage(p.pages[1]), wo); assert.deepEqual((({ x, y, w, h }) => ({ x, y, w, h }))(p.pages[1].tiles[0]), K.listArea(K.screenOf(p)), wo)
+    assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }, wo); assert.match(K.layoutLua(p), /flights/)
+    // Nochmals oder eine andere Vorlage: es bleibt bei einer Liste, eigene Seiten bleiben
+    const q = K.applyTemplate(K.applyTemplate(p, t.id), K.TEMPLATES[0].id); assert.equal(listen(q).length, 1, wo); assert.equal(q.pages[1].id, p.pages[1].id)
+  }
+  assert.equal(K.applyTemplate(K.newProject('T'), null).pages.length, 1)
+  // Die Liste stand auf Seite 1: sie wird ersetzt und kommt als eigene Seite wieder
+  const eins = { ...K.newProject('T'), models: ['electric'] }, nur = { ...eins, pages: [K.applyTemplate(eins, 'electric-sport').pages[1]] }, r = K.applyTemplate(nur, 'electric-sport'); assert.equal(r.pages.length, 2); assert.equal(listen(r).length, 1)
+  // Gelöscht bleibt gelöscht, bis wieder eine Vorlage gewählt wird
+  const ohne = K.removePage(r, r.pages[1].id); assert.equal(listen(ohne).length, 0)
+})

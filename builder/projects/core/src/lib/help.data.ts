@@ -59,7 +59,7 @@ export const HELP_CHAPTERS: readonly HelpChapterData[] = [
     ['eq:gasTank', 'Tankinhalt', 'Tank capacity', 'Nötig für Kraftstoff %, Rest in ml und Restzeit.', 'Needed for fuel %, remaining ml and time left.'],
   ] },
   { id: 'build', name: { de: 'Seite bauen', en: 'Build the page' }, rows: [
-    ['template', 'Vorlage', 'Template', 'Fertige Seite zum Anpassen. Sie ersetzt deine Seite 1, vorher wird gefragt.', 'Ready-made page to adapt. It replaces your page 1; you are asked first.'],
+    ['template', 'Vorlage', 'Template', 'Fertige Seite zum Anpassen. Sie ersetzt deine Seite 1, vorher wird gefragt. Die Flugliste kommt als eigene Seite dazu, wenn noch keine da ist.', 'Ready-made page to adapt. It replaces your page 1; you are asked first. The flight list is added as its own page if there is none yet.'],
     ['build:page', 'Seiten', 'Pages', 'Jede Seite ist ein eigener Bildschirm. Auf der Funke blätterst du mit der Taste PAGE.', 'Each page is its own screen. On the radio you switch with the PAGE key.'],
     ['build:addPage', 'Seite dazu', 'Add page', 'Hängt eine leere Seite an. Die Flugliste legt ihre Seite selbst an.', 'Adds an empty page. The flight list creates its own page.'],
     ['build:removePage', 'Seite löschen', 'Delete page', 'Löscht die offene Seite. Sind Kacheln darauf, wird vorher gefragt.', 'Deletes the open page. If it has tiles, you are asked first.'],

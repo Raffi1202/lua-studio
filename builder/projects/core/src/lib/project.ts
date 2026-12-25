@@ -247,6 +247,11 @@ export function withDrive(project: Project): Project {
   const { gliderKind: _, gliderKindAuto: __, ...equipment } = project.equipment // ohne Electric wieder offen; eine eigene Antwort bleibt
   return { ...project, equipment }
 }
+/** Jede Vorlage bringt die Flugliste als eigene Seite am Schluss mit, ausser das Projekt hat schon eine */
+function withFlightPage(p: Project): Project {
+  if (p.pages.some((s) => s.tiles.some((t) => t.view === 'list'))) return p
+  return { ...p, pages: [...p.pages, { ...emptyPage(), tiles: [{ id: newId('k'), value: 'flights', view: 'list', ...listArea(screenOf(p)) }] }] }
+}
 /** Vorlage auf die erste Seite legen; null = leer starten. Weitere Seiten bleiben. */
 export function applyTemplate(project: Project, id: string | null): Project {
   const template = id === null ? undefined : templateById(id)
@@ -257,7 +262,7 @@ export function applyTemplate(project: Project, id: string | null): Project {
   // Eine Vorlage für den E-Segler setzt einen Motor voraus
   const motor = !!template && needsMotor(template) && isSailplane(project.equipment)
   const next = replaceTiles(project, (p) => ({ ...p, pages: p.pages.map((s, i) => (i === 0 ? { ...s, tiles } : s)) }))
-  return { ...next, ...(several || motor ? { equipment: { ...project.equipment, ...(several ? { receivers: '2' } : {}), ...(motor ? { gliderKind: '2' } : {}) } } : {}), template: id }
+  return { ...(template ? withFlightPage(next) : next), ...(several || motor ? { equipment: { ...project.equipment, ...(several ? { receivers: '2' } : {}), ...(motor ? { gliderKind: '2' } : {}) } } : {}), template: id }
 }
 
 /** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */
