@@ -114,6 +114,42 @@ if arg[3] == "doppelt" then
   assert(faelle>100,"nur "..faelle.." Fälle")
   return io.write("gut\n")
 end
+if arg[3] == "ruhe" then
+-- Langsame Karte, bis zu 6 Widgets: nach einem Flug wird gesichert, danach ist Ruhe. Nach 50 ms hält Ethos an und nimmt das nächste Widget.
+  for _,c in ipairs{{2,80},{3,60},{6,10},{6,60}} do
+    anfang() for i=3,c[1] do ws[i]=K.neu() ethos(i) F.schreibe({cfg={},layout="l1",nr=i}) K.lese(ws[i]) end lauf(6)
+    local io1,rn,rm=io.open,os.rename,os.remove
+    local seit,zahl=0,0
+    local function op() if coroutine.isyieldable() then zeit(c[2]/1000) seit=seit+c[2] if seit>=50 then coroutine.yield() end end end
+    io.open=function(p,m) if p:find("^daten/") then op() if m=="w" then zahl=zahl+1 end end return io1(p,m) end
+    os.rename=function(a,b) op() return rn(a,b) end os.remove=function(a) op() return rm(a) end
+    neuerFlug(ws[1]) for _,w in ipairs(ws) do w.dateiOffen=true end
+    local lang,co=H.t,{}
+    while H.t-lang<30 do for i,w in ipairs(ws) do
+      if not co[i] then co[i]=coroutine.create(function() K.wecke(w) end) end
+      seit=0 assert(coroutine.resume(co[i])) if coroutine.status(co[i])=="dead" then co[i]=nil end zeit(0.01) end end
+    local vor=zahl lang=H.t
+    while H.t-lang<30 do for i,w in ipairs(ws) do
+      if not co[i] then co[i]=coroutine.create(function() K.wecke(w) end) end
+      seit=0 assert(coroutine.resume(co[i])) if coroutine.status(co[i])=="dead" then co[i]=nil end zeit(0.01) end end
+    io.open,os.rename,os.remove=io1,rn,rm
+    local wo=" ("..c[1].." Widgets, "..c[2].." ms)"
+    H.gleich(zahl-vor,0,"Schreibvorgänge in der Ruhe"..wo) assert(vor<=c[1]*3+3,vor.." Schreibvorgänge"..wo)
+    H.gleich(karte("a"),"4/300/1:10 2:20 3:30 4:40","gesichert"..wo)
+  end
+  return io.write("gut\n")
+end
+if arg[3] == "gross" then
+-- Neuer Flug zu vielen alten mit mehr Spalten, als das Layout noch zeigt, dann write und aus: Er steht in der Liste, unter 16'000 Befehlen
+  for _,c in ipairs{{24,10},{49,10},{49,50}} do
+    anfang() local z={"# 2"} for i=1,c[1] do local t={"n="..i,"date.last=23.12."} for k=1,c[2] do t[#t+1]="wert"..k..".max="..(1000*k+i)..".125" end z[#z+1]=table.concat(t,";") end z[#z+1]="ende=1"
+    H.dateien["daten/a-fluege.txt"]=table.concat(z,"\n").."\n" H.dateien["daten/a.txt"]=H.dateien["daten/a.txt"]:gsub("d_fluege=3","d_fluege="..c[1]) OFF={} start() lauf(5)
+    H.gleich(#ws[1].fl.liste,c[1],"gelesen") neuerFlug(ws[1])
+    local n=0 debug.sethook(function() if gi(2,"S").source:find(ordner,1,true) then n=n+1 end end,"",1) ethos(1) K.schreibe(ws[1]) debug.sethook()
+    assert(H.dateien["daten/a-fluege.txt"]:find("\nn="..(c[1]+1)..";",1,true),"Flug "..(c[1]+1).." fehlt") assert(n<16000,n.." Befehle")
+  end
+  return io.write("gut\n")
+end
 local fall=f[arg[3]]
 local halte,schlecht=0,{}
 for runde=0,5 do local n=1+runde

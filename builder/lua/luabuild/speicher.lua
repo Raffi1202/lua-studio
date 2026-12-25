@@ -94,13 +94,18 @@ local function da(p)
   pcall(f.close, f)
   return true
 end
+local function imOrdner(ordner)                     -- Name -> true
+  local okl, l = pcall(system and system.listFiles, ordner)
+  local drin = {}
+  for _, n in ipairs(okl and type(l) == "table" and l or {}) do drin[n] = true end
+  return drin
+end
 -- Zweiter Wert true: die Datei ist da, lässt sich aber nicht lesen. Dann darf sie niemand überschreiben (Härtetest 25.12.2026).
-local function liesDatei(pfad, laenge)               -- laenge: so viele Zeichen werden erwartet, sonst höchstens 128 KB (6 Widgets mit allen Sensoren: rund 9 KB, 50 Flüge mit 50 Spalten: 61 KB)
+local function liesDatei(pfad, laenge, drin)               -- laenge: so viele Zeichen werden erwartet, sonst höchstens 128 KB (6 Widgets mit allen Sensoren: rund 9 KB, 50 Flüge mit 50 Spalten: 61 KB)
   local ok, f = pcall(io.open, pfad, "r")
   if not ok or not f then
     local ordner, name = pfad:match("^(.*)/([^/]+)$")
-    local okl, l = pcall(system and system.listFiles, ordner)
-    for _, n in ipairs(okl and type(l) == "table" and l or {}) do if n == name then return nil, true end end
+    if (drin or imOrdner(ordner))[name] then return nil, true end
     return nil
   end
   local t = {}
@@ -123,13 +128,17 @@ M.ZWISCHEN = { ".sof", ".neu" }
 -- Inhalt einer Datei, sonst der ihrer vollständigen Zwischendatei. Zweiter Wert true: gerade nicht lesbar; "leer": da, aber ohne Inhalt.
 -- Ob sie wirklich leer ist oder nur nichts herkam, zeigt erst ein zweiter Versuch.
 function M.hole(ziel)
-  local t, fehler = liesDatei(ziel)
+  local ordner, name = ziel:match("^(.*)/([^/]+)$")
+  local drin = not da(ziel) and imOrdner(ordner) or nil   -- nur einmal auflisten
+  local t, fehler = liesDatei(ziel, nil, drin)
+  for _ = 1, 2 do if fehler == "leer" then t, fehler = liesDatei(ziel) end end   -- nur ein Aussetzer? Sonst gälte unten vielleicht ein älterer Rest
   if t or fehler == true then return t, fehler end
+  -- Vielleicht ist eine Zwischendatei der einzige Stand: Geht sie gerade nicht auf oder kommt nichts her, später nochmals lesen
   for _, e in ipairs(M.ZWISCHEN) do
-    if da(ziel .. e) then                            -- sonst durchsucht liesDatei jedes Mal den ganzen Ordner
-      local z, f = liesDatei(ziel .. e)
+    if drin and drin[name .. e] or da(ziel .. e) then
+      local z, f = liesDatei(ziel .. e, nil, drin)
       if ganzDa(z) then return z end
-      if f == true then fehler = true end            -- vielleicht der einzige Stand: später nochmals lesen, nicht von vorn beginnen
+      if fehler ~= true then fehler = f or fehler end
     end
   end
   return nil, fehler

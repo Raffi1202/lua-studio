@@ -8,21 +8,23 @@ local SICHERN_S = 60     -- s: laufenden Flug ab und zu sichern
 local RUHE_S = 10        -- s: nach dem Flug einmal nachsichern, danach auch am Boden höchstens jede Minute
 local VOLL = {}          -- Pfad -> Liste, schwach: verschwindet mit dem letzten Widget
 setmetatable(VOLL, { __mode = "v" })
+local ZEILE = setmetatable({}, { __mode = "k" })   -- Flug -> { Nummer, Zeile in der Datei }, weg, sobald sich der Flug ändert
 
 local function eintraege(text)
   local l = {}
   for z in (text or ""):gmatch("[^\r\n]+") do
-    local e = {}
+    local e, ganz = {}, true
     for k, v in z:gmatch("([%w%.]+)=([^;]*)") do
       if k == "date.last" or k == "clock.last" then e[k] = v
       else
         local x = tonumber(v)
-        if x and x > -1e10 and x < 1e10 then e[k] = x end   -- auch gegen inf und nan
+        if x and x > -1e10 and x < 1e10 then e[k] = x else ganz = false end   -- auch gegen inf und nan
       end
     end
     if e.n and e.n >= 1 and e.n < 1e6 and #l < HOECHST then
       e.n = math.floor(e.n)
       l[#l + 1] = e
+      if ganz and z:find("^n=%d+;") then ZEILE[e] = { e.n, z } end
     end
   end
   return l
@@ -53,8 +55,9 @@ local function merke(w, e)
   if j and (j ~= j or j <= 0) then j = nil end
   if k ~= e.k and e.k then w.fl.merk = true end    -- an- oder abgestellt: gleich sichern
   e.t, e.z, e.w, e.m, e.v, e.j, e.k = uhr(), w.zeit, w.wh, w.mahHoch, w.mahVor, j, k
+  ZEILE[e] = nil
 end
-local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j, e.k = nil, nil, nil, nil, nil, nil, nil end   -- Motor aus oder Flug abgeschlossen
+local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j, e.k = nil, nil, nil, nil, nil, nil, nil ZEILE[e] = nil end   -- Motor aus oder Flug abgeschlossen
 local function weiter(w, f, s)
   local wh = (w.wh or 0) + (f.w or 0) * ((f.z or 0) >= 10 and 1 + s / f.z or 1)
   if f.w and f.m and w.mahHoch and w.uZuletzt and w.mahHoch >= f.m then wh = f.w + (w.mahHoch - f.m) / 1000 * w.uZuletzt end   -- genauer: der mAh-Zähler lief weiter
@@ -97,6 +100,7 @@ local function fuellen(w, e)
       if x ~= nil and x ~= e[k] then e[k], neu = x, true end
     end
   end
+  if neu then ZEILE[e] = nil end
   return neu
 end
 -- nach jeder Leserunde
@@ -160,6 +164,33 @@ function M.lauf(w, now)
   end
   if B.ruht ~= ruht then B.ruht, B.rev = ruht, B.rev + 1 end
 end
+-- Ein Flug als Zeile der Datei. Sie bleibt bis zur nächsten Änderung im Speicher: Sonst reichten write die 20'000 Befehle nur für rund 25 Flüge.
+local function zeile(e)
+  local z, n = ZEILE[e], e.n
+  if z and z[1] == n then return z[2] end
+  local neu = { false }                            -- ändert sich der Flug, während Ethos hier anhält, ist sie weg und die Zeile wird nicht behalten
+  ZEILE[e] = neu
+  local t = { "n=" .. string.format("%d", n) }
+  for k, v in pairs(e) do
+    -- grosse Zahlen (Uhrzeit) als ganze Zahl: Ethos schreibt %.3f ab 1e9 mit Exponent und verliert die Stellen
+    if type(v) == "number" then v = math.abs(v) < 1e15 and v == math.floor(v) and string.format("%d", math.floor(v)) or string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", "") end
+    if k ~= "n" then t[#t + 1] = k .. "=" .. v end
+  end
+  local text = table.concat(t, ";")
+  if ZEILE[e] == neu then neu[2] = text neu[1] = n end
+  return text
+end
+-- So viele Befehle braucht sichern höchstens (gemessen: rund 30 je Flug, 45 je Feld, das noch keine Zeile hat)
+function M.aufwand(B)
+  local x = 1500
+  for _, e in ipairs(B.liste) do
+    local z = ZEILE[e]
+    x = x + 40
+    if not (z and z[1] == e.n) then for _ in pairs(e) do x = x + 50 end end
+    if x > 20000 then break end
+  end
+  return x
+end
 function M.sichern(B, F, sofort)                    -- sofort: aus write
   if B.unlesbar then                               -- beim Öffnen war die Datei nicht lesbar: erst nachholen, nie überschreiben
     local text, fehler = F.hole(B.pfad)
@@ -167,28 +198,22 @@ function M.sichern(B, F, sofort)                    -- sofort: aus write
     if fehler and (B.leer or 0) < 3 then B.leer = (B.leer or 0) + 1 return false end   -- dreimal leer: sie ist es
     local l = eintraege(text)
     local n = #l > 0 and l[#l].n or 0
-    local nochNicht = B.unlesbar                     -- hielt Ethos beim Lesen an, hat ein anderes Widget schon nachgeholt
-    B.unlesbar = nil
-    if nochNicht and n > 0 then
+    if n > 0 then
       zu(l[#l])
-      for _, e in ipairs(B.liste) do e.n = e.n + n l[#l + 1] = e end
+      -- Ethos kann hier anhalten: Erst wenn alles steht, gilt die neue Liste. Hat ein anderes Widget schon nachgeholt, bleibt es dabei.
+      for i, e in ipairs(B.liste) do if B.unlesbar then e.n = n + i l[#l + 1] = e end end
       while #l > HOECHST do table.remove(l, 1) end
-      B.liste, B.rev = l, B.rev + 1
-      zaehler(B, l[#l].n)
-    end
+      if B.unlesbar then
+        B.liste, B.unlesbar = l, nil
+        B.rev = B.rev + 1
+        zaehler(B, l[#l].n)
+      end
+    else B.unlesbar = nil end
   end
   B.offen, B.neu = "läuft", nil                    -- bricht Ethos hier ab, bleibt es offen; was jetzt noch kommt, setzt true
   local gut = F.datei(function()
     local z = {}
-    for i, e in ipairs(B.liste) do
-      local t = { "n=" .. string.format("%d", e.n) }
-      for k, v in pairs(e) do
-        -- grosse Zahlen (Uhrzeit) als ganze Zahl: Ethos schreibt %.3f ab 1e9 mit Exponent und verliert die Stellen
-        if type(v) == "number" then v = math.abs(v) < 1e15 and v == math.floor(v) and string.format("%d", math.floor(v)) or string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", "") end
-        if k ~= "n" then t[#t + 1] = k .. "=" .. v end
-      end
-      z[i] = table.concat(t, ";")
-    end
+    for i, e in ipairs(B.liste) do z[i] = zeile(e) end
     return "# 2\n" .. table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n"
   end, B.pfad, sofort)   -- erste und letzte Zeile: siehe speicher.lua
   if not gut then B.offen = true elseif B.offen == "läuft" then B.offen = nil end

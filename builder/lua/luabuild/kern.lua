@@ -167,12 +167,16 @@ local OFFEN = {}
 -- Schreibt dort noch jemand dieselbe Datei, kommt nil: später nochmals (X18RS, 25.12.2026). Nach 5 s gilt der erste als abgebrochen.
 -- write wartet nie, danach kann die Funke aus sein: Es schreibt sofort, und der angehaltene Vorgang lässt das Neuere stehen.
 local SCHREIBT = {}                                -- Pfad -> { Uhrzeit, der von write überholte Vorgang }, für jeden Vorgang eine neue Tabelle
+local function belegt(p)                           -- dort steht noch jemand mitten im Schreiben
+  local v, t = SCHREIBT[p], os.clock()
+  return v ~= nil and t >= v[1] and t - v[1] < 5
+end
 local function SP()
   local F = lade("speicher.lua")
   local datei, hole = F.datei, F.hole
   F.datei = function(bilde, p, sofort)             -- bilde() macht den Text erst hier: vorher könnte ihn ein anderes Widget überholen
     local t, v = os.clock(), SCHREIBT[p]
-    if v and not sofort and t >= v[1] and t - v[1] < 5 then OFFEN[p] = bilde() or OFFEN[p] return nil end
+    if not sofort and belegt(p) then return nil, "wartet" end   -- wer wartet, behält sein «offen» und kommt wieder
     local halt = sofort and v and (v[2] or v) or nil   -- steht noch mittendrin und kommt wieder
     v = { t, halt }
     SCHREIBT[p] = v
@@ -614,9 +618,10 @@ local function speichern(w, now, sofort)            -- sofort: aus write
   local ok, F = pcall(SP)
   local p = next(OFFEN)
   if p and now >= (w.tOffen or 0) and not (p == w.pfad and w.dateiOffen) then   -- zuerst das verlassene Modell; geht es nicht, in 10 s nochmals
-    local gut = ok and F.datei(function() return OFFEN[p] end, p, sofort)
+    local gut, warum
+    if ok then gut, warum = F.datei(function() return OFFEN[p] end, p, sofort) else gut = false end
     if not gut then w.tOffen = now + (gut == nil and 1 or 10) end
-    if gut == nil then for x in pairs(ALLE) do if x.pfad == p then x.dateiOffen = true end end end   -- überholt: der Text war vielleicht älter
+    if gut == nil and warum == nil then for x in pairs(ALLE) do if x.pfad == p then x.dateiOffen = true break end end end   -- überholt: der Text war vielleicht älter
     return
   end
   if not w.dateiOffen then return end
@@ -792,9 +797,9 @@ function K.wecke(w)
     return
   end
   w.leseRunde = nil
-  if w.dateiOffen and now >= (w.tDatei or 0) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
+  if w.dateiOffen and now >= (w.tDatei or 0) and not belegt(w.pfad) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
   if flReste(w, now) then return end
-  if w.fl and w.fl.offen and now >= (w.tFlug or 0) then
+  if w.fl and w.fl.offen and now >= (w.tFlug or 0) and not belegt(w.fl.pfad) then
     local B = w.fl
     local gut = FLUG.sichern(B, SP())
     if w.fl ~= B then return end
@@ -1292,13 +1297,11 @@ function K.schreibe(w)
     if next(OFFEN) or w.dateiOffen and now >= (w.tDatei or 0) - 2 then speichern(w, now, true) end
     if (w.tOffen or 0) > now then break end
   end
-  -- Auch die Flugliste, wenn sie wartet oder ihr Schreiben gerade angehalten ist: Danach kann die Funke aus sein. Gemessen kostet sie
-  -- rund 45 Befehle je Feld, die Modelldatei rund 1,6 je Zeichen. Reicht es nicht unter 16'000, macht sie der wakeup.
+  -- Auch die Flugliste, wenn sie wartet oder ihr Schreiben gerade angehalten ist: Danach kann die Funke aus sein. Die Modelldatei
+  -- kostet rund 1,6 Befehle je Zeichen. Reicht es zusammen nicht unter 16'000, macht die Liste der wakeup.
   local B = w.fl
-  if B and FLUG and not fremd and not B.unlesbar and (B.offen or B.neu) and (w.tOffen or 0) <= os.clock() then
-    local n = 2
-    for _ in pairs(B.felder) do n = n + 1 end
-    if 1500 + w.lang * 1.6 + #B.liste * n * 45 < 16000 then FLUG.sichern(B, SP(), true) end
+  if B and FLUG and not fremd and not B.unlesbar and (B.offen or B.neu) and (w.tOffen or 0) <= os.clock() + 1 then   -- 1 s: jemand schrieb gerade; länger: die Karte klemmt
+    if w.lang * 1.6 + FLUG.aufwand(B) < 16000 then FLUG.sichern(B, SP(), true) end
   end
   if weg and weg > 0 and w.L then
     melde("Speicher von Ethos", "voll, " .. weg .. " Sensoren nicht gespeichert")
