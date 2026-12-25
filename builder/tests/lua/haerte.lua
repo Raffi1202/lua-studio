@@ -168,16 +168,32 @@ elseif fall == "ausfall" then                      -- die Telemetrie reisst im F
     -- Motorschalter steht noch auf «an», der Strom sagt: er steht
     local sw = q("SA", nil, nil, nil, 1024, 5) i.x = 0 for _, w in ipairs(ws) do w.L.lost = { sound = true, speech = true } w.cfg.swMotor = sw end wieder(ws, 30) da = {} weg(ws, 60) still("Schalter an, Motor steht") for _, w in ipairs(ws) do w.cfg.swMotor = nil end wieder(ws, 20)
     for _ = 1, 8 do i.x = 40 H.lauf(ws, 2) i.x = 0 H.lauf(ws, 1) end da = {} weg(ws, 5) gleich(n("telemetrie_weg"), 1, "kurze Gasstösse") wieder(ws, 20)
-    i.x = 40 H.lauf(ws, 20) da = {} for _ = 1, 15 do weg(ws, 3) wieder(ws, 1) end gleich(n("telemetrie_weg"), 3, "Wackelkontakt: höchstens drei")
+    i.x = 40 H.lauf(ws, 20) da = {} for _ = 1, 15 do weg(ws, 3) wieder(ws, 1) end gleich(n("telemetrie_weg"), 3, "Wackelkontakt: höchstens drei") wieder(ws, 20)
+    -- verschieden eingestellte Widgets: das zweite vibriert nur und nimmt dem ersten die Ansage nicht weg
+    ws[1].L.lost, ws[2].L.lost = { vib = true }, { speech = true } da = {} weg(ws, 40) gleich(n("telemetrie_weg"), 3, "eines vibriert nur") for _, w in ipairs(ws) do w.L.lost = { sound = true, speech = true } end wieder(ws, 20)
+    i.x = 0 H.lauf(ws, 30) for _ = 1, 4 do i.x = 4 H.lauf(ws, 1) i.x = 0.4 H.lauf(ws, 2) end da = {} weg(ws, 30) still("Servoproben") wieder(ws, 10) ws = nil H.aus()
+    -- ohne Stromsensor: Drehzahl oder Höhe zeigen, dass das Modell steht; die Drehzahl allein zeigt den Lauf
+    local r, z = q("RPM", 0x0500, 1, UNIT_RPM, 0), q("SA", nil, nil, nil, 1024, 5)
+    for _, c in ipairs({ { rpm = r, swMotor = z }, { hoehe = hoehe, swMotor = z } }) do H.liste = { c.rpm or hoehe } local w = H.start(c, true) if not w.anVor then H.lauf({ w }, 1) if not w.anVor then z.x = -1024 end end H.lauf({ w }, 30) da = {} weg({ w }, 30) still("Schalter an, " .. (c.rpm and "Drehzahl 0" or "Höhe 0")) wieder({ w }, 5) w = nil H.aus() end
+    H.dateien["daten/a.txt"] = nil H.liste = { r } local w = H.start({ rpm = r }, true) H.lauf({ w }, 5) r.x = 6000 H.lauf({ w }, 40) nah(w.zeit, 40, 2, "Flugzeit nur mit Drehzahl") da = {} weg({ w }, 5) gleich(n("telemetrie_weg"), 1, "nur mit Drehzahl")
   elseif art == "jet" then
     local r = q("Tmp RPM", 0x0500, 0x1B, UNIT_RPM, 0) H.liste = { r } local ws = { H.start({ tRpm = r }, true) } H.lauf(ws, 3) weg(ws, 20) still("vor dem Start") wieder(ws, 10)
     r.x = 90000 H.lauf(ws, 30) r.an = false H.lauf(ws, 5) gleich(ws[1].meldung.t, "Keine ECU-Daten", "Leiste") gleich(n("ecu_weg"), 1, "ECU") gleich(n("telemetrie_weg"), 0, "nicht die Telemetrie") r.an = true H.lauf(ws, 5) gleich(ws[1].meldung, nil, "wieder da") da = {}
     weg(ws, 5) gleich(n("telemetrie_weg"), 1, "Telemetrie") gleich(n("ecu_weg"), 0, "nicht die ECU") r.an = true wieder(ws, 5) da = {}
-    r.x = 0 H.lauf(ws, 20) r.an = false H.lauf(ws, 20) still("abgestellt, ECU aus") weg(ws, 60) still("abgestellt, Empfänger aus")
+    r.x = 0 H.lauf(ws, 20) r.an = false H.lauf(ws, 20) still("abgestellt, ECU aus") weg(ws, 60) still("abgestellt, Empfänger aus") ws = nil H.aus()
+    -- zwei Turbinen: eine fällt aus, die andere läuft weiter. Und beim Jet wechseln sich beide Meldungen ab
+    for nr = 1, 2 do
+      H.liste = {} local w, st, dr = H.start({}, true), { 13, 13 }, { 90000, 90000 }
+      local function jet(s) H.lauf({ w }, s, function(_, i) if i % 10 == 0 then for k = 1, 2 do local a, p = 0x5000 + (k - 1) * 256, k == 1 and 0x1B or 0x0D H.sende(a + 13, p, dr[k]) H.sende(a + 4, p, st[k]) H.sende(a + 12, p, 600) end end end) end
+      wieder({ w }, 1) jet(40) st[nr], dr[nr] = -7, 5000 jet(10) st[nr], dr[nr] = 0, 0 jet(15) gleich(w.tu.dreht, true, "die andere läuft, T" .. nr) da = {} weg({ w }, 5) gleich(n("telemetrie_weg"), 1, "Ausfall mit einer Turbine, T" .. nr)
+      H.tele.an, H.tele.x = true, 1 jet(20) da = {} for _ = 1, 10 do weg({ w }, 4) H.tele.an, H.tele.x = true, 1 H.lauf({ w }, 4) end assert(n("telemetrie_weg") <= 3 and n("ecu_weg") <= 3, "Wackelkontakt mit ECU") w = nil H.aus()
+    end
   else                                             -- Segler ohne Motor: nur die Höhe sagt, ob er fliegt
     H.liste = { hoehe, vario } local w = H.start({ hoehe = hoehe, vario = vario }, true) H.lauf({ w }, 20) weg({ w }, 30) still("vor dem Start") wieder({ w }, 10)
     auf(w, 100, 20) auf(w, 80, 60) weg({ w }, 5) gleich(n("telemetrie_weg"), 1, "in der Luft") wieder({ w }, 5) da = {} auf(w, 0, 60) H.lauf({ w }, 8) weg({ w }, 60) still("8 s nach der Landung ausgesteckt") wieder({ w }, 20)
     auf(w, 70, 30) H.lauf({ w }, 40) da = {} weg({ w }, 5) gleich(n("telemetrie_weg"), 1, "40 s auf gleicher Höhe geflogen") wieder({ w }, 20) auf(w, 20, 30) H.lauf({ w }, 12) da = {} weg({ w }, 60) still("20 m höher gelandet, nach 12 s ausgesteckt")
+    -- Hangflug tief und unter dem Start, mit Schalter für die Aufzeichnung
+    for _, h in ipairs({ 8, -25 }) do wieder({ w }, 20) auf(w, 0, 10) local z = q("SB", nil, nil, nil, 1024, 5) w.cfg.swAufz = z auf(w, 30, 10) auf(w, h, 20) for _ = 1, 5 do auf(w, h + 4, 6) auf(w, h, 6) end da = {} weg({ w }, 5) gleich(n("telemetrie_weg"), 1, "Hangflug auf " .. h .. " m") end
   end
 elseif fall == "bec" then                            -- 3S LiPo vor dem BEC, 8,4 V am Empfänger. arg 4: Sensor am Akku («volt», «ohne»), «direkt» ohne BEC
   local art = arg[4] local rx, m = q("RxBatt", 0xF104, 24, UNIT_VOLT, 8.4), nil

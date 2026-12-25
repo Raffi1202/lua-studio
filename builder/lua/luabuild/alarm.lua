@@ -122,9 +122,9 @@ local function abschaltung(w, now)
 end
 
 local GESAGT = {}                                  -- mehrere Widgets desselben Modells: nur eines spricht
-local function einmal(w, was)
+local function einmal(w, was, frei)                -- frei: so viele s bleibt es für die anderen gesagt
   local k, t = tostring(w.pfad) .. was, os.clock()
-  if GESAGT[k] and t >= GESAGT[k] and t - GESAGT[k] < 1 then return false end
+  if GESAGT[k] and t >= GESAGT[k] and t - GESAGT[k] < (frei or 1) then return false end
   GESAGT[k] = t
   return true
 end
@@ -145,15 +145,16 @@ local function ausfall(w, now)
     if a then a.da = a.da or now if now - a.da >= WIEDER_S then w.ausfall = nil end end
     return nil
   end
-  if a == nil or a.art ~= art then a = { art = art, n = 0, t = -100 } w.ausfall = a end
+  if a == nil then a = {} w.ausfall = a end
   a.da = nil
-  if a.n < 3 and now - a.t >= WIEDER_S and now - (w.tAnsage or -100) >= ABSTAND_S and (e.sound or e.speech or e.vib) then
-    a.n, a.t, w.tAnsage = a.n + 1, now, now
-    if einmal(w, art) then
-      if e.sound then ton(true) end
-      if e.speech and not sage(w, art) and not e.sound then ton(true) end
-      if e.vib and system.playHaptic then pcall(system.playHaptic, "- . -") end
-    end
+  local z = a[art]                                 -- gezählt wird je Meldung: beim Jet wechseln sich Telemetrie und ECU ab
+  if z == nil then z = { n = 0, t = -100 } a[art] = z end
+  if z.n < 3 and now - z.t >= WIEDER_S and now - (w.tAnsage or -100) >= ABSTAND_S and (e.sound or e.speech or e.vib) then
+    z.n, z.t, w.tAnsage = z.n + 1, now, now
+    -- je Meldeart einzeln: ein zweites Widget, das nur vibriert, nimmt dem ersten die Ansage nicht weg
+    if e.sound and einmal(w, art .. "t", WIEDER_S - 1) then ton(true) end
+    if e.speech and einmal(w, art, WIEDER_S - 1) and not sage(w, art) and not e.sound then ton(true) end
+    if e.vib and system.playHaptic and einmal(w, art .. "v", WIEDER_S - 1) then pcall(system.playHaptic, "- . -") end
   end
   return { t = art == "ecu_weg" and (w.de and "Keine ECU-Daten" or "No ECU data") .. (t.stumm and " T" .. t.stumm or "") or w.de and "Keine Telemetrie" or "No telemetry", c = w.L.colors.alarm }
 end

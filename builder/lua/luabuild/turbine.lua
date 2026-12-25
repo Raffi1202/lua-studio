@@ -205,6 +205,7 @@ local function statusText(w, tab, code)
   end
   return e[1] or nil, e[2] or nil, e[3] or nil
 end
+local PAUSE_ECU_S = 60                           -- s ohne Telemetrie
 local function zustand(w, b, roh, tab)
   local code = roh and floor(roh + 0.5) or nil
   if code ~= nil and tab and SAMMEL[tab] == code then code = b.code end
@@ -356,18 +357,28 @@ function M.lesen(w, now, dt, s, setze)
   end
   local g, text = schlimm.g, schlimm.text
   if nr > 1 and text then text = "T" .. nr .. " " .. text end
-  local vor = t.g
   if g ~= nil then t.g = g end   -- ohne Daten bleibt der letzte Zustand gemerkt
   t.tDaten, t.stumm = now, nil                     -- alarm.lua: «Keine ECU-Daten», wenn im Lauf eine verstummt
+  -- Nach einer langen Pause wartet es auf neue Daten: der Empfänger kann ohne ECU eingeschaltet sein
+  local lang = w.tele and t.tWeg and now - t.tWeg > PAUSE_ECU_S
+  t.tWeg = not w.tele and (t.tWeg or now) or nil
+  -- je Turbine: b.z letzter Zustand. dreht = irgendeine läuft, aus = eine ist im Lauf ausgefallen
+  local dreht, voll, aus = false, false, nil
   for n = 1, t.n do
     local b = t.tb[n]
+    if b.g == 4 and (b.z == 2 or b.z == 3) then aus = { text = (n > 1 and "T" .. n .. " " or "") .. tostring(b.text or (w.de and "Fehler" or "fault")), ansage = b.ansage or 6, neu = true, nr = n } end
+    if b.g then b.z = b.g end
+    if b.z == 2 or b.z == 3 then dreht, voll = true, voll or b.z == 3 end
+    if lang then b.tD = nil end
     if not w.tele then b.tD = b.tD and now
-    elseif b.tD and b.tD < t.tDaten then t.tDaten, t.stumm = b.tD, t.n > 1 and n or nil end
+    elseif b.tD and (b.z == 2 or b.z == 3) and b.tD < t.tDaten then t.tDaten, t.stumm = b.tD, t.n > 1 and n or nil end
   end
 
   -- Laufzeit: ein neuer Lauf beginnt, wenn die Turbine nach dem Stillstand wieder dreht
-  if g == 2 or g == 3 then
-    t.absch = nil
+  local wieder = t.absch and t.tb[t.absch.nr or 1]
+  if wieder and (wieder.z == 2 or wieder.z == 3) then t.absch = nil end   -- sie dreht wieder
+  if aus then t.absch = aus end                    -- Ansage und rote Leiste bis zum nächsten Start (wie Jet)
+  if g ~= nil and dreht then
     if not t.dreht then                             -- Segler: in der Luft neu gestartet zählt zum selben Flug
       if not t.imFlug then t.zeit, w.vorstart = 0, w.gezaehlt end   -- vorstart: der alte Eintrag der Flugliste bleibt stehen
       t.dreht, t.vorher, t.gezaehlt, t.tZaehl = true, t.zeit, nil, nil
@@ -376,14 +387,11 @@ function M.lesen(w, now, dt, s, setze)
     -- eine Empfangslücke im Lauf zählt mit
     if t.tZaehl and w.tTeleDa and now - w.tTeleDa < 5 then t.zeit = t.zeit + max(0, now - t.tZaehl - dt) end
     t.tZaehl = now
-    if not t.gezaehlt and g == 3 and t.zeit - (t.vorher or 0) >= LAUF_S then
+    if not t.gezaehlt and voll and t.zeit - (t.vorher or 0) >= LAUF_S then
       t.gezaehlt, w.dateiOffen = true, true
       w.zaehle(w, "laeufe")
     end
   elseif g == 1 or g == 4 then
-    -- Fehler beim Start oder im Lauf: Ansage und rote Alarmleiste bis zum nächsten Start (wie Jet). Ein alter Fehlercode
-    -- beim Einschalten der ECU meldet sich nicht.
-    if g == 4 and (vor == 2 or vor == 3) then t.absch = { text = text, ansage = schlimm.ansage or 6, neu = true } end
     t.dreht = nil
   end
   setze("turbineRpm", v.rpm) setze("shaftRpm", v.welle) setze("egt", v.egt) setze("fuelPct", v.proz) setze("fuelMl", rest)

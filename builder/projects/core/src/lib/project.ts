@@ -413,7 +413,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   if (header) dropped += (o.header as readonly unknown[]).slice(0, header.length).filter((f, i) => f && !header[i]).length
   const saves: ProjectSave[] = []
   for (const s of Array.isArray(o.saves) ? o.saves.slice(0, MAX_SAVES) : []) {
-    const r = s && typeof s.id === 'string' && num(s.at) !== null ? readProject({ ...s.state, photos, saves: undefined }) : null
+    const r = s && typeof s.id === 'string' && num(s.at) !== null && Math.abs(s.at) < 8.64e15 ? readProject({ ...s.state, photos, saves: undefined }) : null
     if (r) { saves.push({ id: own(s.id, 'z'), at: s.at, state: { ...stateOf(r.project), id: o.id } }); dropped += r.dropped } else dropped++
   }
   return {

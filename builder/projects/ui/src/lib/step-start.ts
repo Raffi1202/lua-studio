@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, TEMPLATES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, withAnswer, screenOf, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
+import { MODEL_TYPES, TEMPLATES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, withAnswer, screenOf, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, freeName, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { PagePreview } from './page-preview'
 import { logError } from './report-log'
@@ -93,9 +93,11 @@ export class StepTemplate {
   private async add(o: OwnTemplate): Promise<boolean> { const ok = await this.state.setOwnTemplates([o, ...(this.state.ownTemplates() ?? [])]); if (!ok) this.say.set({ key: 'Full', bad: true }); return ok }
   protected async keep(name: string): Promise<void> {
     const p = this.state.project()!; this.naming.set(false)
-    const o = ownTemplate(p, name.trim() || this.proposal()); if (await this.add(o)) this.say.set({ key: 'Saved', name: o.name })
+    const o = freeName(ownTemplate(p, name.trim() || this.proposal()), this.state.ownTemplates() ?? []); if (await this.add(o)) this.say.set({ key: 'Saved', name: o.name })
   }
-  protected chooseOwn(o: OwnTemplate): void { this.say.set(null); this.ask.set(undefined); if (this.hasTiles()) this.askOwn.set(o); else this.use(o) }
+  protected chooseOwn(o: OwnTemplate): void { this.say.set(null); this.ask.set(undefined); if (this.answered(o)) this.askOwn.set(o); else this.use(o) }
+  /** Ginge etwas verloren? Kacheln, die Antworten zur Ausrüstung oder eine andere Modellart */
+  private answered(o: OwnTemplate): boolean { const p = this.state.project()!, q = o.project; return this.hasTiles() || Object.keys(p.equipment).length > 0 || p.models.join() !== q.models.join() }
   protected use(o: OwnTemplate): void {
     this.askOwn.set(null); const next = useTemplate(this.state.project()!, o); if (!next) { this.say.set({ key: 'Pictures', bad: true }); return }
     this.state.tileId.set(null); this.state.pageId.set(null); this.state.change(() => next); this.say.set({ key: 'Used', name: o.name })
@@ -110,7 +112,8 @@ export class StepTemplate {
     const el = e.target as HTMLInputElement, file = el.files?.[0]; if (!file) return
     this.say.set(null); let text = ''; try { if (file.size <= TEMPLATE_FILE_MAX) text = await file.text() } catch (x) { logError(x, 'Vorlage lesen') } el.value = ''
     const r = readTemplateFile(text); if (!r) { this.say.set({ key: 'BadFile', bad: true, name: file.name }); return }
-    if (await this.add(r.own)) this.say.set({ key: r.dropped === 1 ? 'LoadedOne' : r.dropped ? 'LoadedPart' : 'Loaded', name: r.own.name, count: r.dropped })
+    const own = freeName(r.own, this.state.ownTemplates() ?? [])
+    if (await this.add(own)) this.say.set({ key: r.dropped === 1 ? 'LoadedOne' : r.dropped ? 'LoadedPart' : 'Loaded', name: own.name, count: r.dropped })
   }
   protected apply(id: string): void { this.ask.set(undefined); this.state.tileId.set(null); this.state.change((p) => applyTemplate(p, id || null)) }
 }

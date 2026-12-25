@@ -19,6 +19,11 @@ function bare(p: Project): Project {
 /** Ganzes Projekt als eigene Vorlage festhalten: Seiten, Ausrüstung, Alarme, Leisten und Farben */
 export function ownTemplate(project: Project, name: string): OwnTemplate { return { id: newId('t'), name: cutText(name.trim(), 40), project: bare(project) } }
 
+/** Heisst schon eine so, bekommt die neue eine Nummer: «Jet (2)» */
+export function freeName(own: OwnTemplate, all: readonly OwnTemplate[]): OwnTemplate {
+  const used = new Set(all.map((o) => o.name)); if (!used.has(own.name)) return own
+  const base = own.name.replace(/ \(\d+\)$/, ''); for (let n = 2; ; n++) { const end = ` (${n})`, name = cutText(base, 40 - end.length) + end; if (!used.has(name)) return { ...own, name } }
+}
 /** Vorlage einsetzen, genau so, wie sie gespeichert ist. Name, Zwischenstände und Funke des Projekts bleiben. null = die Bilder haben keinen Platz mehr. */
 export function useTemplate(project: Project, own: OwnTemplate): Project | null {
   const { id: _, name: __, photos, ...look } = own.project, known = project.photos ?? [], ids = new Map<string, string>(), added = [...known]

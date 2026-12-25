@@ -842,3 +842,11 @@ test('Rückgängig wirft nie Zwischenstände weg, Riesenzahlen und fremde Angabe
   assert.deepEqual(r.equipment, { capacity: 5000 }); assert.equal(r.alarms[0].alarm, null); assert.equal(r.alarms[0].warns.length, 1)
   assert.deepEqual(K.ownTemplate({ ...p, equipment: { cells: 6, mail: 'a@b' } }, 'v').project.equipment, { cells: 6 })
 })
+
+test('Eigene Vorlagen: gleicher Name bekommt eine Nummer, Tank und Zeitpunkt haben Grenzen', () => {
+  const p = K.addPreset({ ...K.newProject('T'), models: ['jet'], equipment: { jetTank: '1e300' } }, '', 'egt').project, v = K.ownTemplate(p, 'Jet')
+  assert.equal(K.freeName(v, []).name, 'Jet'); assert.equal(K.freeName(v, [v]).name, 'Jet (2)'); assert.equal(K.freeName({ ...v, name: 'Jet (2)' }, [v, { ...v, name: 'Jet (2)' }]).name, 'Jet (3)')
+  const lang = 'x'.repeat(40); assert.equal(K.freeName({ ...v, name: lang }, [{ ...v, name: lang }]).name.length, 40)
+  assert.equal(K.tankSize(p), 50000); assert.ok(!/e\+/.test(K.layoutLua(p)))
+  assert.equal(K.readProject({ ...p, saves: [{ id: 'z1', at: 1e300, state: p }] }).project.saves?.length ?? 0, 0)
+})

@@ -231,7 +231,7 @@ export const CYLINDERS_MAX = 5, TANK_MAX = 50000
 export function setCylinders(project: Project, n: number): Project { return answer(project, ['cylinders'], String(Math.min(CYLINDERS_MAX, Math.max(1, Math.round(n) || 1)))) }
 const TANKS = ['jetTank', 'gasTank']
 /** Tankgrösse in ml; 0 = nicht angegeben */
-export function tankSize(project: Project | null | undefined): number { return answered(project, TANKS) ?? 0 }
+export function tankSize(project: Project | null | undefined): number { return Math.min(TANK_MAX, answered(project, TANKS) ?? 0) }
 export function setTank(project: Project, ml: number): Project { return answer(project, TANKS, Math.min(TANK_MAX, Math.max(0, Math.round(ml) || 0))) }
 /** Reiner Knopf ohne Zahl: keine andere Darstellung, kein Strich am Rand */
 export function isPlainButton(t: { readonly view: ViewKind; readonly off?: readonly TilePart[] }): boolean { return t.view === 'button' && !!t.off?.includes('value') }
