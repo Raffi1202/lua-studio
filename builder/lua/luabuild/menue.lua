@@ -121,12 +121,14 @@ return function(w, F, liste, a)
       or t("Verbrauch, Flugzeit und Min/Max beginnen neu.", "Used capacity, flight time and min/max start over."), t("Auf 0", "To 0"), auf0)
   end })
 
+  -- Schalterstellung (SF↑), nicht Quelle: bei einem ganzen Schalter wüsste niemand, welche Seite gilt. Umlegen am Sender wählt sie aus
+  local function schalter(p, name, feld) form.addSwitchField(p and form.addLine(name, p) or form.addLine(name), nil, function() return c[feld] end, function(v) c[feld] = F.istQuelle(v) and v or nil a.fertig() end) end
   -- Aufzeichnung per Schalter: nur, wo das Layout etwas davon zeigt oder schon einer gewählt ist. Der Wurfgleiter hat eigene Schalter für Start und Landung.
   local D0, zeit = w.D or {}, w.fl ~= nil
   for _, s in ipairs(w.L and w.L.pages or {}) do for _, x in ipairs(s.tiles) do if x.stats then zeit = true end end end
   for id in pairs(w.FLUG) do if D0[id] then zeit = true end end
   if w.L and not w.L.equipment.dlg and (zeit or D0.flightTime or D0.flights or c.swAufz) then
-    form.addSourceField(form.addLine(t("Aufzeichnung bei", "Record at")), nil, function() return c.swAufz end, function(v) c.swAufz = F.istQuelle(v) and v or nil a.fertig() end)
+    schalter(nil, t("Aufzeichnung bei", "Record at"), "swAufz")
   end
   if D0.stopwatch then
     local l = { { t("keine", "none"), 0 } }
@@ -186,7 +188,6 @@ return function(w, F, liste, a)
 
   alarme(w, a, t, frage)
 
-  local function schalter(p, name, feld) form.addSourceField(form.addLine(name, p), nil, function() return c[feld] end, function(v) c[feld] = F.istQuelle(v) and v or nil a.fertig() end) end
   local eg, ed = w.L and w.L.equipment.glider, w.L and w.L.equipment.dlg
   local E = {}                                     -- Schalter von Segler, DLG und Verbrenner: nur, was das Modell braucht
   if eg and ((eg.release or 1) <= 2) then E[#E + 1] = { t("Schleppkupplung offen bei", "Tow release open at"), "swAus" } end
@@ -239,7 +240,7 @@ return function(w, F, liste, a)
   if dreh then nummer(t("Drehzahl teilen durch", "Divide RPM by"), "teiler", 1, 30, nil, nil, 1) end
   if w.gs and D.headSpeed then nummer(t("Kopfdrehzahl teilen durch", "Divide head speed by"), "kopfT", 1, 30, nil, nil, 1) end
   if not motor then return end
-  form.addSourceField(form.addLine(t("Motor aus bei", "Motor off at"), p), nil, function() return c.swMotor end, function(v) c.swMotor = F.istQuelle(v) and v or nil a.fertig() end)
+  schalter(p, t("Motor aus bei", "Motor off at"), "swMotor")
   form.addSourceField(form.addLine(t("Gaskanal", "Throttle channel"), p), nil, function() return c.gas end, function(v) c.gas = F.istQuelle(v) and v or nil a.fertig() end)
   form.addBooleanField(form.addLine(t("Gas umkehren", "Reverse throttle"), p), nil, function() return c.gasInv == true end, function(v) c.gasInv = v a.fertig() end)
 end

@@ -98,6 +98,21 @@ fall("Modelldatei erst später lesbar: im Menü Gestelltes geht vor, der Rest ko
   w = H.start({ uGes = s.u }, true) H.lauf({ w }, 6) assert(select(2, at(w)) ~= 10, "Datei war noch nicht lesbar") zeile(w, ALARM).setze(115) H.lauf({ w }, 6) zu = false H.lauf({ w }, 20)
   local g, a = at(w) io.open, system.listFiles = auf, liste H.gleich(a, 11.5, "eben gestellt") H.gleich(g, 11.8, "aus der Datei") w = neustart() H.gleich(select(2, at(w)), 11.5, "gesichert") H.gleich((at(w)), 11.8, "gesichert")
 end)
+fall("Schalterzeilen: Stellung statt Schalter, alte Auswahl wird zur unteren Stellung", A, function()
+  CATEGORY_SWITCH = 9 local quelle = system.getSource
+  local stand = { [5] = false }                    -- SF: true = unten
+  local function sw(k, m) local i = k == 9 and m or m // 3 if i > 9 or k == 7 and m % 3 == 1 then return nil end
+    local unten = m % 3 == 2 local q = H.q(k == 9 and "S" .. ("ABCDEFGHIJ"):sub(i + 1, i + 1) or "S" .. ("ABCDEFGHIJ"):sub(i + 1, i + 1) .. (unten and "↓" or "↑"), nil, nil, nil, 0, k)
+    function q:member() return m end function q:minimum() return -100 end function q:maximum() return 100 end
+    function q:state() if k == 9 then return false end return (stand[i] == true) == unten end function q:value() return (k == 9 and stand[i] or k == 7 and q:state()) and 100 or -100 end return q end
+  system.getSource = function(s) if type(s) == "table" and (s.category == 9 or s.category == 7) then return sw(s.category, s.member) end return quelle(s) end
+  local function datei(z) H.dateien["daten/a.txt"] = H.dateien["daten/a.txt"]:gsub("q_swMotor=[^\n]*", "q_swMotor=" .. z):gsub("q_gas=[^\n]*", "q_gas=9,5,0") end
+  local w = start() w.dateiOffen = true H.lauf({ w }, 5) datei("9,5,0") w = neustart()
+  H.gleich(w.cfg.swMotor:name(), "SF↓", "alte Auswahl") H.gleich(w.cfg.gas:name(), "SF", "Gas bleibt eine Quelle")
+  zeile(w, "Motor aus bei").setze(sw(7, 15)) H.lauf({ w }, 5) assert(H.dateien["daten/a.txt"]:find("q_swMotor=7,15,0", 1, true), "gespeichert") w = neustart() H.gleich(w.cfg.swMotor:name(), "SF↑", "nach dem Neustart")
+  H.gleich(zeile(w, "Motor aus bei").art, "addSwitchField", "Feld für Stellungen") H.gleich(zeile(w, "Gaskanal").art, "addSourceField", "Gas: Quelle")
+  datei("9,12,0") w = neustart() H.gleich(w.cfg.swMotor, nil, "Schalter gibt es nicht") system.getSource, CATEGORY_SWITCH = quelle, nil
+end)
 fall("altes Menü ändert nach einem Modellwechsel nichts", A, function()
   local w = start() local g = at(w) local z = zeile(w, WARN) H.modell = "b" H.K.lies(w) w.layout = "lb-1" H.lauf({ w }, 5) z.setze(130) H.gleich((at(w)), g, "anderes Modell")
 end)

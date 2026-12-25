@@ -80,6 +80,18 @@ local function quelleAus(s)
   return q
 end
 
+-- Bis 0.3 liess sich ein ganzer Schalter wählen («SF»), es galt still die untere Stellung. Jetzt steht sie da: «SF↓», je Schalter drei Nummern
+local function stellung(q)
+  if q == nil or CATEGORY_SWITCH == nil or CATEGORY_SWITCH_POSITION == nil then return q end
+  local ok, k = pcall(q.category, q)
+  if not ok or k ~= CATEGORY_SWITCH then return q end
+  local okm, m = pcall(q.member, q)
+  local oks, s = pcall(system.getSource, { category = CATEGORY_SWITCH_POSITION, member = (okm and ganz(m) or -1) * 3 + 2 })
+  if not (oks and istQuelle(s)) then return q end
+  local a, n = select(2, pcall(q.name, q)), select(2, pcall(s.name, s))
+  return type(a) == "string" and a ~= "" and type(n) == "string" and n == a .. "↓" and s or q
+end
+
 function M.pfad()
   local ok, p = pcall(model.path)
   if not ok or type(p) ~= "string" or p == "" then
@@ -207,7 +219,11 @@ function M.ausText(w, text, ohneSaetze)
     local x = tonumber(Z[f[1]] or "")
     if x and x >= f[2] and x <= f[3] then c[f[1]] = math.floor(x) end
   end
-  for _, k in ipairs(M.KANAL) do c[k] = quelleAus(Z["q_" .. k] or "") end
+  for _, k in ipairs(M.KANAL) do
+    local q = quelleAus(Z["q_" .. k] or "")
+    if k ~= "gas" then q = stellung(q) end
+    c[k] = q
+  end
   c.gasInv = Z.gasInv == "1"
   w.phasen, w.modellN = Z.phasen, Z.modell       -- nur für den Builder, siehe phasenLesen in kern.lua
   -- Grenzen der Alarme, auf der Funke geändert: je Layout eine Zeile, zerlegt wird sie erst bei Gebrauch (werte.lua)
