@@ -122,15 +122,11 @@ function M.hole(ziel)
   return nil, fehler
 end
 
--- Rückgabe true, wenn die Sensoren schon gesucht oder von Hand gesetzt sind (sonst sucht das Lua selbst)
-function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, der noch nicht auf der Karte ist
-  local c, da, eigen = { teiler = 1 }, false, nil
-  w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa, w.leerF = c, {}, "", 0, nil, {}
-  -- Je Widget ein Satz, die Nummer steht in seinem Ethos-Speicher. ids: Feld -> Kennung des zuletzt zugewiesenen Sensors (kern.lua),
-  -- ersatz: Feld -> true, vertritt nur den gemerkten Sensor, der noch fehlt (suche.lua)
-  -- selbst: Feld -> true, von der Suche zugewiesen, nicht von Hand
-  w.saetze, w.nr = { { ids = {}, ersatz = {}, selbst = {} } }, nil
-  if storage and storage.read and not neu then
+-- Nur der Speicher von Ethos: Sensoren, eigenes Layout und Nummer. Mehr darf read nicht tun, Ethos bricht es nach 20'000 Befehlen ab.
+function M.ausSpeicher()
+  local r, eigen = { cfg = {}, da = false }, nil
+  local c = r.cfg
+  if storage and storage.read then
     local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
     local fmt = hol("fmt") or 0
     local n, m = ANZAHL[fmt], nil
@@ -144,32 +140,46 @@ function M.lies(w, neu, ersatz)                      -- ersatz: neuerer Text, de
       if hol("ende") == 4711 then
         for i = 1, n do
           c[M.SENS[i]] = istQuelle(q[i]) and q[i] or nil
-          da = da or c[M.SENS[i]] ~= nil
+          r.da = r.da or c[M.SENS[i]] ~= nil
         end
       end
     end
   end
+  if type(eigen) == "string" and #eigen > 1 then   -- «=» vorn, damit nie ein leerer Text im Speicher steht
+    local l, nr = eigen:match("^=(.-)|(%d)$")
+    r.layout, r.nr = l or eigen:sub(2), tonumber(nr or 1)
+  end
+  return r
+end
+-- Rückgabe true, wenn die Sensoren schon gesucht oder von Hand gesetzt sind (sonst sucht das Lua selbst)
+-- ersatz: neuerer Text, der noch nicht auf der Karte ist; roh: Ergebnis von M.ausSpeicher; ohneSaetze: ein anderes Widget des Modells hat sie schon
+function M.lies(w, neu, ersatz, roh, ohneSaetze)
+  roh = roh or not neu and M.ausSpeicher() or { cfg = {}, da = false }
+  local c, da = { teiler = 1 }, roh.da
+  for f, q in pairs(roh.cfg) do c[f] = q end
+  w.cfg, w.dauer, w.layout, w.rssiAuto, w.turbDa, w.leerF = c, {}, "", 0, nil, {}
+  -- Je Widget ein Satz, die Nummer steht in seinem Ethos-Speicher. ids: Feld -> Kennung des zuletzt zugewiesenen Sensors (kern.lua),
+  -- ersatz: Feld -> true, vertritt nur den gemerkten Sensor, der noch fehlt (suche.lua)
+  -- selbst: Feld -> true, von der Suche zugewiesen, nicht von Hand
+  w.saetze, w.nr = { { ids = {}, ersatz = {}, selbst = {} } }, nil
   w.pfad = M.pfad()
   local text, fehler = ersatz, nil
   if text == nil then text, fehler = M.hole(w.pfad) end
-  if text then da = M.ausText(w, text) or da end
-  if type(eigen) == "string" and #eigen > 1 then   -- «=» vorn, damit nie ein leerer Text im Speicher steht
-    local l, nr = eigen:match("^=(.-)|(%d)$")
-    w.layout, w.nr = l or eigen:sub(2), tonumber(nr or 1)
-  end
+  if text then da = M.ausText(w, text, ohneSaetze) or da end
+  if roh.layout then w.layout, w.nr = roh.layout, roh.nr end
   if neu then w.rssiAuto, w.turbDa, da = 0, nil, false end   -- noch keine Sensoren: selbst suchen
   return da, fehler
 end
 -- Inhalt der Modelldatei übernehmen; Rückgabe wie M.lies
-function M.ausText(w, text)
+function M.ausText(w, text, ohneSaetze)
   local c, da = w.cfg, false
   local Z, ids = {}, {}
   for nr = 1, M.WIDGETS do ids[nr > 1 and tostring(nr) or ""] = {} end
   text = "\n" .. text
-  for a, f, k in text:gmatch("\ni([2-6]?)_(%w+)=(%-?%d+:%-?%d+:%-?%d+:%-?%d+)%f[\r\n\0]") do
+  if not ohneSaetze then for a, f, k in text:gmatch("\ni([2-6]?)_(%w+)=(%-?%d+:%-?%d+:%-?%d+:%-?%d+)%f[\r\n\0]") do
     if FELD[f] then ids[a][f] = k end
-  end
-  for k, v in text:gsub("\ni%d?_[^\n]*", ""):gmatch("([%w_]+)=([^\r\n]*)") do Z[k] = v end
+  end end
+  for k, v in text:gsub("\ni%d?_[^\n]*", ""):gmatch("[\r\n]([%w_]+)=([^\r\n]*)") do Z[k] = v end
   da = Z.such == "1"
   for _, f in ipairs(M.ZAHLEN) do
     local x = tonumber(Z[f[1]] or "")
@@ -181,7 +191,7 @@ function M.ausText(w, text)
   if w.layout == "" then w.layout = Z.layout or "" end
   w.turbDa = Z.turb == "1" or nil
   for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
-  for nr = 1, M.WIDGETS do
+  for nr = 1, ohneSaetze and 0 or M.WIDGETS do
     local a = nr > 1 and tostring(nr) or ""
     local x = { ids = ids[a], ersatz = {}, selbst = {} }
     for f in (Z["ers" .. a] or ""):gmatch("%w+") do x.ersatz[f] = x.ids[f] and true or nil end

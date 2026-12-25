@@ -554,22 +554,21 @@ local function nachlesen(w, F)
   local p = w.pfad
   local text, fehler = F.hole(p)
   if fehler == true or fehler and LESEN[p] ~= 3 then LESEN[p] = fehler == true or (LESEN[p] == true and 1 or LESEN[p] + 1) return false end   -- dreimal leer: sie ist es
-  LESEN[p] = nil
-  if text == nil then return true end
-  local s, S = stand(w), nil
-  STAND[p] = {}
+  if text == nil then LESEN[p] = nil return true end
+  local s, S, neu = stand(w), nil, {}               -- erst am Schluss gilt es als gelesen: bis dahin schreibt niemand
   for x in pairs(ALLE) do if x.pfad == p then
     x.dauer, x.rssiAuto, x.leerF = {}, 0, {}
     x.saetze = { { ids = {}, ersatz = {}, selbst = {} } }
-    if F.ausText(x, text) then x.autoOffen = false end
+    if F.ausText(x, text, S ~= nil) then x.autoOffen = false end
     S = S or x.saetze
     x.saetze, x.nr, x.idVor, x.gelesen = S, x.nr or 1, {}, {}
     S[x.nr] = S[x.nr] or { ids = {}, ersatz = {}, selbst = {} }
     x.ids, x.ersatz, x.selbst = S[x.nr].ids, S[x.nr].ersatz, S[x.nr].selbst
     for _, k in ipairs(ZAEHLER) do if s[k] then x.dauer[k] = (x.dauer[k] or 0) + s[k] end end
     if x.L then x.A = WERTE.ausruestung(x) WERTE.anpassen(x) end
-    for k, v in pairs(x.dauer) do x.gelesen[k], STAND[p][k] = v, v end
+    for k, v in pairs(x.dauer) do x.gelesen[k], neu[k] = v, v end
   end end
+  STAND[p], LESEN[p] = neu, nil
   return true
 end
 local function speichern(w, now)
@@ -659,7 +658,7 @@ function K.wecke(w)
   if w.tL == nil then w.tL, w.tR = now - DT, now - DT end
   if w.L == nil then
     if next(OFFEN) and now >= (w.tOffen or 0) then speichern(w, now) end   -- auch wenn dieses Modell kein Layout hat
-    if w.pfad == nil or w.halb then K.lies(w, true) end   -- frisch eingesetzt: Ethos ruft read nicht auf, die Zahlen und Zähler des Modells gelten trotzdem
+    if w.pfad == nil or w.halb or w.roh then K.lies(w, true) end   -- nach read, oder frisch eingesetzt: dann ruft Ethos read nicht auf, die Zahlen und Zähler des Modells gelten trotzdem
     flReste(w, now)
     if now >= (w.tLade or 0) then
       w.tLade = now + 2
@@ -1065,15 +1064,16 @@ function K.ereignis(w, kat, wert, x, y)
 end
 
 function K.menue(w)
-  if w.pfad == nil then K.lies(w, true) end        -- Ethos öffnet das Menü eines neuen Widgets noch vor dem ersten wakeup
+  local frisch = w.pfad == nil or w.halb or w.roh
+  if frisch then K.lies(w, true) end               -- Ethos öffnet das Menü eines neuen Widgets noch vor dem ersten wakeup
   local F, liste = SP(), {}
   local l, neu, meins, drin = dateien(), 0, w.layout, w.layout == ""
-  -- Gleich nach dem Einsetzen fehlen noch Namen: höchstens 40 hier lesen, sonst reichen die 20'000 Befehle nicht. Beim nächsten Öffnen stehen alle da.
+  -- Gleich nach dem Einsetzen fehlen noch Namen: höchstens 5 hier lesen, später 15, sonst reichen die 20'000 Befehle nicht. Beim nächsten Öffnen stehen alle da.
   for i = 1, min(#l, 100) do
     local id = l[i]
     local n = NAMEN[id]
     if id == meins then drin = true end
-    if n == nil and (neu < 40 or id == meins) then n, neu = nameVon(id), neu + 1 end
+    if n == nil and (neu < (frisch and 5 or 15) or id == meins) then n, neu = nameVon(id), neu + 1 end
     liste[i] = { id, n or id }
   end
   if not drin then
@@ -1126,7 +1126,15 @@ function K.menue(w)
   })
 end
 
-function K.lies(w, neu)                          -- neu: Widget ohne eigenen Speicher
+-- Rückruf read von Ethos: nur der Speicher des Widgets. Ethos bricht read nach 20'000 Befehlen ab (Simulator, 25.12.2026); die Modelldatei und
+-- Ungesichertes des vorigen Modells kommen im nächsten wakeup dran, der keine Befehlsgrenze hat.
+function K.lese(w)
+  local F = SP()
+  if w.pfad and w.dateiOffen and not w.halb and not w.roh and not LESEN[w.pfad] then OFFEN[w.pfad] = F.text(w, stand(w)) end   -- noch nicht Gesichertes: falls Ethos das Widget gleich verwirft
+  w.roh = F.ausSpeicher()
+  w.touch, w.L, w.tLade = nil, nil, 0
+end
+function K.lies(w, neu)                          -- neu: ohne den Speicher von Ethos, ausser read hat ihn schon geholt (w.roh)
   local F = SP()
   if w.pfad == nil then collectgarbage() end       -- eben gelöschte Widgets zählen nicht mehr mit
   local halb = w.halb == 2                         -- bricht Ethos hier ab, liest wecke nochmals; 2: die Angaben in w sind schon halb ersetzt
@@ -1136,7 +1144,11 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
   local text = OFFEN[ziel]                         -- hierher zurück, bevor es gesichert war
   if text and F.datei(text, ziel) then text = nil end
   w.halb = 2
-  local da, fehler = F.lies(w, neu, text)
+  local geladen = false                            -- die Sätze der Kennungen hält schon ein anderes Widget des Modells
+  for x in pairs(ALLE) do if x ~= w and x.pfad == ziel and x.saetze then geladen = true end end
+  local roh = w.roh
+  neu = neu and roh == nil
+  local da, fehler = F.lies(w, neu, text, roh, geladen)
   if fehler and not LESEN[w.pfad] then LESEN[w.pfad] = true melde("Modelldatei lesen", w.pfad) end
   w.gelesen, w.idVor = {}, {}
   local mit, lebt = nil, {}                      -- läuft schon ein Widget dieses Modells, ist sein Stand neuer als die Datei
@@ -1179,10 +1191,17 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
     WERTE.neu(w)
   end
   w.halb = nil
+  if w.roh == roh then w.roh = nil end
 end
 function K.schreibe(w)
-  if w.pfad == nil or w.halb then K.lies(w, true) end
+  if w.pfad == nil or w.halb or w.roh then         -- noch nicht eingelesen: nur zurückgeben, was in Ethos stand; die Datei bleibt, wie sie ist
+    local r = w.roh or { cfg = {} }
+    SP().schreibe(r)
+    if w.pfad and w.dateiOffen and not w.halb and not LESEN[w.pfad] then speichern(w, os.clock()) end   -- noch vom vorigen Modell
+    return
+  end
   local weg = SP().schreibe(w)                     -- zuerst der Speicher von Ethos: der geht nur hier, die Dateien auch später
+  if LESEN[w.pfad] then return end                 -- Nachlesen ist zu viel für write, das macht der wakeup
   for _ = 1, 2 do                                  -- zuerst kommt, was von einem verlassenen Modell noch offen ist; klemmt die Karte, übernimmt der wakeup
     local now = os.clock()
     if w.dateiOffen and now >= (w.tDatei or 0) - 2 then speichern(w, now) end

@@ -38,16 +38,30 @@ local text = F.text(w, w.dauer) assert(#text > 8192, "Datei nur " .. #text .. " 
 menue = math.max(menue, zahl(H.menue, w)) local schreibe = zahl(K.schreibe, w)
 H.gleich(H.dateien[w.pfad] ~= nil, true, "gesichert")
 H.dateien[w.pfad] = text local lies = zahl(K.lies, w) H.gleich(w.dauer.fluege, 4321, "Zähler am Ende der Datei") H.gleich(w.saetze[6].ids.trip, "61712:26:15:1", "sechstes Widget")
--- Schwerster Fall: 6 Widgets, Speicher von Ethos voll, das Modell wechselt mit Ungesichertem. Ethos bricht read nach 20'000 Befehlen ab (Simulator, 25.12.2026)
+-- Schwerster Fall: 6 lebende Widgets, alle Felder, Listen und Zähler, Speicher von Ethos voll. Ethos bricht auch read nach 20'000 Befehlen
+-- ab (Simulator, 25.12.2026). Rückrufe wie in main.lua: read = K.lese, den Rest holt der wakeup.
 do
-  local e = {} storage = { write = function(k, v) e[k] = v end, read = function(k) return e[k] end }
-  for _ = 2, 6 do local x = K.neu() K.lies(x) x.cfg = w.cfg end
-  for i, f in ipairs(F.FELDER) do w.cfg[f] = H.q("Sensor " .. i, 0x5000 + i, 3, 0, 1) for nr = 1, 6 do w.saetze[nr].ersatz[f] = true end end
-  K.schreibe(w) w.dateiOffen = true
-  lies = math.max(lies, zahl(K.lies, w)) H.gleich(w.cfg.strom ~= nil, true, "Sensor aus dem Speicher von Ethos")
-  H.dateien["daten/anderes.txt"] = F.text(w, w.dauer) local pfad = model.path model.path = function() return "anderes.bin" end
-  w.dateiOffen = true lies = math.max(lies, zahl(K.lies, w)) H.gleich(w.saetze[6].ids.trip, "61712:26:15:1", "anderes Modell ganz gelesen") model.path = pfad
+  local ws, lager, zu, ioo, lf = {}, {}, false, io.open, system.listFiles
+  io.open = function(p, a) if zu and p:find("^daten/") then return nil end return ioo(p, a) end
+  system.listFiles = function(o) if o == "daten" then return { "voll.txt" } end return lf(o) end
+  local function ethos(k) local e = lager[k] or {} lager[k] = e storage = { write = function(n, v) e[n] = v end, read = function(n) return e[n] end } end
+  for i, f in ipairs(F.FELDER) do w.cfg[f] = H.q("Sensor " .. i, 0x5000 + i, 3, 0, 1) for nr = 1, 6 do local x = w.saetze[nr] x.selbst = x.selbst or {} x.ids[f], x.ersatz[f], x.selbst[f] = "61712:26:15:1", true, true end end
+  local d = {} for k in ("fluege mahNull laeufe tankMl tankPz tankMl2 tankPz2 tankMl3 tankPz3 tankMl4 tankPz4 ak starts wurfBest gasMl gasImp gasU sgT sgU sgH sgM ankP ankM mahP mahR mahV sgB flT flU flW flL flA reH sgL sgA sgN azU azR azC azT azZ gpA gpB gpC gpD gpT gpV gpU gpH"):gmatch("%w+") do d[k] = 1234 end
+  local voll = F.text(w, d) H.dateien["daten/voll.txt"], H.dateien["daten/anderes.txt"] = voll, voll
+  local pfad, name = model.path, "voll.bin" model.path = function() return name end
+  local function dreck() for i, x in ipairs(ws) do x.dateiOffen, x.tDatei, x.tOffen = true, nil, nil for k in pairs(x.dauer) do x.dauer[k] = x.dauer[k] + i end end end
+  local function lese(k) ethos(k) lies = math.max(lies, zahl(K.lese, ws[k])) schreibe = math.max(schreibe, zahl(K.schreibe, ws[k])) K.wecke(ws[k]) end
+  zu = true                                        -- die Karte klemmt beim Einschalten
+  for k = 1, 6 do H.dateien["layouts/eigenes-" .. k .. ".lua"] = arg[3] ws[k] = K.neu() ethos(k) F.schreibe({ cfg = w.cfg, layout = "eigenes-" .. k, nr = k }) lese(k) end
+  zu = false ethos(1) dreck() schreibe = math.max(schreibe, zahl(K.schreibe, ws[1])) H.gleich(H.dateien["daten/voll.txt"], voll, "write überschreibt nichts Ungelesenes")
+  for _ = 1, 9 do H.t, H.uhr = H.t + 3, (H.uhr or 0) + 3 K.wecke(ws[1]) end
+  for k = 1, 6 do H.gleich(ws[k].saetze[6].ids.trip, "61712:26:15:1", "nachgelesen, Widget " .. k) H.gleich(ws[k].layout, "eigenes-" .. k, "eigenes Layout") H.gleich(ws[k].cfg.strom ~= nil, true, "Sensor aus dem Speicher von Ethos") end
+  dreck() lese(6) dreck() ethos(6) schreibe = math.max(schreibe, zahl(K.schreibe, ws[6]))
+  name = "anderes.bin" dreck() lese(6) H.gleich(ws[6].pfad, "daten/anderes.txt", "anderes Modell") H.gleich(ws[6].saetze[6].ids.trip, "61712:26:15:1", "anderes Modell ganz gelesen")
+  for k = 1, 2 do local x = K.neu() ethos(k == 1 and 6 or 9) if k == 1 then K.lese(x) end menue = math.max(menue, zahl(H.menue, x)) end
+  local n = 0 for _ in pairs(ws[1].alle) do n = n + 1 end assert(n >= 6, "nur " .. n .. " lebende Widgets")
+  model.path, io.open, system.listFiles = pfad, ioo, lf
 end
 if os.getenv("ZAHLEN") then io.stderr:write("Menü ", menue, ", sichern ", schreibe, ", lesen ", lies, "\n") end
-assert(menue < 17000 and schreibe < 17000 and lies < 14000, "Menü " .. menue .. ", sichern " .. schreibe .. ", lesen " .. lies)
+assert(menue < 17500 and schreibe < 16000 and lies < 14500, "Menü " .. menue .. ", sichern " .. schreibe .. ", lesen " .. lies)
 io.write("gut\n")

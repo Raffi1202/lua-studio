@@ -104,7 +104,7 @@ local function init()
     paint = paint,
     event = function(w, kat, wert, x, y) if ok(w) then return ruf("ereignis", w, kat, wert, x, y) end end,
     configure = function(w) if ok(w) then ruf("menue", w) end end,
-    read = function(w) if ok(w) then ruf("lies", w) end end,
+    read = function(w) if ok(w) then ruf("lese", w) end end,
     write = function(w) if ok(w) then ruf("schreibe", w) end end,
     title = false,
   })
