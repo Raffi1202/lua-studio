@@ -1,5 +1,5 @@
 import { cutText } from './text'
-import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, overlaps, phaseLetters, screenLayout, screenOf, type BarId } from './screen'
+import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, isFlightPage, listArea, overlaps, phaseLetters, screenLayout, screenOf, type BarId } from './screen'
 import { equipmentQuestions, equipmentValue, withEquipment } from './catalog'
 import { colorsOf } from './colors'
 import { SIM_PHASES } from './simulate'
@@ -10,11 +10,12 @@ import type { Area, FlightPhase, Language, LocalText, PhaseBar, Project, Screen,
  * kein Platz, werden Zeilen eingeschoben: Alles darüber rückt nach oben (negative Zeilen), nichts geht verloren.
  */
 const between = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)))
-const tilesOf = (p: Project) => p.pages.flatMap((s) => s.tiles)
+/** Alles, was im Weg stehen kann. Die Flugliste hat ihre eigene Seite und passt sich den Leisten an. */
+const tilesOf = (p: Project) => p.pages.flatMap((s) => (isFlightPage(s) ? [] : s.tiles))
 function withScreen(p: Project, change: { readonly top?: number; readonly phase?: PhaseBar | null; readonly alarmSpan?: Span | null }): Project {
   const s = screenOf(p), top = change.top ?? s.top ?? 0, phase = change.phase === undefined ? s.phase : change.phase, alarm = change.alarmSpan === undefined ? s.alarmSpan : change.alarmSpan
   const screen: Screen = { size: s.size, ...(alarm && alarm.w < GRID.columns ? { alarmSpan: alarm } : {}), ...(phase ? { phase } : {}), ...(top ? { top } : {}) }
-  return { ...p, screen }
+  return { ...p, screen, pages: p.pages.map((x) => (isFlightPage(x) ? { ...x, tiles: [{ ...x.tiles[0], ...listArea(screen) }] } : x)) }
 }
 /** Zeilen einschieben (n > 0) oder entfernen (n < 0): alles oberhalb von r rückt mit */
 function shift(p: Project, r: number, n: number): Project {

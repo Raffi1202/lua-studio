@@ -2,7 +2,7 @@ import { contrast } from './colors'
 import type { DrawItem } from './draw'
 import { FONT, textItem, type FontSet } from './fonts'
 import { drawHeader, type HeaderInput } from './header'
-import type { Area, FlightPhase, PhaseBar, Project, Screen, Span } from './types'
+import type { Area, FlightPhase, PhaseBar, Project, Screen, Span, Page } from './types'
 
 /** Seitenraster: 24 × 12 Felder unter den Leisten. Darüber liegen weitere Zeilen mit negativer Nummer, zuoberst die der Alarmleiste. */
 export const GRID = { columns: 24, rows: 12 } as const
@@ -22,6 +22,15 @@ export function barSpan(s: Screen, bar: BarId): Span { return (bar === 'alarm' ?
 export function firstRow(s: Screen): number { return -1 - (s.top ?? 0) }
 /** Von den Leisten belegte Felder, auf jeder Seite gleich */
 export function barAreas(s: Screen): readonly Area[] { return [{ ...barSpan(s, 'alarm'), y: firstRow(s), h: 1 }, ...(s.phase ? [s.phase] : [])] }
+
+/** Seite, die ganz der Flugliste gehört. Eine schmale Liste aus einem älteren Projekt zählt nicht dazu. */
+export function isFlightPage(page: Pick<Page, 'tiles'>): boolean { return page.tiles.length === 1 && page.tiles[0].view === 'list' && page.tiles[0].w === GRID.columns }
+/** Der grösste Platz zwischen den Leisten über die ganze Breite: so gross ist die Flugliste */
+export function listArea(s: Screen): Area {
+  const bars = barAreas(s); let best = { y: 0, h: 0 }, from = firstRow(s)
+  for (let y = from; y <= GRID.rows; y++) if (y === GRID.rows || bars.some((b) => overlaps(b, { x: 0, y, w: GRID.columns, h: 1 }))) { if (y - from > best.h) best = { y: from, h: y - from }; from = y + 1 }
+  return { x: 0, w: GRID.columns, ...best }
+}
 
 export interface Strip { readonly y: number; readonly h: number }
 export interface Bar extends Strip { readonly x: number; readonly w: number }

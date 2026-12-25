@@ -4,19 +4,19 @@ import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
 import { PHOTO_LIMIT, PHOTO_VALUE, readPhotos, tidyPhotos } from './photo'
 import { closeRows, readPhases, replaceTiles } from './phase-bar'
-import { GRID, barAreas, firstRow, overlaps, readScreen, screenLayout, screenOf } from './screen'
+import { GRID, barAreas, firstRow, isFlightPage, listArea, overlaps, readScreen, screenLayout, screenOf } from './screen'
 import { cutText } from './text'
 import type { AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [4, 2], ring: [4, 4], bar: [5, 2], column: [3, 4], curve: [6, 3], status: [4, 2], cylinders: [7, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 3], list: [8, 4],
+  number: [4, 2], ring: [4, 4], bar: [5, 2], column: [3, 4], curve: [6, 3], status: [4, 2], cylinders: [7, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 3], list: [24, 4],
 }
 /** Ohne Titel reicht weniger Platz */
 const MIN_SIZE_PLAIN: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [3, 1], ring: [3, 3], bar: [4, 2], column: [3, 4], curve: [6, 2], status: [3, 1], cylinders: [7, 4], battery: [4, 2], segments: [4, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [8, 3],
+  number: [3, 1], ring: [3, 3], bar: [4, 2], column: [3, 4], curve: [6, 2], status: [3, 1], cylinders: [7, 4], battery: [4, 2], segments: [4, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [24, 4],
 }
 /** Vor dem 25.12.2026 durften diese kleiner sein: solche Kacheln bleiben beim Laden erhalten */
-const MIN_OLD: Partial<Record<ViewKind, readonly [number, number]>> = { number: [3, 1], column: [3, 3], cylinders: [6, 4], button: [5, 2] }
+const MIN_OLD: Partial<Record<ViewKind, readonly [number, number]>> = { number: [3, 1], column: [3, 3], cylinders: [6, 4], button: [5, 2], list: [8, 3] }
 export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'> & Partial<Pick<Tile, 'value' | 'w' | 'h'>>
 /** Die Zeile mit Min/Max/Ø braucht den Platz eines Titels, alle drei zusammen mindestens sechs Felder Breite */
 export function minSize(t: Look, cell = CELL_H): readonly [number, number] {
@@ -64,6 +64,9 @@ export function isFree(page: Page, area: Area, except?: string, screen?: Screen)
 const startSize = (look: Look, cell: number): readonly [number, number] => [START_SIZE[look.view][0], Math.max(START_SIZE[look.view][1], minSize(look, cell)[1])]
 /** Erster freier Platz in Leserichtung; passt die Startgrösse nicht mehr, wird die Mindestgrösse versucht */
 export function findFree(page: Page, view: ViewKind, cell = CELL_H, size?: { readonly w: number; readonly h: number } | null, screen?: Screen): Area | null {
+  // Die Flugliste hat eine Seite für sich allein
+  if (view === 'list') return page.tiles.length ? null : listArea(screen ?? screenOf(null))
+  if (isFlightPage(page)) return null
   for (const [w, h] of size ? [[size.w, size.h]] : [startSize({ view }, cell), minSize({ view }, cell)]) {
     for (let y = screen ? firstRow(screen) : 0; y + h <= GRID.rows; y++) for (let x = 0; x + w <= GRID.columns; x++) {
       const a = { x, y, w, h }
@@ -97,8 +100,10 @@ export function withTile(project: Project, pageId: string, look: Omit<Tile, 'id'
 /** Verschieben oder Grösse ändern. Unmögliche Lagen (Rand, Überlappung, zu klein) lassen das Projekt unverändert. */
 export function placeTile(project: Project, pageId: string, tileId: string, area: Area): Project {
   const page = project.pages.find((s) => s.id === pageId), tile = page?.tiles.find((t) => t.id === tileId)
-  if (!page || !tile || !fits(area, tile, area.h < tile.h || area.w < tile.w ? cellOf(project) : CELL_H, firstRow(screenOf(project))) || !isFree(page, area, tileId, screenOf(project))) return project
+  if (!page || !tile || isFlightPage(page) || !fits(area, tile, area.h < tile.h || area.w < tile.w ? cellOf(project) : CELL_H, firstRow(screenOf(project))) || !isFree(page, area, tileId, screenOf(project))) return project
   if (tile.x === area.x && tile.y === area.y && tile.w === area.w && tile.h === area.h) return project
+  // Eine schmale Liste aus einem älteren Projekt, auf die ganze Breite gezogen: ab jetzt füllt sie die Seite
+  if (tile.view === 'list' && page.tiles.length === 1 && area.w === GRID.columns) return closeRows(withPage(project, pageId, (s) => ({ ...s, tiles: [{ ...tile, ...listArea(screenOf(project)) }] })))
   return closeRows(withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...t, x: area.x, y: area.y, w: area.w, h: area.h } : t)) })))
 }
 /** Darstellung wechseln; reicht der Platz nicht, wächst die Kachel nach rechts unten oder das Projekt bleibt gleich */
@@ -185,8 +190,13 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
   // Nur wirkliche Angaben behalten, damit «aus und wieder ein» denselben Stand ergibt
   const { hideTitle, stats, ...rest } = merged
   const next: Tile = { ...rest, ...(hideTitle ? { hideTitle } : {}), ...(stats?.length ? { stats } : {}) }
+  if (next.view === 'list' && tile.view !== 'list') { // eigene Seite: diese, wenn sonst nichts darauf ist, sonst eine neue gleich danach
+    const list: Tile = { ...next, ...listArea(screenOf(project)) }, i = project.pages.indexOf(page), rest = page.tiles.filter((t) => t.id !== tileId)
+    return closeRows({ ...project, pages: rest.length ? [...project.pages.slice(0, i), { ...page, tiles: rest }, { ...emptyPage(), tiles: [list] }, ...project.pages.slice(i + 1)] : project.pages.map((s) => (s === page ? { ...s, tiles: [list] } : s)) })
+  }
+  if (tile.view === 'list' && next.view !== 'list' && isFlightPage(page)) { const [w, h] = startSize(next, cellOf(project)); return withPage(project, pageId, (s) => ({ ...s, tiles: [{ ...next, x: 0, y: tile.y, w, h: Math.min(h, tile.h) }] })) }
   // Anzeigen mit mehreren Werten bekommen beim Umschalten ihre volle Grösse, wenn daneben Platz ist, sonst die kleinste lesbare
-  const min = minSize(next, cellOf(project)), wide = change.view && change.view !== tile.view && ['cells', 'cylinders', 'link', 'list'].includes(change.view)
+  const min = minSize(next, cellOf(project)), wide = change.view && change.view !== tile.view && ['cells', 'cylinders', 'link'].includes(change.view)
   for (const [w, h] of wide ? [START_SIZE[change.view!], min] : [min]) {
     const nw = Math.max(tile.w, w, min[0]), nh = Math.max(tile.h, h, min[1]), area = { x: Math.min(tile.x, GRID.columns - nw), y: Math.min(tile.y, GRID.rows - nh), w: nw, h: nh }
     if (area.y >= firstRow(screenOf(project)) && isFree(page, area, tileId, screenOf(project))) return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...next, ...area } : t)) }))

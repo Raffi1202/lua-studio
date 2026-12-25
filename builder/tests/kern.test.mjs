@@ -705,3 +705,19 @@ test('Härtetest: doppelte Kennungen, Emoji, eigene hohe Kachel, Bilder, widersp
   let q = mit(1); for (let i = 2; i < 7; i++) { q = K.replaceProject(q, { ...mit(i), id: q.id }, i); assert.ok(q.photos.reduce((n, x) => n + x.data.length, 0) <= K.PHOTO_LIMIT.all); assert.equal(q.saves[0].at, i); assert.ok(q.photos.some((x) => x.id === `f${i}`) && q.photos.some((x) => x.id === `f${i - 1}`)) }
   const g = (value, below, at) => ({ value, below, warns: [{ at, show: true, sound: false, speech: false, vibration: false }], alarm: null }), w = { ...K.newProject('x'), models: ['electric'], equipment: { cells: 6 }, alarms: [g('cellVoltage', true, 3.5), g('packVoltage', false, 5)] }; assert.ok(K.calmSample(w, K.valueDef('cellVoltage')) > 3.5)
 })
+
+test('Flugliste: immer eine eigene, volle Seite', () => {
+  const e = K.newProject('F'), liste = (p) => p.pages.filter((s) => s.tiles.some((t) => t.view === 'list')), voll = (p) => { for (const s of liste(p)) { assert.equal(s.tiles.length, 1); const { x, y, w, h } = s.tiles[0]; assert.deepEqual({ x, y, w, h }, K.listArea(K.screenOf(p))); assert.ok(h >= 4 && w === 24); assert.ok(K.barAreas(K.screenOf(p)).every((b) => b.y >= y + h || b.y + b.h <= y)) } }
+  let p = K.addPreset(e, '', 'altitude').project, r = K.addTile(p, p.pages[0].id, 'flights', 'list'); assert.equal(r.project.pages.length, 2); assert.equal(r.pageId, r.project.pages[1].id); voll(r.project)
+  const allein = K.addTile(e, '', 'flights', 'list').project; assert.equal(allein.pages.length, 1); voll(allein)
+  // Nichts daneben, nicht kleiner, nicht verschoben
+  const neben = K.addPreset(allein, allein.pages[0].id, 'altitude').project; assert.equal(neben.pages.length, 2); voll(neben); const l = allein.pages[0].tiles[0]
+  assert.equal(K.placeTile(allein, allein.pages[0].id, l.id, { ...l, w: 12 }), allein); assert.equal(K.placeTile(allein, allein.pages[0].id, l.id, { ...l, h: 6 }), allein)
+  // Leisten kommen, wandern, gehen
+  for (const size of ['normal', 'compact']) { let q = K.showPhase(K.setScreen(r.project, { size }), true); voll(q); assert.ok(K.screenOf(q).phase); for (let n = 0; n < 12; n++) { q = K.movePhase(q, 1); voll(q) } for (let h = 1; h <= 4; h++) { q = K.setPhaseHeight(q, h); voll(q) } q = K.setBarSpan(q, 'alarm', { x: 0, w: 12 }); voll(q); q = K.showPhase(q, false); voll(q) }
+  // Zahl auf Liste umstellen: eigene Seite, dieselbe Kachel; zurück ist sie wieder normal gross
+  p = K.addPreset(K.addPreset(e, '', 'altitude').project, '', 'speed').project; const z = K.addTile(p, p.pages[0].id, 'flights', 'number'), v = K.setView(z.project, z.pageId, z.tileId, 'list'); voll(v); assert.equal(v.pages.length, 2); assert.equal(v.pages[0].tiles.length, 2); assert.equal(v.pages[1].tiles[0].id, z.tileId)
+  const n = K.setView(v, v.pages[1].id, z.tileId, 'number').pages[1].tiles[0]; assert.deepEqual([n.view, n.w, n.h], ['number', 6, 3])
+  // Schmale Liste aus einem älteren Projekt bleibt beim Laden; auf die ganze Breite gezogen füllt sie die Seite
+  const alt = K.readProject({ ...e, pages: [{ id: 's', name: '', tiles: [{ id: 'k', value: 'flights', view: 'list', x: 0, y: 0, w: 8, h: 4 }] }] }); assert.equal(alt.dropped, 0); assert.equal(alt.project.pages[0].tiles[0].w, 8); voll(K.placeTile(alt.project, 's', 'k', { x: 0, y: 0, w: 24, h: 4 }))
+})

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { hasMark, missingStats, isPlainButton, ONLY_TEXT, resetOf, BUTTON_TOPIC, buttonPresets, searchButtons, COLS_MAX, COL_NAME, FLIGHT_EXTRAS, colName, colStats, flightCols, setCols, type FlightCol, type FlightStat, CYLINDERS_MAX, TANK_MAX, cylinderCount, setCylinders, setTank, tankSize, tileParts, togglePart, type TilePart, CELLS_MAX, SENSOR_CELLS, chosenCells, setCells, ROW_NAME, inkOn, phasesOf, showPhase, linkRows, rowHidden, partsOf, setRow, type RowLook, BAR_MIN, GRID, barSpan, boxOf, movePhase, placeOf, placePhase, rowAt, screenLayout, setBarSpan, setPhaseHeight, type Bar, type BarId, type Span, addPreset, presetsOf, tileName, type Preset, savedOnlyPhotos, searchShelves, shelves, PHOTO_VALUE, STATS, addPage, addPhoto, addTile, newId, photoFits, photoOf, setMark, tidyPhotos, setWhole, TITLE_MAX, addOwnTile, ownTile, setClear, setTilePhoto, setTitleText, colorsOf, fits, hasColor, hasStats, isFree, libraryGroups, placeTile, removePage, removeTile, TILE_COLORS, screenOf, setTileColor, setTitle, setView, toggleStat, tooSmall, valueDef, viewsFor, type Area, type ModelType, type OwnTile, type Photo, type Project, type Stat, type Tile, type ValueDef, type ViewKind, tileHelp } from '@lua-builder/core'
+import { hasMark, isFlightPage, missingStats, isPlainButton, ONLY_TEXT, resetOf, BUTTON_TOPIC, buttonPresets, searchButtons, COLS_MAX, COL_NAME, FLIGHT_EXTRAS, colName, colStats, flightCols, setCols, type FlightCol, type FlightStat, CYLINDERS_MAX, TANK_MAX, cylinderCount, setCylinders, setTank, tankSize, tileParts, togglePart, type TilePart, CELLS_MAX, SENSOR_CELLS, chosenCells, setCells, ROW_NAME, inkOn, phasesOf, showPhase, linkRows, rowHidden, partsOf, setRow, type RowLook, BAR_MIN, GRID, barSpan, boxOf, movePhase, placeOf, placePhase, rowAt, screenLayout, setBarSpan, setPhaseHeight, type Bar, type BarId, type Span, addPreset, presetsOf, tileName, type Preset, savedOnlyPhotos, searchShelves, shelves, PHOTO_VALUE, STATS, addPage, addPhoto, addTile, newId, photoFits, photoOf, setMark, tidyPhotos, setWhole, TITLE_MAX, addOwnTile, ownTile, setClear, setTilePhoto, setTitleText, colorsOf, fits, hasColor, hasStats, isFree, libraryGroups, placeTile, removePage, removeTile, TILE_COLORS, screenOf, setTileColor, setTitle, setView, toggleStat, tooSmall, valueDef, viewsFor, type Area, type ModelType, type OwnTile, type Photo, type Project, type Stat, type Tile, type ValueDef, type ViewKind, tileHelp } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ColorPanel } from './color-panel'
 import { HeaderPanel } from './header-panel'
@@ -56,7 +56,7 @@ interface Drag { readonly id: string; readonly resize: boolean; readonly px: num
           [style.left.%]="b.left" [style.top.%]="b.top" [style.width.%]="b.width" [style.height.%]="b.height"
           (pointerdown)="grab($event, t, false)" (focus)="panel() || state.tileId.set(t.id)" (keydown)="key($event, t)">
           <lb-tile [value]="t.value" [view]="t.view" [w]="b.w" [h]="b.h" [hideTitle]="!!t.hideTitle" [stats]="t.stats ?? []" [color]="t.color" [photo]="photoOf(state.project(), t)" [whole]="!!t.whole" [clear]="!!t.clear" [title]="t.title" [hideMark]="!!t.hideMark || !!state.project()!.hideMarks" [rows]="t.rows" [off]="t.off" [cols]="t.cols" [back]="pageNumber() > 1" [hintText]="'LuaBuilder.Photo.Blank' | translate" />
-          @if (t.id === state.tileId()) { <span class="corner" data-help="tile:move" (pointerdown)="grab($event, t, true)"></span> }
+          @if (t.id === state.tileId() && !flightPage()) { <span class="corner" data-help="tile:move" (pointerdown)="grab($event, t, true)"></span> }
         </div> }
       @if (!state.page()!.tiles.length) { <div class="empty" [style.color]="colors().label">{{ 'LuaBuilder.Build.Empty' | translate }}</div> }
     </div>
@@ -285,7 +285,12 @@ export class StepBuild {
     this.state.change((p) => { const r = f(p); page = r.pageId; tile = r.tileId; return r.project })
     this.noRoom.set(!tile); this.photoError.set(null); if (tile) { this.state.pageId.set(page); this.state.tileId.set(tile) }
   }
-  protected view(t: Tile, v: ViewKind): void { if (v !== t.view) this.restyle((p) => setView(p, this.state.page()!.id, t.id, v)) }
+  protected readonly flightPage = computed(() => { const s = this.state.page(); return !!s && isFlightPage(s) })
+  protected view(t: Tile, v: ViewKind): void {
+    if (v === t.view) return
+    this.restyle((p) => setView(p, this.state.page()!.id, t.id, v))
+    const s = this.state.project()!.pages.find((x) => x.tiles.some((y) => y.id === t.id)); if (s && s.id !== this.state.page()!.id) { this.state.pageId.set(s.id); this.state.tileId.set(t.id) } // die Flugliste zieht auf ihre eigene Seite
+  }
   protected title(t: Tile): void { this.restyle((p) => setTitle(p, this.state.page()!.id, t.id, !!t.hideTitle)) }
   protected readonly resetOf = resetOf
   protected canColor(t: Tile): boolean { return hasColor(t.view) && !isPlainButton(t) }
@@ -302,6 +307,7 @@ export class StepBuild {
     if (e.button) return
     e.stopPropagation()
     this.state.tileId.set(t.id); this.noRoom.set(false)
+    if (this.flightPage()) return // die Flugliste füllt ihre Seite immer ganz
     this.screen().nativeElement.setPointerCapture(e.pointerId)
     this.drag.set({ id: t.id, resize, px: e.clientX, py: e.clientY, from: t, to: { x: t.x, y: t.y, w: t.w, h: t.h }, ok: true })
   }
@@ -321,7 +327,7 @@ export class StepBuild {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.state.tileId.set(t.id); return }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.remove(t); return }
     const s = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[e.key]; if (!s) return
-    e.preventDefault(); this.state.tileId.set(t.id)
+    e.preventDefault(); this.state.tileId.set(t.id); if (this.flightPage()) return
     const a = this.state.page()!.tiles.find((x) => x.id === t.id) ?? t // der neueste Stand, auch bei schnellen Tasten
     this.restyle((p) => placeTile(p, this.state.page()!.id, a.id, e.shiftKey ? { x: a.x, y: a.y, w: a.w + s[0], h: a.h + s[1] } : { x: a.x + s[0], y: a.y + s[1], w: a.w, h: a.h }))
   }

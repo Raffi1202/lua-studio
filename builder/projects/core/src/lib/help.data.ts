@@ -58,7 +58,7 @@ export const HELP_CHAPTERS: readonly HelpChapterData[] = [
   { id: 'build', name: { de: 'Seite bauen', en: 'Build the page' }, rows: [
     ['template', 'Vorlage', 'Template', 'Fertige Seite zum Anpassen. Sie ersetzt deine Seite 1, vorher wird gefragt.', 'Ready-made page to adapt. It replaces your page 1; you are asked first.'],
     ['build:page', 'Seiten', 'Pages', 'Jede Seite ist ein eigener Bildschirm. Auf der Funke blätterst du mit der Taste PAGE.', 'Each page is its own screen. On the radio you switch with the PAGE key.'],
-    ['build:addPage', 'Seite dazu', 'Add page', 'Hängt eine leere Seite an, zum Beispiel für die Flüge.', 'Adds an empty page, for example for the flights.'],
+    ['build:addPage', 'Seite dazu', 'Add page', 'Hängt eine leere Seite an. Die Flugliste legt ihre Seite selbst an.', 'Adds an empty page. The flight list creates its own page.'],
     ['build:removePage', 'Seite löschen', 'Delete page', 'Löscht die offene Seite. Sind Kacheln darauf, wird vorher gefragt.', 'Deletes the open page. If it has tiles, you are asked first.'],
     ['build:settings', 'Einstellungen', 'Settings', 'Gilt für alle Seiten: Grösse des Fensters, Leisten, Striche, Kopfleiste und Farben.', 'Applies to all pages: window size, bars, stripes, top bar and colours.'],
     ['build:load', 'Auslastung', 'Load', 'So viel von der Rechenzeit, die Ethos erlaubt, braucht die offene Seite. Über 100 % bricht Ethos das Lua ab: Kacheln auf eine weitere Seite verteilen.', 'How much of the computing time allowed by Ethos the open page needs. Above 100 % Ethos stops the Lua: move tiles to another page.'],
@@ -102,7 +102,7 @@ export const HELP_CHAPTERS: readonly HelpChapterData[] = [
     ['view:cylinders', 'Zylinder', 'Cylinders', 'Eine Säule je Zylinder mit Temperatur.', 'One column per cylinder with temperature.'],
     ['view:tank', 'Tank', 'Tank', 'Tank-Symbol mit Füllstand.', 'Tank symbol with level.'],
     ['view:link', 'Balken je Band', 'Bars per band', 'Ein Balken je Funkband und Empfänger.', 'One bar per radio band and receiver.'],
-    ['view:list', 'Liste', 'List', 'Alle aufgezeichneten Flüge, einzeln wählbar und löschbar.', 'All recorded flights, each can be selected and deleted.'],
+    ['view:list', 'Liste', 'List', 'Alle aufgezeichneten Flüge, einzeln wählbar und löschbar. Die Liste füllt immer eine eigene Seite.', 'All recorded flights, each can be selected and deleted. The list always fills a page of its own.'],
     ['view:button', 'Knopf', 'Button', 'Zum Antippen auf der Funke, zum Beispiel «mAh auf 0». Vorher wird gefragt.', 'To tap on the radio, for example “Reset mAh”. It asks first.'],
     ['button:mah', 'Knopf «mAh auf 0»', 'Button “Reset mAh”', 'Antippen auf der Funke setzt die verbrauchten mAh auf 0. Vorher wird gefragt.', 'Tapping it on the radio sets the used mAh to 0. It asks first.'],
     ['button:tank', 'Knopf «Tank voll»', 'Button “Tank full”', 'Antippen auf der Funke meldet den Tank als voll. Vorher wird gefragt.', 'Tapping it on the radio reports the tank as full. It asks first.'],
