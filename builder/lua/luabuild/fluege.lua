@@ -36,7 +36,7 @@ function M.oeffne(w, F)
     -- war der letzte Flug beim Ausschalten noch offen, kann er nach einem kurzen Neustart weitergehen
     local z = B.liste[#B.liste]
     if z and z.t then B.fort = z end
-    VOLL[pfad] = B
+    if VOLL[pfad] then B = VOLL[pfad] else VOLL[pfad] = B end   -- hielt Ethos beim Lesen an, war ein anderes Widget schneller
   end
   for _, s in ipairs(w.L.pages) do for _, t in ipairs(s.tiles) do for _, c in ipairs(t.cols or {}) do
     if c.id ~= "date" and c.id ~= "clock" then B.felder[c.id .. "." .. c.s] = { c.id, c.s } end
@@ -176,18 +176,20 @@ function M.sichern(B, F)
       zaehler(B, l[#l].n)
     end
   end
-  local z = {}
-  for i, e in ipairs(B.liste) do
-    local t = { "n=" .. string.format("%d", e.n) }
-    for k, v in pairs(e) do
-      -- grosse Zahlen (Uhrzeit) als ganze Zahl: Ethos schreibt %.3f ab 1e9 mit Exponent und verliert die Stellen
-      if type(v) == "number" then v = math.abs(v) < 1e15 and v == math.floor(v) and string.format("%d", math.floor(v)) or string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", "") end
-      if k ~= "n" then t[#t + 1] = k .. "=" .. v end
+  B.offen, B.neu = nil, nil                        -- vor dem Zusammenstellen: was jetzt noch kommt, setzt es wieder
+  return F.datei(function()
+    local z = {}
+    for i, e in ipairs(B.liste) do
+      local t = { "n=" .. string.format("%d", e.n) }
+      for k, v in pairs(e) do
+        -- grosse Zahlen (Uhrzeit) als ganze Zahl: Ethos schreibt %.3f ab 1e9 mit Exponent und verliert die Stellen
+        if type(v) == "number" then v = math.abs(v) < 1e15 and v == math.floor(v) and string.format("%d", math.floor(v)) or string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", "") end
+        if k ~= "n" then t[#t + 1] = k .. "=" .. v end
+      end
+      z[i] = table.concat(t, ";")
     end
-    z[i] = table.concat(t, ";")
-  end
-  B.offen, B.neu = nil, nil
-  return F.datei("# 2\n" .. table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n", B.pfad)   -- erste und letzte Zeile: siehe speicher.lua
+    return "# 2\n" .. table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n"
+  end, B.pfad)   -- erste und letzte Zeile: siehe speicher.lua
 end
 -- Einen Flug löschen: spätere Nummern rücken nach, der Zähler geht um eins zurück
 function M.loeschen(w, e)

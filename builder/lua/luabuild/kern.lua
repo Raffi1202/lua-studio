@@ -164,17 +164,23 @@ end
 -- Widget schreibt sie, auch wenn Ethos das alte inzwischen verworfen hat (main.lua hält die Tabelle fest).
 local OFFEN = {}
 -- Auf der SD-Karte dauert Schreiben länger als 50 ms: Ethos hält den wakeup dann mittendrin an und ruft Menü, write oder ein anderes Widget auf.
--- Schreibt dort noch jemand, kommt nil: später nochmals (X18RS, 25.12.2026). Nach 5 s gilt der erste als abgebrochen.
-local SCHREIBT
+-- Schreibt dort noch jemand dieselbe Datei, kommt nil: später nochmals (X18RS, 25.12.2026). Nach 5 s gilt der erste als abgebrochen.
+-- write wartet nie, danach kann die Funke aus sein: Es schreibt sofort, und der angehaltene Vorgang lässt das Neuere stehen.
+local SCHREIBT = {}                                -- Pfad -> { Uhrzeit }, für jeden Vorgang eine neue Tabelle
 local function SP()
   local F = lade("speicher.lua")
   local datei, hole = F.datei, F.hole
-  F.datei = function(text, p)
-    local t, vor = os.clock(), OFFEN[p]
-    if SCHREIBT and t - SCHREIBT < 5 then OFFEN[p] = text return nil end
-    SCHREIBT = t
-    local gut = datei(text, p)
-    SCHREIBT = nil
+  F.datei = function(bilde, p, sofort)             -- bilde() macht den Text erst hier: vorher könnte ihn ein anderes Widget überholen
+    local t, v = os.clock(), SCHREIBT[p]
+    if v and not sofort and t >= v[1] and t - v[1] < 5 then OFFEN[p] = bilde() or OFFEN[p] return nil end
+    v = { t }
+    SCHREIBT[p] = v
+    local vor = OFFEN[p]
+    local text, gut = bilde(), true
+    if text then gut = datei(text, p, function() return SCHREIBT[p] == v end, sofort) end
+    if SCHREIBT[p] ~= v then return nil end        -- überholt
+    SCHREIBT[p] = nil
+    if gut == nil or text == nil then return gut end
     if OFFEN[p] == vor then OFFEN[p] = not gut and text or nil end   -- sonst kam inzwischen Neueres dazu
     return gut
   end
@@ -215,7 +221,8 @@ local function uebernehmen(w, L)
   if w.flug then
     w.flug = nil
     if w.pfad == nil then w.pfad = SP().pfad() end
-    FLUG = FLUG or lade("fluege.lua")
+    local f = FLUG or lade("fluege.lua")
+    FLUG = FLUG or f                               -- hielt Ethos beim Laden an, gilt das Modul des anderen Widgets: Es hält die offenen Listen
     FLUG.oeffne(w, SP())
   end
   if altFl and altFl ~= w.fl and (altFl.offen or altFl.neu) then w.flRest = w.flRest or {} w.flRest[#w.flRest + 1] = altFl end
@@ -497,7 +504,11 @@ local function stand(w)
   for x in pairs(ALLE) do if x ~= w and x.pfad == w.pfad then melden(x) end end
   melden(w)
   for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then
-    for k in pairs(GEMEINSAM) do x.dauer[k], x.gelesen[k] = s[k], s[k] end
+    -- zählte oder löschte inzwischen jemand (Ethos hielt hier an), bleibt das stehen und kommt beim nächsten Mal dazu
+    for k in pairs(GEMEINSAM) do
+      local d = x.dauer[k]
+      if d ~= s[k] and d == x.gelesen[k] then x.dauer[k], x.gelesen[k] = s[k], s[k] end
+    end
   end end
   return s
 end
@@ -590,11 +601,11 @@ local function nachlesen(w, F)
   for x in pairs(ALLE) do if x.pfad == p and x.L then x.A = WERTE.ausruestung(x) WERTE.anpassen(x) end end
   return true
 end
-local function speichern(w, now)
+local function speichern(w, now, sofort)            -- sofort: aus write
   local ok, F = pcall(SP)
-  local p, text = next(OFFEN)
+  local p = next(OFFEN)
   if p and now >= (w.tOffen or 0) and not (p == w.pfad and w.dateiOffen) then   -- zuerst das verlassene Modell; geht es nicht, in 10 s nochmals
-    local gut = ok and F.datei(text, p)
+    local gut = ok and F.datei(function() return OFFEN[p] end, p, sofort)
     if not gut then w.tOffen = now + (gut == nil and 1 or 10) end
     return
   end
@@ -610,9 +621,12 @@ local function speichern(w, now)
   end
   local gut = ok
   if gut then
-    local t = F.text(w, stand(w))
+    gut = F.datei(function()
+      if w.pfad ~= pfad then return nil end
+      local t = F.text(w, stand(w))
+      return w.pfad == pfad and t or nil
+    end, pfad, sofort)
     if w.pfad ~= pfad then return end              -- inzwischen ein anderes Modell
-    gut = F.datei(t, pfad)
   end
   if gut == nil then w.dateiOffen, w.tDatei, w.tOffen = true, now + 1, now + 1 return end
   if gut then
@@ -770,9 +784,11 @@ function K.wecke(w)
   if w.dateiOffen and now >= (w.tDatei or 0) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
   if flReste(w, now) then return end
   if w.fl and w.fl.offen and now >= (w.tFlug or 0) then
-    local gut = FLUG.sichern(w.fl, SP())
-    w.fl.offen = not gut or nil
-    local leer = w.fl.unlesbar == "leer"           -- noch zwei Versuche (fluege.lua)
+    local B = w.fl
+    local gut = FLUG.sichern(B, SP())
+    if not gut then B.offen = true end             -- was inzwischen dazukam, hat es selbst gesetzt
+    if w.fl ~= B then return end
+    local leer = B.unlesbar == "leer"           -- noch zwei Versuche (fluege.lua)
     if gut == false and not leer then hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
     w.tFlug = now + ((gut or leer) and 2 or gut == nil and 1 or 10)
     if not gut then w.tOffen = now + (gut == nil and 1 or 10) end
@@ -1254,14 +1270,14 @@ function K.schreibe(w)
   if w.pfad == nil or w.roh then                   -- noch nicht eingelesen: nur zurückgeben, was in Ethos stand; die Datei bleibt, wie sie ist
     local r = w.roh or { cfg = {} }
     SP().schreibe(r)
-    if w.pfad and w.dateiOffen and not LESEN[w.pfad] then speichern(w, os.clock()) end   -- noch vom vorigen Modell
+    if w.pfad and w.dateiOffen and not LESEN[w.pfad] then speichern(w, os.clock(), true) end   -- noch vom vorigen Modell
     return
   end
   local weg = SP().schreibe(w)                     -- zuerst der Speicher von Ethos: der geht nur hier, die Dateien auch später
   if LESEN[w.pfad] then return end                 -- Nachlesen ist zu viel für write, das macht der wakeup
   for _ = 1, 2 do                                  -- zuerst kommt, was von einem verlassenen Modell noch offen ist; klemmt die Karte, übernimmt der wakeup
     local now = os.clock()
-    if w.dateiOffen and now >= (w.tDatei or 0) - 2 then speichern(w, now) end
+    if w.dateiOffen and now >= (w.tDatei or 0) - 2 then speichern(w, now, true) end
     if (w.tOffen or 0) > now then break end
   end
   if weg and weg > 0 and w.L then

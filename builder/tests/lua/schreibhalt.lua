@@ -1,0 +1,91 @@
+-- Ethos hält den wakeup an einer beliebigen Stelle an, und inzwischen tut jemand anderes etwas mit denselben Dateien: Nichts davon darf
+-- verloren gehen, auch nicht, wenn die Funke gleich danach ausgeht (Prüfung vom 25.12.2026). arg: Ordner, Layout, Fall
+local ordner, hier = arg[1], arg[0]:match("^(.*)/")
+local H = dofile(hier .. "/funke.lua")(ordner)
+local gi,name,lager=debug.getinfo,"a",{}
+model.path=function() return name..".bin" end
+H.dateien["layouts/l1.lua"]=arg[2]
+-- wie Sender: rename überschreibt nicht, listFiles kennt daten
+local kaputt=false
+os.rename=function(a,b) if H.dateien[a]==nil or H.dateien[b]~=nil then return nil,"x" end H.dateien[b],H.dateien[a]=H.dateien[a],nil return true end
+local io0=io.open io.open=function(p,m) if kaputt and p:find("^daten/") and m=="w" then return nil end return io0(p,m) end
+local lf=system.listFiles
+system.listFiles=function(o) if o=="daten" then local r={} for p in pairs(H.dateien) do local n=p:match("^daten/(.+)$") if n then r[#r+1]=n end end return r end return lf(o) end
+local ws,K
+local function ethos(i) local e=lager[name..i] or {} lager[name..i]=e storage={read=function(n) return e[n] end,write=function(n,v) e[n]=v end} end
+local function zeit(s) H.t,H.uhr=H.t+s,H.uhr+s end
+local function lauf(s) for _=1,math.floor(s/0.05+0.5) do zeit(0.05) for _,w in ipairs(ws) do K.wecke(w) end end end
+local function lies() for i,w in ipairs(ws) do ethos(i) K.lese(w) end end
+local OFF
+local melds
+local function start() H.aus() K=H.kern() OFF=OFF or {} K.OFFEN=OFF K.melde=function(a,b) melds[#melds+1]=a end ws={K.neu(),K.neu()} lies() end
+local F=loadfile("speicher.lua")()
+local FL=loadfile("fluege.lua")()
+local function liste(a,b) local z={"# 2"} for i=a,b do z[#z+1]="n="..i..";usedMah.last="..i*10 end z[#z+1]="ende=1" return table.concat(z,"\n").."\n" end
+local function ns(t) local r={} for n,u in (t or ""):gmatch("n=(%d+);usedMah.last=(%d+)") do r[#r+1]=n..":"..u end return table.concat(r," ") end
+local function anfang()
+  OFF={} melds={} kaputt=false lager={} H.dateien={["layouts/l1.lua"]=arg[2]}
+  for m,fl in pairs{a=3,b=5} do
+    H.dateien["daten/"..m..".txt"]=F.text({cfg={kapaz=fl*100},layout="l1",dauer={fluege=fl}})
+    H.dateien["daten/"..m.."-fluege.txt"]=liste(1,fl)
+    name=m for i=1,2 do ethos(i) F.schreibe({cfg={},layout="l1",nr=i}) end
+  end
+  name="a" zeit(100) start() lauf(4)
+  assert(ws[1].fl and ws[1].fl==ws[2].fl and #ws[1].fl.liste==3 and ws[1].dauer.fluege==3,"Anfang")
+end
+local function neuerFlug(w) local B=w.fl local n=#B.liste+1 local v=w.dauer.fluege w.zaehle(w,"fluege") if w.dauer.fluege==v then w.zaehle(w,"fluege") end w.dateiOffen=true w.tDatei=0 B.liste[n]={n=n,["usedMah.last"]=n*10} B.offen=true w.tFlug=0 end
+local function weck(w,n) for _=1,n do zeit(0.05) K.wecke(w) end end
+-- Fall = vorher, Eingriff an der Haltestelle, erwartet: Flüge, Kapazität, Flugliste
+local f={
+ w2={function() neuerFlug(ws[1]) end,function() neuerFlug(ws[2]) weck(ws[2],6) end,5,300,"1:10 2:20 3:30 4:40 5:50"},
+ w2nur={function() neuerFlug(ws[1]) end,function() neuerFlug(ws[2]) end,5,300,"1:10 2:20 3:30 4:40 5:50"},
+ w2schreibe={function() neuerFlug(ws[1]) end,function() neuerFlug(ws[2]) ethos(2) K.schreibe(ws[2]) end,5,300,"1:10 2:20 3:30 4:40 5:50"},
+ loeschen={function() neuerFlug(ws[1]) end,function() FL.loeschen(ws[1],ws[1].fl.liste[2]) ws[1].dateiOffen=true end,3,300,"1:10 2:30 3:40"},
+ wechselW2={function() neuerFlug(ws[1]) end,function() name="b" lies() weck(ws[2],10) end,4,300,"1:10 2:20 3:30 4:40","b"},
+ lang={function() neuerFlug(ws[1]) end,function() zeit(6) neuerFlug(ws[2]) weck(ws[2],8) end,5,300,"1:10 2:20 3:30 4:40 5:50"},
+ defekt={function() neuerFlug(ws[1]) end,function() kaputt=true neuerFlug(ws[2]) weck(ws[2],6) kaputt=false end,5,300,"1:10 2:20 3:30 4:40 5:50"},
+}
+if arg[3] == "aus" then
+-- wakeup angehalten, dann write für beide Widgets und Ausschalten: Der angehaltene wakeup läuft nicht weiter
+for _,fallx in ipairs{"dasselbe Widget speichert","das zweite Widget hat etwas Neues"} do
+local anz,weg=0,0
+for runde=0,2 do local n=1 while true do
+ anfang() local w=ws[1] w.zaehle(w,"fluege") w.dateiOffen=true w.tDatei=0
+ for _=1,runde do weck(w,1) end
+ local soll=4
+ local z,war,snap=0,false zeit(0.05)
+ debug.sethook(function() if war then error("AUS",0) end if gi(2,"S").source:find(ordner,1,true) then z=z+1 if z==n then war=true debug.sethook()
+   if fallx:find("zweite") then ws[2].zaehle(ws[2],"fluege") if ws[2].dauer.fluege==4 then ws[2].zaehle(ws[2],"fluege") end soll=5 ws[2].dateiOffen=true ws[2].tDatei=0 end
+   for i=1,2 do ethos(i) K.schreibe(ws[i]) end
+   snap={} for k,v in pairs(H.dateien) do snap[k]=v end end end end,"",1)
+ K.wecke(w) debug.sethook() if not war then break end
+ H.dateien=snap local t=F.hole("daten/a.txt") or ""
+ anz=anz+1 n=n+7
+ if t:match("d_fluege=(%d+)")~=tostring(soll) then weg=weg+1 end
+end end
+assert(anz > 400 and weg == 0, fallx .. ": " .. weg .. " von " .. anz .. " Flügen weg") end
+return io.write("gut\n") end
+local fall=f[arg[3]]
+local halte,schlecht=0,{}
+for runde=0,5 do local n=1+runde
+ while true do
+  anfang() fall[1]()
+  for _=1,runde do weck(ws[1],1) end
+  local vorher,z,war,wo=#melds,0,false,""
+  zeit(0.05)
+  debug.sethook(function() if not war then local i=gi(2,"Sl") if i.source:find(ordner,1,true) then z=z+1 if z==n then war=true wo=i.short_src:match("[%w]+%.lua")..":"..i.currentline debug.sethook() fall[2]() end end end end,"",1)
+  local L, ok, e = ws[1].L, pcall(K.wecke, ws[1]) debug.sethook()
+  if not ok and ws[1].L == L then error(e, 0) end   -- wie in main.lua: kam mitten im wakeup ein anderes Modell, ist der Abbruch richtig
+  if not war then break end
+  halte=halte+1
+  local alarm=#melds>vorher and arg[3]~="defekt"
+  lauf(15)
+  local function ist(m) local d=H.dateien["daten/"..m..".txt"] or "" return (d:match("d_fluege=(%d+)") or "-").."/"..(d:match("kapaz=(%d+)") or "-").."/"..ns(H.dateien["daten/"..m.."-fluege.txt"]) end
+  if alarm or ist("a")~=fall[3].."/"..fall[4].."/"..fall[5] or ist("b")~="5/500/1:10 2:20 3:30 4:40 5:50" then schlecht[#schlecht+1]=wo.." -> "..ist("a")..(alarm and " Fehlalarm" or "") end
+  n=n+13
+ end
+end
+assert(halte>300,"nur "..halte.." Haltestellen")
+-- Zwischen Prüfen und Setzen eines Zählers liegt ein einziger Befehl: Hält Ethos genau dort an, zählt der Flug des anderen Widgets nicht
+assert(#schlecht<=1 and (#schlecht==0 or schlecht[1]:find("^kern.lua:5%d%d ")),#schlecht.." von "..halte.." falsch, erste: "..tostring(schlecht[1]))
+io.write("gut\n")

@@ -108,7 +108,7 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
     diagnose: (id) => mit(id, async (f) => {
       const o = voll(f, 'luabuild'), e = f.radio ? await fs.readFile(path.join(f.radio, 'radio.bin')).catch(() => null) : null, texts = [], GROSS = 20000
       // «daten/<Modell>.txt» sind die Einstellungen, «daten/<Modell>-fluege.txt» die Flüge
-      const da = await fs.readdir(path.join(o, 'daten')).catch(() => []), daten = da.filter((n) => (n.endsWith('.txt') || (n.endsWith('.txt.neu') && !da.includes(n.slice(0, -4)))) && !/-fluege\.txt(\.neu)?$/.test(n) && !n.startsWith('.')).sort()   // «.neu» liest das Lua, wenn die fertige Datei fehlt
+      const da = await fs.readdir(path.join(o, 'daten')).catch(() => []), daten = da.filter((n) => (n.endsWith('.txt') || (/\.txt\.(neu|sof)$/.test(n) && !da.includes(n.slice(0, -4)))) && !/-fluege\.txt(\.(neu|sof))?$/.test(n) && !n.startsWith('.')).sort()   // «.neu» liest das Lua, wenn die fertige Datei fehlt
       for (const n of ['fehler.txt', ...daten.slice(0, 100).map((x) => `daten/${x}`)]) {
         const x = path.join(o, n), s = await fs.lstat(x).catch(() => null); if (!s?.isFile()) continue
         try {

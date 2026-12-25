@@ -167,9 +167,9 @@ test('Fremde Dateien auf «.neu» stören nicht; ein eigener halber Stand gilt n
   assert.equal(K.readProject(JSON.parse(JSON.stringify({ ...p, synced: `abc.${K.projectMark(p)}` }))).project.synced, `abc.${K.projectMark(p)}`)
 })
 test('Fehlerbericht: Einstellungen nur als «.neu» zählen mit, eine unlesbare Datei hält die übrigen nicht auf', async (t) => {
-  const d0 = 'scripts/luabuild/daten/', x = laufwerke(t, X18({ [d0 + 'a.txt']: 'A', [d0 + 'a.txt.neu']: 'halb', [d0 + 'b.txt.neu']: 'B', [d0 + 'c-fluege.txt.neu']: 'Flug', [d0 + 'zu.txt']: 'Z' })), [f] = await x.port.find(), offen = fsp.open
+  const d0 = 'scripts/luabuild/daten/', x = laufwerke(t, X18({ [d0 + 'a.txt']: 'A', [d0 + 'a.txt.neu']: 'halb', [d0 + 'b.txt.neu']: 'B', [d0 + 'c-fluege.txt.neu']: 'Flug', [d0 + 'd.txt.sof']: 'D', [d0 + 'c-fluege.txt.sof']: 'Flug', [d0 + 'zu.txt']: 'Z' })), [f] = await x.port.find(), offen = fsp.open
   t.after(() => { fsp.open = offen }); fsp.open = (p, ...r) => String(p).endsWith('zu.txt') ? Promise.reject(Object.assign(new Error('zu'), { code: 'EACCES' })) : offen(p, ...r)
-  assert.deepEqual((await x.port.diagnose(f.id)).texts, [{ name: 'a.txt', text: 'A' }, { name: 'b.txt.neu', text: 'B' }, { name: 'zu.txt', text: '? EACCES' }])
+  assert.deepEqual((await x.port.diagnose(f.id)).texts, [{ name: 'a.txt', text: 'A' }, { name: 'b.txt.neu', text: 'B' }, { name: 'd.txt.sof', text: 'D' }, { name: 'zu.txt', text: '? EACCES' }])
 })
 test('Fehlerbericht: Das Lua behält Fehler vom letzten Einschalten, viele fehlende Bilder verdrängen nichts', { skip: !LUA54 && 'Lua 5.4 fehlt' }, (t) => {
   const o = mkdtempSync(join(tmpdir(), 'lb-melde-')); t.after(() => rmSync(o, { recursive: true, force: true }))

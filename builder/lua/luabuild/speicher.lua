@@ -88,6 +88,12 @@ function M.pfad()
   end
   return "daten/" .. p:gsub("%.bin$", ""):gsub("[^%w%-]", "_") .. ".txt"
 end
+local function da(p)
+  local ok, f = pcall(io.open, p, "r")
+  if not (ok and f) then return false end
+  pcall(f.close, f)
+  return true
+end
 -- Zweiter Wert true: die Datei ist da, lässt sich aber nicht lesen. Dann darf sie niemand überschreiben (Härtetest 25.12.2026).
 local function liesDatei(pfad, laenge)               -- laenge: so viele Zeichen werden erwartet, sonst höchstens 128 KB (6 Widgets mit allen Sensoren: rund 9 KB, 50 Flüge mit 50 Spalten: 61 KB)
   local ok, f = pcall(io.open, pfad, "r")
@@ -112,13 +118,19 @@ end
 -- Lua bis 0.2.0 schrieb weder die Kopfzeile noch den Schluss: so eine «.neu» gilt wie damals.
 local KOPF, SCHLUSS = "# 2\n", "ende=1\n"
 local function ganzDa(t) return t ~= nil and (t:sub(-#SCHLUSS) == SCHLUSS or t:sub(1, #KOPF) ~= KOPF and t:sub(-1) == "\n" and (t:find("^q_swWurf=") or t:find("\nq_swWurf=") or t:find("^n=") or t:find("\nn=")) ~= nil) end
--- Inhalt einer Datei, sonst der ihrer vollständigen «.neu». Zweiter Wert true: gerade nicht lesbar; "leer": da, aber ohne Inhalt.
+-- Zwischendateien: «.neu» schreibt der wakeup, «.sof» der Rückruf write, während ein wakeup mitten im Schreiben steht
+M.ZWISCHEN = { ".sof", ".neu" }
+-- Inhalt einer Datei, sonst der ihrer vollständigen Zwischendatei. Zweiter Wert true: gerade nicht lesbar; "leer": da, aber ohne Inhalt.
 -- Ob sie wirklich leer ist oder nur nichts herkam, zeigt erst ein zweiter Versuch.
 function M.hole(ziel)
   local t, fehler = liesDatei(ziel)
   if t or fehler == true then return t, fehler end
-  t = liesDatei(ziel .. ".neu")
-  if ganzDa(t) then return t end
+  for _, e in ipairs(M.ZWISCHEN) do
+    if da(ziel .. e) then                            -- sonst durchsucht liesDatei jedes Mal den ganzen Ordner
+      t = liesDatei(ziel .. e)
+      if ganzDa(t) then return t end
+    end
+  end
   return nil, fehler
 end
 
@@ -252,29 +264,39 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   for k, x in pairs(dauer or w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
   return KOPF .. table.concat(z, "\n") .. "\n" .. SCHLUSS
 end
-local function da(p)
-  local ok, f = pcall(io.open, p, "r")
-  if not (ok and f) then return false end
-  pcall(f.close, f)
-  return true
-end
--- Sicher schreiben: erst <Datei>.neu, zurücklesen, dann das Original ersetzen (os.rename überschreibt am X18RS nicht)
-function M.datei(text, ziel)
+-- Sicher schreiben: erst die Zwischendatei, zurücklesen, dann das Original ersetzen (os.rename überschreibt am X18RS nicht).
+-- noch() == false: Ethos hielt hier an, und inzwischen hat jemand Neueres geschrieben. Das bleibt dann stehen, Rückgabe nil.
+function M.datei(text, ziel, noch, sofort)
+  noch = noch or function() return true end
+  if type(text) == "function" then text = text() end   -- fluege.lua gibt eine Funktion, siehe SP() in kern.lua
   if os and os.mkdir then pcall(os.mkdir, "daten") end
-  local neu = ziel .. ".neu"
-  if not da(ziel) and da(neu) then
-    if ganzDa(liesDatei(neu)) then
-      pcall(os.rename, neu, ziel)
-      if not da(ziel) then return false end
-    else pcall(os.remove, neu) end                   -- abgebrochen: gilt nicht
-  end
+  local neu = ziel .. (sofort and ".sof" or ".neu")
+  if not da(ziel) then for _, e in ipairs(M.ZWISCHEN) do
+    local z = ziel .. e
+    if da(z) and not da(ziel) then
+      if ganzDa(liesDatei(z)) then
+        pcall(os.rename, z, ziel)
+        if not da(ziel) then return false end
+      else pcall(os.remove, z) end                   -- abgebrochen: gilt nicht
+    end
+  end end
   local ok, f = pcall(io.open, neu, "w")
   if not ok or not f then return false end
   local okw, r = pcall(f.write, f, text)
   pcall(f.close, f)
-  if not (okw and r) or liesDatei(neu, #text) ~= text then pcall(os.remove, neu) return false end
-  if da(ziel) then pcall(os.remove, ziel) end
-  pcall(os.rename, neu, ziel)
+  if not (okw and r) or liesDatei(neu, #text) ~= text then
+    pcall(os.remove, neu)
+    if noch() then return false end
+    return nil
+  end
+  local alt = da(ziel)
+  if not noch() then pcall(os.remove, neu) return nil end
+  if alt then pcall(os.remove, ziel) end
+  if noch() or not da(ziel) then pcall(os.rename, neu, ziel) end   -- fehlt das Original jetzt, ist der ältere Stand besser als keiner
+  if not noch() then
+    if da(ziel) then pcall(os.remove, neu) end
+    return nil
+  end
   return da(ziel) and not da(neu)
 end
 
