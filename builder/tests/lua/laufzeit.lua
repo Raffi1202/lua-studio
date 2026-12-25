@@ -36,7 +36,7 @@ gleich(lauf(100, 5), "", "ruhig") gleich(w.meldung, nil, "keine Meldung")
 gleich(lauf(450, 5), "ton1200 audio/de/verbraucht.wav 450.0", "Warnung 1 einmal") gleich(w.meldung.c, 7, "eigene Farbe")
 gleich(lauf(650, 5), "ton1200 audio/de/verbraucht.wav 650.0", "Warnung 2 einmal") gleich(w.meldung.c, 1, "Farbe Warnung") gleich(w.meldung.t, "Verbraucht  650 mAh", "Text")
 gleich(select(2, lauf(800, 13):gsub("ton2200", "")), 2, "Alarm wiederholt nach 10 s") gleich(w.meldung.c, 2, "Farbe Alarm")
-w.cfg.mah.an = false lauf(800, 12) w.cfg.mah.an = true lauf(20, 2.6) gleich(w.D.usedMah.x, 20, "neuer Akku") lauf(20, 4) gleich(w.meldung, nil, "Alarm weg")
+w.cfg.mah.an = false lauf(800, 20) w.cfg.mah.an = true lauf(20, 2.6) gleich(w.D.usedMah.x, 20, "neuer Akku") lauf(20, 4) gleich(w.meldung, nil, "Alarm weg")
 gleich(lauf(450, 0.6), "", "kurze Spitze schweigt")
 
 -- Nach der Landung: Flugzeit bleibt stehen, meldet sich ohne Telemetrie aber nicht mehr. Ohne Modell zählt kein Flug.

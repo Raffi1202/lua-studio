@@ -222,7 +222,7 @@ export const VALUE_HELP: Readonly<Record<string, readonly [de: string, en: strin
   current: ['Strom des Antriebs, vom Regler oder Stromsensor.', 'Motor current, from the ESC or a current sensor.'],
   power: ['Spannung mal Strom.', 'Voltage times current.'],
   energy: ['Verbrauchte Energie seit dem Akkuwechsel oder «Auf 0».', 'Energy used since the battery change or “To 0”.'],
-  usedMah: ['Verbrauchte Kapazität, vom Regler oder Stromsensor.', 'Used capacity, from the ESC or current sensor.'],
+  usedMah: ['Verbrauchte Kapazität, vom Regler oder Stromsensor. Mit demselben Akku läuft der Wert weiter, auch wenn die Funke aus war. Einen neuen Akku erkennt das Lua an der höheren Spannung und beginnt bei 0. War der alte noch fast voll oder ist es ein LiFe- oder NiMH-Akku, entscheidet, wie lange der Regler weg war.', 'Used capacity, from the ESC or current sensor. With the same battery the value goes on, even if the radio was off. The Lua detects a new battery by its higher voltage and starts at 0. If the old one was still almost full, or with a LiFe or NiMH battery, it depends on how long the ESC was gone.'],
   usedPct: ['Verbrauch im Verhältnis zur Kapazität. Braucht die Kapazität in der Ausrüstung.', 'Used mAh relative to the capacity. Needs the capacity in the equipment.'],
   rpm: ['Drehzahl des Motors, beim Heli jene des Rotors. Der Teiler steht im Widget-Menü.', 'Motor RPM, with a heli the rotor RPM. The divider is in the widget menu.'],
   headSpeed: ['Drehzahl des Rotors bei einem Heli mit Verbrenner. «Drehzahl» gehört dort dem Motor.', 'Rotor RPM of a heli with a gas engine. “RPM” belongs to the engine there.'],

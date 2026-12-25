@@ -455,8 +455,8 @@ local function aufzeichnung(w)
 end
 -- Ist es noch derselbe Akku? Beginnt der Zähler des Reglers von vorn, entscheidet zuerst die Spannung: ein frischer Akku steht deutlich höher
 -- als der alte. Sagt sie nichts Klares (LiFe, NiMH, unter Last, alter Akku noch fast voll), entscheidet die Pause: ein Regler ist in wenigen
--- Sekunden zurück, ein Akkuwechsel dauert länger.
-local PAUSE_AKKU_S, STUMM_S = 10, 5              -- s; so lange lässt Ethos bei einem stummen Sensor den letzten Wert stehen
+-- Sekunden zurück, ein Akkuwechsel dauert mindestens 20 s.
+local PAUSE_AKKU_S, STUMM_S = 15, 5              -- s; so lange lässt Ethos bei einem stummen Sensor den letzten Wert stehen
 local FLACH = { [3] = true, [5] = true }         -- LiFe, NiMH
 local function akkuBlick(w, now, sensor, aus, mittel, strom, rpm)
   if sensor then
@@ -482,7 +482,7 @@ local function neueSpannung(w)
   if not (alt and alt[2] and w.uJetzt) then return false, false end
   local p = zelleProzent(w.uJetzt, w.A.typ)
   if not w.uRuhe then return false, false end      -- unter Last steht auch ein frischer Akku tiefer
-  return p >= 80 and p >= alt[2] + 15 and w.uJetzt >= alt[1] + 0.05, alt[2] <= 80 and p < alt[2] + 12
+  return p >= 80 and p >= alt[2] + 15 and w.uJetzt >= alt[1] + 0.05, alt[2] <= 80 and p < alt[2] + 12 or alt[2] <= 92 and p < 95 and p <= alt[2] + 5
 end
 local function gleicherAkkuNoch(w)                 -- läuft der Motor schon wieder, war es eine Lücke im Flug: niemand steckt um und gibt sofort Gas
   local weg = w.tMahDa and w.mahWeg or 0
@@ -577,29 +577,27 @@ function M.lesen(w, now, dt)
   -- Verbrauch ab dem Nullpunkt; beginnt der Sensor selbst von vorn (2 s am Stück geglaubt), ist es ein neuer Akku
   if strom3 and strom3 >= 3 then w.tLast = now end
   local sensor = roh                               -- Stand des Sensors selbst
-  if roh and w.mahHoch == nil and w.stand then     -- nach einem Neustart der Funke: Zuschlag aus der Modelldatei, ausser der Sensor steht tiefer als damals (neuer Akku)
+  if roh and w.mahHoch == nil and w.stand and not w.mahPlus then
+    -- Die Funke war aus. Steht der Regler höher als damals, lief er weiter. Sonst beginnt er von vorn: dann entscheidet die Spannung,
+    -- ob es derselbe Akku ist. Der Verbrauch läuft bei demselben Akku weiter, wie ein Timer, der das Ausschalten übersteht.
     local s = w.stand(w)
-    d.mahP, d.mahR = s.mahP, s.mahR
-    if (d.mahP or 0) > 0 then
-      local r, u = d.mahR or 0, sekunden()
-      -- fast 0 sagt nichts über den Akku: dann gilt der Zuschlag nur, wenn der Flug noch läuft
-      if r <= 5 and not (u and (s.flU and (u - s.flU) % 1000000 <= LUFT_S or s.sgU and (u - s.sgU) % 1000000 <= LUFT_S)) then r = nil end
-      if r and roh >= r - 5 then
-        w.mahPlus = d.mahP
-        if s.ankP and s.ankM and A.kapaz > 0 then w.uA = { 0, max(0, s.ankP / 10 - (d.mahP + r - s.ankM) / A.kapaz * 100), now } end   -- Akkustand von damals, zum Vergleich mit der Spannung
-      else d.mahP, d.mahR, w.dateiOffen = nil, nil, true if (d.mahNull or 0) > 0 then d.mahNull = 0 end end
+    d.mahP, d.mahR, d.mahV = s.mahP, s.mahR, s.mahV
+    local r, u = d.mahR, sekunden()
+    if r and roh >= r - 5 and r > 5 then w.mahPlus = d.mahP and d.mahP > 0 and d.mahP or nil
+    elseif r and (d.mahP or 0) + r > 5 then
+      w.mahPlus, w.frisch = (d.mahP or 0) + r, r <= 5 and u and (s.flU and (u - s.flU) % 1000000 <= LUFT_S or s.sgU and (u - s.sgU) % 1000000 <= LUFT_S) and "flug" or "aus"
+      w.uA, w.uB = d.mahV and { 0, d.mahV, now } or nil, nil
     end
   end
   local zurueck = w.mahRueck                       -- der Sensor meldete nur kurz 0 und steht in einem Sprung wieder wie zuvor: kein Neustart des Reglers
   if zurueck and now - zurueck.t > 120 then w.mahRueck = nil
   elseif zurueck and roh and roh >= zurueck.roh - 1 and roh - (w.mahSens or 0) > max(20, zurueck.roh / 2) then
     w.mahPlus, w.mahHoch, w.mahRueck, w.dateiOffen = zurueck.plus, roh + (zurueck.plus or 0), nil, true
-    d.mahP, d.mahR = zurueck.plus and floor(zurueck.plus + 0.5), zurueck.plus and floor(roh)
+    d.mahP, d.mahR = floor((zurueck.plus or 0) + 0.5), floor(roh)
   end
   akkuBlick(w, now, sensor, aus.mah, mittel, strom3, rpm3)
   if roh and w.mahPlus then
     roh = roh + w.mahPlus
-    if d.mahR == nil or sensor > d.mahR and (now - (w.tMahR or -99) >= 20 or d.mahR <= 5 and sensor > 6) then d.mahP, d.mahR, w.tMahR, w.dateiOffen = floor(w.mahPlus + 0.5), floor(sensor), now, true end
   end
   if sensor then w.mahSens = sensor end
   if roh and w.mahHoch and roh > w.mahHoch + SPRUNG_MAH then   -- Sprung nach oben: erst nach 2 s am Stück geglaubt
@@ -614,16 +612,31 @@ function M.lesen(w, now, dt)
     local hoch = w.mahHoch or ((d.mahNull or 0) > 0 and d.mahNull or nil)
     local tief = hoch and roh < hoch - 5
     -- Nach einem Neustart im Flug steht der Zähler noch auf 0: ein neuer Akku zeigt sich nur an der Pause oder der Spannung
-    local null = not tief and w.mahPlus and sensor <= 5 and (w.tMahDa or neueSpannung(w))
+    local null = not tief and w.mahPlus and (w.frisch or sensor <= 5 and (w.tMahDa or neueSpannung(w)))
     if tief or null then
       if w.tFall == nil then w.tFall, w.rohFall = now, sensor end
-      if now - w.tFall < 2 then if tief then roh = w.mahHoch or roh end
+      if w.frisch then                             -- gleich nach dem Einschalten: bis zum Entscheid steht ein Strich da
+        roh = nil
+        if now - w.tFall >= (w.uJetzt == nil and d.mahV and not FLACH[A.typ] and 8 or 2) then
+          local neu, alt = neueSpannung(w)
+          if not neu and (alt or w.frisch == "flug") then
+            w.mahHoch = sensor + w.mahPlus
+            if w.frisch == "aus" and w.uRuhe then d.flU, d.sgU = nil, nil steht(w) neuerFlug(w) end   -- ausgesteckt, also gelandet
+          else
+            w.mahHoch, w.mahPlus, w.tLast = sensor, nil, nil
+            d.mahP, d.mahR, d.mahV, w.dateiOffen = nil, nil, nil, true
+            if (d.mahNull or 0) > 0 then d.mahNull = 0 end
+            if neu then d.flU, d.sgU = nil, nil steht(w) M.neu(w) if rec ~= nil and w.sg then w.SEGL.beginnt(w) end end
+          end
+          roh, w.frisch, w.tFall, w.uA, w.uB = w.mahHoch, nil, nil, nil, nil
+        end
+      elseif now - w.tFall < 2 then if tief then roh = w.mahHoch or roh end
       elseif w.mahHoch and gleicherAkkuNoch(w) then
         if tief then
           local vor = hoch - (w.mahPlus or 0)
           w.mahRueck = { roh = vor, plus = w.mahPlus, t = now }
           w.mahPlus = w.rohFall <= vor / 2 and hoch or hoch - w.rohFall   -- nur ein Stück gefallen: von dort weiter
-          d.mahP, d.mahR = floor(w.mahPlus + 0.5), floor(sensor) w.dateiOffen = true if w.fl then w.fl.merk = true end
+          d.mahP, d.mahR, w.tMahR, w.dateiOffen = floor(w.mahPlus + 0.5), floor(sensor), now, true if w.fl then w.fl.merk = true end
           roh = sensor + w.mahPlus
           w.mahHoch = roh
         end
@@ -633,13 +646,24 @@ function M.lesen(w, now, dt)
         roh = sensor
         w.mahHoch, w.tFall, w.mahPlus, w.tLast, w.mahRueck, w.tMahDa, w.uA, w.uB = roh, nil, nil, nil, nil, nil, nil, nil
         if (d.mahNull or 0) > 0 then d.mahNull, w.dateiOffen = 0, true end
-        if d.mahP then d.mahP, d.mahR, w.dateiOffen = nil, nil, true end
+        if d.mahR then d.mahP, d.mahR, d.mahV, w.dateiOffen = nil, nil, nil, true end
         steht(w)
         if w.gp then w.GPS.akku(w, true) end
         M.neu(w)
         if rec ~= nil and w.sg then w.SEGL.beginnt(w) end
       end
     else w.mahHoch, w.tFall = roh, nil end
+  end
+  -- Stand für das nächste Einschalten. Geschrieben wird er, wenn die Datei ohnehin gesichert wird, und 6 s nach dem Abstellen des Motors.
+  if roh and not w.tFall and (w.mahPlus or sensor > 5) then
+    local ruht = now - (w.tLauf or now) >= 6
+    if now - (w.tMahR or -99) >= 2 or ruht and not w.ruhte then
+      local alt = d.mahR
+      d.mahP, d.mahR, w.tMahR = floor((w.mahPlus or 0) + 0.5), floor(sensor), now
+      if ruht and w.uJetzt then d.mahV = floor(zelleProzent(w.uJetzt, A.typ) + 0.5) elseif not ruht and w.prozJetzt and A.kapaz > 0 then d.mahV = floor(w.prozJetzt + 0.5) end
+      if ruht and not w.ruhte or w.mahPlus and (alt or 0) <= 5 and sensor > 6 then w.dateiOffen = true end
+    end
+    w.ruhte = ruht
   end
   local mah = roh and max(0, roh - (d.mahNull or 0)) or nil
   local kap = (mah and A.kapaz > 0) and mah / A.kapaz * 100 or nil

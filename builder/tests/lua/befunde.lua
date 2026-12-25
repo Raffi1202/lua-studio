@@ -101,7 +101,7 @@ elseif fall == "vorlauf" then                      -- Motorlauf am Boden: Min/Ma
     local e = x("energy") steht(60) H.lauf({ w }, 1) nah(x("energy") - e, 3.39, 0.2, "Wh in der Pause") strom.x = 0 flug(40, -100) boden(15) end
 elseif fall == "schnell" then
   local strom, mah = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0), H.q("Verbrauch", 0x0B60, 2, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { vfr, alt, vs, strom, mah } w = H.start({ mah = mah }) boden(20) strom.x = 20 mah.x = 900 flug(50, 100) flug(20, -100) strom.x = 0 boden(15)
-  nah(x("altitudeMax"), 100, 1, "Flug") H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 15) H.tele.an, H.tele.x = true, 1 mah.x = 0 boden(10) gleich(x("altitudeMax"), nil, "neuer Akku")
+  nah(x("altitudeMax"), 100, 1, "Flug") H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 20) H.tele.an, H.tele.x = true, 1 mah.x = 0 boden(10) gleich(x("altitudeMax"), nil, "neuer Akku")
 elseif fall == "anker" then                        -- halb voller Akku, Neustart im Flug: Akku %, Flugzeit und Wh gehen weiter; Lücke und Ausreisser stören nicht
   local strom, v, mah = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0), H.q("Pack", 0x0210, 2, UNIT_VOLT, 11.4), H.q("Verbrauch", 0x0B60, 2, UNIT_MILLIAMPERE_HOUR, 0)
   local cfg = { mah = mah, strom = strom, uGes = v, zellenzahl = 3, kapaz = 1000 } H.liste = { vfr, strom, v, mah } w = H.start(cfg) H.lauf({ w }, 12)
