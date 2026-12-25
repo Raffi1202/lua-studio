@@ -24,7 +24,7 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
   fixed: [
     c('Akku % ohne eigenen Sensor blieb manchmal auf einem viel zu tiefen Wert stehen, zum Beispiel 18 % bei vollem Akku.', 'Battery % without its own sensor sometimes got stuck at a value far too low, for example 18 % with a full battery.'),
     c('Mit Stromsensor, aber ohne mAh, blieb Akku % im Flug auf dem Anfangswert stehen.', 'With a current sensor but no mAh, battery % stayed at its starting value in flight.'),
-    c('Bleibt der mAh-Sensor stehen, obwohl Strom fliesst, zählt Akku % aus dem Strom weiter.', 'If the mAh sensor stops although current flows, battery % keeps counting from the current.'),
+    c('Bleibt der mAh-Sensor im Flug stehen, zählt Akku % mit dem Stromsensor weiter, falls einer zugewiesen ist.', 'If the mAh sensor stops in flight, battery % keeps counting with the current sensor, if one is assigned.'),
     c('Bremst Ethos das Lua beim Speichern aus, geht kein Flug aus der Liste verloren.', 'If Ethos pauses the Lua while saving, no flight is lost from the list.'),
   ],
 }, {

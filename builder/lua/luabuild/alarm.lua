@@ -3,7 +3,7 @@
 local M = {}
 local AN_S, AUS_S, LUECKE_S = 1.0, 3.0, 3.0
 local ABSTAND_S = 3.0     -- s zwischen zwei Ansagen
-local RUHE_S = 10         -- s: so lange Lücke, dann beginnt die Verzögerung von vorn
+local RUHE_S = 60         -- s: so lange Lücke, dann beginnt die Verzögerung von vorn
 local GUT_S = 1           -- s: so lange muss ein Wert wieder gut sein, damit eine längere Verzögerung von vorn beginnt
 local AUSFALL_S = 2       -- s: kürzere Aussetzer melden sich nicht
 local WIEDER_S = 10       -- s: ein Alarm meldet sich so oft wieder; Warnungen einmal
@@ -68,8 +68,8 @@ function M.fuehre(m, r, x, now)
     if i <= ziel then S[i], G[i] = S[i] or now, nil
     elseif S[i] then
       G[i] = G[i] or now
-      if warte > AN_S then S[i] = S[i] + 2 * dt end
-      if now - G[i] >= (warte > AN_S and GUT_S or 0) or S[i] >= now then S[i], G[i] = nil, nil if m.war and i <= m.war then m.war = i > 1 and i - 1 or nil end end
+      if warte > AN_S then S[i] = min(now, S[i] + 2 * dt) end
+      if now - G[i] >= (warte > AN_S and GUT_S or 0) or S[i] >= now and not (m.war and i <= m.war) then S[i], G[i] = nil, nil if m.war and i <= m.war then m.war = i > 1 and i - 1 or nil end end
     end
   end
   if ziel > m.s then

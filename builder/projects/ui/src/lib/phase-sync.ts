@@ -26,8 +26,10 @@ export class PhaseSync {
     })
   }
   /** Nochmals lesen, etwa auf Knopfdruck; false: keine Funke bereit */
-  async read(id = this.state.openId()): Promise<boolean> {
-    const radio = this.radio.radio()?.id, all = await this.radio.models(), p = this.state.project(); if (!all) { if (id) this.done.delete(id); return false }
+  async read(id = this.state.openId(), again = true): Promise<boolean> {
+    const radio = this.radio.radio()?.id, all = await this.radio.models(), p = this.state.project()
+    // Lesefehler, etwa gleich nach dem Anstecken: nach 3 s einmal von selbst nochmals
+    if (!all) { if (id) this.done.delete(id); if (id && again && radio) setTimeout(() => { if (this.radio.radio()?.id === radio && this.wanted() === id && !this.done.has(id)) { this.done.add(id); void this.read(id, false) } }, 3000); return false }
     // Inzwischen ein anderes Projekt oder eine andere Funke: später nochmals lesen
     if (!p || p.id !== id || radio !== this.radio.radio()?.id) { if (id) this.done.delete(id); return true }
     const m = matchPhases(p, layoutId(p), all); this.found.set({ ...m, project: p.id, all })
