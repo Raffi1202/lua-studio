@@ -52,9 +52,11 @@ function cellLimit(project: Fitted, id: string, type: number): readonly [number,
   return glider && isSailplane(project!.equipment ?? {}) ? RX_LIMIT[type - 1] : DRIVE_LIMIT[type] ?? (glider ? [3.5, 3.3] : null)
 }
 /** Warnung und Alarm der Zellenspannung je Akkuart (LiPo, LiHV, LiFe, Li-Ion, NiMH), falls das Widget-Menü eine andere wählt */
-export function cellLimits(project: Pick<Project, 'equipment' | 'models'>): readonly (readonly [number, number])[] | null {
-  const value = BY_ID.get('cellVoltage')!, own = project.models.find((m) => value.models.includes(m)) ?? project.models[0], b = limitsOf(value, [own])
-  return b?.warn == null || b.alarm == null ? null : CELL.map((_, i) => cellLimit(project, 'cellVoltage', i + 1) ?? [b.warn as number, b.alarm as number])
+export function cellLimits(project: Pick<Project, 'equipment' | 'models'>, id: 'cellVoltage' | 'cell2Voltage' = 'cellVoltage'): readonly (readonly [number, number])[] | null {
+  const value = BY_ID.get(id)!, own = project.models.find((m) => value.models.includes(m)) ?? project.models[0], first = limitsOf(value, [own])
+  // Der zweite Antriebsakku warnt wie der erste
+  const b = id === 'cell2Voltage' && first?.warn == null ? limitsOf(BY_ID.get('cellVoltage')!, [own]) : first
+  return b?.warn == null || b.alarm == null ? null : CELL.map((_, i) => cellLimit(project, id, i + 1) ?? [b.warn as number, b.alarm as number])
 }
 /** Wert mit Grenzen, Bereich und Beispiel nach der Ausrüstung: Akkuart, Zellenzahl, Kapazität, Tank. Ohne Angabe bleibt er, wie er ist. */
 export function withEquipment(value: ValueDef, project: Fitted): ValueDef {
@@ -86,6 +88,12 @@ export function withEquipment(value: ValueDef, project: Fitted): ValueDef {
 
 /** ECU-Akku je Zelle, wie in Jet: Warnung, Alarm, leer, voll (LiPo, LiFe, Li-Ion, NiMH) */
 const ECU_CELL: readonly (readonly [number, number, number, number])[] = [[3.7, 3.5, 3.3, 4.2], [3.1, 3, 2.8, 3.6], [3.4, 3.2, 2.8, 4.2], [1.15, 1.1, 1, 1.4]]
+/** ECU-Akku fürs Widget-Menü: die Tabelle je Zelle und die Angabe im Projekt */
+export function ecuPack(project: Pick<Project, 'equipment' | 'models'>): { readonly type: number; readonly cells: number; readonly table: typeof ECU_CELL } | null {
+  if (!project.models.includes('jet')) return null
+  const ask = (id: string) => Number(equipmentValue(EQUIPMENT.jet.find((q) => q.id === id)!, project.equipment[id]))
+  return { type: ask('ecuBatteryType'), cells: ask('ecuCells'), table: ECU_CELL }
+}
 /** Der ECU-Akku der Turbine: Grenzen, Bereich und Beispiel nach Akkuart und Zellenzahl. Andere Werte bleiben, wie sie sind. */
 function withEcu(value: ValueDef, project: Fitted): ValueDef {
   if (value.id !== 'ecuBattery' || !project?.models?.includes('jet')) return value

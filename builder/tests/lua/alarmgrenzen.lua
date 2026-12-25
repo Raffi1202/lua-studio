@@ -43,7 +43,7 @@ end)
 fall("Wert des Builders eingestellt: keine Änderung mehr gespeichert; Knopf setzt alle zurück", A, function()
   local w = start() local g, a = at(w) zeile(w, WARN).setze(125) zeile(w, WARN).setze(math.floor(g * 10 + 0.5)) H.gleich((at(w)), g, "genau der Builder")
   H.lauf({ w }, 5) assert(not H.dateien["daten/a.txt"]:find("gr_", 1, true), "Datei leer")
-  zeile(w, WARN).setze(125) zeile(w, ALARM).setze(120) H.lauf({ w }, 5) zeile(w, "Alle Grenzen").knopf.press() H.gleich((at(w)), 12.5, "erst nach der Rückfrage")
+  zeile(w, WARN).setze(125) zeile(w, ALARM).setze(120) H.lauf({ w }, 5) zeile(w, "Alle Alarme").knopf.press() H.gleich((at(w)), 12.5, "erst nach der Rückfrage")
   H.dialog.buttons[1].action() H.gleich((at(w)), g, "Warnung") H.gleich(select(2, at(w)), a, "Alarm") H.lauf({ w }, 5) w = neustart() H.gleich((at(w)), g, "bleibt so")
 end)
 fall("zweites Widget desselben Modells", A, function()
@@ -122,6 +122,56 @@ fall("Schalterzeilen: Stellung statt Schalter, alte Auswahl wird zur unteren Ste
   H.gleich(zeile(w, "Motor aus bei").art, "addSwitchField", "Feld für Stellungen") H.gleich(zeile(w, "Gaskanal").art, "addSourceField", "Gas: Quelle")
   datei("9,12,0") w = neustart() H.gleich(w.cfg.swMotor, nil, "Schalter gibt es nicht") system.getSource, CATEGORY_SWITCH, CATEGORY_ALWAYS_ON = quelle, nil, nil
 end)
+-- Melden: Ein/Aus, Ton, Ansage, Vibration, Verzögerung. Oben wählen, darunter einstellen
+local function waehle(w, name) local z = zeile(w, "Einstellen") for _, x in ipairs(z.wahl) do if x[1] == name then z.setze(x[2]) return H.zeilen end end error("Auswahl fehlt: " .. name) end
+local function feld(zeilen, name) for _, z in ipairs(zeilen) do if z.n == name then return z end end error("Zeile fehlt: " .. name) end
+local WARTE = "Verzögerung (ganzer Wert)"
+fall("Melden: Zeilen zeigen den gewählten Schritt, jede ändert nur ihn", G, function()
+  local w = start() w.de = true
+  local s1, s2, al = w.L.rules.usedMah.warns[1], w.L.rules.usedMah.warns[2], w.L.rules.usedMah.alarm
+  local z = waehle(w, "Verbraucht Warnung 2 >")
+  H.gleich(feld(z, "Eingeschaltet").hole(), true, "ein") H.gleich(feld(z, "Ton").hole(), true, "Ton") H.gleich(feld(z, "Ansage").hole(), false, "Ansage")
+  feld(z, "Ton").setze(false) feld(z, "Ansage").setze(true) feld(z, "Vibration").setze(true)
+  assert(not s2.sound and s2.speech and s2.vib and not s2.aus, "Warnung 2") assert(s1.sound and not s1.speech and al.sound and not al.vib, "andere unverändert")
+  H.gleich(feld(z, "Ton").hole(), false, "Zeile Ton") feld(z, "Einstellen").setze(1) H.gleich(feld(z, "Ton").hole(), w.L.rules[w.L.alarms[1]].warns[1].sound or false, "erste Zeile")
+  z = waehle(w, "Verbraucht Alarm >") feld(z, "Eingeschaltet").setze(false) assert(al.aus and al.sound, "Alarm aus, Ton gemerkt") feld(z, "Eingeschaltet").setze(true) assert(not al.aus, "wieder ein")
+  feld(z, WARTE).setze(20) H.gleich(w.L.rules.usedMah.wait, 20, "Verzögerung") H.gleich(w.L.rules.rpm.wait, nil, "anderer Wert")
+  H.lauf({ w }, 5) local d = H.dateien["daten/a.txt"] assert(d:find("usedMah:2m=1>6>600", 1, true) and d:find("usedMah:wz=1>20", 1, true) and not d:find("usedMah:am", 1, true), d:match("gr_[^\n]*"))
+  w = neustart() s2 = w.L.rules.usedMah.warns[2] assert(not s2.sound and s2.speech and s2.vib, "nach Neustart") H.gleich(w.L.rules.usedMah.wait, 20, "nach Neustart")
+  z = waehle(w, "Verbraucht Warnung 2 >") feld(z, "Ton").setze(true) feld(z, "Ansage").setze(false) feld(z, "Vibration").setze(false) feld(z, WARTE).setze(1) H.lauf({ w }, 5) assert(not H.dateien["daten/a.txt"]:find("gr_", 1, true), "wie im Builder: nichts gespeichert")
+end)
+fall("ausgeschaltet: keine Meldung, keine Farbe, die übrigen gelten; der Knopf holt alles zurück", A, function()
+  local w = start() local Z = loadfile("zeichnen.lua")() local C = w.L.colors local toene, r = 0, w.L.rules.packVoltage system.playTone = function() toene = toene + 1 end
+  zeile(w, WARN).setze(125) zeile(w, ALARM).setze(100) H.lauf({ w }, 14) assert(w.meldung and toene > 0, "Warnung kommt")
+  local z = waehle(w, WARN) feld(z, "Eingeschaltet").setze(false) H.lauf({ w }, 4) H.gleich(w.meldung, nil, "laufende Warnung geht aus") H.gleich(Z.lageFarbe(11.9, r, C), nil, "Farbe") H.gleich(Z.lage(11.9, r), 0, "Lage")
+  toene = 0 zeile(w, ALARM).setze(120) H.lauf({ w }, 14) assert(w.meldung and toene > 0, "Alarm gilt weiter") H.gleich(w.meldung.c, C.alarm, "Alarmfarbe")
+  z = waehle(w, ALARM) feld(z, "Eingeschaltet").setze(false) toene = 0 H.lauf({ w }, 15) H.gleich(w.meldung, nil, "alles aus") H.gleich(toene, 0, "still")
+  H.lauf({ w }, 5) w = neustart() r = w.L.rules.packVoltage assert(r.warns[1].aus and r.alarm.aus, "nach dem Neustart aus")
+  zeile(w, "Alle Alarme").knopf.press() H.dialog.buttons[1].action() assert(not r.warns[1].aus and not r.alarm.aus, "zurückgesetzt") H.nah((at(w)), 11.1, 1e-6, "Grenze") system.playTone = function() end
+end)
+fall("Warnung dazwischen aus: der Alarm kommt, sie selbst nie", G, function()
+  local w = start() w.de = true local AL = loadfile("alarm.lua")() local r = w.L.rules.usedMah r.wait = 2 r.warns[2].aus = true r.warns[3].aus = true
+  local m, gesehen = { s = 0 }, {} for i = 0, 200 do local x = i < 20 and 0 or i < 60 and 450 or i < 100 and 800 or 950 AL.fuehre(m, r, x, i * 0.1) gesehen[m.s] = true end
+  assert(gesehen[1] and gesehen[4] and not gesehen[2] and not gesehen[3], "Stufen") H.gleich(m.s, 4, "Alarm")
+  m, gesehen = { s = 0 }, {} for i = 0, 100 do AL.fuehre(m, r, i < 5 and 0 or i < 12 and 700 or 950, i * 0.1) gesehen[m.s] = true end assert(gesehen[4] and not gesehen[2] and not gesehen[3], "schneller Anstieg")
+  -- Warnung 2 war aktiv, wird ausgeschaltet, dann ein Funkloch: danach darf sie sich auch nicht kurz melden
+  r.wait, r.warns[2].aus = 10, false m, gesehen = { s = 0 }, {} for i = 0, 150 do AL.fuehre(m, r, 700, i * 0.1) end H.gleich(m.s, 2, "aktiv") r.warns[2].aus = true
+  for i = 151, 190 do AL.fuehre(m, r, nil, i * 0.1) end for i = 191, 400 do AL.fuehre(m, r, 950, i * 0.1) gesehen[m.s] = true end assert(gesehen[4] and not gesehen[2] and not gesehen[3], "nach dem Funkloch")
+end)
+fall("neue Angabe aus dem Builder geht auch beim Melden vor; Akkuart lässt es stehen", A, function()
+  local w = start() local z = waehle(w, WARN) feld(z, "Eingeschaltet").setze(false) z = waehle(w, ALARM) feld(z, "Ton").setze(false) feld(z, WARTE).setze(30) H.lauf({ w }, 5)
+  H.dateien["layouts/lb-1.lua"] = B w = neustart() local r = w.L.rules.packVoltage assert(not r.warns[1].aus, "Grenze umgestellt: Warnung wieder ein") assert(not r.alarm.sound, "Alarm unverändert") H.gleich(r.wait, 30, "Verzögerung")
+  H.lauf({ w }, 5) H.dateien["layouts/lb-1.lua"] = A:gsub("wait=10", "wait=12") w = neustart() r = w.L.rules.packVoltage H.gleich(r.wait, 12, "Builder hat die Verzögerung umgestellt") assert(not r.warns[1].aus, "kommt nicht zurück")
+end)
+fall("Akkuart im Menü: eine ausgeschaltete Warnung bleibt aus", Z, function()
+  local w = start() local r, name = w.L.rules.cellVoltage for _, x in ipairs(zeile(w, "Einstellen").wahl) do name = name or x[1] end
+  local z = waehle(w, name) feld(z, "Eingeschaltet").setze(false) zeile(w, "Akkuart").setze(3) assert(r.warns[1].aus, "LiFe") z = waehle(w, name) feld(z, "Ton").setze(false) H.lauf({ w }, 5) w = neustart() r = w.L.rules.cellVoltage assert(r.warns[1].aus and not r.warns[1].sound, "Neustart") zeile(w, "Akkuart").setze(0) assert(r.warns[1].aus, "wieder Builder")
+  local g = r.warns[1].at zeile(w, "Akkuart").setze(3) zeile(w, name).setze(250) H.gleich(r.warns[1].at, 2.5, "eigene bei LiFe") zeile(w, "Akkuart").setze(0) H.gleich(r.warns[1].at, g, "Grenze des Builders zurück")
+end)
+fall("altes Menü ändert beim Melden nach einem Modellwechsel nichts", A, function()
+  local w = start() local z = waehle(w, WARN) H.modell = "b" H.K.lies(w) w.layout = "lb-1" H.lauf({ w }, 5)
+  feld(z, "Eingeschaltet").setze(false) feld(z, WARTE).setze(40) feld(z, "Eingeschaltet").hole() feld(z, WARTE).hole() local r = w.L.rules.packVoltage assert(not r.warns[1].aus and r.wait == 10, "anderes Modell")
+end)
 fall("altes Menü ändert nach einem Modellwechsel nichts", A, function()
   local w = start() local g = at(w) local z = zeile(w, WARN) H.modell = "b" H.K.lies(w) w.layout = "lb-1" H.lauf({ w }, 5) z.setze(130) H.gleich((at(w)), g, "anderes Modell")
 end)
@@ -131,7 +181,7 @@ fall("kaputte Zeile in der Datei schadet nicht", A, function()
     H.dateien["daten/a.txt"] = d:gsub("\nende=1", "\n" .. x .. "\nende=1") w = neustart() H.gleich((at(w)), g, x)
   end
 end)
-fall("schwerster Fall: Menü, sichern, einlesen", V, function()
+for nr, V in ipairs({ V, arg[8] }) do fall("schwerster Fall " .. nr .. ": Menü, sichern, einlesen", V, function()
   local gi = debug.getinfo
   local function zahl(f, ...) local n = 0 debug.sethook(function() if gi(2, "S").source:find(arg[1], 1, true) then n = n + 1 end end, "", 1) local ok, e = pcall(f, ...) debug.sethook() if not ok then error(e, 0) end return n end
   local w = start()
@@ -139,11 +189,17 @@ fall("schwerster Fall: Menü, sichern, einlesen", V, function()
   local feld = setmetatable({}, { __index = function() return function() end end })
   local F = loadfile("speicher.lua")() for i, f in ipairs(F.FELDER) do w.cfg[f] = H.q("Sensor " .. i, 0x5000 + i, 3, 0, 1) end
   w.layout, w.L, w.tLade = "lb-1", nil, 0 H.lauf({ w }, 10)
+  -- jede Warnung auch anders gemeldet, jede Verzögerung geändert, Akku 2 gesetzt
+  -- mehr als die 40 Zeilen lassen sich auf der Funke nicht ändern
+  local W, c, letzte = loadfile("werte.lua")(), 0, nil
+  for _, id in ipairs(w.L.alarms) do for _, i in ipairs({ 1, 2, 3, 4, 5, "a" }) do if c < (nr == 1 and 40 or 30) then c = c + 1 letzte = id W.meldungSetzen(w, "lb-1", id, i, 4, not w.L.rules[id].alarm.vib) W.grenzeSetzen(w, "lb-1", id, i, 7) W.warteSetzen(w, "lb-1", id, 1, 33) end end end
+  w.cfg.akkuart2, w.cfg.zellenzahl2, w.cfg.akkuart, w.cfg.zellenzahl, w.cfg.tank, w.cfg.kapaz = 3, 6, 4, 6, 900, 5000
+  local an = zahl(W.anpassen, w) H.gleich(w.L.rules[letzte].wait, 33, "angewendet")
   H.feld = feld local m = zahl(H.menue, w) local k, z = 0, H.zeilen
   for _, x in ipairs(z) do if x.von then assert(x.hole() >= x.von and x.hole() <= x.bis, x.n .. " ausserhalb") end end
   local e = 0 for _, x in ipairs(z) do if x.n and x.n:find(" [<>]$") and x.setze then k = k + 1 e = math.max(e, zahl(x.setze, x.hole() + 1)) end end
   local m2 = zahl(H.menue, w) local wr = zahl(H.K.schreibe, w) H.feld = nil
-  if os.getenv("ZAHLEN") then io.stderr:write(k, " Zeilen, Menü ", m, "/", m2, ", ändern ", e, ", sichern ", wr, "\n") end
-  assert(k == 40 and H.zeilen and math.max(m, m2) < 17500 and e < 14000 and wr < 16000, k .. " Zeilen, Menü " .. m .. "/" .. m2 .. ", ändern " .. e .. ", sichern " .. wr)
-end)
+  if os.getenv("ZAHLEN") then io.stderr:write(k, " Zeilen, Menü ", m, "/", m2, ", ändern ", e, ", sichern ", wr, ", anpassen ", an, "\n") end
+  assert(k == (nr == 1 and 40 or 30) and H.zeilen and math.max(m, m2) < 17500 and e < 5000 and wr < 16000 and an < 14000, k .. " Zeilen, Menü " .. m .. "/" .. m2 .. ", ändern " .. e .. ", sichern " .. wr .. ", anpassen " .. an)
+end) end
 io.write(falsch == 0 and "gut " .. n .. "\n" or falsch .. " falsch\n")

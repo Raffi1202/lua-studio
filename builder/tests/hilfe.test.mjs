@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import { HELP, VALUES, MODEL_TYPES, equipmentGroups, helpFor, searchHelp, tileHelp, viewsFor, newProject, presetsOf } from '../dist/core/fesm2022/lua-builder-core.mjs'
+import { HELP, VALUES, MODEL_TYPES, equipmentGroups, helpFor, searchHelp, tileHelp, viewsFor, newProject, presetsOf, addPreset, layoutData } from '../dist/core/fesm2022/lua-builder-core.mjs'
 
 const alle = HELP.flatMap((c) => c.entries), ids = alle.map((e) => e.id)
 test('Texte vollständig, Kennungen eindeutig', () => {
@@ -29,8 +29,12 @@ test('jede Zeile im Widget-Menü der Funke ist erklärt', () => {
   const lua = readFileSync(new URL('../lua/luabuild/menue.lua', import.meta.url), 'utf8'), [sens, menue] = [lua.slice(0, lua.indexOf('for i = 1, 5')), lua.slice(lua.indexOf('return function(w, F'))]
   const text = Object.fromEntries(['menu', 'sensors'].map((k) => [k, Object.fromEntries(['de', 'en'].map((l) => [l, HELP.find((c) => c.id === k).entries.map((e) => e.title[l] + ' ' + e.text[l]).join('\n')]))]))
   // Zeilen des Menüs: form.addLine(t("…", "…") und die Namen, die an schalter, nummer, zahl gehen
-  const kurz = (s) => s.replace(/ \(0 = .*\)$/, ''), zeilen = [...menue.matchAll(/(?:addLine\(|zahl\(|nummer\(|= \{ )t\("([^"]+)", "([^"]+)"\)/g)].map((m) => [kurz(m[1]), kurz(m[2])]).filter(([d]) => !['wie im Builder', 'automatisch'].includes(d))
+  const kurz = (s) => s.replace(/ \(0 = .*\)$/, ''), zeilen = [...menue.matchAll(/(?:addLine\(|zahl\(|nummer\(|schalten\(|= \{ )t\("([^"]+)", "([^"]+)"\)/g)].map((m) => [kurz(m[1]), kurz(m[2])]).filter(([d]) => !['wie im Builder', 'automatisch'].includes(d))
   assert.ok(zeilen.length > 22, zeilen.length); for (const [d, e] of zeilen) { assert.ok(text.menu.de.includes(d), d); assert.ok(text.menu.en.includes(e), e) }
+  // Fragen des Builders, die das Menü mit ihrem Namen übernimmt (export.ts, MENU_QUESTIONS)
+  const mk = (models, equipment, ...v) => v.reduce((q, x) => addPreset(q, q.pages.at(-1).id, x).project ?? q, { ...newProject('T'), models, equipment })
+  const fragen = [mk(['glider'], {}, 'rxBattery'), mk(['glider'], { rxSupply: '2' }, 'rxBattery', 'rxBatteryPct'), mk(['dlg'], {}, 'workingTime')].flatMap((p) => layoutData(p).menu)
+  assert.deepEqual([...new Set(fragen.map((q) => q.id))].sort(), ['phaseCall', 'rxBecPack', 'rxBecVolt', 'rxPack', 'task']); for (const q of fragen) { assert.ok(text.menu.de.includes(q.de), q.de); assert.ok(text.menu.en.includes(q.en), q.en) }
   const bereiche = [...lua.matchAll(/addExpansionPanel\((.*)\)$/gm)].flatMap((m) => [...m[1].matchAll(/t\("([^"]+)", "([^"]+)"\)/g)])   // aufklappbare Bereiche stehen im Titel
   const titel = (l) => HELP.find((c) => c.id === 'menu').entries.map((e) => e.title[l]).join('\n')
   assert.ok(bereiche.length > 5, bereiche.length); for (const [, d, e] of bereiche) { assert.ok(titel('de').includes(d), d); assert.ok(titel('en').includes(e), e) }

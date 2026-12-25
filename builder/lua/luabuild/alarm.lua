@@ -29,7 +29,7 @@ local EINHEIT = { V = "UNIT_VOLT", A = "UNIT_AMPERE", W = "UNIT_WATT", mAh = "UN
 
 -- erreichte Stufe: 0 = keine, 1 … n = Warnungen, n + 1 = Alarm
 local function stufe(r, x)
-  local function jenseits(s) if r.below then return x < s.at end return x > s.at end
+  local function jenseits(s) if s.aus then return false end if r.below then return x < s.at end return x > s.at end
   if r.alarm and jenseits(r.alarm) then return #r.warns + 1 end
   for i = #r.warns, 1, -1 do if jenseits(r.warns[i]) then return i end end
   return 0
@@ -74,8 +74,8 @@ function M.fuehre(m, r, x, now)
   end
   if ziel > m.s then
     m.ab, m.h = nil, nil
-    for i = ziel, m.s + 1, -1 do
-      if now - S[i] >= (m.war and i <= m.war and min(warte, AN_S) or warte) then
+    for i = ziel, m.s + 1, -1 do                   -- eine ausgeschaltete Warnung dazwischen meldet sich nicht
+      if not schritt(r, i).aus and now - S[i] >= (m.war and i <= m.war and min(warte, AN_S) or warte) then
         m.s, m.tAns, m.war = i, nil, nil
         return true
       end

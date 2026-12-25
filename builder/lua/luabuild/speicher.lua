@@ -26,7 +26,8 @@ local BITS, HOECHSTENS = 27, 42
 M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf", "swAufz" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
 M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
-  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 }, { "kopfT", 1, 30 }, { "uhr", 0, 32 }, { "uhrZ", 0, 32 }, { "prozArt", 0, 4 } }
+  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 }, { "kopfT", 1, 30 }, { "uhr", 0, 32 }, { "uhrZ", 0, 32 }, { "prozArt", 0, 4 },
+  { "akkuart2", 0, 5 }, { "zellenzahl2", 0, 14 }, { "ecuart", 0, 4 }, { "ecuzellen", 0, 6 } }
 
 local function istQuelle(v)
   local t = type(v)
@@ -230,6 +231,7 @@ function M.ausText(w, text, ohneSaetze)
   w.phasen, w.modellN = Z.phasen, Z.modell       -- nur für den Builder, siehe phasenLesen in kern.lua
   -- Grenzen der Alarme, auf der Funke geändert: je Layout eine Zeile, zerlegt wird sie erst bei Gebrauch (werte.lua)
   for lay, s in text:gmatch("\ngr_([%w%-]+)=([^\r\n]+)") do c.grenzen = c.grenzen or {} c.grenzen[lay] = s end
+  for id, k in text:gmatch("\nwa_(%w+)=([%w:%.]+)") do c.wahl = c.wahl or {} c.wahl[id] = k end   -- Fragen des Builders, im Menü anders beantwortet
   c.uhrN = Z.uhrN ~= "" and Z.uhrN or nil        -- Name des Timers der Stoppuhr
   if w.layout == "" then w.layout = Z.layout or "" end
   w.turbDa = Z.turb == "1" or nil
@@ -273,12 +275,13 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   for lay, g in pairs(c.grenzen or {}) do
     if type(g) == "table" then
       local l = {}
-      for k, x in pairs(g) do l[#l + 1] = string.format("%s=%.9g>%.9g", k, x[1], x[2]) end
+      for k, x in pairs(g) do l[#l + 1] = string.format(x[3] and "%s=%.9g>%.9g>%.9g" or "%s=%.9g>%.9g", k, x[1], x[2], x[3]) end
       table.sort(l)
       g = table.concat(l, ";")
     end
     if g ~= "" then z[#z + 1] = "gr_" .. lay .. "=" .. g end
   end
+  for id, k in pairs(c.wahl or {}) do if k ~= "" then z[#z + 1] = "wa_" .. id .. "=" .. k end end
   if c.uhrN then z[#z + 1] = "uhrN=" .. c.uhrN:gsub("[\r\n]", " ") end
   z[#z + 1] = "such=" .. (w.autoOffen and "0" or "1")
   if w.turbDa then z[#z + 1] = "turb=1" end

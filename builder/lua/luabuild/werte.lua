@@ -287,29 +287,40 @@ end
 function M.ausruestung(w)
   local e, c, V = w.L and w.L.equipment or {}, w.cfg, w.L and w.L.values or {}
   -- Eigene Tabelle Zellenspannung -> % aus dem Builder: sie gehört zu dessen Akkuart. prozArt: 1 automatisch, 2 Sensor, 3 Verbrauch, 4 Zellenspannung
-  local vom = e.type or 1
+  local vom, typ2, zellen2 = e.type or 1, (c.akkuart2 or 0) > 0 and c.akkuart2 or e.type2 or nil, (c.zellenzahl2 or 0) > 0 and c.zellenzahl2 or e.cells2 or nil
   local typ, eigen = (c.akkuart or 0) > 0 and c.akkuart or vom, type(e.curve) == "table" and #e.curve >= 4 and e.curve or nil
-  return { typ = typ, kenn = typ == vom and eigen or typ, kenn2 = (e.type2 or typ) == vom and eigen or e.type2 or typ, prozArt = (c.prozArt or 0) > 0 and c.prozArt or e.percent or 1, zellen = (c.zellenzahl or 0) > 0 and c.zellenzahl or e.cells,
-    typ2 = e.type2, zellen2 = e.cells2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 or e.rxPack and e.rxPack.from == 2 or V.cell2Voltage ~= nil or V.pack2Voltage ~= nil or V.battery2Pct ~= nil }
+  return { typ = typ, kenn = typ == vom and eigen or typ, kenn2 = (typ2 or typ) == vom and eigen or typ2 or typ, prozArt = (c.prozArt or 0) > 0 and c.prozArt or e.percent or 1, zellen = (c.zellenzahl or 0) > 0 and c.zellenzahl or e.cells or nil,
+    typ2 = typ2, zellen2 = zellen2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 or e.rxPack and e.rxPack.from == 2 or V.cell2Voltage ~= nil or V.pack2Voltage ~= nil or V.battery2Pct ~= nil }
 end
 
 -- Je Akkuart und Zelle (LiPo, LiHV, LiFe, Li-Ion, NiMH): leer, voll, Fuss und Kopf der Säulen; wie im Builder (catalog.ts)
 local ZELLE = { { 3.3, 4.2, 3, 4.2 }, { 3.3, 4.35, 3, 4.35 }, { 2.8, 3.6, 2.5, 3.6 }, { 2.8, 4.2, 2.5, 4.2 }, { 1, 1.4, 0.9, 1.45 } }
--- Grenzen der Alarme, im Widget-Menü geändert: cfg.grenzen[Layout]["packVoltage:1u"] = { Grenze des Builders, eigene }. 1 … 5 Warnung, a Alarm,
--- u unter, o über. Stellt der Builder (oder die Akkuart) die Grenze später um, gilt diese: die eigene war für die alte gedacht.
+-- Alarme, im Widget-Menü geändert: cfg.grenzen[Layout]["packVoltage:1u"] = { Grenze des Builders, eigene }. 1 … 5 Warnung, a Alarm, u unter, o über.
+-- "packVoltage:1m" = { Meldung des Builders, eigene, Grenze des Builders }: Ton 1, Ansage 2, Vibration 4, aus 8. "packVoltage:wz" = Verzögerung des Werts.
+-- Stellt der Builder (oder die Akkuart) die Angabe später um, gilt seine: die eigene war für die alte gedacht.
 local function schrittVon(r, i) return i == "a" and r.alarm or r.warns[tonumber(i)] end
 local function eigeneGrenzen(w)
   local g = w.cfg.grenzen
   local t = g and g[w.layout]
   if type(t) ~= "string" then return t end
   local l = {}
-  for k, a, b in t:gmatch("(%w+:%w%l)=([^>;]+)>([^>;]+)") do
-    a, b = tonumber(a), tonumber(b)
-    if a and b and abs(a) < 1e7 and abs(b) < 1e7 then l[k] = { a, b } end
+  for k, a, b, c in t:gmatch("(%w+:%w%l)=([^>;]+)>([^>;]+)>?([^>;]*)") do
+    a, b, c = tonumber(a), tonumber(b), tonumber(c)
+    if a and b and abs(a) < 1e7 and abs(b) < 1e7 then l[k] = { a, b, c } end
   end
   g[w.layout] = l
   return l
 end
+local function speicher(w, lay)
+  local g = w.cfg.grenzen or {}
+  w.cfg.grenzen = g
+  local t = eigeneGrenzen(w) or {}
+  g[lay] = t
+  return t
+end
+local function gleich(a, b) return b ~= nil and abs(a - b) <= 1e-4 * max(1, abs(a)) end
+M.TON, M.ANSAGE, M.VIB, M.AUS = 1, 2, 4, 8
+local function meldung(s) return (s.sound and 1 or 0) | (s.speech and 2 or 0) | (s.vib and 4 or 0) | (s.aus and 8 or 0) end
 -- Der Schritt einer Regel und die Grenze ohne eigene Angabe; nil, wenn das Widget gerade ein anderes oder kein Layout hat
 function M.grenzeVon(w, lay, id, i)
   local r = w.L and w.layout == lay and w.L.rules[id]
@@ -317,9 +328,16 @@ function M.grenzeVon(w, lay, id, i)
   if not s then return nil end
   return s, w.L.vorher and w.L.vorher.um[s] or s.at
 end
+-- Wie ein Schritt sich meldet (Summe aus TON, ANSAGE, VIB, AUS) und die Verzögerung seines Werts, zuletzt jene des Builders
+function M.meldungVon(w, lay, id, i)
+  local s = M.grenzeVon(w, lay, id, i)
+  if not s then return nil end
+  local r = w.L.rules[id]
+  return meldung(s), r.wait or 1, w.L.vorher and w.L.vorher.wart[r] or r.wait or 1
+end
 -- Die Modelldatei war lange nicht lesbar: was seither im Menü gestellt wurde, geht dem Stand der Datei vor
 function M.grenzenDazu(alt, neu)
-  for lay, t in pairs(neu or {}) do
+  for lay, t in pairs(neu.grenzen or {}) do
     if type(t) == "table" and next(t) then
       alt.grenzen = alt.grenzen or {}
       local z = eigeneGrenzen({ cfg = alt, layout = lay }) or {}
@@ -327,56 +345,132 @@ function M.grenzenDazu(alt, neu)
       for k, x in pairs(t) do z[k] = x end
     end
   end
+  if neu.wahl then alt.wahl = alt.wahl or {} for id, k in pairs(neu.wahl) do alt.wahl[id] = k end end
 end
--- at == nil: wieder wie im Builder
+-- at == nil: wieder wie im Builder. Alle drei geben den Schlüssel der Angabe zurück, für M.einzeln
 function M.grenzeSetzen(w, lay, id, i, at)
   local s, vom = M.grenzeVon(w, lay, id, i)
   if not s then return end
-  local g = w.cfg.grenzen or {}
-  w.cfg.grenzen = g
-  local t = eigeneGrenzen(w) or {}
-  g[lay] = t
-  t[id .. ":" .. i .. (w.L.rules[id].below and "u" or "o")] = at and { vom, at } or nil
+  local k = id .. ":" .. i .. (w.L.rules[id].below and "u" or "o")
+  speicher(w, lay)[k] = at and { vom, at } or nil
+  return k
+end
+function M.meldungSetzen(w, lay, id, i, bit, ein)
+  local s = M.grenzeVon(w, lay, id, i)
+  if not s then return end
+  local o = w.L.vorher
+  local vom, jetzt = o and o.meld[s] or meldung(s), meldung(s)
+  jetzt = ein and jetzt | bit or jetzt & ~bit
+  local k = id .. ":" .. i .. "m"
+  speicher(w, lay)[k] = jetzt ~= vom and { vom, jetzt, o and o.roh[s] or s.at } or nil
+  return k
+end
+function M.warteSetzen(w, lay, id, i, x)
+  local _, _, vom = M.meldungVon(w, lay, id, i)
+  if not vom then return end
+  speicher(w, lay)[id .. ":wz"] = x ~= vom and { vom, x } or nil
+  return id .. ":wz"
+end
+-- Eine Frage des Builders, im Menü beantwortet: cfg.wahl[Frage] = Antwort, "" oder nil = wie im Builder. Was sie ändert, steht fertig im Layout (menu).
+function M.wahlVon(w, id)
+  local k = (w.cfg.wahl or {})[id]
+  if k == nil or k == "" then return nil end
+  for _, q in ipairs(w.L and w.L.menu or {}) do if q.id == id then
+    for i, o in ipairs(q.opts) do if o.k == k then return i, o end end
+  end end
+end
+local function setze1(o, t, k, x) if t[k] ~= x then o.log[#o.log + 1] = { t, k, t[k] } t[k] = x end end
+local function melden(o, s, m) setze1(o, s, "sound", m & 1 > 0) setze1(o, s, "speech", m & 2 > 0) setze1(o, s, "vib", m & 4 > 0) setze1(o, s, "aus", m & 8 > 0) end
+-- Eine eigene Angabe der Alarme anwenden; false = sie war für eine frühere des Builders gedacht. x == nil: wieder wie im Builder
+local function eigene(L, o, k, x)
+  local id, i, art = k:match("^(%w+):(%w)(%l)$")
+  local r = id and L.rules[id]
+  local s = r and (i == "w" and r or schrittVon(r, i))
+  if not s then return false end
+  if i == "w" then
+    if art ~= "z" then return false end
+    if o.wart[r] then setze1(o, r, "wait", o.wart[r]) o.wart[r] = nil end
+    local vom = r.wait or 1
+    if x and vom == x[1] then o.wart[r] = vom setze1(o, r, "wait", x[2]) return true end
+  elseif art == "m" then
+    if o.meld[s] then melden(o, s, o.meld[s]) o.meld[s] = nil end
+    local vom = meldung(s)
+    -- auch die Grenze muss noch die des Builders sein: sonst schwiege eine Warnung, die er inzwischen dazwischen gesetzt hat
+    if x and vom == x[1] and gleich(o.roh[s] or s.at, x[3]) then o.meld[s] = vom melden(o, s, floor(x[2])) return true end
+  elseif art == (r.below and "u" or "o") then
+    if o.um[s] then setze1(o, s, "at", o.um[s]) o.um[s] = nil end
+    if o.roh[s] == nil then o.roh[s] = s.at end
+    if x and gleich(s.at, x[1]) then o.um[s] = s.at setze1(o, s, "at", x[2]) return true end
+  end
+  return false
+end
+-- Im Menü eben eine Angabe der Alarme geändert (Schlüssel wie in cfg.grenzen): nur sie anwenden, alles neu zu rechnen wäre bei vielen zu teuer
+function M.einzeln(w, k)
+  if w.L == nil or w.L.vorher == nil then return end
+  eigene(w.L, w.L.vorher, k, (eigeneGrenzen(w) or {})[k])
+  w.bild, w.job = nil, nil
 end
 -- Andere Angaben im Widget-Menü als im Builder: Bereiche, Säulen und Vorgabe-Grenzen folgen, 0 stellt den Builder wieder her.
 -- Die Grenzen je Akkuart (rules.cellVoltage.types) rechnet der Builder; bei eigenen Grenzen und in alten Layouts fehlen sie, dann bleibt es dabei.
 function M.anpassen(w)
-  local L, c, e = w.L, w.cfg, w.L.equipment
-  local r, o = L.rules.cellVoltage, L.vorher
-  if o == nil then
-    o = { v = {}, t = {}, um = {} }                -- um: Schritt -> Grenze vor der eigenen
-    for _, id in ipairs({ "cellVoltage", "packVoltage", "usedMah", "fuelMl", "fuelUsed" }) do local v = L.values[id] if v then o.v[id] = { v.lo, v.hi } end end
-    if r and r.types and #r.warns == 1 and r.alarm then o.r = { r.warns[1].at, r.alarm.at } end
-    for _, s in ipairs(L.pages) do for _, t in ipairs(s.tiles) do if t.scale and (t.value == "cellVoltage" or t.value == "packVoltage") then o.t[t] = { t.scale, t.slots } end end end
-    L.vorher = o
+  local L, c, o = w.L, w.cfg, w.L.vorher
+  if o then for i = #o.log, 1, -1 do local x = o.log[i] x[1][x[2]] = x[3] end end   -- zuerst alles zurück auf den Stand des Builders
+  -- log: was der Reihe nach geändert wurde; um, meld, wart: Angabe vor der eigenen; roh: Grenze, wie sie im Layout steht
+  o = { log = {}, um = {}, meld = {}, wart = {}, roh = o and o.roh or {} }
+  L.vorher = o
+  local e, V, R = L.equipment, L.values, L.rules
+  local function setz(t, k, x) setze1(o, t, k, x) end
+  local function grenze(s, at) if o.roh[s] == nil then o.roh[s] = s.at end setz(s, "at", at) end
+  local function bereich(id, lo, hi) local v = V[id] if v then setz(v, "lo", lo) setz(v, "hi", hi) end end
+  local saeulen
+  local function kacheln(id, scale, slots)         -- Zellensäulen eines Werts
+    if saeulen == nil then saeulen = {} for _, s in ipairs(L.pages) do for _, t in ipairs(s.tiles) do if t.scale then saeulen[#saeulen + 1] = t end end end end
+    for _, t in ipairs(saeulen) do if t.value == id then if scale then setz(t, "scale", scale) end if slots then setz(t, "slots", slots) end end end
   end
-  for s, at in pairs(o.um) do s.at, o.um[s] = at, nil end
-  for id, x in pairs(o.v) do L.values[id].lo, L.values[id].hi = x[1], x[2] end
-  for t, x in pairs(o.t) do t.scale, t.slots = x[1], x[2] end
-  if o.r then r.warns[1].at, r.alarm.at = o.r[1], o.r[2] end
-  local function bereich(id, lo, hi) local v = L.values[id] if v then v.lo, v.hi = lo, hi end end
-  local typ, art, Z = c.akkuart or 0, e.cellType or e.type or 1, nil
-  if typ > 0 and typ ~= art then
-    Z = ZELLE[typ]
-    local b = typ == 1 and e.lipo or Z             -- LiPo: der Bereich der Modellart, wie im Builder
-    bereich("cellVoltage", b[1], b[2])
-    for t in pairs(o.t) do t.scale = { Z[3], Z[4] } end
-    if o.r then r.warns[1].at, r.alarm.at = r.types[typ][1], r.types[typ][2] end
+  for _, q in ipairs(L.menu or {}) do
+    local _, x = M.wahlVon(w, q.id)
+    for k, y in pairs(x and x.e or {}) do
+      if type(y) == "table" and #y == 0 and type(e[k]) == "table" then for k2, z in pairs(y) do setz(e[k], k2, z) end else setz(e, k, y) end
+    end
+    for id, y in pairs(x and x.v or {}) do
+      local v, r = V[id], R[id]
+      if v and y.lo then setz(v, "lo", y.lo) end
+      if v and y.hi then setz(v, "hi", y.hi) end
+      for i, at in ipairs(r and y.at or {}) do local s = r.warns[i] or i == #r.warns + 1 and r.alarm if s then grenze(s, at) end end
+      kacheln(id, y.scale, y.slots)
+    end
   end
-  local zahl = (c.zellenzahl or 0) > 0 and c.zellenzahl or nil
-  if zahl then for t in pairs(o.t) do t.slots = zahl end end
-  local n = zahl or e.cells
-  if n and (Z or zahl) then Z = Z or ZELLE[art] bereich("packVoltage", Z[1] * n, Z[2] * n) end
+  w.A = M.ausruestung(w)
+  -- Antriebsakku 1 und 2: Art, Zellen
+  local function akku(typ, art, zahl, zellen, lipo, zelle, pack)
+    local r, Z = R[zelle], nil
+    if typ > 0 and typ ~= art then
+      Z = ZELLE[typ]
+      local b = typ == 1 and lipo or Z             -- LiPo: der Bereich der Modellart, wie im Builder
+      bereich(zelle, b[1], b[2])
+      kacheln(zelle, { Z[3], Z[4] }) kacheln(pack, { Z[3], Z[4] })
+      if r and r.types and #r.warns == 1 and r.alarm then grenze(r.warns[1], r.types[typ][1]) grenze(r.alarm, r.types[typ][2]) end
+    end
+    zahl = zahl > 0 and zahl or nil
+    if zahl then kacheln(zelle, nil, zahl) kacheln(pack, nil, zahl) end
+    local n = zahl or zellen
+    if n and (Z or zahl) then Z = Z or ZELLE[art] bereich(pack, Z[1] * n, Z[2] * n) end
+  end
+  akku(c.akkuart or 0, e.cellType or e.type or 1, c.zellenzahl or 0, e.cells, e.lipo, "cellVoltage", "packVoltage")
+  akku(c.akkuart2 or 0, e.type2 or 1, c.zellenzahl2 or 0, e.cells2, e.lipo2, "cell2Voltage", "pack2Voltage")
   if (c.kapaz or 0) > 0 then bereich("usedMah", 0, c.kapaz) end
   if (c.tank or 0) > 0 then bereich("fuelMl", 0, c.tank) bereich("fuelUsed", 0, c.tank) end
-  local g = eigeneGrenzen(w)
-  for k, x in pairs(g or {}) do
-    local id, i, seite = k:match("^(%w+):(%w)(%l)$")
-    local r = id and L.rules[id]
-    local s = r and schrittVon(r, i)
-    if s and (r.below and "u" or "o") == seite and abs(s.at - x[1]) <= 1e-4 * max(1, abs(s.at)) then o.um[s], s.at = s.at, x[2]
-    else g[k], w.dateiOffen = nil, true end
+  -- ECU-Akku der Turbine: je Zelle Warnung, Alarm, leer, voll; bei eigener Regel im Builder bleiben die Grenzen
+  local E, art, n = L.ecu, c.ecuart or 0, c.ecuzellen or 0
+  if E and (art > 0 or n > 0) then
+    local Z, r = E.table[art > 0 and art or E.type], R.ecuBattery
+    n = n > 0 and n or E.cells
+    local function volt(x) return floor(x * n * 100 + 0.5) / 100 end
+    bereich("ecuBattery", volt(Z[3]), volt(Z[4]))
+    if r and not E.own and #r.warns == 1 and r.alarm then grenze(r.warns[1], volt(Z[1])) grenze(r.alarm, volt(Z[2])) end
   end
+  local g = eigeneGrenzen(w)
+  for k, x in pairs(g or {}) do if not eigene(L, o, k, x) then g[k], w.dateiOffen = nil, true end end
   w.bild, w.job = nil, nil
 end
 

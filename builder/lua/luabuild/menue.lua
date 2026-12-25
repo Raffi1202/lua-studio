@@ -39,8 +39,7 @@ local function grenze(w, a, zeile, id, i, f, ab, alt, lo, hi)
     if not s or x == ganz((s.at - ab) * f) then return end
     local neu = x / f + ab
     if x == ganz((vom - ab) * f) then neu = nil end
-    a.grenzeSetzen(w, lay, id, i, neu)
-    a.fertig()
+    a.fertig(a.grenzeSetzen(w, lay, id, i, neu))
   end)
 end
 -- Grenzen der Alarme: je Warnung und Alarm des Layouts eine Zeile. Es gelten jene des Builders, bis hier jemand etwas ändert
@@ -49,6 +48,8 @@ local function alarme(w, a, t, frage)
   if L == nil or #L.alarms == 0 then return end
   local p = form.addExpansionPanel(t("Alarme", "Alarms"))
   pcall(p.open, p, false)
+  local zeilen = w.tu and L.menu and ZEILEN - 10 or ZEILEN   -- Turbine und Segler in einem: das übrige Menü ist länger
+  local liste, stufen = {}, {}                     -- für «Einstellen»: { Name, Nummer }, { id, Stufe }
   local warnung, alarm = t(" Warnung", " warning"), t(" Alarm", " alarm")
   for _, id in ipairs(L.alarms) do
     if mehr then break end
@@ -60,11 +61,13 @@ local function alarme(w, a, t, frage)
     local lo, hi = min(0, v.lo) * frei, max(v.hi, 1) * frei
     u = u and u ~= "" and " " .. u or nil
     for i = 1, n + (r.alarm and 1 or 0) do
-      if k == ZEILEN then mehr = true break end
+      if k == zeilen then mehr = true break end
       k = k + 1
       local i, art = i <= n and i or "a", i > n and alarm or (kurz or warnung) .. (n > 1 and " " .. i or "")
       local s, vom = a.grenzeVon(w, lay, id, i)
-      local feld = grenze(w, a, form.addLine(name .. art .. (kurz and i ~= "a" and "" or " ") .. seite, p), id, i, f, ab, s.at, ganz((min(lo, s.at * frei, vom * frei) - ab) * f), ganz((max(hi, s.at * frei, vom * frei) - ab) * f))
+      local titel = name .. art .. (kurz and i ~= "a" and "" or " ") .. seite
+      liste[k], stufen[k] = { titel, k }, { id, i }
+      local feld = grenze(w, a, form.addLine(titel, p), id, i, f, ab, s.at, ganz((min(lo, s.at * frei, vom * frei) - ab) * f), ganz((max(hi, s.at * frei, vom * frei) - ab) * f))
       if feld then
         if d > 0 then pcall(feld.decimals, feld, d) end
         if u then pcall(feld.suffix, feld, u) end
@@ -74,15 +77,33 @@ local function alarme(w, a, t, frage)
     end
   end
   if mehr then form.addStaticText(form.addLine(t("Weitere Grenzen", "More limits"), p), nil, t("im Lua Builder", "in Lua Builder")) end
-  form.addButton(form.addLine(t("Alle Grenzen", "All limits"), p), nil, { text = t("Wie im Builder", "As in Builder"), press = function()
-    frage(t("Grenzen zurücksetzen?", "Reset limits?"), t("Es gelten wieder alle Grenzen aus dem Builder.", "All limits from the Builder apply again."), t("Zurücksetzen", "Reset"), function()
+  -- Melden: oben die Warnung wählen, die Zeilen darunter zeigen und ändern sie (Ethos frischt sie auf, gemessen 26.2.1)
+  local x = stufen[1]
+  local function schalten(name, bit, um)           -- um: das Bit heisst «aus», die Zeile «ein»
+    form.addBooleanField(form.addLine(name, p), nil, function() local m = w.pfad == pfad and a.meldungVon(w, lay, x[1], x[2]) or 0 return (m & bit > 0) ~= um end, function(v)
+      if w.pfad ~= pfad then return end
+      a.fertig(a.meldungSetzen(w, lay, x[1], x[2], bit, v ~= um))
+    end)
+  end
+  form.addChoiceField(form.addLine(t("Einstellen", "Set up"), p), nil, liste, function() for i, s in ipairs(stufen) do if s == x then return i end end end, function(v) x = stufen[v] or x end)
+  schalten(t("Eingeschaltet", "Switched on"), 8, true)
+  schalten(t("Ton", "Sound"), 1, false)
+  schalten(t("Ansage", "Speech"), 2, false)
+  schalten(t("Vibration", "Vibration"), 4, false)
+  local f = form.addNumberField(form.addLine(t("Verzögerung (ganzer Wert)", "Delay (whole value)"), p), nil, 0, 60, function() local _, s = a.meldungVon(w, lay, x[1], x[2]) return w.pfad == pfad and s or 0 end, function(v)
+    if w.pfad ~= pfad then return end
+    a.fertig(a.warteSetzen(w, lay, x[1], x[2], v))
+  end)
+  if f then pcall(f.suffix, f, " s") end
+  form.addButton(form.addLine(t("Alle Alarme", "All alarms"), p), nil, { text = t("Wie im Builder", "As in Builder"), press = function()
+    frage(t("Alarme zurücksetzen?", "Reset alarms?"), t("Grenzen, Meldungen und Verzögerungen\ngelten wieder wie im Builder.", "Limits, alerts and delays\napply again as in the Builder."), t("Zurücksetzen", "Reset"), function()
       if w.pfad ~= pfad or w.layout ~= lay then return end
       if w.cfg.grenzen then w.cfg.grenzen[lay] = nil end
       a.fertig()
     end)
   end })
 end
--- a: { fertig, grenzeVon, grenzeSetzen, suchen, auf0, layout(id), hand(feld) }, liste: { { id, Name }, … }
+-- a: { fertig(Schlüssel nach grenzeSetzen, meldungSetzen, warteSetzen), grenzeVon, grenzeSetzen, meldungVon, meldungSetzen, warteSetzen, wahlVon, suchen, auf0, layout(id), hand(feld) }, liste: { { id, Name }, … }
 return function(w, F, liste, a)
   local c, de = w.cfg, w.de
   w.felder = w.L and loadfile("bedarf.lua")().felder(w) or {}
@@ -180,6 +201,10 @@ return function(w, F, liste, a)
       if f then pcall(f.step, f, stufe) if einheit then pcall(f.suffix, f, einheit) end pcall(f.default, f, 0) end
     end
     zahl(t("Tankgrösse (0 = wie im Builder)", "Tank size (0 = as in Builder)"), "tank", 50000, 50, " ml")
+    if w.L and w.L.ecu then
+      form.addChoiceField(form.addLine(t("ECU-Akkuart", "ECU battery type"), tp), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiFe", 2 }, { "Li-Ion", 3 }, { "NiMH", 4 } }, function() return c.ecuart or 0 end, function(v) c.ecuart = v a.fertig() end)
+      zahl(t("ECU-Akku Zellen (0 = wie im Builder)", "ECU battery cells (0 = as in Builder)"), "ecuzellen", 6, 1, " S")
+    end
     form.addChoiceField(form.addLine(t("Kraftstoff ml ist", "Fuel ml is"), tp), nil, { { t("nach Hersteller", "by manufacturer"), 0 }, { t("Rest im Tank", "remaining"), 1 }, { t("verbraucht", "used"), 2 } },
       function() return c.kraftArt or 0 end, function(v) c.kraftArt = v a.fertig() end)
     zahl(t("Leerlauf ab (0 = 10000)", "Idle from (0 = 10000)"), "leerlauf", 200000, 500, t(" U/min", " rpm"))
@@ -197,9 +222,20 @@ return function(w, F, liste, a)
   if w.gs and w.D.ignition then E[#E + 1] = { t("Choke bei", "Choke at"), "swChoke" } end
   local tank = w.gs and not tp and w.felder.impulse
   local poker = ed and ed.poker and w.D.workingTime ~= nil
-  if #E > 0 or tank or poker then
+  local fragen = w.L and w.L.menu or {}
+  if #E > 0 or tank or poker or #fragen > 0 then
     p = form.addExpansionPanel(eg and t("Segler", "Glider") or ed and t("Wurfgleiter", "DLG") or t("Verbrenner", "Gas engine"))
     pcall(p.open, p, false)
+    for _, q in ipairs(fragen) do                  -- Fragen des Builders mit fertig gerechneten Antworten: Empfängerakku, BEC, Aufgabe, Flugphasen ansagen
+      local l = { { wie .. " (" .. (de and q.nowDe or q.nowEn) .. ")", 0 } }
+      for i, o in ipairs(q.opts) do l[i + 1] = { de and o.de or o.en, i } end
+      form.addChoiceField(form.addLine(de and q.de or q.en, p), nil, l, function() return a.wahlVon(w, q.id) or 0 end, function(v)
+        if w.pfad ~= pfad then return end
+        c.wahl = c.wahl or {}
+        c.wahl[q.id] = v > 0 and q.opts[v].k or ""
+        a.fertig()
+      end)
+    end
     for _, x in ipairs(E) do schalter(p, x[1], x[2]) end
     if poker then
       local f = form.addNumberField(form.addLine(t("Poker Zielzeit (0 = wie im Builder)", "Poker target time (0 = as in Builder)"), p), nil, 0, 900, function() return c.pokerZiel or 0 end, function(v) c.pokerZiel = v a.fertig() end)
@@ -237,6 +273,11 @@ return function(w, F, liste, a)
   end
   if akku then nummer(t("Zellenzahl (0 = wie im Builder)", "Cell count (0 = as in Builder)"), "zellenzahl", 0, 14, nil, " S", 0)
   nummer(t("Kapazität (0 = wie im Builder)", "Capacity (0 = as in Builder)"), "kapaz", 0, 50000, 100, " mAh", 0) end
+  if eins("cell2Voltage", "pack2Voltage", "battery2Pct") and w.L then
+    form.addChoiceField(form.addLine(t("Akkuart Akku 2", "Battery type battery 2"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
+      function() return c.akkuart2 or 0 end, function(v) c.akkuart2 = v a.fertig() end)
+    nummer(t("Zellenzahl Akku 2 (0 = wie im Builder)", "Cell count battery 2 (0 = as in Builder)"), "zellenzahl2", 0, 14, nil, " S", 0)
+  end
   if dreh then nummer(t("Drehzahl teilen durch", "Divide RPM by"), "teiler", 1, 30, nil, nil, 1) end
   if w.gs and D.headSpeed then nummer(t("Kopfdrehzahl teilen durch", "Divide head speed by"), "kopfT", 1, 30, nil, nil, 1) end
   if not motor then return end

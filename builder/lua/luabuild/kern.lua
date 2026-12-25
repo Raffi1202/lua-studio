@@ -213,8 +213,7 @@ local function uebernehmen(w, L)
     end
   end
   Z.fenster(L.screen, 800, 480)                    -- ebenso bei Alarmleiste und Phasenleiste
-  w.A = WERTE.ausruestung(w)
-  WERTE.anpassen(w)
+  WERTE.anpassen(w)                                -- rechnet auch die Ausrüstung w.A
   local e = L.equipment.turbine or L.values.egt or L.values.turbineRpm or L.values.turbineState or L.values.shaftRpm or L.values.pump
     or L.values.thrust or L.values.ecuCurrent or L.values.turbineRuns
   TURB = e and (TURB or lade("turbine.lua")) or TURB
@@ -633,12 +632,12 @@ local function nachlesen(w, F)
   local s, S, neu = stand(w), n.saetze, {}
   for k, v in pairs(n.dauer) do neu[k] = v end
   for _, k in ipairs(ZAEHLER) do if s[k] then neu[k] = (neu[k] or 0) + s[k] end end
-  WERTE.grenzenDazu(n.cfg, w.cfg.grenzen)
+  WERTE.grenzenDazu(n.cfg, w.cfg)
   for x in pairs(ALLE) do if x.pfad == p then
     for _, f in ipairs(F.ZAHLEN) do if n.cfg[f[1]] then x.cfg[f[1]] = n.cfg[f[1]] end end
     for _, k in ipairs(F.KANAL) do x.cfg[k] = n.cfg[k] end
     for _, k in ipairs(F.OHNE) do x.cfg[k] = x.cfg[k] or n.cfg[k] end
-    x.cfg.gasInv, x.cfg.uhrN, x.cfg.grenzen, x.rssiAuto, x.turbDa, x.leerF = n.cfg.gasInv, n.cfg.uhrN, n.cfg.grenzen, n.rssiAuto, n.turbDa, {}
+    x.cfg.gasInv, x.cfg.uhrN, x.cfg.grenzen, x.cfg.wahl, x.rssiAuto, x.turbDa, x.leerF = n.cfg.gasInv, n.cfg.uhrN, n.cfg.grenzen, n.cfg.wahl, n.rssiAuto, n.turbDa, {}
     for f in pairs(n.leerF) do x.leerF[f] = true end
     if x.layout == "" then x.layout = n.layout end
     if n.da then x.autoOffen = false end
@@ -648,7 +647,7 @@ local function nachlesen(w, F)
     for k, v in pairs(neu) do x.dauer[k], x.gelesen[k] = v, v end
   end end
   STAND[p], LESEN[p], NACH[p] = neu, nil, nil
-  for x in pairs(ALLE) do if x.pfad == p and x.L then x.A = WERTE.ausruestung(x) WERTE.anpassen(x) end end
+  for x in pairs(ALLE) do if x.pfad == p and x.L then WERTE.anpassen(x) end end
   return true
 end
 local function speichern(w, now, sofort)            -- sofort: aus write
@@ -773,6 +772,7 @@ function K.wecke(w)
     else namenHolen() end
     return
   end
+  if w.neuAn then w.neuAn = nil WERTE.anpassen(w) end   -- im Menü eines anderen Widgets geändert
   if w.bildListe then                              -- Bilder einzeln laden
     local n = table.remove(w.bildListe)
     if n == nil then w.bildListe = nil
@@ -1186,19 +1186,19 @@ function K.menue(w)
     if ok and n ~= false then liste[#liste + 1] = { meins, n or meins } end
   end
   lade("menue.lua")(w, F, liste, {
-    fertig = function()
-      if w.L then w.A = WERTE.ausruestung(w) WERTE.anpassen(w) end
+    fertig = function(eine)                        -- eine: nur diese Angabe der Alarme ist neu
+      if eine then WERTE.einzeln(w, eine) elseif w.L then WERTE.anpassen(w) end
       for x in pairs(ALLE) do                      -- die Angaben gehören zum Modell: für alle seine Widgets gleich
         if x ~= w and x.pfad == w.pfad and w.pfad then
           for _, f in ipairs(F.ZAHLEN) do x.cfg[f[1]] = w.cfg[f[1]] end
           for _, k in ipairs(F.KANAL) do x.cfg[k] = w.cfg[k] end
-          x.cfg.gasInv, x.cfg.uhrN, x.cfg.grenzen = w.cfg.gasInv, w.cfg.uhrN, w.cfg.grenzen
-          if x.L then x.A = WERTE.ausruestung(x) WERTE.anpassen(x) end
+          x.cfg.gasInv, x.cfg.uhrN, x.cfg.grenzen, x.cfg.wahl = w.cfg.gasInv, w.cfg.uhrN, w.cfg.grenzen, w.cfg.wahl
+          if x.L and eine then if x.layout == w.layout then WERTE.einzeln(x, eine) end else x.neuAn = true end   -- alle auf einmal wären zu viele Befehle
         end
       end
       dreckig(w)
     end,
-    grenzeVon = WERTE.grenzeVon, grenzeSetzen = WERTE.grenzeSetzen,
+    grenzeVon = WERTE.grenzeVon, grenzeSetzen = WERTE.grenzeSetzen, meldungVon = WERTE.meldungVon, meldungSetzen = WERTE.meldungSetzen, warteSetzen = WERTE.warteSetzen, wahlVon = WERTE.wahlVon,
     suchen = function()
       w.suche, w.suchJob = "menue", nil
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then x.leerF = {} end end
@@ -1274,7 +1274,7 @@ function einsetzen(w, n, F)
     n.saetze = S
     for _, f in ipairs(F.ZAHLEN) do n.cfg[f[1]] = mit.cfg[f[1]] end   -- im Menü eben geändert und vielleicht noch nicht auf der Karte
     for _, k in ipairs(F.KANAL) do n.cfg[k] = mit.cfg[k] end
-    n.cfg.gasInv, n.cfg.uhrN, n.cfg.grenzen, n.leerF = mit.cfg.gasInv, mit.cfg.uhrN, mit.cfg.grenzen, {}
+    n.cfg.gasInv, n.cfg.uhrN, n.cfg.grenzen, n.cfg.wahl, n.leerF = mit.cfg.gasInv, mit.cfg.uhrN, mit.cfg.grenzen, mit.cfg.wahl, {}
     for f in pairs(mit.leerF or {}) do n.leerF[f] = true end
     uebernehmen(n, stand(mit))
   else

@@ -178,7 +178,7 @@ local function mitEinheit(vor, v, x, de)
 end
 Z.wert, Z.einheit = wert, einheit
 local function erreicht(x, r, s)
-  if not s then return false end
+  if not s or s.aus then return false end
   if r.below then return x < s.at end
   return x > s.at
 end
@@ -867,8 +867,8 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     elseif art == "tank" then
       local marken, r = {}, d.regel
       if r and r.below then
-        for _, s in ipairs(r.warns) do marken[#marken + 1] = { teil = (s.at - v.lo) / (v.hi - v.lo), farbe = s.color or C.warn } end
-        if #marken == 0 and r.alarm then marken[1] = { teil = (r.alarm.at - v.lo) / (v.hi - v.lo), farbe = r.alarm.color or C.alarm } end
+        for _, s in ipairs(r.warns) do if not s.aus then marken[#marken + 1] = { teil = (s.at - v.lo) / (v.hi - v.lo), farbe = s.color or C.warn } end end
+        if #marken == 0 and r.alarm and not r.alarm.aus then marken[1] = { teil = (r.alarm.at - v.lo) / (v.hi - v.lo), farbe = r.alarm.color or C.alarm } end
       end
       local ml = t.parts and t.parts[1]
       local mx = ml and (D(ml) or NICHTS).x
