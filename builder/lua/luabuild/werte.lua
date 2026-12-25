@@ -479,9 +479,11 @@ local function akkuBlick(w, now, sensor, aus, mittel, strom, rpm, null)   -- nul
     elseif now - b[2] >= 3 then if sensor - b[1] >= 3 then w.tLauf = now if sensor - b[1] >= 9 then w.tGas = now end end b[1], b[2] = sensor, now end
   end
   if (strom or 0) >= 3 or (rpm or 0) >= 300 then w.tLauf = now end
+  if (strom or 0) >= 3 then w.tStrom = w.tStrom or now else w.tStrom = nil end   -- ein Servostoss ist kürzer als 3 s
   if (strom or 0) >= 10 or (rpm or 0) >= 300 then w.tGas = now end   -- so viel ziehen Servos und Regler allein nie
   local A = w.A
   w.uJetzt, w.uRuhe = nil, w.tLauf ~= now
+  w.gibtGas = w.tGas == now or w.tLauf == now and (strom == nil or w.tStrom ~= nil and now - w.tStrom >= 3)
   -- Stromsensor am Empfänger: Er zählt weiter, seine Spannung fällt beim Umstecken aber auf 0
   if sensor and null then w.tLeer = w.tLeer or now
   elseif sensor and mittel and w.tLeer then
@@ -492,15 +494,16 @@ local function akkuBlick(w, now, sensor, aus, mittel, strom, rpm, null)   -- nul
   w.uJetzt = mittel
   -- alle 3 s merken: Spannung und Akkustand von vor 3 bis 6 s. In Ruhe zählt die Spannung, nach Last der mitgezählte Verbrauch.
   if w.tFall or w.uA and now - w.uA[3] < 3 then return end
-  w.uB, w.uA = w.uA, { mittel, akkuStand(w, now, mittel), now, now - (w.tLauf or -999) < 60 and A.kapaz <= 0 }
+  w.uB, w.uA = w.uA, { mittel, akkuStand(w, now, mittel), now }
 end
 -- true: sicher ein frischer Akku. Zweiter Wert true: sicher der alte
 local function neueSpannung(w)
   local alt = w.uB or w.uA
   if not (alt and alt[2] and w.uJetzt) then return false, false end
   local p = zelleProzent(w.uJetzt, w.A.typ)
-  -- alt[4]: kurz nach dem Motor gemessen, und ohne Kapazität fehlt der gezählte Stand
-  if p >= (alt[4] and 97 or 80) and p >= alt[2] + 15 and w.uJetzt >= alt[1] + 0.05 then return true, false end   -- auch unter Last: die drückt nur nach unten
+  -- Ohne Rückfrage gilt nur ein fast voller Akku als neu: Ist die Kapazität zu klein eingestellt oder fehlt sie, sieht der alte nach der
+  -- Erholung auch frischer aus. Unter Last steht ein voller tiefer.
+  if p >= (w.A.kapaz <= 0 and 97 or w.tGas == w.tLauf and w.uRuhe == false and 85 or 95) and p >= alt[2] + 15 and w.uJetzt >= alt[1] + 0.05 then return true, false end   -- auch unter Last: die drückt nur nach unten
   if not w.uRuhe then return false, false end
   -- Nach der Landung erholt sich ein alter oder kalter Akku um 20 % und mehr. Unter 80 % startet niemand mit einem frischen.
   return false, p < 80 and p < alt[2] + 30 or alt[2] <= 80 and p < alt[2] + 12 or alt[2] <= 92 and p < 95 and p <= alt[2] + 5
@@ -536,10 +539,13 @@ local function fraglich(w, mah, lauf)              -- lauf: der Zähler lief üb
   w.frage, w.frH, w.frLauf = w.zeitU, nil, lauf
   return true
 end
+-- Der Startwert für Akku % gehört zum alten Akku
+local function neuerAnker(w) local d = w.dauer d.ankP, d.ankM, d.mahV, w.ankGelesen, w.dateiOffen = nil, nil, nil, true, true end
 -- Antwort «Neu» auf die Rückfrage
 function M.akkuNeu(w, lauf)
   if w.mahHoch == nil then return end
   local d = w.dauer
+  neuerAnker(w)
   if lauf then d.mahNull, d.flU, d.sgU, w.tLast, w.uA, w.uB, w.dateiOffen = floor(w.mahHoch + 0.5), nil, nil, nil, nil, nil, true
   else w.mahHoch, w.mahPlus, w.mahRueck, w.tFall, w.tLast, w.uA, w.uB = w.mahSens or 0, nil, nil, nil, nil, nil, nil
   d.mahNull, d.mahP, d.mahR, d.mahV, d.flU, d.sgU, w.dateiOffen = 0, nil, nil, nil, nil, nil, true end
@@ -550,14 +556,15 @@ function M.akkuNeu(w, lauf)
 end
 -- Zeit für die Rückfrage? false: ein Motor läuft oder das Modell ist unterwegs, nil: vielleicht noch in der Luft
 function M.ruhig(w, now)
-  if w.uRuhe == false or w.saust or w.tu and w.tu.dreht or w.gs and w.gs.lauf then return false end
+  if w.gibtGas or w.saust or w.tu and w.tu.dreht or w.gs and w.gs.lauf then return false end
   local f, h, r = w.sg and w.sg.f or w.dl and w.dl.f, w.hJetzt, w.frH
-  if not f or f.unten then return true end
+  local hoch = (w.hBoden or 0) > 15
+  if (not f or f.unten) and not (h and hoch) then return true end
   if h == nil then return nil end
-  -- Die Landung ist noch nicht erkannt (GPS-Höhe, Hang): 6 s lang gleich hoch genügt
-  if r == nil or max(h, r[2]) - min(h, r[1]) > 4 then w.frH = { h, h, now } return nil end
+  -- Die Landung ist noch nicht erkannt (GPS-Höhe, Hang): 6 s lang gleich hoch genügt, weit über dem Start 20 s
+  if r == nil or max(h, r[2]) - min(h, r[1]) > (w.gpsH and 8 or 4) then w.frH = { h, h, now } return nil end
   r[1], r[2] = min(h, r[1]), max(h, r[2])
-  return now - r[3] >= 6 or nil
+  return now - r[3] >= (hoch and 20 or 6) or nil
 end
 local function gleicherAkkuNoch(w)                 -- läuft der Motor schon wieder, war es eine Lücke im Flug: niemand steckt um und gibt sofort Gas
   local weg = w.tMahDa and w.mahWeg or 0
@@ -707,6 +714,7 @@ function M.lesen(w, now, dt)
             w.mahHoch, w.mahPlus, w.tLast = sensor, nil, nil
             d.mahP, d.mahR, d.mahV, w.dateiOffen = nil, nil, nil, true
             if (d.mahNull or 0) > 0 then d.mahNull = 0 end
+            neuerAnker(w)
             if neu then d.flU, d.sgU = nil, nil steht(w) M.neu(w) if rec ~= nil and w.sg then w.SEGL.beginnt(w) end end
           end
           roh, w.frisch, w.tFall, w.uA, w.uB, w.nullWunsch = w.mahHoch, nil, nil, nil, nil, nil
@@ -730,6 +738,7 @@ function M.lesen(w, now, dt)
         if (d.mahNull or 0) > 0 then d.mahNull, w.dateiOffen = 0, true end
         if d.mahR then d.mahP, d.mahR, d.mahV, w.dateiOffen = nil, nil, nil, true end
         w.vorPause = nil
+        neuerAnker(w)
         steht(w)
         if w.gp then w.GPS.akku(w, true) end
         M.neu(w)
@@ -747,14 +756,15 @@ function M.lesen(w, now, dt)
           w.tMahDa, w.pruefU, w.stromlos = nil, nil, nil
           if neu then
             d.mahNull, w.vorPause, w.uA, w.uB, w.dateiOffen = floor(roh + 0.5), nil, nil, nil, true
+            neuerAnker(w)
             steht(w)
             if w.gp then w.GPS.akku(w, true) end
             M.neu(w)
             if rec ~= nil and w.sg then w.SEGL.beginnt(w) end
           else
-            -- Fast voll, aber kaum mehr als vorher, oder LiFe und NiMH: das zeigt die Spannung nicht sicher
-            local p = w.uJetzt and zelleProzent(w.uJetzt, A.typ)
-            if not gas and w.uRuhe and w.boden ~= false and (p and alt and alt[2] and p >= 95 and p >= alt[2] + 5 or FLACH[A.typ] and (leer or weg >= 20)) then fraglich(w, roh, true) end
+            -- Fast voll, aber kaum mehr als vorher, oder der alte Stand fehlt. LiFe, NiMH und ohne Spannung zeigt es sich gar nicht
+            local p, v = w.uJetzt and zelleProzent(w.uJetzt, A.typ), alt and alt[2]
+            if not w.gibtGas and w.boden ~= false and (p and (v and (p >= 95 and p >= v + 5 or p >= 80 and p >= v + 12) or not v and leer and p >= 95) or (FLACH[A.typ] or p == nil) and (leer or weg >= 20)) then fraglich(w, roh, true) end
             if w.vorPause or weg >= PAUSE_AKKU_S then weiter(w, max(0, roh - (d.mahNull or 0))) end
           end
         end
@@ -762,12 +772,16 @@ function M.lesen(w, now, dt)
     end
   end
   -- Stand für das nächste Einschalten. Geschrieben wird er beim Abstellen des Motors, wenn die Telemetrie abreisst, und sonst selten
-  if roh and not w.tFall and (w.mahPlus or sensor > 5) then
+  -- Nicht, solange der Entscheid offen ist: die anderen Widgets lesen hier noch den Stand des alten Akkus
+  if roh and not w.tFall and not w.pruefU and not w.tMahDa and (w.mahPlus or sensor > 5) then
     local lief = now - (w.tLauf or -99)
     if now - (w.tMahR or -99) >= 2 or lief >= 0.5 and w.liefVor or lief >= 6 and not w.ruhte then
       d.mahP, d.mahR, w.tMahR = floor((w.mahPlus or 0) + 0.5), floor(sensor), now
       local p = (lief < 5 or w.uJetzt) and akkuStand(w, now, w.uJetzt)
-      if p then d.mahV = floor(p + 0.5) end
+      if p then
+        if d.mahV == nil and lief >= 5 then w.dateiOffen = true end   -- der erste Stand nach dem Flug: gleich sichern, falls die Funke bald ausgeht
+        d.mahV = floor(p + 0.5)
+      end
       local mehr, seit = d.mahP + d.mahR - (w.mahDatei or 0), now - (w.tMahDatei or -99)
       if lief >= 0.5 and (mehr >= 40 and seit >= 5 or (mehr >= 5 or mehr < 0 or math.abs((d.mahV or 0) - (w.volDatei or 0)) >= 3) and seit >= 30) or lief < 0.5 and mehr >= 20 and seit >= 60 then w.dateiOffen = true end
     end

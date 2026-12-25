@@ -80,6 +80,8 @@ elseif fall == "kreist" then                        -- DLG kreist 60 s lang auf 
 elseif fall == "hang" then                         -- Segler 30 m unter dem Start, das GPS meldet Fahrt: nicht gelandet
   local v = q("GPS speed", 0x0830, 4, UNIT_KILOMETER_PER_HOUR, 0) H.liste = { hoehe, vario, v } local w = H.start() H.lauf({ w }, 20) v.x = 40
   auf(w, 40, 10) auf(w, -30, 30) H.lauf({ w }, 60) local zeit = w.zeit assert(zeit > 90, "fliegt weiter") v.x = 0 H.lauf({ w }, 60) nah(w.zeit, zeit, 5, "gelandet") gleich(w.dauer.fluege, 1, "ein Flug")
+elseif fall == "handstart" then                    -- Segler mit GPS-Höhe, ohne Fahrt: auf 12 m geworfen, dann langsam gestiegen. Die Zeit unter 20 m zählt mit
+  hoehe = q("GPS alt", 0x0820, 1, UNIT_METER, 440) H.liste = { hoehe } local w = H.start({ hoehe = hoehe }, true) H.lauf({ w }, 60) auf(w, 452, 4) auf(w, 470, 60) auf(w, 440, 60) H.lauf({ w }, 60) nah(w.zeit, 124, 15, "Flugzeit") gleich(w.dauer.fluege, 1, "ein Flug")
 elseif fall == "regler" then                        -- der Regler startet im Flug neu, sein mAh-Zähler springt auf 0: derselbe Akku. Am Boden nach dem Stillstand: neuer Akku
   local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 24), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { u, i, m }
   local function flieg(w, s, a) i.x = a H.lauf({ w }, s, function() m.x = m.x + a * 0.05 / 3.6 end) end

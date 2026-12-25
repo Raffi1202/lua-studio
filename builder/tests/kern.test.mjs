@@ -754,6 +754,9 @@ test('Empfängerakku mit BEC: Fragen, Grenzen, Name und Kacheln folgen', () => {
   assert.equal(v(bec, 'rxBattery').name.de, 'BEC'); assert.equal(v(bec, 'rxBattery').sample, 8.4); assert.deepEqual([v(bec, 'rxBattery').limits.glider.warn, v(bec, 'rxBattery').limits.glider.alarm], [7.7, 7.4])
   assert.equal(v({}, 'rxBattery').name.de, 'Empfängerakku'); assert.deepEqual(v(bec, 'packVoltage').ranges.glider, [9.9, 12.6]); assert.equal(K.chosenCells(p(bec), 'packVoltage'), 3); assert.equal(K.chosenCells(p({}), 'packVoltage'), null)
   const kacheln = (e) => K.libraryGroups(['glider'], e).filter((g) => ['glider', 'receiver'].includes(g.id)).flatMap((g) => g.values.map((x) => x.id))
+  // Die Flugliste nennt den Wert wie die Kachel. Gespeichert wird der Name nicht
+  const liste = (q) => K.colName(K.flightCols(q, [{ value: 'rxBattery', stat: 'min' }])[0], 'de'); assert.equal(liste(p(bec)), 'BEC'); assert.equal(liste(p({})), K.valueDef('rxBattery').name.de)
+  assert.equal(K.readCols(K.flightCols(p(bec), [{ value: 'rxBattery', stat: 'min' }]))[0].shown, undefined)
   // Vom E-Segler auf Segler umgestellt: gefragt wird nach dem, was dann gilt. «BEC» steht nur einmal in der Bibliothek, mit den Grenzen
   assert.deepEqual(fragen({ rxSupply: '3' }), ['rxSupply', 'rxPack'])
   for (const e of [bec, { gliderKind: '2', rxSupply: '3' }]) { const g = K.libraryGroups(['glider'], e).find((x) => x.id === 'receiver').values.filter((x) => x.name.de === 'BEC'); assert.deepEqual(g.map((x) => x.id), ['rxBattery']); assert.ok(!K.searchShelves('bec', p(e)).some((x) => x.values.some((y) => y.id === 'bec'))); assert.ok(K.searchShelves('bec', p(e)).some((x) => x.values.some((y) => y.id === 'rxBattery'))) }

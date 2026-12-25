@@ -90,7 +90,7 @@ export interface Tile extends Area {
 }
 export type FlightStat = 'last' | Stat
 /** Spalte der Flugliste: Wert am Ende des Flugs oder sein tiefster, höchster, mittlerer; dazu «date» und «clock» */
-export interface FlightCol { readonly value: string; readonly stat: FlightStat; /** Eigener Titel */ readonly name?: string }
+export interface FlightCol { readonly value: string; readonly stat: FlightStat; /** Eigener Titel */ readonly name?: string; /** Name nach der Ausrüstung, etwa «BEC»; wird nicht gespeichert */ readonly shown?: LocalText }
 /** Ein Flug mit den Werten in der Reihenfolge der Spalten */
 export interface FlightRow { readonly n: number; readonly v: readonly (number | string | null)[] }
 export type TilePart = 'total' | 'values' | 'diff' | 'names' | 'amount' | 'value'

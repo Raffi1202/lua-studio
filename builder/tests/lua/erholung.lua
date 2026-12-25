@@ -95,5 +95,36 @@ for _, typ in ipairs({ 1, 3, 4, 5 }) do for _, art in ipairs({ "eigen", "alles",
   local vor = math.abs((G.x() or 0) - G.verb) G.flug(1000) G.lande(15)
   gut(vor <= 60 and math.abs(G.x() - G.verb) <= 60, string.format("Zähler läuft weiter, Art %d, %s, %d %%, %s", typ, art, proz, neu and "neu" or "derselbe"), G)
 end end end end
+-- 4. Kapazität zu klein eingestellt oder unbekannt und weder Strom- noch Drehzahlsensor: nie still auf 0, höchstens eine Rückfrage
+for _, kap in ipairs({ 2500, 3000, 0 }) do for _, proz in ipairs({ 6, 10, 16, 20, 25 }) do for _, art in ipairs({ "funkedrin", "alles", "weg" }) do for _, strom in ipairs({ true, false }) do
+  local G = S.neu({ kapE = kap, strom = strom, rf = 1.3 }) G.lauf(15) G.flug(50 * proz, 75) G.lauf(8) G.H.antwort = "alt" pause(G, art, 120)
+  gut(G.x() and G.x() > G.verb - 60, string.format("derselbe, %d mAh eingestellt, %d %%, %s, Strom %s", kap, proz, art, tostring(strom)), G)
+end end end end
+-- 5. Zähler läuft weiter, Motorstart 4 s nach dem Einstecken: Akku % beginnt beim neuen Akku. Danach Funke aus und an
+for _, typ in ipairs({ 1, 2, 4 }) do for _, art in ipairs({ "eigen", "alles" }) do
+  local G = S.neu({ typ = typ, fas = true }) G.lauf(15) G.flug(3500) G.lande(20) G.H.antwort = "neu"
+  if art == "eigen" then G.pause(art, 60, 100) else G.pause(art, 60, 100) end G.lauf(4) G.flug(1000)
+  gut(math.abs(G.x() - G.verb) <= 60 and math.abs(G.p() - G.soc) < 10, string.format("Motorstart nach 4 s, Art %d, %s", typ, art), G)
+  G.lande(20) G.H.antwort = "alt" G.pause("funkedrin", 60) G.lauf(20) gut(math.abs(G.x() - G.verb) <= 60, string.format("danach Funke aus und an, Art %d, %s", typ, art), G)
+end end
+-- 6. Mehrere Widgets erkennen den neuen Akku gleich
+for _, proz in ipairs({ 30, 80 }) do for _, rast in ipairs({ 15, 60 }) do
+  local G = S.neu({ fas = true, widgets = 3 }) G.lauf(15) G.flug(50 * proz) G.lande(rast) G.H.antwort = "neu" G.pause("funke", 120, 100) G.lauf(20)
+  for j = 1, 3 do gut(G.x(j) and G.x(j) <= 60, string.format("Widget %d von 3, %d %%", j, proz), G) end
+end end
+-- 7. Ohne Kapazität, Funke kurz nach der Landung aus, und ohne Spannungssensor: erkannt oder gefragt
+for _, o in ipairs({ { kapE = 0, fas = true }, { volt = false, fas = true } }) do for _, rast in ipairs({ 8, 20, 60 }) do
+  local G = S.neu(o) G.lauf(15) G.flug(4000) G.lauf(rast) G.H.antwort = "neu" G.pause("funke", 60, 100) G.lauf(25)
+  gut(G.x() and G.x() <= 60, "Zähler läuft weiter, " .. (o.volt == false and "keine Spannung" or "keine Kapazität") .. ", Ruhe " .. rast .. " s", G)
+end end
+-- 8. LiFe: ein Servostoss von 5 A schliesst die Rückfrage nicht
+do
+  local G = S.neu({ typ = 3 }) G.lauf(15) G.flug(2500) G.lande(20) G.pause("eigen", 60, 100)
+  local t = 0 while not G.H.offen and t < 25 do G.lauf(0.5) t = t + 0.5 end
+  gut(G.H.offen ~= nil, "LiFe fragt", G) G.lauf(1) G.lauf(0.6, 5) G.lauf(2) gut(G.H.offen ~= nil, "Frage bleibt nach einem Servostoss", G)
+  G.lauf(5, 5) gut(G.H.offen == nil, "der laufende Motor schliesst sie", G)
+end
+-- 9. Der Regler startet in der Luft neu, der Motor steht: hoch über dem Start fragt es im Sinkflug nicht
+for _, typ in ipairs({ 1, 3 }) do local G = S.neu({ typ = typ, alt = true }) G.lauf(15) G.flug(1500) G.lauf(8, 0, 4) G.lauf(3, 0, -0.5) G.funkweg(35, 0, -0.5) G.zahl = 0 G.lauf(30, 0, -0.5) gut(G.hoehe > 15 and G.H.dialoge == 0, "keine Frage in der Luft, Art " .. typ, G) end
 for _, x in ipairs(falsch) do ORIG[10](x) end
 ORIG[10](#falsch == 0 and "gut" or "falsch, " .. n .. " Fälle")

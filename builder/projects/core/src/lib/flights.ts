@@ -1,5 +1,5 @@
 import { cutText } from './text'
-import { forModels, isPlainButton, sampleOf, valueDef, varies } from './catalog'
+import { forModels, isPlainButton, sampleOf, valueDef, varies, withEquipment } from './catalog'
 import type { FlightCol, FlightRow, FlightStat, Language, LocalText, ModelType, Project, Tile } from './types'
 
 /*
@@ -24,7 +24,10 @@ const START: Readonly<Record<ModelType, readonly FlightCol[]>> = {
   free: [last('flightTime'), last('usedMah'), most('current'), least('cellVoltage')],
 }
 export function startCols(models: readonly ModelType[]): readonly FlightCol[] { return START[models[0] ?? 'free'] }
-export function flightCols(project: Models, cols?: readonly FlightCol[]): readonly FlightCol[] { return cols?.length ? cols : startCols(project?.models ?? []) }
+export function flightCols(project: Models, cols?: readonly FlightCol[]): readonly FlightCol[] {
+  // Ein Wert heisst in der Liste wie in der Kachel: speist ein BEC den Empfänger, steht «BEC» da
+  return (cols?.length ? cols : startCols(project?.models ?? [])).map((c) => { const v = c.shown ? undefined : valueDef(c.value), name = v && withEquipment(v, project).name; return name && name.de !== v!.name.de ? { ...c, shown: name } : c })
+}
 /** Was sich von diesem Wert je Flug festhalten lässt; Zustände gar nicht, Zeiten nur am Ende */
 export function colStats(value: string): readonly FlightStat[] {
   if (FLIGHT_EXTRAS.some((x) => x.id === value)) return ['last']
@@ -39,7 +42,7 @@ export function readCols(data: unknown): readonly FlightCol[] | undefined {
   }).slice(0, COLS_MAX)
   return out.length ? out : undefined
 }
-export function colName(c: FlightCol, language: Language): string { return c.name || (FLIGHT_EXTRAS.find((x) => x.id === c.value) ?? valueDef(c.value))?.name[language] || c.value }
+export function colName(c: FlightCol, language: Language): string { return c.name || c.shown?.[language] || (FLIGHT_EXTRAS.find((x) => x.id === c.value) ?? valueDef(c.value))?.name[language] || c.value }
 /** Werte, die mit dem Flug nur wachsen: bei ihnen erübrigt sich «am Ende» */
 const GROWS = ['usedMah', 'usedPct', 'energy', 'fuelUsed', 'trip']
 /** Beschriftung mit dem, was festgehalten wurde: «Max. Strom», «Akku % am Ende» */
