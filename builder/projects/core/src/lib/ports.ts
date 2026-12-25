@@ -52,4 +52,7 @@ export interface ProjectStore {
   /** Eigene Kacheln für alle Projekte; fehlen die beiden, gibt es die Gruppe «Meine» nicht */
   loadTiles?(): Promise<string | null>
   saveTiles?(text: string): Promise<void>
+  /** Eigene Vorlagen; fehlen die beiden, gibt es «Meine Vorlagen» nicht */
+  loadTemplates?(): Promise<string | null>
+  saveTemplates?(text: string): Promise<void>
 }

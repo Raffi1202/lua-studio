@@ -156,6 +156,8 @@ if umfang == "praxis" then
   if modell == "elektro" and typ == 1 then
     local G = tag({ volt = false }) for i = 1, 2 do flug(G, 3000) lande(G) neuerAkku(G, 60, i == 2) stimmt(G, "Regler ohne Spannung", "neuer Akku " .. i, i, true) end flug(G, 1500) G.regler(3) G.lauf(20, 54) stimmt(G, "Regler ohne Spannung", "Regler startet neu", 3, true)
   end
+  -- Die Höhe vom GPS schwankt am Boden um viele Meter: das ist kein Start
+  if modell == "segler" then for _, ziel in ipairs({ -12, -16, -20 }) do for _ = 1, 5 do neuer("GPS schwankt am Boden", { gps = true, fehl = -25 }, 30, ziel, 90, "eigen", 200) end end end
   if zeig then io.write("Rückfragen: ", fragen, "\n") end
   if zeig then for _, k in ipairs(gruppen) do io.write(string.format("%-66s %3d Schritte %3d falsch\n", k, gruppen[k].n, gruppen[k].f)) end end
   io.write(falsch == 0 and "gut\n" or falsch .. " von " .. n .. " falsch\n")

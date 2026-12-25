@@ -1608,7 +1608,14 @@ export const VALUES: readonly ValueDef[] = [
     100
    ]
   },
-  "limits": {},
+  "limits": {
+   "glider": {
+    "below": true,
+    "warn": 30,
+    "alarm": 20,
+    "vibration": true
+   }
+  },
   "legacy": {
    "glider": "empf_proz"
   }

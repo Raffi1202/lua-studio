@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateService } from '@ngx-translate/core'
 import { map, startWith } from 'rxjs'
-import { NAME_MAX, changedContent, copyProject, keepOther, projectMark, heaviestPage, newProject, pageLoad, readOwnTiles, readProject, replaceProject, screenLayout, screenOf, undoTo, type Language, type LocalText, type OwnTile, type Project } from '@lua-builder/core'
+import { NAME_MAX, changedContent, copyProject, keepOther, projectMark, heaviestPage, newProject, pageLoad, readOwnTemplates, readOwnTiles, readProject, replaceProject, screenLayout, screenOf, undoTo, type Language, type LocalText, type OwnTemplate, type OwnTile, type Project } from '@lua-builder/core'
 import { LUA_BUILDER_STORE } from './providers'
 import { logError, logNote } from './report-log'
 
@@ -51,6 +51,12 @@ export class BuilderState {
   /** Speichert zuerst; schlägt das fehl, bleibt die Liste wie sie war */
   async setOwnTiles(list: readonly OwnTile[]): Promise<boolean> { try { await this.store.saveTiles!(JSON.stringify([...list, ...this.ownRest])); this.ownTiles.set(list); return true } catch (e) { logError(e, 'Ablage, eigene Kacheln'); return false } }
 
+  /** Eigene Vorlagen; null, wenn die Ablage das nicht kann oder die Liste nicht lesbar ist */
+  readonly ownTemplates = signal<readonly OwnTemplate[] | null>(null)
+  readonly templatesUnread = signal(0)
+  private templateRest: readonly unknown[] = []
+  async setOwnTemplates(list: readonly OwnTemplate[]): Promise<boolean> { try { await this.store.saveTemplates!(JSON.stringify([...list, ...this.templateRest])); this.ownTemplates.set(list); return true } catch (e) { logError(e, 'Ablage, eigene Vorlagen'); return false } }
+
   readonly project = computed(() => this.projects().find((p) => p.id === this.openId()) ?? null)
   readonly page = computed(() => { const p = this.project(); return p ? p.pages.find((s) => s.id === this.pageId()) ?? p.pages[0] : null })
   readonly tile = computed(() => this.page()?.tiles.find((t) => t.id === this.tileId()) ?? null)
@@ -89,6 +95,9 @@ export class BuilderState {
     if (this.store.loadTiles && this.store.saveTiles) {
       // Unlesbar: Gruppe «Meine» bleibt zu, damit nichts überschrieben wird
       try { const r = readOwnTiles(JSON.parse((await this.store.loadTiles()) ?? '[]')); if (!r) throw new Error(); this.ownRest = r.rest; this.ownUnread.set(r.rest.length); this.ownTiles.set(r.tiles) } catch (e) { logError(e, 'Ablage, eigene Kacheln lesen'); this.ownUnread.set(-1) }
+    }
+    if (this.store.loadTemplates && this.store.saveTemplates) {
+      try { const r = readOwnTemplates(JSON.parse((await this.store.loadTemplates()) ?? '[]')); if (!r) throw new Error(); this.templateRest = r.rest; this.templatesUnread.set(r.rest.length); this.ownTemplates.set(r.templates) } catch (e) { logError(e, 'Ablage, eigene Vorlagen lesen'); this.templatesUnread.set(-1) }
     }
     await this.resume()
     this.ready.set(true)

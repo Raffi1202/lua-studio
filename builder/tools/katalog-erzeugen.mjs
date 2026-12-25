@@ -122,6 +122,8 @@ for (const [id, warn, alarm] of [['vfr24', einst('glider', 'vfr_w'), null], ['vf
   const v = values.find((x) => x.id === id); if (!v) throw new Error(id + ' fehlt')
   v.limits.glider = { below: true, warn, alarm, vibration: vibriert('glider') }
 }
+// Der Empfängerakku in Prozent warnt wie der Antriebsakku: Hinter einem BEC zeigt die Spannung den leeren Akku erst ganz am Schluss
+values.find((v) => v.id === 'rxBatteryPct').limits.glider = { below: true, warn: 30, alarm: 20, vibration: vibriert('glider') }
 // Flugphase: die Namen kommen aus dem Modell. Der Builder zeigt die Phasen des Projekts, ohne eigene Liste diese Beispiele. Jedes Modell kennt Flugphasen.
 Object.assign(values.find((v) => v.id === 'flightPhase'), { sample: 2, models: [...new Set(Object.values(ART))], states: [['Start', 'Launch'], ['Thermik', 'Thermal'], ['Speed', 'Speed'], ['Landung', 'Landing']].map(([de, en], i) => ({ value: i + 1, name: { de, en }, color: 'rgb(46,204,113)' })) })
 // Neu im Lua Builder: Ethos-Sensor «RX» sagt, welcher Empfänger gerade Telemetrie sendet (0, 1, 2)

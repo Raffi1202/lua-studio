@@ -150,8 +150,9 @@ export function suitePackage(files: readonly RadioFile[], project: Project): Uin
   const manifest = { manifestVersion: 1, name: 'Lua Builder', key: 'local.luabuild', version: version ?? '1.0.0', introduction: `Your own telemetry pages, made with Lua Builder. Layout: ${plain(project.name) || 'Layout'}`, folder: RADIO_FOLDER, files: [`${RADIO_FOLDER}/*`, ...folders.map((x) => `${RADIO_FOLDER}/${x}/**`)] }
   return zip([{ path: 'ethos_lua_manifest.json', data: utf8(JSON.stringify(manifest, null, 2)) }, ...files])
 }
-/** Name der ZIP, ohne Umlaute und Sonderzeichen */
-export function packageName(project: Pick<Project, 'name'>): string {
-  const name = project.name.replace(/[äöüÄÖÜß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' })[c]!).replace(/[^A-Za-z0-9 _-]+/g, ' ').replace(/ +/g, ' ').trim()
-  return `Lua Builder - ${name || 'Layout'}.zip`
+/** Name für eine Datei, ohne Umlaute und Sonderzeichen */
+export function layoutName(text: string): string {
+  const name = text.replace(/[äöüÄÖÜß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' })[c]!).replace(/[^A-Za-z0-9 _-]+/g, ' ').replace(/ +/g, ' ').trim()
+  return name || 'Layout'
 }
+export function packageName(project: Pick<Project, 'name'>): string { return `Lua Builder - ${layoutName(project.name)}.zip` }

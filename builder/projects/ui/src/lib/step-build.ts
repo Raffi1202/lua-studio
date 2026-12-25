@@ -182,7 +182,7 @@ export class StepBuild {
   /** Erst die eigenen Modellarten und Receiver, der Rest auf Wunsch; bei «Alles frei» alle */
   protected readonly more = signal(false)
   protected readonly shownGroups = computed(() => { const m = this.state.project()?.models ?? []; return this.more() || !m.length || m.includes('free') ? this.groups() : this.groups().filter((g) => g.id === 'receiver' || m.includes(g.id as ModelType) || g.id === this.groupId()) })
-  protected readonly shelf = computed(() => (this.search().trim() ? searchShelves(this.search()) : shelves(this.group().values, this.group().id)))
+  protected readonly shelf = computed(() => (this.search().trim() ? searchShelves(this.search(), this.state.project()) : shelves(this.group().values, this.group().id)))
   /** Die Flugphasenleiste steht in der Auswahl und wird wie jede Kachel eingesetzt, angewählt und entfernt; es gibt sie nur einmal */
   protected readonly phaseHit = computed(() => { const s = this.search().trim().toLowerCase(); return ['flugphasenleiste', 'leiste', 'phase', 'flight mode bar', 'mode', 'bar'].some((w) => w.includes(s)) })
   protected readonly phaseLook = computed(() => { const l = phasesOf(this.state.project(), this.state.language()), p = l[this.state.phaseShown()] ?? l[1] ?? l[0], color = p?.color ?? this.colors().ok; return { name: p?.name ?? '', color, ink: inkOn(color) } })
@@ -192,7 +192,7 @@ export class StepBuild {
   protected readonly buttons = computed(() => (this.search().trim() ? searchButtons(this.search()) : buttonPresets(this.group().values)))
   protected readonly buttonTopic = BUTTON_TOPIC
   protected readonly presets = presetsOf
-  protected readonly nameOf = tileName
+  protected nameOf(v: ValueDef, view: ViewKind) { return tileName(forProject(v, this.state.project()), view) }
   protected readonly tab = signal<Tab>('tiles')
   protected readonly tabs = computed((): readonly Tab[] => (this.state.ownTiles() ? ['tiles', 'mine'] : ['tiles']))
   protected readonly tabName: Readonly<Record<Tab, string>> = { tiles: 'Build.Library', mine: 'Own.Group' }
@@ -215,7 +215,7 @@ export class StepBuild {
   protected words(t: Tile, text: string): void { this.state.change((p) => setTitleText(p, this.state.page()!.id, t.id, text)) }
   protected setPhoto(t: Tile, id: string | null): void { this.state.change((p) => setTilePhoto(p, this.state.page()!.id, t.id, id)) }
   protected clear(t: Tile, on: boolean): void { this.state.change((p) => setClear(p, this.state.page()!.id, t.id, on)) }
-  protected name(t: Tile): string { const v = valueDef(t.value); return v ? this.state.text(tileName(v, t.view)) : t.value }
+  protected name(t: Tile): string { const v = valueDef(t.value); return v ? this.state.text(this.nameOf(v, t.view)) : t.value }
   protected label(t: Tile): string { return !t.title && isPlainButton(t) ? this.state.text(ONLY_TEXT[resetOf(t.value) ?? 'mah']) : t.title || t.view !== 'photo' ? t.title || this.name(t) : photoOf(this.state.project(), t)?.name ?? this.state.text({ de: 'Bild', en: 'Picture' }) }
   protected readonly photoOf = photoOf
   protected readonly pageNumber = computed(() => (this.state.project()?.pages.findIndex((s) => s.id === this.state.page()?.id) ?? 0) + 1)

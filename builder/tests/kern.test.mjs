@@ -754,6 +754,10 @@ test('Empfängerakku mit BEC: Fragen, Grenzen, Name und Kacheln folgen', () => {
   assert.equal(v(bec, 'rxBattery').name.de, 'BEC'); assert.equal(v(bec, 'rxBattery').sample, 8.4); assert.deepEqual([v(bec, 'rxBattery').limits.glider.warn, v(bec, 'rxBattery').limits.glider.alarm], [7.7, 7.4])
   assert.equal(v({}, 'rxBattery').name.de, 'Empfängerakku'); assert.deepEqual(v(bec, 'packVoltage').ranges.glider, [9.9, 12.6]); assert.equal(K.chosenCells(p(bec), 'packVoltage'), 3); assert.equal(K.chosenCells(p({}), 'packVoltage'), null)
   const kacheln = (e) => K.libraryGroups(['glider'], e).filter((g) => ['glider', 'receiver'].includes(g.id)).flatMap((g) => g.values.map((x) => x.id))
+  // Vom E-Segler auf Segler umgestellt: gefragt wird nach dem, was dann gilt. «BEC» steht nur einmal in der Bibliothek, mit den Grenzen
+  assert.deepEqual(fragen({ rxSupply: '3' }), ['rxSupply', 'rxPack'])
+  for (const e of [bec, { gliderKind: '2', rxSupply: '3' }]) { const g = K.libraryGroups(['glider'], e).find((x) => x.id === 'receiver').values.filter((x) => x.name.de === 'BEC'); assert.deepEqual(g.map((x) => x.id), ['rxBattery']); assert.ok(!K.searchShelves('bec', p(e)).some((x) => x.values.some((y) => y.id === 'bec'))); assert.ok(K.searchShelves('bec', p(e)).some((x) => x.values.some((y) => y.id === 'rxBattery'))) }
+  assert.ok(K.libraryGroups(['glider'], {}).find((x) => x.id === 'receiver').values.some((x) => x.id === 'bec')); assert.deepEqual([v(bec, 'rxBatteryPct').limits.glider.warn, v(bec, 'rxBatteryPct').limits.glider.alarm], [30, 20])
   assert.ok(kacheln(bec).includes('packVoltage')); assert.ok(!kacheln({}).includes('packVoltage')); assert.ok(kacheln(bec).includes('rxBatteryPct')); assert.ok(!kacheln({ gliderKind: '2', rxSupply: '3' }).includes('rxBatteryPct'))
   const L = (e) => K.layoutData(K.addPreset(p(e), '', 'rxBatteryPct').project).equipment.rxPack
   assert.deepEqual(L({}), { type: 1, cells: 2, from: undefined }); assert.deepEqual(L(bec), { type: 1, cells: 3, from: 1 }); assert.equal(L({ ...bec, gliderKind: '2' }).from, 2); assert.equal(L({ rxSupply: '3', gliderKind: '2' }), undefined)
@@ -804,4 +808,25 @@ test('Alarm bei Telemetrie-Ausfall: Einstellung', () => {
   const p = { ...K.newProject('T'), models: ['electric'] }; assert.deepEqual(K.lostAlarm(p), { sound: true, speech: true, vibration: false }); assert.match(K.layoutLua(p), /lost=\{sound=true,speech=true\}/)
   const q = K.setLost(K.setLost(p, { sound: false }), { speech: false }); assert.match(K.layoutLua(q), /lost=\{\}/); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))).project.lost, q.lost); assert.deepEqual(K.setLost(q, { sound: true, speech: true }), p)
   for (const lost of [5, null, 'x', []]) assert.ok(K.readProject({ ...p, lost })); assert.deepEqual(K.readProject({ ...p, lost: { sound: 1 } }).project.lost, { sound: false, speech: false, vibration: false })
+})
+
+test('Eigene Vorlagen: speichern, einsetzen, weitergeben', () => {
+  const bild = (id, n = 10) => ({ id, name: 'Raphael privat.jpg', data: 'data:image/png;base64,' + id + 'A'.repeat(n), w: 10, h: 10 })
+  let p = K.applyTemplate({ ...K.newProject('Mein Geheimname'), models: ['electric'] }, 'electric-sport'); p = K.setLost(K.addPage(p).project, { sound: false }); p = { ...p, photos: [bild('f1'), bild('f2')], synced: 'x' }
+  p = { ...p, pages: p.pages.map((s, i) => (i === 2 ? { ...s, tiles: [{ id: 'k9', value: K.PHOTO_VALUE ?? 'photo', view: 'photo', x: 0, y: 0, w: 6, h: 6, photo: 'f1' }] } : s)) }; p = K.readProject(K.saveState(p, 1)).project; assert.equal(p.pages[2].tiles.length, 1)
+  const o = K.ownTemplate(p, ' Sport '), text = K.templateFile(o); assert.equal(o.name, 'Sport'); assert.equal(o.project.photos.length, 1)
+  for (const x of ['Geheimname', 'privat', 'synced', 'saves', p.id]) assert.ok(!text.includes(x), x)
+  const r = K.readTemplateFile(text); assert.equal(r.dropped, 0); assert.notEqual(r.own.id, o.id); assert.deepEqual(r.own.project, o.project); assert.deepEqual(K.readOwnTemplates(JSON.parse(JSON.stringify([o, { kaputt: 1 }]))), { templates: [o], rest: [{ kaputt: 1 }] }); assert.equal(K.readOwnTemplates({}), null)
+  // Einsetzen: genau das Gespeicherte, ohne zusätzliche Flugliste; Name, Zwischenstände und Funke bleiben
+  const ziel = K.saveState({ ...K.newProject('Extra'), models: ['jet'], synced: 'm', photos: [{ ...bild('f1'), data: 'data:image/png;base64,anders' }] }, 2), q = K.useTemplate(ziel, r.own), nackt = (x) => x.pages.map((s) => s.tiles.map(({ id, photo, ...t }) => t))
+  assert.deepEqual([q.id, q.name, q.synced, q.saves], [ziel.id, 'Extra', 'm', ziel.saves]); assert.deepEqual(nackt(q), nackt(p)); assert.deepEqual(q.models, ['electric']); assert.deepEqual(q.lost, p.lost)
+  assert.equal(q.photos.length, 2); assert.equal(q.photos.find((x) => x.id === q.pages[2].tiles[0].photo).data, p.photos[0].data); assert.equal(q.photos[0].data, ziel.photos[0].data); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))), { project: K.readProject(q).project, dropped: 0 })
+  assert.equal(new Set([...q.pages, ...K.useTemplate(q, o).pages].map((s) => s.id)).size, 6)
+  // Zu viele Bilder: das Projekt bleibt, wie es ist
+  const voll = { ...ziel, photos: [bild('f7', 1_300_000), bild('f8', 1_300_000)] }, gross = { ...o, project: { ...o.project, photos: [{ ...o.project.photos[0], data: bild('zz', 1_300_000).data }] } }, belegt = K.saveState({ ...voll, pages: [{ ...voll.pages[0], tiles: [{ ...p.pages[2].tiles[0], photo: 'f7' }, { ...p.pages[2].tiles[0], id: 'k2', x: 6, photo: 'f8' }] }] }, 3)
+  assert.equal(K.useTemplate(belegt, gross), null); assert.ok(K.useTemplate(voll, gross))
+  // Fremde und kaputte Dateien
+  for (const x of ['', '{', '[]', 'null', '5', '{"kind":"lua-builder-vorlage"}', JSON.stringify({ kind: 'x', name: 'a', project: o.project }), JSON.stringify({ kind: 'lua-builder-vorlage', name: 'a', project: K.newProject('leer') }), JSON.stringify({ kind: 'lua-builder-vorlage', name: 5, project: o.project }), text + ' '.repeat(K.TEMPLATE_FILE_MAX)]) assert.equal(K.readTemplateFile(x), null, x.slice(0, 40))
+  const boese = JSON.parse(text); boese.project.pages[0].tiles[0].value = 'gibtsnicht'; boese.project.saves = [1]; boese.project.synced = 'y'; boese.name = 'x'.repeat(500); const b = K.readTemplateFile(JSON.stringify(boese)); assert.equal(b.dropped, 1); assert.equal(b.own.name.length, 40); assert.ok(!('saves' in b.own.project) && !('synced' in b.own.project))
+  assert.equal(K.templateFileName({ ...o, name: 'Größe/../x' }), 'Lua Builder Vorlage - Groesse x.json')
 })

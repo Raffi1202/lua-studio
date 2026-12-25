@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRend
 import { MatButtonModule } from '@angular/material/button'
 import { MatCheckboxModule } from '@angular/material/checkbox'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, lostAlarm, setLost, missingOnRadio, newStep, packageName, radioFiles, suitePackage, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type Project, type RadioFile, type ValueDef } from '@lua-builder/core'
+import { MODEL_TYPES, forProject, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, lostAlarm, setLost, missingOnRadio, newStep, packageName, radioFiles, suitePackage, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type Project, type RadioFile, type ValueDef } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { radioPhotos } from './load-photo'
 import { LUA_BUILDER_RUNTIME } from './providers'
@@ -41,7 +41,8 @@ export class StepAlarms {
   protected readonly rows = computed(() => {
     const p = this.state.project(); if (!p) return []
     return alarmValues(p).flatMap((id) => {
-      const def = valueDef(id), rule = alarmRule(p, id); if (!def || !rule) return []
+      const own = valueDef(id), rule = alarmRule(p, id); if (!own || !rule) return []
+      const def = forProject(own, p)
       const n = rule.warns.length, open = !n || (this.extra() === id && n < WARN_MAX)
       const lines: Line[] = [...rule.warns.map((step, i) => ({ alarm: false, i, step })), ...(open ? [{ alarm: false, i: n, step: null }] : []), { alarm: true, i: 0, step: rule.alarm }]
       return [{ def, rule, wrong: alarmOrderWrong(rule), lines, room: !open && n < WARN_MAX }]

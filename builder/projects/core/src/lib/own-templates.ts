@@ -1,0 +1,52 @@
+import { layoutName } from './export'
+import { PHOTO_LIMIT, tidyPhotos } from './photo'
+import { newId, readProject } from './project'
+import { cutText } from './text'
+import type { OwnTemplate, Project } from './types'
+
+/** Grösste Datei, die als Vorlage gelesen wird: etwas mehr, als ein Layout mit allen Bildern braucht */
+export const TEMPLATE_FILE_MAX = 6_000_000
+const KIND = 'lua-builder-vorlage'
+
+/** Nur das Layout: ohne Modellname, Zwischenstände, Funke und die Dateinamen der Bilder */
+function bare(p: Project): Project {
+  const { saves: _, synced: __, ...rest } = p, q = tidyPhotos(rest)
+  return { ...q, id: 'v', name: 'Layout', ...(q.photos ? { photos: q.photos.map((f, i) => ({ ...f, name: `Bild ${i + 1}` })) } : {}) }
+}
+/** Ganzes Projekt als eigene Vorlage festhalten: Seiten, Ausrüstung, Alarme, Leisten und Farben */
+export function ownTemplate(project: Project, name: string): OwnTemplate { return { id: newId('t'), name: cutText(name.trim(), 40), project: bare(project) } }
+
+/** Vorlage einsetzen, genau so, wie sie gespeichert ist. Name, Zwischenstände und Funke des Projekts bleiben. null = die Bilder haben keinen Platz mehr. */
+export function useTemplate(project: Project, own: OwnTemplate): Project | null {
+  const { id: _, name: __, photos, ...look } = own.project, known = project.photos ?? [], ids = new Map<string, string>(), added = [...known]
+  for (const f of photos ?? []) {
+    const same = known.find((x) => x.data === f.data), id = same?.id ?? newId('f')
+    ids.set(f.id, id); if (!same) added.push({ ...f, id })
+  }
+  const pages = look.pages.map((s) => ({ ...s, id: newId('s'), tiles: s.tiles.map((t) => { const { photo, ...rest } = t, id = photo && ids.get(photo); return { ...rest, id: newId('k'), ...(id ? { photo: id } : {}) } }) }))
+  const next: Project = { ...look, pages, id: project.id, name: project.name, ...(project.saves ? { saves: project.saves } : {}), ...(project.synced ? { synced: project.synced } : {}), ...(added.length ? { photos: added } : {}) }
+  const over = (p: Project) => (p.photos ?? []).reduce((n, x) => n + x.data.length, 0) > PHOTO_LIMIT.all
+  if (!over(next)) return next
+  const tidy = tidyPhotos(next); return over(tidy) ? null : tidy
+}
+
+function read(o: any): { readonly own: OwnTemplate; readonly dropped: number } | null {
+  if (!o || typeof o !== 'object' || typeof o.name !== 'string' || !o.project || typeof o.project !== 'object') return null
+  const r = readProject({ ...o.project, saves: undefined, synced: undefined }); if (!r || !r.project.pages.some((s) => s.tiles.length)) return null
+  return { own: { id: typeof o.id === 'string' ? o.id : newId('t'), name: cutText(o.name.trim(), 40) || 'Layout', project: bare(r.project) }, dropped: r.dropped }
+}
+/** Gespeicherte Vorlagen prüfen. Unlesbare Einträge kommen unverändert in `rest`, damit sie beim Speichern erhalten bleiben. */
+export function readOwnTemplates(data: unknown): { readonly templates: OwnTemplate[]; readonly rest: unknown[] } | null {
+  if (!Array.isArray(data)) return null
+  const templates: OwnTemplate[] = [], rest: unknown[] = []
+  for (const o of data) { const r = read(o); if (r) templates.push(r.own); else rest.push(o) }
+  return { templates, rest }
+}
+/** Datei zum Weitergeben */
+export function templateFile(own: OwnTemplate): string { return JSON.stringify({ kind: KIND, name: own.name, project: own.project }) }
+export function templateFileName(own: OwnTemplate): string { return `Lua Builder Vorlage - ${layoutName(own.name)}.json` }
+/** Fremde Datei lesen, sie bekommt eine neue Kennung; null = keine Vorlage. `dropped`: so viele Angaben waren ungültig und fehlen. */
+export function readTemplateFile(text: string): { readonly own: OwnTemplate; readonly dropped: number } | null {
+  if (text.length > TEMPLATE_FILE_MAX) return null
+  try { const o = JSON.parse(text), r = o?.kind === KIND ? read({ ...o, id: undefined }) : null; return r } catch { return null }
+}

@@ -112,10 +112,12 @@ export function equipmentValue(q: EquipmentQuestion, saved: unknown): string | n
 
 /** Dieselbe Frage bei mehreren Modellarten: das Lua kennt nur einen Akku 1 und einen Tank, gefragt wird darum einmal */
 const SAME: readonly (readonly string[])[] = [['batteryType', 'heliBatteryType', 'gliderBatteryType'], ['cells', 'heliCells'], ['capacity', 'heliCapacity', 'gliderCapacity'], ['jetTank', 'gasTank']]
+/** Gültige Antwort, nach der sich andere Fragen richten: ohne Motor gibt es manche Antwort nicht, dann gilt die Vorgabe */
+const answerOf = (all: readonly EquipmentQuestion[], equipment: Project['equipment'], id: string): string => { const q = all.find((x) => x.id === id), x = equipment[id]; return !q ? String(x) : isSailplane(equipment) && SAIL[id] ? String(equipmentValue(SAIL[id], x)) : String(x ?? q.initial) }
 /** Ausrüstungsfragen für die gewählten Modellarten, ohne die gerade nicht zutreffenden */
 export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'>): EquipmentQuestion[] {
   const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT]
-  const shown = all.filter((q) => !q.when || q.when.slice(1).includes(String(project.equipment[q.when[0]] ?? all.find((x) => x.id === q.when![0])?.initial)))
+  const shown = all.filter((q) => !q.when || q.when.slice(1).includes(answerOf(all, project.equipment, q.when[0])))
   return shown.map((q) => (isSailplane(project.equipment) ? SAIL[q.id] ?? q : q)).filter((q) => { const same = SAME.find((g) => g.includes(q.id)); return !same || same.find((id) => shown.some((x) => x.id === id)) === q.id })
 }
 /** Ohne Motor gibt es kein «Motor aus» als Zeichen für das Ausklinken */
@@ -160,9 +162,11 @@ const BAND: Readonly<Record<string, string>> = { rssi24: '24', vfr24: '24', rssi
 const SECOND_BATTERY: readonly string[] = ['battery2Pct', 'cell2Voltage', 'pack2Voltage']
 /** Alle Werte für die Suche, auch was die Ausrüstung gerade nicht vorsieht */
 /** Weitere Suchwörter */
-const WORDS: Readonly<Record<string, string>> = { flights: 'flugliste liste flugbuch flight list log', distance: 'gps abstand entfernung pilot', trip: 'gps flugdistanz strecke', position: 'gps koordinaten coordinates', course: 'gps richtung heading', satellites: 'gps' }
+const WORDS: Readonly<Record<string, string>> = { flights: 'flugliste liste flugbuch flight list log', distance: 'gps abstand entfernung pilot', trip: 'gps flugdistanz strecke', position: 'gps koordinaten coordinates', rxBattery: 'bec', rxBattery2: 'bec', course: 'gps richtung heading', satellites: 'gps' }
 export function searchValues(text: string): readonly ValueDef[] { const s = text.trim().toLowerCase(); return VALUES.filter((v) => (s.length > 2 && WORDS[v.id]?.includes(s)) || v.name.de.toLowerCase().includes(s) || v.name.en.toLowerCase().includes(s)) }
 export interface LibraryGroup { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
+/** Am Segler mit BEC heisst der Empfängerakku schon «BEC» und hat die Grenzen dazu: derselbe Sensor kommt nicht zweimal in die Bibliothek */
+export function becTwice(project: Fitted): boolean { return !!project?.models?.includes('glider') && rxSupply(project) !== 1 }
 /** Werte eines Seglers, die es nur mit Motor gibt */
 const MOTOR_ONLY: readonly string[] = ['batteryPct', 'packVoltage', 'current', 'usedMah', 'motorState', 'engineTime']
 /** Werte eines Verbrenners, die nur ein Steuergerät liefert */
@@ -181,7 +185,7 @@ export function libraryGroups(models: readonly ModelType[], equipment: Project['
   const fitted = (v: ValueDef, m: string) => (v.id === 'headSpeed' ? models.includes('gas') : m === 'heli' && v.id === 'rpm' ? !models.includes('gas') : m === 'gas' && carb && ECU_ONLY.includes(v.id) ? false : m === 'glider' && sailplane && MOTOR_ONLY.includes(v.id) ? v.id === 'packVoltage' && supply === 2 : m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)
   const own = MODEL_TYPES.filter((m) => m.id !== 'free').map((m) => ({ id: m.id as string, name: m.name, values: VALUES.filter((v) => !v.receiver && (v.models.includes(m.id) || v.id === 'flights') && fitted(v, m.id)) }))
   // Läuft der Empfänger am BEC des Antriebsakkus, hat er keinen eigenen Akku
-  const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver && offered(v) && !(v.id === 'rxBatteryPct' && supply === 3)) }
+  const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver && offered(v) && !(v.id === 'rxBatteryPct' && supply === 3) && !(v.id === 'bec' && supply !== 1)).map((v) => (v.id.startsWith('rxBattery') ? withEquipment(v, { models, equipment }) : v)) }
   const first = own.filter((g) => models.includes(g.id as ModelType))
   return [...first, receiver, ...own.filter((g) => !first.includes(g))]
 }

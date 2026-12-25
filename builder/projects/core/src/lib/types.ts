@@ -99,6 +99,8 @@ export type RowSide = 'none' | Stat | 'rssi'
 export interface RowLook { readonly hide?: boolean; readonly name?: string; readonly color?: string; /** klein rechts */ readonly side?: RowSide }
 /** Selbst gestaltete Kachel, in allen Projekten verfügbar */
 export interface OwnTile { readonly id: string; readonly name: string; readonly look: Omit<Tile, 'id' | 'x' | 'y'>; readonly photo?: Photo }
+/** Eigene Vorlage: ein ganzes Layout, in allen Projekten verfügbar */
+export interface OwnTemplate { readonly id: string; readonly name: string; readonly project: Project }
 /** Bild im Projekt, schon auf Displaygrösse verkleinert (JPEG, mit Durchsicht PNG) */
 export interface Photo { readonly id: string; readonly name: string; readonly w: number; readonly h: number; readonly data: string }
 /** Platz in der Kopfleiste: Messwert oder «name», «clock», «page» */

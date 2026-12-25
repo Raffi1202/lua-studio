@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
 import { TranslatePipe } from '@ngx-translate/core'
-import { HEADER_EXTRAS, HEADER_PLACES, canBar, headerOf, libraryGroups, setHeader, hasHeaderTitle, HEADER_TITLE, valueDef, type HeaderField } from '@lua-builder/core'
+import { forProject, HEADER_EXTRAS, HEADER_PLACES, canBar, headerOf, libraryGroups, setHeader, hasHeaderTitle, HEADER_TITLE, valueDef, type HeaderField } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { CARD_STYLES } from './styles'
 
@@ -26,7 +26,7 @@ export class HeaderPanel {
   protected readonly bar = canBar
   protected readonly titled = hasHeaderTitle
   protected readonly titleMax = HEADER_TITLE
-  protected name(id: string): string { const n = HEADER_EXTRAS.find((e) => e.id === id)?.name ?? valueDef(id)?.name; return n ? this.state.text(n) : '' }
+  protected name(id: string): string { const n = HEADER_EXTRAS.find((e) => e.id === id)?.name ?? this.def(id)?.name; return n ? this.state.text(n) : '' }
   protected readonly fields = computed(() => headerOf(this.state.project()))
   protected readonly radio = computed(() => this.state.text(valueDef('radioVoltage')!.name))
   /** Jeder Wert nur einmal, auch wenn ihn mehrere Modellarten kennen */
@@ -35,7 +35,8 @@ export class HeaderPanel {
     return libraryGroups(p?.models ?? [], p?.equipment).map((g) => ({ ...g, values: g.values.filter((v) => !seen.has(v.id) && !!seen.add(v.id)) })).filter((g) => g.values.length)
   })
   /** Belegter Wert, den die Ausrüstung gerade nicht anbietet, z. B. nach einem Wechsel des Funkbands */
-  protected other(id: string) { return id === 'radioVoltage' || this.groups().some((g) => g.values.some((v) => v.id === id)) ? undefined : valueDef(id) }
+  protected other(id: string) { return id === 'radioVoltage' || this.groups().some((g) => g.values.some((v) => v.id === id)) ? undefined : this.def(id) }
+  private def(id: string) { const v = valueDef(id); return v && forProject(v, this.state.project()) }
   protected choose(i: number, source: string): void { this.set(i, source ? { source, bar: false, title: undefined } : null) }
   protected set(i: number, change: Partial<HeaderField> | null): void { this.state.change((p) => setHeader(p, i, change)) }
 }

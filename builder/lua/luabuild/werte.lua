@@ -459,7 +459,14 @@ end
 -- Sekunden zurück, ein Akkuwechsel dauert mindestens 20 s.
 local PAUSE_AKKU_S, STUMM_S = 15, 5              -- s; so lange lässt Ethos bei einem stummen Sensor den letzten Wert stehen
 local FLACH = { [3] = true, [5] = true }         -- LiFe, NiMH
-local function akkuBlick(w, now, sensor, aus, mittel, strom, rpm)
+-- Stand des Akkus in Prozent. Nach dem Flug ist die Spannung noch eingebrochen, bei Kälte und alten Akkus minutenlang: Der gezählte
+-- Verbrauch gilt, wenn er mehr anzeigt. Sonst sähe die Erholung wie ein frischer Akku aus.
+local function akkuStand(w, now, mittel)
+  local z = w.A.kapaz > 0 and w.prozJetzt or nil
+  if now - (w.tLauf or -99) < 5 then return z end
+  return max(z or 0, zelleProzent(mittel, w.A.typ))
+end
+local function akkuBlick(w, now, sensor, aus, mittel, strom, rpm, null)   -- null: die Spannung steht auf 0
   if sensor then
     local weg = now - (w.tMah or now)
     if weg > 1 then w.mahWeg, w.tMahDa = weg + (w.mahAus and STUMM_S or 0), now
@@ -475,20 +482,25 @@ local function akkuBlick(w, now, sensor, aus, mittel, strom, rpm)
   if (strom or 0) >= 10 or (rpm or 0) >= 300 then w.tGas = now end   -- so viel ziehen Servos und Regler allein nie
   local A = w.A
   w.uJetzt, w.uRuhe = nil, w.tLauf ~= now
+  -- Stromsensor am Empfänger: Er zählt weiter, seine Spannung fällt beim Umstecken aber auf 0
+  if sensor and null then w.tLeer = w.tLeer or now
+  elseif sensor and mittel and w.tLeer then
+    if now - w.tLeer >= STUMM_S and w.mahHoch and not w.tFall then w.tMahDa, w.mahWeg, w.stromlos = now, max(PAUSE_AKKU_S, now - w.tLeer), true end
+    w.tLeer = nil
+  end
   if mittel == nil or mittel < 0.5 or FLACH[A.typ] then return end
   w.uJetzt = mittel
   -- alle 3 s merken: Spannung und Akkustand von vor 3 bis 6 s. In Ruhe zählt die Spannung, nach Last der mitgezählte Verbrauch.
   if w.tFall or w.uA and now - w.uA[3] < 3 then return end
-  local p
-  if now - (w.tLauf or -99) >= 5 then p = zelleProzent(mittel, A.typ) elseif A.kapaz > 0 then p = w.prozJetzt end
-  w.uB, w.uA = w.uA, { mittel, p, now }
+  w.uB, w.uA = w.uA, { mittel, akkuStand(w, now, mittel), now, now - (w.tLauf or -999) < 60 and A.kapaz <= 0 }
 end
 -- true: sicher ein frischer Akku. Zweiter Wert true: sicher der alte
 local function neueSpannung(w)
   local alt = w.uB or w.uA
   if not (alt and alt[2] and w.uJetzt) then return false, false end
   local p = zelleProzent(w.uJetzt, w.A.typ)
-  if p >= 80 and p >= alt[2] + 15 and w.uJetzt >= alt[1] + 0.05 then return true, false end   -- auch unter Last: die drückt nur nach unten
+  -- alt[4]: kurz nach dem Motor gemessen, und ohne Kapazität fehlt der gezählte Stand
+  if p >= (alt[4] and 97 or 80) and p >= alt[2] + 15 and w.uJetzt >= alt[1] + 0.05 then return true, false end   -- auch unter Last: die drückt nur nach unten
   if not w.uRuhe then return false, false end
   -- Nach der Landung erholt sich ein alter oder kalter Akku um 20 % und mehr. Unter 80 % startet niemand mit einem frischen.
   return false, p < 80 and p < alt[2] + 30 or alt[2] <= 80 and p < alt[2] + 12 or alt[2] <= 92 and p < 95 and p <= alt[2] + 5
@@ -504,23 +516,33 @@ end
 local function weiter(w, mah)
   local v = w.vorPause
   w.vorPause, w.ankerFest = nil, true
-  if v == nil then return end
+  local d, kap, h = w.dauer, w.A.kapaz, w.anker
+  if v == nil then                                 -- halbvoller Akku eingesteckt: zeigt die Spannung deutlich weniger, gilt sie
+    mah = mah or w.mahHoch and max(0, w.mahHoch - (d.mahNull or 0))
+    local b, m = h and h[1] or d.ankP and d.ankP / 10, h and h[2] or not h and d.ankM and d.ankM - (d.mahNull or 0)
+    if b and m and mah and kap > 0 and w.uJetzt and w.uRuhe and (w.frisch or (w.mahWeg or 0) >= PAUSE_AKKU_S) then
+      local p = zelleProzent(w.uJetzt, w.A.typ)
+      if p < b - (mah - m) / kap * 100 - 15 then w.anker, w.ankerAlt, w.ankGelesen = { p, mah }, nil, true ankerMerken(w) end
+    end
+    return
+  end
   w.wh = (w.wh or 0) + v.wh
   local a, k = v.anker, w.A.kapaz
   if a and a[2] and k > 0 and mah and (w.uJetzt == nil or a[1] - (mah - a[2]) / k * 100 <= zelleProzent(w.uJetzt, w.A.typ)) then w.anker, w.ankerAlt = a, nil end
 end
 -- Nicht klar: bis zur Antwort läuft der Verbrauch weiter, so warnt es höchstens zu früh. false: ohne Rückfrage ein neuer Akku
-local function fraglich(w, mah)
+local function fraglich(w, mah, lauf)              -- lauf: der Zähler lief über den Wechsel weiter
   if not (form and form.openDialog) or (mah or 0) - (w.dauer.mahNull or 0) < 30 then return false end
-  w.frage, w.frH = w.zeitU, nil
+  w.frage, w.frH, w.frLauf = w.zeitU, nil, lauf
   return true
 end
 -- Antwort «Neu» auf die Rückfrage
-function M.akkuNeu(w)
+function M.akkuNeu(w, lauf)
   if w.mahHoch == nil then return end
   local d = w.dauer
-  w.mahHoch, w.mahPlus, w.mahRueck, w.tFall, w.tLast, w.uA, w.uB = w.mahSens or 0, nil, nil, nil, nil, nil, nil
-  d.mahNull, d.mahP, d.mahR, d.mahV, d.flU, d.sgU, w.dateiOffen = 0, nil, nil, nil, nil, nil, true
+  if lauf then d.mahNull, d.flU, d.sgU, w.tLast, w.uA, w.uB, w.dateiOffen = floor(w.mahHoch + 0.5), nil, nil, nil, nil, nil, true
+  else w.mahHoch, w.mahPlus, w.mahRueck, w.tFall, w.tLast, w.uA, w.uB = w.mahSens or 0, nil, nil, nil, nil, nil, nil
+  d.mahNull, d.mahP, d.mahR, d.mahV, d.flU, d.sgU, w.dateiOffen = 0, nil, nil, nil, nil, nil, true end
   steht(w)
   if w.gp then w.GPS.akku(w, true) end
   M.neu(w)
@@ -651,7 +673,7 @@ function M.lesen(w, now, dt)
     w.mahPlus, w.mahHoch, w.mahRueck, w.dateiOffen = zurueck.plus, roh + (zurueck.plus or 0), nil, true
     d.mahP, d.mahR = floor((zurueck.plus or 0) + 0.5), floor(roh)
   end
-  akkuBlick(w, now, sensor, aus.mah, mittel, strom3, rpm3)
+  akkuBlick(w, now, sensor, aus.mah, mittel, strom3, rpm3, uGes and uGes < 1)
   if roh and w.mahPlus then
     roh = roh + w.mahPlus
   end
@@ -721,14 +743,20 @@ function M.lesen(w, now, dt)
         local gas = w.tGas == now                  -- der Zähler läuft weiter und der Motor auch: mitten im Flug
         local neu = not gas and neueSpannung(w)
         if neu or gas or w.uRuhe and w.uJetzt or now - t > 5.5 then
-          w.tMahDa, w.pruefU = nil, nil
+          local alt, weg, leer = w.uB or w.uA, w.pruefU and 0 or w.mahWeg, w.stromlos or w.pruefU   -- leer: ausgesteckt, oder die Funke war aus
+          w.tMahDa, w.pruefU, w.stromlos = nil, nil, nil
           if neu then
             d.mahNull, w.vorPause, w.uA, w.uB, w.dateiOffen = floor(roh + 0.5), nil, nil, nil, true
             steht(w)
             if w.gp then w.GPS.akku(w, true) end
             M.neu(w)
             if rec ~= nil and w.sg then w.SEGL.beginnt(w) end
-          elseif w.vorPause then weiter(w, max(0, roh - (d.mahNull or 0))) end
+          else
+            -- Fast voll, aber kaum mehr als vorher, oder LiFe und NiMH: das zeigt die Spannung nicht sicher
+            local p = w.uJetzt and zelleProzent(w.uJetzt, A.typ)
+            if not gas and w.uRuhe and w.boden ~= false and (p and alt and alt[2] and p >= 95 and p >= alt[2] + 5 or FLACH[A.typ] and (leer or weg >= 20)) then fraglich(w, roh, true) end
+            if w.vorPause or weg >= PAUSE_AKKU_S then weiter(w, max(0, roh - (d.mahNull or 0))) end
+          end
         end
       end
     end
@@ -738,7 +766,8 @@ function M.lesen(w, now, dt)
     local lief = now - (w.tLauf or -99)
     if now - (w.tMahR or -99) >= 2 or lief >= 0.5 and w.liefVor or lief >= 6 and not w.ruhte then
       d.mahP, d.mahR, w.tMahR = floor((w.mahPlus or 0) + 0.5), floor(sensor), now
-      if lief >= 6 and w.uJetzt then d.mahV = floor(zelleProzent(w.uJetzt, A.typ) + 0.5) elseif lief < 6 and w.prozJetzt and A.kapaz > 0 then d.mahV = floor(w.prozJetzt + 0.5) end
+      local p = (lief < 5 or w.uJetzt) and akkuStand(w, now, w.uJetzt)
+      if p then d.mahV = floor(p + 0.5) end
       local mehr, seit = d.mahP + d.mahR - (w.mahDatei or 0), now - (w.tMahDatei or -99)
       if lief >= 0.5 and (mehr >= 40 and seit >= 5 or (mehr >= 5 or mehr < 0 or math.abs((d.mahV or 0) - (w.volDatei or 0)) >= 3) and seit >= 30) or lief < 0.5 and mehr >= 20 and seit >= 60 then w.dateiOffen = true end
     end

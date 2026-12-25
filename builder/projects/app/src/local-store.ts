@@ -1,5 +1,5 @@
 import type { ProjectStore } from '@lua-builder/core'
-const PREFIX = 'lua-builder.project.', TILES = 'lua-builder.tiles'
+const PREFIX = 'lua-builder.project.', TILES = 'lua-builder.tiles', TEMPLATES = 'lua-builder.templates'
 
 /** Projekte und eigene Kacheln im Datenordner des Programms (IndexedDB, damit auch viele Fotos Platz haben).
  *  Jede Änderung steht zuerst kurz im localStorage: das geht ohne Warten und überlebt ein sofortiges Schliessen.
@@ -10,7 +10,7 @@ export class LocalStore implements ProjectStore {
     const db = await new Promise<IDBDatabase | null>((done) => {
       try { const r = indexedDB.open('lua-builder', 1); r.onupgradeneeded = () => r.result.createObjectStore('texts'); r.onsuccess = () => done(r.result); r.onerror = r.onblocked = () => done(null) } catch { done(null) }
     })
-    if (db) for (const k of Object.keys(localStorage).filter((x) => x.startsWith(PREFIX) || x === TILES)) await this.settle(db, k, localStorage.getItem(k) ?? '').catch(() => undefined)
+    if (db) for (const k of Object.keys(localStorage).filter((x) => x.startsWith(PREFIX) || x === TILES || x === TEMPLATES)) await this.settle(db, k, localStorage.getItem(k) ?? '').catch(() => undefined)
     return db
   }
   private run<T>(db: IDBDatabase, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
@@ -34,6 +34,8 @@ export class LocalStore implements ProjectStore {
   async remove(id: string) { const db = await this.db; localStorage.removeItem(PREFIX + id); if (db) await this.run(db, 'readwrite', (s) => s.delete(PREFIX + id)) }
   loadTiles() { return this.get(TILES) }
   saveTiles(text: string) { return this.put(TILES, text) }
+  loadTemplates() { return this.get(TEMPLATES) }
+  saveTemplates(text: string) { return this.put(TEMPLATES, text) }
   async loadSession() { return localStorage.getItem('lua-builder.session') }
   async saveSession(text: string) { localStorage.setItem('lua-builder.session', text) }
 }

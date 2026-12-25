@@ -1,4 +1,4 @@
-import { resetOf, searchValues } from './catalog'
+import { becTwice, resetOf, searchValues } from './catalog'
 import { ONLY_TEXT } from './draw'
 import { VALUES } from './catalog.data'
 import { screenOf } from './screen'
@@ -65,9 +65,9 @@ export function shelves(values: readonly ValueDef[], group?: string): Shelf[] {
   return topics.map((t) => ({ ...t, values: sorted.filter((v) => presetOf(v.id).topic === t.id) })).filter((s) => s.values.length)
 }
 /** Suche nach dem Namen des Werts oder des Themas */
-export function searchShelves(text: string): Shelf[] {
+export function searchShelves(text: string, project?: Pick<Project, 'models' | 'equipment'> | null): Shelf[] {
   const s = text.trim().toLowerCase(), topics = TOPICS.filter((t) => t.name.de.toLowerCase().includes(s) || t.name.en.toLowerCase().includes(s)).map((t) => t.id as string), found = new Set(searchValues(text))
-  return shelves(VALUES.filter((v) => found.has(v) || topics.includes(presetOf(v.id).topic)))
+  return shelves(VALUES.filter((v) => !(v.id === 'bec' && becTwice(project))).filter((v) => found.has(v) || topics.includes(presetOf(v.id).topic)))
 }
 /** Fertige Kachel einsetzen; wird es eng, in Mindestgrösse, sonst auf eine neue Seite. Die Flugliste bekommt immer eine ganze Seite. */
 export function addPreset(project: Project, pageId: string, value: string, preset: Preset = presetOf(value)): AddResult {

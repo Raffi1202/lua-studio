@@ -642,10 +642,10 @@ local function akkuFrage(w, now)
   if not ruhig then return end                      -- in der Luft warten
   local D, de, pfad = w.dauer, w.de, w.pfad
   for x in pairs(ALLE) do if x.pfad == pfad then x.frage = nil end end
-  local dlg = { t = now + 1 }
+  local dlg, lauf = { t = now + 1 }, w.frLauf
   local function fertig(neu)
     w.dlg = nil
-    if neu and w.dauer == D then for x in pairs(ALLE) do if x.pfad == pfad and x.L then pcall(WERTE.akkuNeu, x) dreckig(x) end end end
+    if neu and w.dauer == D then for x in pairs(ALLE) do if x.pfad == pfad and x.L then pcall(WERTE.akkuNeu, x, lauf) dreckig(x) end end end
     return true
   end
   local ok, d = pcall(form.openDialog, { title = de and "Neuer Akku?" or "New battery?",
@@ -1172,7 +1172,7 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
     w.mahPlus, w.rohFall, w.mahRueck, w.uA, w.uB, w.uJetzt, w.tLast, w.uZuletzt, w.mahSens, w.tMahR, w.tSprung, w.mahRoh = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
     w.tMah, w.tMahDa, w.mahWeg, w.mahAus, w.tLauf, w.uRuhe, w.hBoden, w.frisch, w.ruhte, w.frage = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
     w.unterwegs, w.tMot, w.lage, w.tAus, w.ausfall = nil, nil, nil, nil, nil
-    w.tGas, w.mahTakt, w.vorPause, w.ankerFest, w.pruefU, w.nullWunsch, w.mahDatei, w.volDatei, w.tMahDatei, w.liefVor, w.frH = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+    w.tGas, w.mahTakt, w.vorPause, w.ankerFest, w.pruefU, w.nullWunsch, w.mahDatei, w.volDatei, w.tMahDatei, w.liefVor, w.frH, w.frLauf, w.tLeer, w.stromlos = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
     if w.dlg then pcall(function() w.dlg.d:close() end) w.dlg = nil end
     w.hGps, w.gpsH, w.hFort, w.hFrag, w.liegtH = nil, nil, nil, nil, nil
     w.sg, w.dl, w.he, w.gs, w.gp, w.anVor = nil, nil, nil, nil, nil, nil

@@ -3,6 +3,7 @@
 local M = {}
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local START_H, END_H = 10, 5     -- m: ab dieser Höhe beginnt der Flug, darunter und ruhig endet er
+local GPS_H = 20                 -- m: dasselbe für die Höhe vom GPS, solange weder Motor noch Fahrt einen Flug zeigen
 local RUHIG_S = 10               -- s: so lange ruhig am Boden
 local SINK_S = 3                 -- s: so lange gesunken, dann war der höchste Punkt die Ausklinkhöhe (Hand, Winde)
 local LUECKE_S = 3               -- s: kurzer Aussetzer, alles bleibt stehen
@@ -108,7 +109,9 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   elseif f == nil and not luecke then t.vor, t.vorM = nil, nil end
   t.ohneH = w.tele and h == nil and (t.ohneH or 0) + dt or 0
   local ohne = w.cfg.hoehe == nil and h == nil or t.ohneH > OHNE_S
-  if f == nil and w.tele and (h and h > null + START_H or laeuft and ohne) then   -- ohne Höhe beginnt der laufende Motor den Flug
+  -- Die Höhe vom GPS schwankt am Boden um viele Meter: ohne Motor und Fahrt ist erst GPS_H ein Start
+  local start = w.gpsH and t.boden and not laeuft and not w.saust and GPS_H or START_H
+  if f == nil and w.tele and (h and h > null + start or laeuft and ohne) then   -- ohne Höhe beginnt der laufende Motor den Flug
     f = { hmax = h or 0, peak = h or 0, t = 0, unterT = 0, sinkS = 0, sinkT = 0, ruhig = 0, mot = t.vor or 0, ph = {}, art = 0 }
     local d, ok, u = w.dauer, pcall(os.time)
     if h and h > null + START_H and not t.boden then      -- Funke im Flug neu gestartet

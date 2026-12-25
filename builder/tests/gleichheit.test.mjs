@@ -237,6 +237,7 @@ for (const [fall, m, values, ausr = {}, mehr] of [['spaet', ['jet'], ['fuelPct',
   test(`Härtetest bleibt behoben: ${fall} ${m} ${mehr ?? ''}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('haerte', fall, funkeLayout(m, values, ausr), ...(mehr === 'phase' ? [K.layoutLua(K.showPhase(K.addPreset({ ...K.newProject('Mit Leiste'), models: m }, '', 'altitude').project, true))] : mehr ? [mehr] : [])), 'gut') })
 for (const [name, m, ausr, umfaenge] of [['elektro', ['electric'], {}, ['praxis', 'kurz']], ['segler', ['glider', 'electric'], {}, ['praxis']], ['heli', ['heli'], {}, ['praxis']], ['dlg', ['dlg', 'electric'], {}, ['praxis', 'kurz']], ['hybrid', ['electric', 'gas'], {}, ['praxis']]]) for (const umfang of umfaenge)
   test(`Neuer Akku oder derselbe: ${name}, ${umfang}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('akku', funkeLayout(m, ['usedMah', 'batteryPct', 'flightTime', 'altitude'], { ...ausr, capacity: 5000, cells: '6' }), name, '1', umfang), 'gut') })
+test('Neuer Akku oder derselbe: kalte und alte Akkus, weiterlaufender Zähler', { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('erholung', funkeLayout(['electric'], ['usedMah', 'batteryPct', 'flightTime', 'altitude'], { capacity: 5000, cells: '6' })), 'gut') })
 test('Härtetest bleibt behoben: maxspaet mit Flugliste', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   let p = K.addPreset({ ...K.newProject('T'), models: ['electric'] }, '', 'speed').project
   p = K.addPreset(p, p.pages[0].id, 'flights', { topic: 'state', view: 'list', stats: [] }).project

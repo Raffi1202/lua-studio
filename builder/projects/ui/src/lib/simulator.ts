@@ -70,7 +70,7 @@ export class Simulator {
     const alarm = a && v && x !== undefined && x !== null ? { level: a.level, color: this.step()?.color, text: this.message(a, x) } : null, phases = phasesOf(this.project(), l)
     return { alarm, phase: phases[this.phase() % phases.length].name }
   })
-  private message(a: SimAlarm, x: number): string { const v = valueDef(a.value)!, l = this.state.language(); return `${v.name[l]}  ${formatValue(forModels(v, this.project().models), x, l)} ${v.time ? '' : unitText(v, l)}`.trim() }
+  private message(a: SimAlarm, x: number): string { const v = forProject(valueDef(a.value)!, this.project()), l = this.state.language(); return `${v.name[l]}  ${formatValue(forModels(v, this.project().models), x, l)} ${v.time ? '' : unitText(v, l)}`.trim() }
   private readonly step = computed(() => { const a = this.trigger(), r = a && alarmRule(this.project(), a.value); return !a || !r ? null : a.level === 'alarm' ? r.alarm : r.warns.find((s) => s.at === a.at) ?? null })
   protected readonly kinds = computed(() => {
     const r = this.step(); if (!r) return null
@@ -113,7 +113,7 @@ export class Simulator {
     if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); this.turn(1) } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); this.turn(-1) }
   }
-  protected name(a: SimAlarm): string { const v = valueDef(a.value); return v ? this.state.text(v.name) : a.value }
+  protected name(a: SimAlarm): string { const v = valueDef(a.value); return v ? this.state.text(forProject(v, this.project()).name) : a.value }
   protected limit(a: SimAlarm): string { const v = valueDef(a.value), l = this.state.language(); return v ? `${formatValue(forModels(v, this.project().models), a.at, l)}${v.time ? '' : ' ' + unitText(v, l)}` : '' }
   protected size(id: string): string { const s = DISPLAYS.find((d) => d.id === id)?.[this.screen().size]; return s ? `${s[0]} × ${s[1]}` : id }
 }
