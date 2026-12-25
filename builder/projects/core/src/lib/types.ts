@@ -56,12 +56,17 @@ export interface EquipmentQuestion {
 export interface Area { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** Kleine Zeile unten in der Kachel: tiefster, höchster und durchschnittlicher Wert seit dem Zurücksetzen */
 export type Stat = 'min' | 'max' | 'avg'
+/** Titel oder Wert in der Kachel links, in der Mitte oder rechts */
+export type Align = 'left' | 'center' | 'right'
 export interface Tile extends Area {
   /** true = ohne Titel; die Anzeige nutzt den Platz. Fehlt die Angabe, steht der Titel da. */
   readonly hideTitle?: boolean
   readonly stats?: readonly Stat[]
   /** true = ohne den farbigen Strich am Rand */
   readonly hideMark?: boolean
+  /** Ausrichtung von Titel und Wert; ohne Angabe die der Darstellung */
+  readonly titleAlign?: Align
+  readonly valueAlign?: Align
   /** Eigene Farbe für Wert, Ring, Balken und Kurve (#rrggbb); Warnung und Alarm gehen vor */
   readonly color?: string
   readonly id: string

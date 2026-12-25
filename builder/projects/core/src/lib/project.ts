@@ -5,8 +5,8 @@ import { flightCols, readCols } from './flights'
 import { PHOTO_LIMIT, PHOTO_VALUE, readPhotos, tidyPhotos } from './photo'
 import { closeRows, fillList, readPhases, replaceTiles } from './phase-bar'
 import { GRID, barAreas, firstRow, isFlightPage, listArea, overlaps, readScreen, screenLayout, screenOf } from './screen'
-import { cutText } from './text'
-import type { AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
+import { ALIGNS, cutText } from './text'
+import type { Align, AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
   number: [4, 2], ring: [4, 4], bar: [5, 2], column: [4, 4], curve: [6, 3], status: [4, 2], cylinders: [7, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 3], list: [24, 4],
@@ -134,16 +134,18 @@ export function setTilePhoto(project: Project, pageId: string, tileId: string, p
 }
 export function setClear(project: Project, pageId: string, tileId: string, clear: boolean): Project { return decorate(project, pageId, tileId, { clear }) }
 /** Farbiger Strich am Rand: für eine Kachel oder, mit setMarks, für alle */
+/** Titel oder Wert ausrichten; null = wie die Darstellung es vorsieht */
+export function setAlign(project: Project, pageId: string, tileId: string, what: 'titleAlign' | 'valueAlign', align: Align | null): Project { return decorate(project, pageId, tileId, { [what]: align ?? undefined }) }
 export function setMark(project: Project, pageId: string, tileId: string, show: boolean): Project { return decorate(project, pageId, tileId, { hideMark: !show }) }
 export function setMarks(project: Project, show: boolean): Project { const { hideMarks: _, ...rest } = project; return show ? rest : { ...rest, hideMarks: true } }
 export const TITLE_MAX = 24
 export function setTitleText(project: Project, pageId: string, tileId: string, title: string): Project { return decorate(project, pageId, tileId, { title: title.trim() ? cutText(title, TITLE_MAX) : undefined }) }
 /** Angaben ohne Einfluss auf die Grösse. Leere Angaben verschwinden, damit «aus und wieder ein» denselben Stand ergibt. */
-function decorate(project: Project, pageId: string, tileId: string, change: Partial<Pick<Tile, 'photo' | 'whole' | 'clear' | 'title' | 'hideMark'>> & { readonly color?: string | null }): Project {
+function decorate(project: Project, pageId: string, tileId: string, change: Partial<Pick<Tile, 'photo' | 'whole' | 'clear' | 'title' | 'hideMark' | 'titleAlign' | 'valueAlign'>> & { readonly color?: string | null }): Project {
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => {
     if (t.id !== tileId) return t
-    const { photo, whole, clear, title, hideMark, color, ...rest } = { ...t, ...change }
-    return { ...rest, ...(photo ? { photo } : {}), ...(whole ? { whole } : {}), ...(clear ? { clear } : {}), ...(title ? { title } : {}), ...(hideMark ? { hideMark } : {}), ...(color ? { color } : {}) }
+    const { photo, whole, clear, title, hideMark, titleAlign, valueAlign, color, ...rest } = { ...t, ...change }
+    return { ...rest, ...(photo ? { photo } : {}), ...(whole ? { whole } : {}), ...(clear ? { clear } : {}), ...(title ? { title } : {}), ...(hideMark ? { hideMark } : {}), ...(titleAlign ? { titleAlign } : {}), ...(valueAlign ? { valueAlign } : {}), ...(color ? { color } : {}) }
   }) }))
 }
 export const ROW_NAME = 12
@@ -373,7 +375,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       // Darstellung, die es für diesen Wert nicht mehr gibt: die Kachel bleibt, mit der ersten passenden
       if (v && VIEWS.includes(t.view) && !viewsFor(v).includes(t.view)) t = { ...t, view: viewsFor(v).find((view) => fits(t, { view, hideTitle: t.hideTitle === true, stats: [] }, CELL_H, first, true)) ?? 'number' }
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first, true) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
-      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: cutText(t.title, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(off.length ? { off } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}), ...(v.id === 'flights' && readCols(t.cols) ? { cols: readCols(t.cols)! } : {}) }] }
+      page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(ALIGNS.includes(t.titleAlign!) ? { titleAlign: t.titleAlign! } : {}), ...(ALIGNS.includes(t.valueAlign!) ? { valueAlign: t.valueAlign! } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: cutText(t.title, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(off.length ? { off } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}), ...(v.id === 'flights' && readCols(t.cols) ? { cols: readCols(t.cols)! } : {}) }] }
     }
     pages.push(fillList(page, screenOf({ screen })))
   }

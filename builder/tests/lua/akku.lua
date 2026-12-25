@@ -29,6 +29,9 @@ local function welt(o)
     G.a, vz = a or 0, vz or 0
     H.lauf(G.w and { G.w } or {}, s, function()
       n = n + 1
+      -- Was der Pilot auf die Rückfrage antwortet: weniger verbraucht als eben heisst neuer Akku, nur der Zähler zurück heisst derselbe
+      if G.leer < (G.leerV or 0) - 1 then H.antwort = "neu" elseif G.zahl < (G.zahlV or 0) - 1 then H.antwort = "alt" end
+      G.leerV, G.zahlV = G.leer, G.zahl
       G.hoch = G.hoch + vz * 0.05
       local ziel = G.a / 54 * 0.18                  -- Einbruch unter Last, danach langsam erholt
       G.sack = ziel > G.sack and ziel or G.sack + (ziel - G.sack) * (G.sack - ziel > 0.05 and 0.2 or 0.005)
@@ -60,7 +63,7 @@ local function welt(o)
   return G
 end
 
-local n, falsch, gruppen = 0, 0, {}
+local n, falsch, gruppen, fragen = 0, 0, {}, 0
 local function pruefe(gruppe, was, gut, ist)
   n = n + 1
   local g = gruppen[gruppe]
@@ -114,6 +117,7 @@ if umfang == "praxis" then
   -- soll: verbraucht (nil = so viel wie der Akku wirklich gab), Akku % auf 7 genau, Flüge
   local function stimmt(G, name, was, flug, ohneProz)
     local x, p, soll = G.verbraucht(), G.proz(), G.leer - (G.vorVoll or 0)
+    fragen = fragen + G.H.dialoge G.H.dialoge = 0
     pruefe(name, was, x and math.abs(x - soll) <= 90 and (ohneProz or p and math.abs(p - (100 - G.leer / KAP * 100)) <= 7) and fluege(G, flug), ist(G) .. string.format(", soll %.0f mAh, %.0f %%, %d Flüge", soll, 100 - G.leer / KAP * 100, flug))
   end
   local function flug(G, mah) G.lauf(15, 54, 5) G.lauf(mah * 3.6 / 54 - 15, 54, 0.1) end
@@ -122,12 +126,12 @@ if umfang == "praxis" then
     if eigen then G.regDa, G.tReg = false, G.H.t G.lauf(s) G.akku(p) G.regDa = true
     else G.empfDa, G.tEmpf, G.H.tele.an, G.H.tele.x = false, G.H.t, false, 0 G.lauf(s) G.akku(p) if not G.gps then G.null = G.hoch end G.empfDa, G.H.tele.an, G.H.tele.x = true, true, 1 G.tm = G.H.t + 1 end
     G.vorVoll = G.leer
-    G.lauf(15)
+    G.lauf(20)
   end
   local function tag(o) local G = welt(o) G.gps = o.gps G.start() G.lauf(20) return G end
   for _, e in ipairs(modell == "elektro" and { { "ohne Höhe", { hoehe = false } }, { "Vario", VAR }, { "GPS", GPS } } or { { "Vario", VAR }, { "GPS", GPS } }) do
     local mit, o = " (" .. e[1] .. ")", e[2]
-    local sicher = not (typ == 3 or typ == 5)
+    local sicher = not (typ == 3 or typ == 5)      -- schneller als 15 s zeigt nur die Spannung
     local function beispiel(name, f) f(tag(o), name .. mit) end
     beispiel("Vier volle Akkus, Wechsel in 2 Minuten", function(G, n) for i = 1, 4 do flug(G, 3000) stimmt(G, n, "Flug " .. i, i) lande(G) stimmt(G, n, "gelandet " .. i, i) if i < 4 then neuerAkku(G, 120) stimmt(G, n, "neuer Akku " .. i, i) end end end)
     beispiel("Eigener Empfängerakku, Wechsel in 40 Sekunden", function(G, n) for i = 1, 3 do flug(G, 3500) lande(G) neuerAkku(G, 40, true) stimmt(G, n, "neuer Akku " .. i, i) end end)
@@ -138,20 +142,21 @@ if umfang == "praxis" then
     beispiel("Kurzer Flug, dann voller Akku", function(G, n) flug(G, 600) lande(G) neuerAkku(G, 90) stimmt(G, n, "nach 90 s", 1) end)
     beispiel("Neuer Akku ist nur zu 90 % voll", function(G, n) flug(G, 3500) lande(G) neuerAkku(G, 60, false, 90) stimmt(G, n, "neuer Akku", 1) flug(G, 2000) stimmt(G, n, "nächster Flug", 2) end)
     beispiel("Funke zwischen den Flügen aus, neuer Akku", function(G, n) for i = 1, 3 do flug(G, 3000) lande(G) G.w = nil G.H.aus() G.lauf(300) G.akku() G.null = G.hoch G.start() G.lauf(15) stimmt(G, n, "neuer Akku " .. i, i) end end)
-    if sicher then beispiel("Funke zwischen den Flügen aus, derselbe Akku", function(G, n) for i = 1, 3 do flug(G, 1100) lande(G) G.w = nil G.H.aus() G.lauf(i == 1 and 40 or 400) G.zahl, G.null = 0, G.hoch G.start() G.lauf(15) stimmt(G, n, "wieder eingesteckt " .. i, i) end flug(G, 700) stimmt(G, n, "vierter Flug", 4) lande(G) G.w = nil G.H.aus() G.lauf(60) G.akku() G.null = G.hoch G.start() G.lauf(15) stimmt(G, n, "danach neuer Akku", 4) end)
+    do beispiel("Funke zwischen den Flügen aus, derselbe Akku", function(G, n) for i = 1, 3 do flug(G, 1100) lande(G) G.w = nil G.H.aus() G.lauf(i == 1 and 40 or 400) G.zahl, G.null = 0, G.hoch G.start() G.lauf(15) stimmt(G, n, "wieder eingesteckt " .. i, i) end flug(G, 700) stimmt(G, n, "vierter Flug", 4) lande(G) G.w = nil G.H.aus() G.lauf(60) G.akku() G.null = G.hoch G.start() G.lauf(15) stimmt(G, n, "danach neuer Akku", 4) end)
     beispiel("Funke aus, Akku bleibt eingesteckt", function(G, n) flug(G, 1500) lande(G) G.funke(o.gps and segelt and 200 or 60) G.lauf(15) stimmt(G, n, "wieder an", 1) flug(G, 1500) stimmt(G, n, "zweiter Flug", 2) end)
     beispiel("Funke kurz nach der Landung aus, derselbe Akku am nächsten Tag", function(G, n) flug(G, 2500) G.lauf(20, 0, -G.hoch / 20) G.lauf(9) G.w = nil G.H.aus() G.lauf(600) G.H.uhr = G.H.uhr + 80000 G.zahl, G.null = 0, G.hoch G.start() G.lauf(15) stimmt(G, n, "am nächsten Tag", 1) end) end
     beispiel("Regler startet unter Vollgas neu", function(G, n) flug(G, 1500) G.regler(2) G.lauf(40, 54) stimmt(G, n, "40 s danach", 1) lande(G) stimmt(G, n, "gelandet", 1) neuerAkku(G, 60) stimmt(G, n, "neuer Akku", 1) flug(G, 2000) stimmt(G, n, "nächster Flug", 2) end)
     beispiel("Regler startet im Gleitflug neu, Motor bleibt aus", function(G, n) flug(G, 2000) G.lauf(20, 0, -1) G.regler(3, -1) G.lauf(20, 0, -1) stimmt(G, n, "gleitet weiter", 1) lande(G) neuerAkku(G, 60) stimmt(G, n, "neuer Akku", 1) flug(G, 2000) stimmt(G, n, "nächster Flug", 2) end)
     beispiel("Kurz Strom weg im Flug, alles startet neu", function(G, n) flug(G, 2000) G.weg(4, 0, -1, true) G.lauf(20, 54) stimmt(G, n, "20 s danach", 1) end)
     beispiel("Empfang 5, 20 und 60 s weg", function(G, n) for _, l in ipairs({ 5, 20, 60 }) do flug(G, 700) G.weg(l, 54, 0) G.lauf(15, 54) stimmt(G, n, l .. " s weg", 1) end end)
-    beispiel("Derselbe Akku, zwei Flüge, dazwischen ausgesteckt", function(G, n) if not sicher then return end flug(G, 1800) lande(G) G.empfDa, G.tEmpf, G.H.tele.an, G.H.tele.x = false, G.H.t, false, 0 G.lauf(120) G.zahl, G.null = 0, G.gps and 0 or G.hoch G.empfDa, G.H.tele.an, G.H.tele.x = true, true, 1 G.lauf(15) stimmt(G, n, "wieder eingesteckt", 1) flug(G, 1800) stimmt(G, n, "zweiter Flug", 2) end)
+    beispiel("Derselbe Akku, zwei Flüge, dazwischen ausgesteckt", function(G, n) flug(G, 1800) lande(G) G.empfDa, G.tEmpf, G.H.tele.an, G.H.tele.x = false, G.H.t, false, 0 G.lauf(120) G.zahl, G.null = 0, G.gps and 0 or G.hoch G.empfDa, G.H.tele.an, G.H.tele.x = true, true, 1 G.lauf(15) stimmt(G, n, "wieder eingesteckt", 1) flug(G, 1800) stimmt(G, n, "zweiter Flug", 2) end)
     beispiel("Fünfmal Motor an und aus, langer Gleitflug", function(G, n) G.lauf(15, 54, 5) for _ = 1, 5 do G.lauf(20, 54, 2) G.lauf(70, 0, -0.5) end stimmt(G, n, "nach 8 Minuten", 1) lande(G) neuerAkku(G, 90) stimmt(G, n, "neuer Akku", 1) end)
     beispiel("Probelauf am Boden, dann Flug", function(G, n) G.lauf(5, 20) G.lauf(30) flug(G, 3000) stimmt(G, n, "nach dem Flug", G.w.dauer.fluege or 0) lande(G) local f = G.w.dauer.fluege or 0 neuerAkku(G, 60) stimmt(G, n, "neuer Akku", f) end)
   end
   if modell == "elektro" and typ == 1 then
     local G = tag({ volt = false }) for i = 1, 2 do flug(G, 3000) lande(G) neuerAkku(G, 60, i == 2) stimmt(G, "Regler ohne Spannung", "neuer Akku " .. i, i, true) end flug(G, 1500) G.regler(3) G.lauf(20, 54) stimmt(G, "Regler ohne Spannung", "Regler startet neu", 3, true)
   end
+  if zeig then io.write("Rückfragen: ", fragen, "\n") end
   if zeig then for _, k in ipairs(gruppen) do io.write(string.format("%-66s %3d Schritte %3d falsch\n", k, gruppen[k].n, gruppen[k].f)) end end
   io.write(falsch == 0 and "gut\n" or falsch .. " von " .. n .. " falsch\n")
   return

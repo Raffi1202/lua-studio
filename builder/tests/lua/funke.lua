@@ -68,7 +68,7 @@ return function(ordner)
   function H.sichere(w) local l = {} storage.write = function(n, v) l[#l + 1] = { n, v } end H.K.schreibe(w) storage.write = leer return l end
   function H.lade(w, l) local i = 0 storage.read = function(n) i = i + 1 assert(l[i] and l[i][1] == n, "Reihenfolge " .. n) return l[i][2] end H.K.lies(w) storage.read = leer end
   -- Menü: merkt sich Knöpfe und Texte je Zeile
-  form = { openDialog = function(d) H.dialoge, H.dialog = H.dialoge + 1, d end }
+  form = { openDialog = function(d) H.dialoge, H.dialog, H.offen = H.dialoge + 1, d, d.wakeup and d d.seit = H.t return { close = function() d.zu = true if H.offen == d then H.offen = nil end end } end }
   function H.menue(w)
     H.zeilen = {}
     form.addLine = function(n) H.zeilen[#H.zeilen + 1] = { n = n } return H.zeilen[#H.zeilen] end
@@ -91,12 +91,14 @@ return function(ordner)
   end
   -- Timer von Ethos: Name und Sekunden
   function H.uhren(...) H.timer = {} for i, x in ipairs({ ... }) do H.timer[i] = { x = x[2], name = function() return x[1] end, value = function(s) return s.x end } end end
-  function H.aus() H.K = nil collectgarbage() collectgarbage() H.t = 5 end
+  function H.aus() H.K, H.offen = nil, nil collectgarbage() collectgarbage() H.t = 5 end
   function H.lauf(ws, s, je)
     for i = 1, math.floor(s / 0.05 + 0.5) do
       H.t, H.uhr = H.t + 0.05, H.uhr + 0.05
       if je then je(i * 0.05, i) end
       for _, w in ipairs(ws) do H.kern().wecke(w) end
+      local d = H.offen                              -- Rückfrage: der Pilot antwortet nach 3 s, wenn der Test es will («neu», «alt»)
+      if d then d.wakeup() if H.antwort and H.t - d.seit > 3 then H.offen = nil d.buttons[H.antwort == "neu" and 1 or 2].action() end end
     end
   end
   function H.gleich(a, b, was) if a == b or type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1e-6 then return end error(was .. ": " .. tostring(a) .. " statt " .. tostring(b), 2) end

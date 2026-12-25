@@ -595,6 +595,8 @@ local function speichern(w, now)
     gut = F.datei(t, pfad)
   end
   if gut then
+    local d = w.dauer
+    w.mahDatei, w.volDatei, w.tMahDatei = (d.mahP or 0) + (d.mahR or 0), d.mahV, now
     if w.dateiOffen == "läuft" then w.dateiOffen = false end
     if w.fehler == "Datei schreiben" then w.fehler = nil end
   else w.dateiOffen, w.fehler = true, "Datei schreiben" melde("Datei schreiben", w.pfad) end
@@ -626,6 +628,31 @@ local function flReste(w, now)
     hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved")
   end
   return true
+end
+-- Neuer Akku oder derselbe? Nur wenn weder Spannung noch Pause es zeigen, und nie im Flug. Eine Frage je Modell, sie gilt für alle seine Widgets.
+local function akkuFrage(w, now)
+  if w.dlg then
+    if now - w.dlg.t > 0.5 then w.dlg = nil        -- mit RTN geschlossen: es bleibt derselbe
+    elseif WERTE.ruhig(w, now) == false then pcall(function() w.dlg.d:close() end) w.dlg = nil end
+    return
+  end
+  if not w.frage or now - w.frage < 1 then return end
+  local ruhig = WERTE.ruhig(w, now)
+  if ruhig == false then w.frage = nil return end   -- der Motor läuft schon wieder: es bleibt derselbe
+  if not ruhig then return end                      -- in der Luft warten
+  local D, de, pfad = w.dauer, w.de, w.pfad
+  for x in pairs(ALLE) do if x.pfad == pfad then x.frage = nil end end
+  local dlg = { t = now + 1 }
+  local function fertig(neu)
+    w.dlg = nil
+    if neu and w.dauer == D then for x in pairs(ALLE) do if x.pfad == pfad and x.L then pcall(WERTE.akkuNeu, x) dreckig(x) end end end
+    return true
+  end
+  local ok, d = pcall(form.openDialog, { title = de and "Neuer Akku?" or "New battery?",
+    message = (de and "Verbraucht bisher: %d mAh" or "Used so far: %d mAh"):format(floor(max(0, (w.mahHoch or 0) - (D.mahNull or 0)) + 0.5)),
+    wakeup = function() dlg.t = w.zeitU or now end,
+    buttons = { { label = de and "Neu, auf 0" or "New, to 0", action = function() return fertig(true) end }, { label = de and "Derselbe" or "Same one", action = function() return fertig(false) end } } })
+  if ok and d then dlg.d, w.dlg = d, dlg end
 end
 function K.wecke(w)
   local now = os.clock()
@@ -685,6 +712,7 @@ function K.wecke(w)
       OFFEN[w.pfad] = SP().text(w, stand(w))
     end
     geloeschtPruefen(w)
+    if w.frage or w.dlg then akkuFrage(w, w.zeitU) end
     if TEST and TEST.nach then TEST.nach(w, now) end
     -- Ethos findet Sensoren nacheinander: erst suchen, wenn 3 s lang keiner dazukam
     if w.tele and w.suche == nil and next(w.ids) == nil and (w.autoOffen or w.tu and not w.turbDa) and now >= (w.tAuto or 0) then
@@ -1071,7 +1099,7 @@ function K.menue(w)
     end,
     auf0 = function()
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad and x.L then   -- eben ein anderes Layout gewählt: w.L fehlt kurz
-        if x.mahHoch then x.dauer.mahNull = floor(x.mahHoch + 0.5) end   -- ohne eigenen Sensor gilt der Nullpunkt der anderen
+        if x.mahHoch then x.dauer.mahNull = floor(x.mahHoch + 0.5) elseif x.frisch then x.nullWunsch = true end   -- ohne eigenen Sensor gilt der Nullpunkt der anderen
         WERTE.neu(x)
         WERTE.ankerMit(x)
         if x.rec ~= nil and x.sg then x.SEGL.beginnt(x) end
@@ -1142,7 +1170,9 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     w.hStart, w.tTeleDa, w.boden, w.prozJetzt = nil, nil, nil, nil
     w.mahPlus, w.rohFall, w.mahRueck, w.uA, w.uB, w.uJetzt, w.tLast, w.uZuletzt, w.mahSens, w.tMahR, w.tSprung, w.mahRoh = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
-    w.tMah, w.tMahDa, w.mahWeg, w.mahAus, w.tLauf, w.uRuhe, w.hBoden, w.frisch, w.ruhte = nil, nil, nil, nil, nil, nil, nil, nil, nil
+    w.tMah, w.tMahDa, w.mahWeg, w.mahAus, w.tLauf, w.uRuhe, w.hBoden, w.frisch, w.ruhte, w.frage = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+    w.tGas, w.mahTakt, w.vorPause, w.ankerFest, w.pruefU, w.nullWunsch, w.mahDatei, w.volDatei, w.tMahDatei, w.liefVor, w.frH = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+    if w.dlg then pcall(function() w.dlg.d:close() end) w.dlg = nil end
     w.hGps, w.gpsH, w.hFort, w.hFrag, w.liegtH = nil, nil, nil, nil, nil
     w.sg, w.dl, w.he, w.gs, w.gp, w.anVor = nil, nil, nil, nil, nil, nil
     WERTE.neu(w)

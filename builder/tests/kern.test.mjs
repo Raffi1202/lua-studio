@@ -744,3 +744,33 @@ test('Flugliste: allein auf der Seite füllt sie immer den ganzen Platz', () => 
   const p = K.readProject(page([{ id: 'z', value: 'current', view: 'number', x: 0, y: 0, w: 6, h: 3 }, list(5, 3)])).project
   assert.equal(p.pages[0].tiles[1].h, 5); const t = K.removeTile(p, 's', 'z').pages[0].tiles[0]; assert.deepEqual([t.x, t.y, t.w, t.h], [0, 0, 24, 12])
 })
+
+test('Empfängerakku mit BEC: Fragen, Grenzen, Name und Kacheln folgen', () => {
+  const p = (equipment) => ({ ...K.newProject('T'), models: ['glider'], equipment }), fragen = (e) => K.equipmentQuestions(p(e)).map((q) => q.id).filter((x) => x.startsWith('rx'))
+  assert.deepEqual(fragen({}), ['rxSupply', 'rxPack']); assert.deepEqual(fragen({ rxSupply: '2' }), ['rxSupply', 'rxBecPack', 'rxBecVolt']); assert.deepEqual(fragen({ gliderKind: '2', rxSupply: '3' }), ['rxSupply', 'rxBecVolt'])
+  // Ohne Motor gibt es keinen Antriebsakku; eine alte Antwort darauf gilt dann nicht
+  const wahl = (e) => K.equipmentQuestions(p(e)).find((q) => q.id === 'rxSupply').options.length; assert.equal(wahl({}), 2); assert.equal(wahl({ gliderKind: '2' }), 3); assert.equal(K.rxSupply(p({ rxSupply: '3' })), 1); assert.equal(K.rxSupply(p({ rxSupply: '3', gliderKind: '2' })), 3)
+  const v = (e, id) => K.forProject(K.valueDef(id), p(e)), bec = { rxSupply: '2', rxBecPack: '1:3', rxBecVolt: '8.4' }
+  assert.equal(v(bec, 'rxBattery').name.de, 'BEC'); assert.equal(v(bec, 'rxBattery').sample, 8.4); assert.deepEqual([v(bec, 'rxBattery').limits.glider.warn, v(bec, 'rxBattery').limits.glider.alarm], [7.7, 7.4])
+  assert.equal(v({}, 'rxBattery').name.de, 'Empfängerakku'); assert.deepEqual(v(bec, 'packVoltage').ranges.glider, [9.9, 12.6]); assert.equal(K.chosenCells(p(bec), 'packVoltage'), 3); assert.equal(K.chosenCells(p({}), 'packVoltage'), null)
+  const kacheln = (e) => K.libraryGroups(['glider'], e).filter((g) => ['glider', 'receiver'].includes(g.id)).flatMap((g) => g.values.map((x) => x.id))
+  assert.ok(kacheln(bec).includes('packVoltage')); assert.ok(!kacheln({}).includes('packVoltage')); assert.ok(kacheln(bec).includes('rxBatteryPct')); assert.ok(!kacheln({ gliderKind: '2', rxSupply: '3' }).includes('rxBatteryPct'))
+  const L = (e) => K.layoutData(K.addPreset(p(e), '', 'rxBatteryPct').project).equipment.rxPack
+  assert.deepEqual(L({}), { type: 1, cells: 2, from: undefined }); assert.deepEqual(L(bec), { type: 1, cells: 3, from: 1 }); assert.equal(L({ ...bec, gliderKind: '2' }).from, 2); assert.equal(L({ rxSupply: '3', gliderKind: '2' }), undefined)
+})
+
+test('Titel und Wert ausrichten', () => {
+  const i = (view, id = 'vario', mehr = {}) => ({ value: K.valueDef(id), view, w: 330, h: 164, x: 1.8, models: [], language: 'de', ...mehr })
+  assert.equal(K.alignOf(i('number'), 'titleAlign'), 'left'); assert.equal(K.alignOf(i('number'), 'valueAlign'), 'right'); assert.equal(K.alignOf(i('number', 'vario', { valueAlign: 'center' }), 'valueAlign'), 'center')
+  assert.equal(K.alignOf(i('ring'), 'valueAlign'), null); assert.equal(K.alignOf(i('ring'), 'titleAlign'), 'center'); assert.equal(K.alignOf(i('number', 'vario', { hideTitle: true }), 'titleAlign'), null); assert.equal(K.alignOf(i('curve'), 'titleAlign'), null)
+  assert.equal(K.alignOf(i('status', 'flightPhase', { x: 1 }), 'valueAlign'), 'center')
+  // Nichts ragt aus der Kachel, egal wie klein
+  for (const v of K.VALUES) for (const view of K.viewsFor(v)) for (const [w, h] of [[330, 164], [122, 60], [200, 40]]) for (const a of K.ALIGNS) for (const t of K.drawTile({ ...i(view, v.id), w, h, x: v.sample, titleAlign: a, valueAlign: a })) if (t.t === 'text') {
+    const usual = K.drawTile({ ...i(view, v.id), w, h, x: v.sample }).find((o) => o.t === 'text' && o.text === t.text); if (!usual || usual.x === t.x) continue
+    const b = K.textWidth(K.FONT, t.text, K.FONT.findIndex((f) => f.em === t.size)), x0 = t.anchor === 'start' ? t.x : t.anchor === 'middle' ? t.x - b / 2 : t.x - b
+    if (Number.isFinite(b)) assert.ok(x0 >= 7 && x0 + b <= w - 4, `${v.id} ${view} ${w}x${h} ${a}: ${t.text} ${x0} bis ${x0 + b}`)
+  }
+  let p = K.addTile({ ...K.newProject('T'), models: ['glider'] }, null, 'vario', 'number'); const id = p.tileId, s = p.pageId; p = K.setAlign(K.setAlign(p.project, s, id, 'valueAlign', 'center'), s, id, 'titleAlign', 'right')
+  assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }); assert.match(K.layoutLua(p), /ta=3/); assert.match(K.layoutLua(p), /va=2/)
+  assert.equal(K.setAlign(p, s, id, 'valueAlign', null).pages[0].tiles[0].valueAlign, undefined)
+})

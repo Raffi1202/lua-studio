@@ -30,7 +30,11 @@ const RX_LIMIT: readonly (readonly [number, number])[] = [[3.7, 3.5], [3.7, 3.5]
 /** Beispiel-Drehzahl je Modellart */
 const RPM_SAMPLE: Readonly<Record<string, number>> = { heli: 1650, gas: 5200 }
 const cents = (x: number) => Math.round(x * 100) / 100
-const rxPack = (project: Fitted): readonly [number, number] => { const [type, n] = String(equipmentValue(EQUIPMENT.glider.find((q) => q.id === 'rxPack')!, project?.equipment?.['rxPack'])).split(':').map(Number); return [type, n] }
+const ofGlider = (project: Fitted, id: string): string => String(equipmentValue(EQUIPMENT.glider.find((q) => q.id === id)!, project?.equipment?.[id]))
+/** Woraus der Empfänger des Seglers läuft: 1 Akku direkt, 2 eigener Akku mit BEC, 3 BEC am Antriebsakku (nur mit Motor) */
+export function rxSupply(project: Fitted): 1 | 2 | 3 { const n = Number(ofGlider(project, 'rxSupply')); return n === 2 ? 2 : n === 3 && !isSailplane(project?.equipment ?? {}) ? 3 : 1 }
+/** Art und Zellenzahl des Empfängerakkus, bei einem BEC des Akkus davor */
+export function rxPack(project: Fitted): readonly [number, number] { const [type, n] = ofGlider(project, rxSupply(project) === 2 ? 'rxBecPack' : 'rxPack').split(':').map(Number); return [type, n] }
 /** Akkuart hinter einem Zellenwert, 1 bis 5; ohne Frage dazu LiPo */
 export function cellType(project: Fitted, value: string): number {
   const p = { models: project?.models ?? [], equipment: project?.equipment ?? {} }, second = value === 'cell2Voltage' || value === 'pack2Voltage'
@@ -66,6 +70,10 @@ export function withEquipment(value: ValueDef, project: Fitted): ValueDef {
   if (id === 'battery2Pct') return { ...value, limits: limits(BY_ID.get('batteryPct')!, null) }
   if (id === 'packVoltage' || id === 'pack2Voltage') { const n = chosenCells(project, id), c = CELL[cellType(project, id) - 1]; return n ? { ...value, ranges: every([cents(c[0] * n), cents(c[1] * n)]) } : value }
   if ((id === 'rxBattery' || id === 'rxBattery2') && models.includes('glider')) {
+    if (rxSupply(project) !== 1) { // der BEC hält seine Spannung: bricht sie ein, ist er überlastet oder der Akku davor leer
+      const u = Number(ofGlider(project, 'rxBecVolt')), second = id === 'rxBattery2' ? ' 2' : ''
+      return { ...value, name: { de: 'BEC' + second, en: 'BEC' + second }, sample: u, ranges: every([0, Math.max(10, u)]), limits: limits(value, [Math.round(u * 9.2) / 10, Math.round(u * 8.8) / 10]) }
+    }
     const [type, n] = rxPack(project), [empty, full] = CELL[type - 1], [warn, alarm] = RX_LIMIT[type - 1]
     return { ...value, sample: Math.round((empty + (full - empty) * 0.7) * n * 10) / 10, ranges: every([cents(empty * n), cents(full * n)]), limits: limits(value, [warn * n, alarm * n]) }
   }
@@ -108,10 +116,11 @@ const SAME: readonly (readonly string[])[] = [['batteryType', 'heliBatteryType',
 export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'>): EquipmentQuestion[] {
   const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT]
   const shown = all.filter((q) => !q.when || q.when.slice(1).includes(String(project.equipment[q.when[0]] ?? all.find((x) => x.id === q.when![0])?.initial)))
-  return shown.map((q) => (q.id === 'releaseSource' && isSailplane(project.equipment) ? SAIL_RELEASE : q)).filter((q) => { const same = SAME.find((g) => g.includes(q.id)); return !same || same.find((id) => shown.some((x) => x.id === id)) === q.id })
+  return shown.map((q) => (isSailplane(project.equipment) ? SAIL[q.id] ?? q : q)).filter((q) => { const same = SAME.find((g) => g.includes(q.id)); return !same || same.find((id) => shown.some((x) => x.id === id)) === q.id })
 }
 /** Ohne Motor gibt es kein «Motor aus» als Zeichen für das Ausklinken */
-const RELEASE = EQUIPMENT.glider.find((q) => q.id === 'releaseSource')!, SAIL_RELEASE: EquipmentQuestion = { ...RELEASE, options: RELEASE.options!.filter((o) => o.value !== '3') }
+const RELEASE = EQUIPMENT.glider.find((q) => q.id === 'releaseSource')!, SUPPLY = EQUIPMENT.glider.find((q) => q.id === 'rxSupply')!
+const SAIL: Readonly<Record<string, EquipmentQuestion>> = Object.fromEntries([RELEASE, SUPPLY].map((q) => [q.id, { ...q, options: q.options!.filter((o) => o.value !== '3') }]))
 /** Akkuart: Heli zählt Li-Ion als 3, die übrigen als 4; LiFe und NiMH gibt es beim Heli nicht */
 const convert = (from: string, to: string, x: string | number | undefined): string | number | undefined => (from === to || x === undefined ? x : from === 'heliBatteryType' ? (String(x) === '3' ? '4' : x) : to === 'heliBatteryType' ? { 1: '1', 2: '2', 4: '3' }[String(x)] : x)
 /** Gespeicherte Antwort; fehlt sie, gilt die auf dieselbe Frage einer anderen Modellart */
@@ -166,12 +175,13 @@ export function libraryGroups(models: readonly ModelType[], equipment: Project['
   // Zweiter Antriebsakku und einzelne Zylinder nur, wenn es sie laut Ausrüstung gibt
   const two = String(equipment['batteries'] ?? '1') !== '1', cylinders = cylinderCount({ equipment })
   // Segler ohne Motor: keine Kacheln für Antrieb und Antriebsakku
-  const sailplane = isSailplane(equipment)
+  const sailplane = isSailplane(equipment), supply = models.includes('glider') ? rxSupply({ models: [...models], equipment }) : 1
   // Vergaser: kein Steuergerät, also weder ECU-Akku noch Kraftstoffdruck
   const carb = String(equipmentValue(EQUIPMENT.gas.find((q) => q.id === 'engineKind')!, equipment['engineKind'])) === 'carb'
-  const fitted = (v: ValueDef, m: string) => (v.id === 'headSpeed' ? models.includes('gas') : m === 'heli' && v.id === 'rpm' ? !models.includes('gas') : m === 'gas' && carb && ECU_ONLY.includes(v.id) ? false : m === 'glider' && sailplane && MOTOR_ONLY.includes(v.id) ? false : m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)
+  const fitted = (v: ValueDef, m: string) => (v.id === 'headSpeed' ? models.includes('gas') : m === 'heli' && v.id === 'rpm' ? !models.includes('gas') : m === 'gas' && carb && ECU_ONLY.includes(v.id) ? false : m === 'glider' && sailplane && MOTOR_ONLY.includes(v.id) ? v.id === 'packVoltage' && supply === 2 : m === 'electric' && SECOND_BATTERY.includes(v.id) ? two : /^cylinder\d$/.test(v.id) ? Number(v.id.slice(-1)) <= cylinders : true)
   const own = MODEL_TYPES.filter((m) => m.id !== 'free').map((m) => ({ id: m.id as string, name: m.name, values: VALUES.filter((v) => !v.receiver && (v.models.includes(m.id) || v.id === 'flights') && fitted(v, m.id)) }))
-  const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver && offered(v)) }
+  // Läuft der Empfänger am BEC des Antriebsakkus, hat er keinen eigenen Akku
+  const receiver = { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, values: VALUES.filter((v) => v.receiver && offered(v) && !(v.id === 'rxBatteryPct' && supply === 3)) }
   const first = own.filter((g) => models.includes(g.id as ModelType))
   return [...first, receiver, ...own.filter((g) => !first.includes(g))]
 }
@@ -196,7 +206,9 @@ function answered(project: Partial<Pick<Project, 'equipment' | 'models'>> | null
 /** Mehr Zellen misst ein FrSky-Sensor (FLVS ADV, MLVSS) nicht */
 export const SENSOR_CELLS = 8, CELLS_MAX = 14
 /** Gewählte Zellenzahl; null = automatisch, die Funke liest sie vom Sensor */
-export function chosenCells(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): number | null { const n = answered(project, CELLS[value] ?? []); return n === null ? null : Math.min(CELLS_MAX, Math.max(1, Math.round(n))) }
+export function chosenCells(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): number | null { const n = answered(project, CELLS[value] ?? []) ?? behindBec(project, value); return n === null ? null : Math.min(CELLS_MAX, Math.max(1, Math.round(n))) }
+/** Beim Segler ohne Motor misst der Spannungssensor den Akku vor dem BEC, dessen Zellen sind bekannt */
+function behindBec(project: Fitted, value: string): number | null { return (value === 'packVoltage' || value === 'cellVoltage') && project?.models?.length === 1 && project.models[0] === 'glider' && isSailplane(project.equipment ?? {}) && rxSupply(project) === 2 ? rxPack(project)[1] : null }
 /** Zellenzahl für Beispielwerte; bei «automatisch» sechs */
 export function cellCount(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, value: string): number { return chosenCells(project, value) ?? 6 }
 /** Plätze der Zellenanzeige: bei «automatisch» so viele, wie der Sensor höchstens meldet */

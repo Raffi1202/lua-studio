@@ -1,5 +1,5 @@
 import { colLabel, colName, colShort, flightCols } from './flights'
-import { cellLimits, cellScale, cellType, isSailplane, savedAnswer, tankSize, isPlainButton, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
+import { rxPack, rxSupply, cellLimits, cellScale, cellType, isSailplane, savedAnswer, tankSize, isPlainButton, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
 import { colorNumber, colorsOf } from './colors'
 import { plain } from './fonts'
 import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
@@ -7,8 +7,9 @@ import { photoOf, tidyPhotos } from './photo'
 import { forProject, phasesOf, phasesSpoken } from './phase-bar'
 import { alarmRule, alarmValues, flightValues, readProject } from './project'
 import { barSpan, screenOf } from './screen'
+import { ALIGNS } from './text'
 import { zip } from './zip'
-import type { AlarmRule, AlarmStep, Project, Tile, ValueDef } from './types'
+import type { Align, AlarmRule, AlarmStep, Project, Tile, ValueDef } from './types'
 
 /*
  * Export auf die Funke. Das Lua selbst ist für alle Projekte gleich (Ordner `luabuild`), dazu kommt je Projekt eine
@@ -60,12 +61,14 @@ const WORKING_TIMES = [420, 600, 600, 420, 0, 600, 600, 900, 600, 600, 600, 600,
 const equipmentValueById = (p: Project, id: string) => { const q = equipmentQuestions(p).find((x) => x.id === id); return q && equipmentValue(q, savedAnswer(p.equipment, id)) }
 function equipmentValueOf(p: Project, id: string): string | number | undefined { const q = p.models.includes('jet') ? equipmentQuestions(p).find((x) => x.id === id) : undefined; return q && equipmentValue(q, savedAnswer(p.equipment, id)) }
 
+/** Ausrichtung fürs Lua: 1 links, 2 Mitte, 3 rechts */
+const side = (a?: Align) => (a ? ALIGNS.indexOf(a) + 1 : undefined)
 export function layoutData(p: Project): Data {
   const s = screenOf(p), C = colorsOf(p), jobs = photoJobs(p), used = usedValues(p), ask = equipmentQuestions(p), answer = (id: string) => { const q = ask.find((x) => x.id === id); return q ? Number(equipmentValue(q, savedAnswer(p.equipment, id))) : undefined }
   const spoken = phasesSpoken(p)
   // «maker:2» = Hersteller, «vspeak:1» = ECU hinter dem VSpeak-Converter; 0 = automatisch
   const [kind, nr] = String(equipmentValueOf(p, 'turbine') ?? '').split(':'), turbine = nr ? { [kind]: Number(nr) } : undefined
-  const has = (m: Project['models'][number]) => p.models.includes(m), [rxType, rxCells] = has('glider') ? String(equipmentValueById(p, 'rxPack') ?? '1:2').split(':').map(Number) : []
+  const has = (m: Project['models'][number]) => p.models.includes(m), supply = has('glider') ? rxSupply(p) : 0, [rxType, rxCells] = supply && supply < 3 ? rxPack(p) : []
   // Akku aus der Frage der eigenen Modellart; Heli zählt Li-Ion als 3, das Lua als 4
   const heliType = answer('heliBatteryType'), packType = answer('batteryType') ?? (heliType === 3 ? 4 : heliType) ?? answer('gliderBatteryType'), capacity = answer('capacity') || answer('heliCapacity') || answer('gliderCapacity') || 0
   // Der Segler ohne Motor hat nur seinen Empfängerakku
@@ -77,12 +80,12 @@ export function layoutData(p: Project): Data {
   const tile = (t: Tile): Data => {
     const box = { x: t.x, y: t.y, w: t.w, h: t.h, view: t.view }, job = jobs.findIndex((j) => j.tile === t), img = job < 0 ? undefined : jobs[job].file
     if (t.view === 'photo') return { ...box, img }
-    const v = valueDef(t.value)!, name = tileName(v, t.view), parts = partsFor(p, t), gone = (id: string) => t.view === 'link' && rowHidden(t.rows, parts, id), hidden = parts.filter(gone), off = t.off?.length ? Object.fromEntries(t.off.map((x) => [x, true])) : undefined, stats = footStats(t)
+    const v = valueDef(t.value)!, name = tileName(forProject(v, p), t.view), parts = partsFor(p, t), gone = (id: string) => t.view === 'link' && rowHidden(t.rows, parts, id), hidden = parts.filter(gone), off = t.off?.length ? Object.fromEntries(t.off.map((x) => [x, true])) : undefined, stats = footStats(t)
     const rows = t.view !== 'link' ? undefined : linkRows(v, parts, 'de').filter((r) => !gone(r.id)).map((r): Data => {
       const own = t.rows?.[r.id], rssi = r.id.replace('vfr', 'rssi'), color = own?.color, name = own?.name ? { name: plain(own.name) } : { de: r.name, en: linkRows(v, parts, 'en').find((x) => x.id === r.id)!.name }
       return { id: r.id, ...name, side: own?.side ?? r.sides[0], rssi: r.id !== 'main' && parts.includes(rssi) && rssi !== r.id ? rssi : undefined, color: color && rgb(color) }
     })
-    return { ...box, value: t.value, ...(t.title ? { title: plain(t.title) } : { de: plain(name.de), en: plain(name.en) }), noTitle: t.hideTitle, noMark: t.hideMark || p.hideMarks || isPlainButton(t) || undefined, stats: stats.length ? stats : undefined, color: t.color && rgb(t.color), off, img,
+    return { ...box, value: t.value, ...(t.title ? { title: plain(t.title) } : { de: plain(name.de), en: plain(name.en) }), noTitle: t.hideTitle, ta: side(t.titleAlign), va: side(t.valueAlign), noMark: t.hideMark || p.hideMarks || isPlainButton(t) || undefined, stats: stats.length ? stats : undefined, color: t.color && rgb(t.color), off, img,
       parts: parts.length ? parts : undefined, rows, mainGone: gone('main') || undefined, gone: hidden.length ? Object.fromEntries(hidden.map((x) => [x, true])) : undefined, slots: t.view === 'cells' ? cellSlots(p, v.id) : undefined, scale: t.view === 'cells' ? [...cellScale(p, v.id)] : undefined, cylinders: t.view === 'cylinders' ? cylinderCount(p) : undefined,
       reset: t.view === 'button' ? resetOf(t.value) : undefined, cols: t.view === 'list' ? flightCols(p, t.cols).map((c): Data => ({ id: c.value, s: c.stat, de: plain(colName(c, 'de')), en: plain(colName(c, 'en')), lde: plain(colLabel(c, 'de')), len: plain(colLabel(c, 'en')), kde: plain(colShort(c, 'de', p.models)), ken: plain(colShort(c, 'en', p.models)) })) : undefined, back: t.view === 'list' && !p.pages[0].tiles.includes(t) ? true : undefined }
   }
@@ -94,7 +97,7 @@ export function layoutData(p: Project): Data {
     header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(f.source)) || undefined } : false)),
     phases: phasesOf(p, 'de').flatMap((x, i): Data[] => { const c = x.color ? rgb(x.color) : false, en = phasesOf(p, 'en')[i].name, voice = spoken && x.voice ? [x.voice] : []; return [[x.name, c, ...voice], ...(en === x.name ? [] : [[en, c, ...voice]])] }),
     equipment: { type, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, batteries: answer('batteries'), type2: answer('battery2Type'), turbine, tank: tankSize(p) || undefined,
-      glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells } : undefined,
+      glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells, from: supply === 2 ? (isSailplane(p.equipment ?? {}) ? 1 : answer('batteries') === 2 ? 3 : 2) : undefined } : undefined,
       dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: WORKING_TIMES[(answer('task') ?? 1) - 1], poker: answer('pokerTarget'), phases: spoken || undefined } : undefined,
       electric: has('electric') || undefined, heli: has('heli') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined },
     values: Object.fromEntries(used.map((id) => [id, value(id)])), rules: Object.fromEntries(rules), alarms: alarmValues(p).filter((id) => { const r = alarmRule(p, id); return !!r && (r.warns.length > 0 || !!r.alarm) }),

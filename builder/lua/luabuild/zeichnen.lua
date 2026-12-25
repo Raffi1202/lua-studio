@@ -734,7 +734,13 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   local knopfB = art == "button" and max(18, min(w * 0.42, 110, w - 34 - max(F.b(gross, 1), F.b((wert(v, v.hi, de)), 1)))) or 0
   local raum0 = art == "curve" and w - 32 - wide(F, gross, wertS) or (art == "cells" and not schmal) and w * 0.62 - 26 or (art == "button" and h < 78 and not aus.value) and w - 34 - knopfB or w - 24 - seite
   local grund = titel + (niedrig and 2 or 6)
-  local function titelMalen(mitte) text(P, F, mitte and w / 2 or 14, grund - titel * CAP / 2, name, titel, C.label, mitte and 1 or 0, raum0) end
+  -- Ausrichtung 1 links, 2 Mitte, 3 rechts: Stelle und Seite. Steht der Wert auf der Höhe des Titels, bleibt der Titel links
+  local function ort(a) if a == 1 then return 14, 0 elseif a == 2 then return (w - seite) / 2, 1 end return w - 12 - seite, 2 end
+  local daneben = art == "curve" or art == "cells" or art == "list" or art == "button" and h < 78 and not aus.value
+  local function titelMalen(mitte)
+    local tx, ts = ort(not daneben and t.ta or mitte and 2 or 1)
+    text(P, F, tx, grund - titel * CAP / 2, name, titel, C.label, ts, raum0)
+  end
 
   -- Einzelwerte der Zellen und Zylinder
   local liste = mehr and d.liste or NICHTS
@@ -803,12 +809,14 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     local bho = hoch and max(20, min(40, h * 0.3)) or h - 14
     local bx, by, oben = w - 12 - bb, hoch and h - bho - 8 or 7, titel > 0 and grund + 4 or 3
     local raum = (hoch and by or h) - oben - 4
-    text(P, F, hoch and w - 12 or 14, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, hoch and 2 or 0, hoch and w - 34 or bx - 22)
+    local vx, vs = ort(not hoch and 1 or t.va)
+    text(P, F, vx, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, vs, hoch and w - 34 or bx - 22)
     P.rect(bx, by, bb, bho, 6, C.track)
     text(P, F, bx + bb / 2, by + bho / 2, knopfText(F, t.reset, de, bb - (hoch and 12 or 6)), min(24, bho * 0.6), C.text, 1, bb - (hoch and 12 or 6))
     return
   end
   if art == "status" then
+    local vx, vs = ort(t.va or 2)
     local st
     for _, s in ipairs(v.st or NICHTS) do if s[1] == x then st = s end end
     local mitte, s0 = titel > 0 and (h + titel + 4) / 2 or h / 2, d and d.text or st and (de and st[2] or st[3]) or KEIN
@@ -817,13 +825,13 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     if t.value == "position" then z1, z2 = s0:match("^(.-)|(.*)$") end
     if z1 then                                     -- Breite und Länge untereinander, in niedrigen Kacheln nebeneinander
       local frei = h - 8 - (titel > 0 and titel + 6 or 0)
-      if frei < 2.1 * winzig then text(P, F, w / 2, mitte, z1 .. "  " .. z2, frei, f0, 1, w - 30)
+      if frei < 2.1 * winzig then text(P, F, vx, mitte, z1 .. "  " .. z2, frei, f0, vs, w - 30)
       else
         local will = min(h * 0.34, frei / 2.1)
         local s = min(fit(F, z1, will, w - 30), fit(F, z2, will, w - 30))
-        text(P, F, w / 2, mitte - s * 0.52, z1, s, f0, 1, w - 30) text(P, F, w / 2, mitte + s * 0.52, z2, s, f0, 1, w - 30)
+        text(P, F, vx, mitte - s * 0.52, z1, s, f0, vs, w - 30) text(P, F, vx, mitte + s * 0.52, z2, s, f0, vs, w - 30)
       end
-    else text(P, F, w / 2, mitte, s0, h * 0.34, f0, 1, w - 30) end
+    else text(P, F, vx, mitte, s0, h * 0.34, f0, vs, w - 30) end
   elseif art == "curve" then
     local H = d.verlauf or NICHTS
     if #H > 1 then
@@ -900,11 +908,13 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     local oben, spiel = titel > 0 and grund + 3 or 3, balken and 2 or fuss > 0 and reihe * 0.37 - 3 or 3.5
     local will = min(64, (ende - oben) / 0.74, (ende - oben + spiel) / (0.74 + tief))
     local s = fit(F, gross, will, w - 34)
-    text(P, F, w - 12, max(oben + s * CAP / 2, ende - max(0, s * tief - spiel) - s * CAP / 2), gross, will, farbe, 2, w - 34)
+    local vx, vs = ort(t.va)
+    text(P, F, vx, max(oben + s * CAP / 2, ende - max(0, s * tief - spiel) - s * CAP / 2), gross, will, farbe, vs, w - 34)
   else
     local oben = titel > 0 and grund + 4 or 3
     local raum = h - oben - (balken and bh + 12 or fuss > 0 and max(0, 7 - reihe * 0.37) or 4)
-    text(P, F, w - 12 - seite, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, 2, w - 34 - seite)
+    local vx, vs = ort(t.va)
+    text(P, F, vx, oben + raum / 2, gross, min(raum * 0.86, 64), farbe, vs, w - 34 - seite)
   end
   if seite > 0 then
     local hoch = max(4, h - 16)

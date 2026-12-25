@@ -3768,12 +3768,49 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
    ]
   },
   {
+   "id": "rxSupply",
+   "name": {
+    "de": "Empfänger läuft über",
+    "en": "Receiver runs on"
+   },
+   "kind": "choice",
+   "initial": "1",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "eigenen Akku direkt",
+      "en": "own battery directly"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "eigenen Akku mit BEC",
+      "en": "own battery with BEC"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "BEC am Antriebsakku",
+      "en": "BEC on the flight battery"
+     }
+    }
+   ],
+   "legacy": {}
+  },
+  {
    "id": "rxPack",
    "name": {
     "de": "Empfängerakku",
     "en": "Receiver battery"
    },
    "kind": "choice",
+   "when": [
+    "rxSupply",
+    "1"
+   ],
    "initial": "1:2",
    "options": [
     {
@@ -3823,6 +3860,165 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
      "name": {
       "de": "5 Zellen NiMH",
       "en": "5 cells NiMH"
+     }
+    }
+   ],
+   "legacy": {}
+  },
+  {
+   "id": "rxBecPack",
+   "name": {
+    "de": "Akku vor dem BEC",
+    "en": "Battery before the BEC"
+   },
+   "kind": "choice",
+   "when": [
+    "rxSupply",
+    "2"
+   ],
+   "initial": "1:3",
+   "options": [
+    {
+     "value": "1:2",
+     "name": {
+      "de": "2S LiPo",
+      "en": "2S LiPo"
+     }
+    },
+    {
+     "value": "1:3",
+     "name": {
+      "de": "3S LiPo",
+      "en": "3S LiPo"
+     }
+    },
+    {
+     "value": "1:4",
+     "name": {
+      "de": "4S LiPo",
+      "en": "4S LiPo"
+     }
+    },
+    {
+     "value": "2:2",
+     "name": {
+      "de": "2S LiHV",
+      "en": "2S LiHV"
+     }
+    },
+    {
+     "value": "2:3",
+     "name": {
+      "de": "3S LiHV",
+      "en": "3S LiHV"
+     }
+    },
+    {
+     "value": "3:3",
+     "name": {
+      "de": "3S LiFe",
+      "en": "3S LiFe"
+     }
+    },
+    {
+     "value": "3:4",
+     "name": {
+      "de": "4S LiFe",
+      "en": "4S LiFe"
+     }
+    },
+    {
+     "value": "4:2",
+     "name": {
+      "de": "2S Li-Ion",
+      "en": "2S Li-Ion"
+     }
+    },
+    {
+     "value": "4:3",
+     "name": {
+      "de": "3S Li-Ion",
+      "en": "3S Li-Ion"
+     }
+    },
+    {
+     "value": "4:4",
+     "name": {
+      "de": "4S Li-Ion",
+      "en": "4S Li-Ion"
+     }
+    }
+   ],
+   "legacy": {}
+  },
+  {
+   "id": "rxBecVolt",
+   "name": {
+    "de": "Spannung nach dem BEC",
+    "en": "Voltage after the BEC"
+   },
+   "kind": "choice",
+   "when": [
+    "rxSupply",
+    "2",
+    "3"
+   ],
+   "initial": "8.4",
+   "options": [
+    {
+     "value": "5",
+     "name": {
+      "de": "5,0 V",
+      "en": "5.0 V"
+     }
+    },
+    {
+     "value": "5.5",
+     "name": {
+      "de": "5,5 V",
+      "en": "5.5 V"
+     }
+    },
+    {
+     "value": "6",
+     "name": {
+      "de": "6,0 V",
+      "en": "6.0 V"
+     }
+    },
+    {
+     "value": "6.6",
+     "name": {
+      "de": "6,6 V",
+      "en": "6.6 V"
+     }
+    },
+    {
+     "value": "7",
+     "name": {
+      "de": "7,0 V",
+      "en": "7.0 V"
+     }
+    },
+    {
+     "value": "7.4",
+     "name": {
+      "de": "7,4 V",
+      "en": "7.4 V"
+     }
+    },
+    {
+     "value": "8",
+     "name": {
+      "de": "8,0 V",
+      "en": "8.0 V"
+     }
+    },
+    {
+     "value": "8.4",
+     "name": {
+      "de": "8,4 V",
+      "en": "8.4 V"
      }
     }
    ],

@@ -1,6 +1,7 @@
 -- Funde aus dem Härtetest vom 25.12.2026, mit dem echten Kern. arg: Ordner, Fall, Layout, zweites Layout
 local ordner, hier, fall = arg[1], arg[0]:match("^(.*)/"), arg[2]
 local H = dofile(hier .. "/funke.lua")(ordner)
+if fall:find("^mah_") or fall == "schnellwechsel" then H.antwort = "neu" end
 local gleich, nah, q = H.gleich, H.nah, H.q
 H.dateien["layouts/lb-1.lua"] = arg[3]
 H.tele.an, H.tele.x = true, 1
@@ -128,6 +129,33 @@ elseif fall == "luft" then                          -- der Regler startet im Gle
     else gleit(w, 10) m.x = 0 gleit(w, 30) w = nil H.aus() w = H.start(cfg, true) gleit(w, 10) end   -- Funke neu, der Zähler steht noch auf 0
     nah(w.D.usedMah.x, soll, 25, "Fall " .. art) gleich(w.dauer.fluege, 1, "ein Flug, Fall " .. art) w = nil H.aus()
   end
+elseif fall == "rueckfrage" then                    -- Spannung bleibt gleich: das Lua fragt nach. Bis zur Antwort läuft der Verbrauch weiter
+  local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 25.2), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { u, i, m }
+  local cfg = { uGes = u, strom = i, mah = m } local ws = {}
+  local function lauf(s, a) i.x = a or 0 H.lauf(ws, s, function() m.x = m.x + i.x * 0.05 / 3.6 end) end
+  local function weg(s) H.tele.an, H.tele.x = false, 0 H.lauf(ws, s) m.x = 0 H.tele.an, H.tele.x = true, 1 end
+  local function neu(n) for k in pairs(H.dateien) do if k:find("^daten/") then H.dateien[k] = nil end end H.aus() m.x, H.dialoge, H.dialog, H.antwort = 0, 0, nil, nil for k = 1, n do ws[k] = H.start(cfg, true) end ws[n + 1] = nil lauf(10) lauf(60, 54) lauf(20) weg(60) end
+  local function mah(soll, was) for k, w in ipairs(ws) do nah(w.D.usedMah.x, soll, 3, was .. ", Widget " .. k) end end
+  neu(2) lauf(6) gleich(H.dialoge, 1, "eine Frage für beide Widgets") gleich(H.dialog.title, "Neuer Akku?", "Titel") gleich(H.dialog.message, "Verbraucht bisher: 900 mAh", "Text") mah(900, "bis zur Antwort")
+  H.offen = nil H.dialog.buttons[1].action() lauf(3) mah(0, "Neu") nah(ws[1].D.batteryPct.x, 100, 1, "voll") lauf(60, 54) mah(900, "danach") gleich(H.dialoge, 1, "nicht nochmals") gleich(ws[1].dauer.fluege, 2, "zweiter Flug")
+  neu(2) lauf(6) H.offen = nil H.dialog.buttons[2].action() lauf(30) mah(900, "Derselbe") lauf(20, 54) mah(1200, "Derselbe, weiter") gleich(H.dialoge, 1, "nicht nochmals")
+  neu(1) lauf(6) H.offen = nil lauf(30) mah(900, "mit RTN geschlossen") gleich(H.dialoge, 1, "nicht nochmals") weg(60) lauf(6) gleich(H.dialoge, 2, "beim nächsten Wechsel wieder")
+  neu(1) lauf(6) assert(not H.dialog.zu, "offen") lauf(5, 54) gleich(H.dialog.zu, true, "der Motor schliesst das Feld") lauf(20) mah(975, "Motor an: derselbe") gleich(H.dialoge, 1, "danach keine Frage")
+  neu(1) lauf(0.5) lauf(5, 54) lauf(20) gleich(H.dialoge, 0, "Motor läuft schon: keine Frage")
+  neu(1) lauf(6) local alt = H.modell H.modell = "b" H.K.lies(ws[1]) gleich(H.dialog.zu, true, "anderes Modell") H.modell = alt
+  neu(1) lauf(6) H.offen = nil H.dialog.buttons[1].action() lauf(5) H.aus() ws = { H.start(cfg, true) } lauf(10) nah(ws[1].D.usedMah.x, 0, 1, "Neu, Funke neu gestartet")
+  neu(1) lauf(6) H.offen = nil lauf(30) H.aus() m.x = 0 ws = { H.start(cfg, true) } lauf(1.5) H.menue(ws[1])("Verbrauch, Flugzeit, Min/Max").knopf.press() for _, b in ipairs(H.dialog.buttons) do if b.label == "Auf 0" then b.action() end end H.offen = nil lauf(10) mah(0, "Auf 0 im Menü gleich nach dem Einschalten")
+  local f = form.openDialog form.openDialog = nil neu(1) lauf(10) mah(0, "ohne Rückfrage entscheidet die Pause") form.openDialog = f
+elseif fall == "bec" then                            -- 3S LiPo vor dem BEC, 8,4 V am Empfänger. arg 4: Sensor am Akku («volt», «ohne»), «direkt» ohne BEC
+  local art = arg[4] local rx, m = q("RxBatt", 0xF104, 24, UNIT_VOLT, 8.4), nil
+  H.liste = { rx, hoehe, vario }
+  if art == "volt" then m = q("VFAS", 0x0210, 2, UNIT_VOLT, 11.4) H.liste[4] = m end
+  local w = H.start({}, false) H.lauf({ w }, 30)
+  gleich(w.cfg.bec, rx, "Empfänger") if art == "volt" then gleich(w.cfg.uGes, m, "Akku davor gefunden") nah(w.D.rxBatteryPct.x, 50, 1, "3,8 V je Zelle") m.x = 10.5 H.lauf({ w }, 5) nah(w.D.rxBatteryPct.x, 5, 3, "3,5 V je Zelle")
+    m.an = false H.lauf({ w }, 10) gleich(w.D.rxBatteryPct.x, nil, "Sensor weg: nicht aus dem BEC gerechnet")
+  elseif art == "ohne" then gleich(w.D.rxBatteryPct.x, nil, "ohne Sensor am Akku kein Wert")
+  else rx.x = 7.6 H.lauf({ w }, 5) nah(w.D.rxBatteryPct.x, 50, 1, "direkt: 3,8 V je Zelle") end
+  nah(w.D.rxBattery.x, art == "direkt" and 7.6 or 8.4, 0.01, "Spannung am Empfänger")
 elseif fall == "schnellwechsel" then                -- neuer Akku in 30 s, der Motorschalter blieb an
   local u, i, m, sw = q("VFAS", 0x0210, 1, UNIT_VOLT, 25.2), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR, 0), q("SA", nil, nil, nil, -1024, 5) H.liste = { u, i, m }
   local function flieg(w, s, a) i.x = a H.lauf({ w }, s, function() m.x = m.x + a * 0.05 / 3.6 end) end

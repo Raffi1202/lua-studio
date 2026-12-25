@@ -15,6 +15,8 @@ local BRAUCHT = { batteryPct = "proz uGes zellen", cellVoltage = "zellen uGes", 
   distance = "gps gpsSat", position = "gps gpsSat", trip = "trip gps gpsSat", course = "gpsKurs", satellites = "gpsSat" }
 -- beim Verbrenner kommt der Kraftstoff aus Impulszähler oder Durchfluss
 local GBRAUCHT = { fuelPct = "impulse fluss", fuelMl = "impulse fluss", fuelFlow = "fluss impulse", ecuBattery = "ecuV" }
+-- Empfängerakku hinter einem BEC: sein eigener Spannungssensor
+local RX = { "zellen uGes", "zellen2", "zellen3" }
 -- im Menü dazu: rechnet mit, wenn vorhanden
 local DAZU = { batteryPct = "mah strom", usedPct = "strom", motorState = "strom", throttle = "strom" }
 -- Was das Modell unabhängig von den Kacheln braucht: DLG und Segler erkennen den Flug an der Höhe, Verbrenner am Lauf, die übrigen am Strom
@@ -34,7 +36,8 @@ function M.felder(w, leer)
   local ja = {}
   for id, d in pairs(w.D) do
     if not leer or d.x == nil or id == "trip" and w.cfg.trip == nil then   -- den Trip rechnet das Lua auch ohne Sensor
-      for f in ((id == "headSpeed" and not w.gs and "rpm" or w.gs and not w.tu and GBRAUCHT[id] or BRAUCHT[id] or "") .. " " .. (not leer and DAZU[id] or "")):gmatch("%w+") do ja[f] = true end
+      local rx = id == "rxBatteryPct" and w.L.equipment.rxPack
+      for f in ((rx and RX[rx.from] or id == "headSpeed" and not w.gs and "rpm" or w.gs and not w.tu and GBRAUCHT[id] or BRAUCHT[id] or "") .. " " .. (not leer and DAZU[id] or "")):gmatch("%w+") do ja[f] = true end
     end
   end
   for _, f in ipairs(w.basis or {}) do ja[f] = true end

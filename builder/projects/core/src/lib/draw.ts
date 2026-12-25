@@ -1,9 +1,10 @@
 import { isPlainButton, footStats, forModels, linkRows, rangeOf, resetOf, rowHidden, tileName, valueDef } from './catalog'
 import { COLORS, readable } from './colors'
+import { ALIGNS } from './text'
 import { LIST_COLS, colLabel, colShort, colName, flightCols, flightsWide, sampleFlights } from './flights'
 import { FONT, fit, textItem, textWidth, wide, type FontSet } from './fonts'
 import { drawBattery, drawCells, drawCylinders, drawLink, drawTank, type GaugeInput, type LinkRow } from './gauges'
-import type { AlarmRule, AlarmStep, FlightCol, FlightRow, Language, ModelType, Palette, Photo, Stat, Tile, ValueDef, ViewKind, TilePart } from './types'
+import type { Align, AlarmRule, AlarmStep, FlightCol, FlightRow, Language, ModelType, Palette, Photo, Stat, Tile, ValueDef, ViewKind, TilePart } from './types'
 
 /** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
 export type DrawItem =
@@ -40,7 +41,7 @@ export type Measured = Readonly<Partial<Record<Stat, number>>>
 export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; readonly w: number; readonly h: number; /** null = kein Wert, etwa ohne Sensor */ readonly x: number | null; readonly models: readonly ModelType[]; readonly rule?: AlarmRule; readonly language: Language; readonly cylinders?: number; readonly cells?: number; readonly off?: Tile['off']; /** Fuss und Kopf der Zellensäulen in Volt */ readonly scale?: readonly [number, number]; /** Plätze der Zellenanzeige, wenn mehr als Zellen */ readonly slots?: number;
   /** Weitere Werte einer Anzeige (siehe partsOf) mit Regel, ohne Angabe der Beispielwert */
   readonly parts?: readonly { readonly id: string; readonly x?: number | null; readonly measured?: Measured; readonly rule?: AlarmRule }[]; readonly rows?: Tile['rows'];
-  readonly hideTitle?: boolean; readonly hideMark?: boolean; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
+  readonly hideTitle?: boolean; readonly hideMark?: boolean; readonly titleAlign?: Align; readonly valueAlign?: Align; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
   readonly title?: string; readonly photo?: Photo; readonly whole?: boolean; readonly clear?: boolean
   /** Nur im Simulator: Verlauf für die Kurve und gemessene Min/Max/Ø */
   readonly history?: readonly number[]; readonly measured?: Measured
@@ -50,6 +51,11 @@ export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; 
 
 /** Gewählte Min/Max/Ø, die in dieser Kachel keinen Platz haben */
 export function missingStats(i: DrawInput): readonly Stat[] { const all = drawTile(i).map((x) => (x.t === 'text' ? x.text : '')); return footStats(i).filter((s) => !all.some((x) => x.includes(`${STAT_NAME[s]} `))) }
+/** Ausrichtungen für Titel oder Wert dieser Kachel, null = hier lässt sich nichts verschieben (Zahl im Ring, Titel neben der Zahl) */
+export function alignOf(i: DrawInput, what: 'titleAlign' | 'valueAlign'): Align | null {
+  const look = (a?: Align) => JSON.stringify(drawTile({ ...i, [what]: a })), [left, center, right] = ALIGNS.map(look), now = look(i[what])
+  return left === right ? null : now === left ? 'left' : now === center ? 'center' : 'right'
+}
 const STAT_NAME: Readonly<Record<Stat, string>> = { min: 'Min', max: 'Max', avg: 'Ø' }
 /** Beispielwerte der Vorschau; auf der Funke kommen sie aus dem Flug */
 const statSample = (v: ValueDef, x: number, s: Stat) => { const y = x * { min: 0.88, max: 1.12, avg: 0.97 }[s]; return v.unit === '%' ? Math.min(100, y) : y }
@@ -91,7 +97,11 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const pushW = i.view === 'button' ? Math.max(18, Math.min(w * 0.42, 110, w - 34 - Math.max(textWidth(F, big, 0), textWidth(F, formatValue(v, rangeOf(v, i.models)[1], i.language), 0)))) : 0
   const head = label || 14, valueSize = fit(F, big, head * 1.15, Math.min((w - 34) / 2, Math.max((w - 34) * 0.35, w - 40 - (label ? textWidth(F, name, 0) : 0)))), room0 = i.view === 'curve' ? w - 32 - wide(F, big, valueSize) : i.view === 'cells' && !slim ? w * 0.62 - 26 : i.view === 'button' && h < 78 && has('value') ? w - 34 - pushW : w - 24 - side
   const cap = (size: number) => size * 0.711, base = label + (low ? 2 : 6)
-  const title = (anchor: 'start' | 'middle'): DrawItem => textItem(F, anchor === 'start' ? 14 : w / 2, base - cap(label) / 2, name, label, C.label, anchor, room0)
+  // Links ab 14, rechts bis 12 vor dem Rand oder der Säule
+  const put = (a: Align): readonly [number, 'start' | 'middle' | 'end'] => (a === 'left' ? [14, 'start'] : a === 'center' ? [(w - side) / 2, 'middle'] : [w - 12 - side, 'end'])
+  // Steht der Wert auf der Höhe des Titels, bleibt der Titel links
+  const beside = i.view === 'curve' || i.view === 'cells' || i.view === 'list' || (i.view === 'button' && h < 78 && has('value'))
+  const title = (usual: Align): DrawItem => { const [tx, anchor] = put(beside ? usual : i.titleAlign ?? usual); return textItem(F, tx, base - cap(label) / 2, name, label, C.label, anchor, room0) }
 
   const cylinders = Math.min(5, Math.max(1, i.cylinders ?? 2)), one = Math.max(1, i.cells ?? 6)
   // Einzelne Zellen und Zylinder gibt es erst auf der Funke; hier weichen sie wie bei einem gesunden Antrieb leicht ab
@@ -112,7 +122,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
     // Aussenkante = r × 1,1; oben frei unter dem Titel, unten endet der Bogen bei r × 0,8
     const r = Math.max(4, Math.min((w / 2 - 10) / 1.1, (h - label - 20) / 1.92)), cy = label + 14 + r * 1.1, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25
     if (!i.hideMark) out.push({ t: 'rect', x: 10, y: 3, w: w - 20, h: 4, r: 2, fill: mark })
-    if (label) out.push(title('middle'))
+    if (label) out.push(title('center'))
     // Mini-Ring, in den auch die kleinste Schrift nicht passt: nur die Zahl. Entschieden am Messbereich, damit nichts springt
     if (Math.max(...[number, formatValue(v, low0, i.language), formatValue(v, high0, i.language)].map((t) => textWidth(F, t, 0))) > r * 1.8 + 2) { out.push(textItem(F, w / 2, (label + 10 + h) / 2, big, Math.min(28, (h - label - 14) * 0.6), color, 'middle', w - 20)); return out }
     out.push({ t: 'arc', x: w / 2, y: cy, r, from: a0, to: a1, stroke: C.track, width: r * 0.2 })
@@ -127,7 +137,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const bar = i.view === 'bar', plain = i.view === 'number' || bar, bh = !bar ? 0 : low ? Math.max(4, h * 0.14) : Math.max(10, h * 0.2)
   // Sehr niedrig: Titel und Zahl nebeneinander
   const end = h - 4 - (bar ? bh + 3 : 0), line = plain && low && !!label && end - base - 3 < cap(tiny)
-  if (label && !line) out.push(title(tower ? 'middle' : 'start'))
+  if (label && !line) out.push(title(tower ? 'center' : 'left'))
   if (i.view === 'list') { out.push(...drawFlights(F, C, i, w, h, label ? base : 0, label ? wide(F, name, label) : 0)); return out }
   if (i.view === 'button') {
     // Knopf unter der Zahl, in niedrigen Kacheln rechts daneben. Antippen lässt sich die ganze Kachel.
@@ -139,19 +149,21 @@ export function drawTile(i: DrawInput): DrawItem[] {
     }
     const tall = h >= 78, bw = tall ? w - 26 : pushW, bh = tall ? Math.max(20, Math.min(40, h * 0.3)) : h - 14, bx = w - 12 - bw, by = tall ? h - bh - 8 : 7
     const what = resetOf(v.id) ?? 'mah', act = [RESET_TEXT[what][i.language], ...RESET_SHORT[what === 'tank' || what === 'time' ? what : 'zero'].map((t) => t[i.language])].reduce((t, k) => (textWidth(F, t, 0) > bw - (tall ? 12 : 6) ? k : t)), top = label ? base + 4 : 3, room = (tall ? by : h) - top - 4
-    out.push(textItem(F, tall ? w - 12 : 14, top + room / 2, big, Math.min(room * 0.86, 64), color, tall ? 'end' : 'start', tall ? w - 34 : bx - 22))
+    const [vx, va] = put(tall ? i.valueAlign ?? 'right' : 'left')
+    out.push(textItem(F, vx, top + room / 2, big, Math.min(room * 0.86, 64), color, va, tall ? w - 34 : bx - 22))
     out.push({ t: 'rect', x: bx, y: by, w: bw, h: bh, r: 6, fill: C.track }, textItem(F, bx + bw / 2, by + bh / 2, act, Math.min(24, bh * 0.6), C.text, 'middle', bw - (tall ? 12 : 6)))
     return out
   }
   if (i.view === 'status') {
+    const [vx, va] = put(i.valueAlign ?? 'center')
     const s0 = state?.name[i.language] ?? NO_VALUE
     const mid = label ? (h + label + 4) / 2 : h / 2, ink = state ? readable(state.color, C.tile) : C.label, two = v.id === 'position' && state ? s0.split('|') : null
     // Position: Breite und Länge untereinander, in niedrigen Kacheln nebeneinander
     if (two) {
       const free = h - 8 - (label ? label + 6 : 0)
-      if (free < 2.1 * tiny) out.push(textItem(F, w / 2, mid, two.join('  '), free, ink, 'middle', w - 30))
-      else { const want = Math.min(h * 0.34, free / 2.1), s = Math.min(...two.map((t) => fit(F, t, want, w - 30))); two.forEach((t, k) => out.push(textItem(F, w / 2, mid + s * (k ? 0.52 : -0.52), t, s, ink, 'middle', w - 30))) }
-    } else out.push(textItem(F, w / 2, mid, s0, h * 0.34, ink, 'middle', w - 30))
+      if (free < 2.1 * tiny) out.push(textItem(F, vx, mid, two.join('  '), free, ink, va, w - 30))
+      else { const want = Math.min(h * 0.34, free / 2.1), s = Math.min(...two.map((t) => fit(F, t, want, w - 30))); two.forEach((t, k) => out.push(textItem(F, vx, mid + s * (k ? 0.52 : -0.52), t, s, ink, va, w - 30))) }
+    } else out.push(textItem(F, vx, mid, s0, h * 0.34, ink, va, w - 30))
   } else if (i.view === 'curve') {
     const top = head + 16, bottom = Math.max(top + 4, h - 12), n = 40, H = i.history, min = H ? Math.min(...H) : 0, max = H ? Math.max(...H) : 1
     const wave = (k: number) => (H ? (max > min ? (H[Math.round((k / n) * (H.length - 1))] - min) / (max - min) : 0.5) : 0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))
@@ -193,10 +205,12 @@ export function drawTile(i: DrawInput): DrawItem[] {
     const top = label ? base + 3 : 3, spare = bar ? 2 : foot ? row * 0.37 - 3 : 3.5
     // Ein Komma oder g/p reicht unter die Grundlinie: dort darf es weder den Balken noch die Zeile mit Min/Max/Ø berühren
     const want = Math.min(64, (end - top) / 0.74, (end - top + spare) / (0.74 + tail)), s = fit(F, big, want, w - 34)
-    out.push(textItem(F, w - 12, Math.max(top + cap(s) / 2, end - Math.max(0, s * tail - spare) - cap(s) / 2), big, want, color, 'end', w - 34))
+    const [vx, va] = put(i.valueAlign ?? 'right')
+    out.push(textItem(F, vx, Math.max(top + cap(s) / 2, end - Math.max(0, s * tail - spare) - cap(s) / 2), big, want, color, va, w - 34))
   } else {
     const top = label ? base + 4 : 3, room = h - top - (bar ? bh + 12 : foot ? Math.max(0, 7 - row * 0.37) : 4)
-    out.push(textItem(F, w - 12 - side, top + room / 2, big, Math.min(room * 0.86, 64), color, 'end', w - 34 - side))
+    const [vx, va] = put(i.valueAlign ?? 'right')
+    out.push(textItem(F, vx, top + room / 2, big, Math.min(room * 0.86, 64), color, va, w - 34 - side))
   }
   if (side) { const tall = Math.max(4, h - 16); out.push({ t: 'rect', x: w - 12 - cb, y: 8, w: cb, h: tall, r: 3, fill: C.track }); if (part > 0) out.push({ t: 'rect', x: w - 12 - cb, y: 8 + tall * (1 - part), w: cb, h: tall * part, r: 3, fill: color }) }
   if (bar) { const y = h - bh - (low ? 3 : 9), r = low ? 2 : 3; out.push({ t: 'rect', x: 14, y, w: w - 26, h: bh, r, fill: C.track }); if (part > 0) out.push({ t: 'rect', x: 14, y, w: (w - 26) * part, h: bh, r, fill: color }) }
