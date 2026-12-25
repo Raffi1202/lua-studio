@@ -1,0 +1,61 @@
+-- Alarme in Sonderfällen: was meldet sich, wie oft und in welcher Reihenfolge? Aufruf: lua alarmfaelle.lua <luabuild> <Layouts …>
+local H = dofile((arg[0]:gsub("[^/]*$", "")) .. "funke.lua")(arg[1])
+UNIT_DB, UNIT_DBM, UNIT_BAR = UNIT_DB or 201, UNIT_DBM or 202, UNIT_BAR or 203
+local LAY = { druck = arg[2], zelle = arg[3], mah = arg[4], jet = arg[5], zeit = arg[6], dbm = arg[7], dlg = arg[8], dbm2 = arg[9] }
+local log, wer = {}, 0
+local function q(x) return H.q("q", 0x100, 1, nil, x) end
+local function neu(...)
+  H.aus() for k in pairs(H.dateien) do H.dateien[k] = nil end
+  for _, n in ipairs({ ... }) do H.dateien["layouts/" .. n .. ".lua"] = LAY[n]:gsub('id="[^"]*"', 'id="' .. n .. '"', 1) end
+  for _, s in ipairs({ "akku", "zelle_tief", "verbraucht", "flammabriss", "flugzeit", "empfang", "rx_akku", "kraftstoffdruck" }) do H.dateien["audio/de/" .. s .. ".wav"] = "RIFF" end
+  system.playFile = function(p) log[#log + 1] = { t = H.t, w = wer, p = p:match("([^/]+)%.wav$") } end
+  system.playTone, system.playNumber, system.playHaptic = function() log[#log + 1] = { t = H.t, w = wer, p = "ton" } end, function(n) log[#log + 1] = { t = H.t, w = wer, p = "zahl", x = n } end, function() end
+  H.tele.an, H.tele.x, H.modell, H.liste, log = true, 1, "a", {}, {}
+end
+local function start(lay, cfg) local w = H.start(cfg, true) w.layout, w.L, w.tLade, w.de = lay, nil, 0, true return w end
+local function lauf(ws, s, je) for i = 1, math.floor(s * 10 + 0.5) do H.t, H.uhr = H.t + 0.1, H.uhr + 0.1 if je then je(i / 10) end for k, w in ipairs(ws) do wer = k H.K.wecke(w) assert(not w.fehler, w.fehler) end end end
+local function n(p) local k = 0 for _, l in ipairs(log) do if l.p == p then k = k + 1 end end return k end
+local function fall(name, f) local ok, e = pcall(f) if not ok then error(name .. ": " .. tostring(e), 0) end end
+local zahl = 0 local function gleich(a, b, was) zahl = zahl + 1 if a ~= b then error((was or "") .. ": " .. tostring(a) .. " statt " .. tostring(b), 2) end end
+
+fall("Kraftstoffdruck: nur bei laufendem Motor", function()
+  neu("druck") local d, r = q(0), q(0) local w = start("druck", { druck = d, rpm = r }) lauf({ w }, 40) gleich(#log, 0, "nie gelaufen")
+  d.x, r.x = 3, 6000 lauf({ w }, 20) gleich(#log, 0, "guter Druck") d.x = 0.5 lauf({ w }, 5) assert(n("kraftstoffdruck") >= 1, "im Lauf gemeldet")
+  r.x = 0 lauf({ w }, 5) log = {} lauf({ w }, 40) gleich(#log, 0, "nach dem Abstellen")
+end)
+fall("zwei Widgets: jede Meldung einmal, die eigene Wiederholung bleibt", function()
+  neu("zelle") local u = q(8) local a, b = start("zelle", { uGes = u }), start("zelle", { uGes = u }) lauf({ a, b }, 10) u.x = 6.4 lauf({ a, b }, 13) gleich(n("zelle_tief"), 1, "erste Meldung")
+  assert(a.meldung and b.meldung, "beide zeigen sie") lauf({ a, b }, 20) gleich(n("zelle_tief"), 3, "alle 10 s")
+  a = nil collectgarbage() collectgarbage() log = {} lauf({ b }, 25) assert(n("zelle_tief") >= 2, "das andere spricht weiter")
+end)
+fall("Warnungen im Menü über Kreuz: jede meldet sich an ihrer Grenze", function()
+  neu("mah") local m, u = q(0), q(24) local w = start("mah", { mah = m, uGes = u }) lauf({ w }, 5)
+  local W = loadfile("werte.lua")() W.einzeln(w, W.grenzeSetzen(w, "mah", "usedMah", 1, 700))
+  local function bei(x) while m.x < x do m.x = m.x + 10 lauf({ w }, 0.5) end log = {} m.x = x + 10 lauf({ w }, 4) return n("verbraucht") end
+  gleich(bei(600), 1, "Warnung 2 bei 600") gleich(bei(700), 1, "Warnung 1 bei 700") gleich(bei(750), 1, "Warnung 3 bei 750")
+  W.einzeln(w, W.grenzeSetzen(w, "mah", "usedMah", 1, nil)) gleich(w.L.rules.usedMah.folge, nil, "wieder geordnet")
+end)
+fall("Leiste: eine dritte Warnung verdeckt keine andere", function()
+  neu("mah") local m, u = q(0), q(24) local w = start("mah", { mah = m, uGes = u, zellen = nil }) w.cfg.zellenzahl = 6 lauf({ w }, 5) for x = 0, 800, 20 do m.x = x lauf({ w }, 0.5) end u.x = 20.7 local da = {}
+  lauf({ w }, 30, function() if w.meldung then da[w.meldung.t:match("^%a+")] = true end end) assert(da.Verbraucht and da.Zelle, "beide wechseln sich ab")
+end)
+fall("Turbine ohne die Kachel «Status»: die Abschaltung meldet sich", function()
+  neu("jet") local w = start("jet") lauf({ w }, 5) gleich(w.D.turbineState, nil, "keine Kachel") assert(w.tu, "Turbine") w.tu.absch = { neu = true, ansage = 1, text = "Flammabriss", t = 0 } lauf({ w }, 1)
+  gleich(n("flammabriss"), 1, "Ansage") assert(w.meldung and w.meldung.t:find("Flammabriss"), "Leiste")
+end)
+fall("Flugzeit: nach dem Flug noch zweimal, im Flug weiter; Motorschalter «aus» trotz Strom", function()
+  for _, x in ipairs({ false, 1000, -1000 }) do
+    neu("zeit") local i = q(20) local w = start("zeit", { strom = i, swMotor = x and H.q("SF", nil, nil, nil, x, 9) or nil }) lauf({ w }, 130) assert(n("flugzeit") >= 5, "im Flug: " .. n("flugzeit") .. " bei Schalter " .. tostring(x))
+    i.x = 0 lauf({ w }, 6) log = {} lauf({ w }, 200) assert(n("flugzeit") <= (x == -1000 and 100 or 3), "am Boden: " .. n("flugzeit"))
+  end
+  neu("zeit") local w = start("zeit", { strom = q(1), swMotor = H.q("SF", nil, nil, nil, 1000, 9) }) lauf({ w }, 60) gleich(w.D.flightTime.x, 0, "Schalter aus, kein Motorstrom")
+end)
+fall("Empfang in dBm: Vorgabe heisst -95/-100, eigene Grenzen mit Minus", function()
+  neu("dbm") local r = q(-60) local w = start("dbm", { rssi = r }) lauf({ w }, 5) for _, x in ipairs({ -76, -85, -94 }) do r.x = x lauf({ w }, 5) gleich(#log, 0, x .. " dBm") end r.x = -97 lauf({ w }, 5) assert(n("empfang") >= 1, "-97") gleich(w.meldung.t, "Empfang (RSSI)  -97 dBm", "Leiste")
+  neu("dbm2") r = q(-88) w = start("dbm2", { rssi = r }) lauf({ w }, 8) gleich(#log, 0, "-88") r.x = -92 lauf({ w }, 5) assert(n("empfang") >= 1, "-92")
+  neu("dbm") local a, b = q(70), q(-90) w = start("dbm", { rssi = a, rssi2 = b }) lauf({ w }, 3) local v = w.D.signalDb gleich(v.x - (v.v.ab or 0), 70, "Band in dB neben einem in dBm") gleich(v.v.u, "dB", "Einheit")
+end)
+fall("Wurfgleiter: ein neuer Wurf setzt die Verzögerung nicht zurück", function()
+  neu("dlg") local b = q(3) local w = start("dlg", { bec = b }) lauf({ w }, 3) w.neuS = 1 log = {} b.x = 1.5 for _ = 1, 4 do lauf({ w }, 4) w.neuS = w.neuS + 1 end assert(n("rx_akku") >= 1, "gemeldet")
+end)
+io.write("gut ", zahl, "\n")

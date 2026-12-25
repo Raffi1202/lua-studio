@@ -96,6 +96,13 @@ test('Alarmgrenzen im Widget-Menü: ändern, merken, neue Grenze aus dem Builder
   for (const [value, below, warns, alarm] of [['signalDb', true, [50, 45], 40], ['vario', true, [-3], -5], ['flightTime', false, [240, 300], 360], ['usedMah', false, [400, 600, 750], 900], ['rpm', false, [9000], 9500], ['cellVoltage', true, [3.55], 3.35], ['escTemp', false, [70], 85]]) gemischt = K.setAlarm(gemischt, { value, below, warns: warns.map(schritt), alarm: schritt(alarm) })
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/alarmgrenzen.lua', import.meta.url)), LUA, K.layoutLua(grenzen(a, 11.1, 10.5)), K.layoutLua(grenzen(a, 10.8, 10.5)), K.layoutLua(mit('cellVoltage')), K.layoutLua(voll), K.layoutLua(gemischt), K.layoutLua(mit('packVoltage', 'motorState')), K.layoutLua(alles)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }); assert.match(aus, /^gut \d+\n$/)
 })
+test('Alarme in Sonderfällen: Motor steht, zwei Widgets, Grenzen über Kreuz, dBm, Turbine ohne Kachel, stehende Werte', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
+  const st = (at) => ({ at, show: true, sound: true, speech: true }), mk = (models, equipment, ids, ...alarms) => K.layoutLua(alarms.reduce((q, [value, below, wait, warns, alarm]) => K.setAlarm(q, { value, below, wait, warns: warns.map(st), alarm: alarm === null ? null : st(alarm) }), ids.reduce((q, x) => K.addPreset(q, q.pages.at(-1).id, x).project ?? q, { ...K.newProject('T'), models, equipment })))
+  const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/alarmfaelle.lua', import.meta.url)), LUA,
+    mk(['gas'], { gasTank: '500', cylinders: '2' }, ['fuelPressure', 'rpm']), mk(['electric'], { cells: '2' }, ['cellVoltage', 'packVoltage'], ['packVoltage', true, 1, [], null]),
+    mk(['electric'], { cells: '6' }, ['usedMah', 'cellVoltage'], ['usedMah', false, 1, [400, 600, 750], 5000]), mk(['jet'], {}, ['egt']),
+    mk(['electric'], {}, ['flightTime', 'current'], ['flightTime', false, 1, [30], 60]), mk(['electric'], {}, ['signalDb']), mk(['dlg'], {}, ['rxBattery'], ['rxBattery', true, 10, [], 2]), mk(['electric'], {}, ['signalDb'], ['signalDb', true, 1, [-90], -100])], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
+})
 test('Widget-Menü: jede Wahl wirkt wie dieselbe Angabe im Builder', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
   const mk = (models, equipment, ...v) => v.reduce((q, x) => K.addPreset(q, q.pages.at(-1).id, x).project ?? q, { ...K.newProject('T'), models, equipment }), faelle = [], text = (s) => JSON.stringify(s).replace(/\\u([0-9a-f]{4})/g, '\\u{$1}')
   const frage = (name, p, id) => { const q = K.equipmentQuestions(p).find((x) => x.id === id); assert.ok(K.layoutData(p).menu?.some((x) => x.id === id), name + ' ' + id)
