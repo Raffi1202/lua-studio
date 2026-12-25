@@ -163,12 +163,19 @@ end
 -- Texte, die noch nicht auf der Karte sind: Pfad -> Text (Modelldatei oder Flugliste). Sie gelten statt der Datei, und das nächste
 -- Widget schreibt sie, auch wenn Ethos das alte inzwischen verworfen hat (main.lua hält die Tabelle fest).
 local OFFEN = {}
+-- Auf der SD-Karte dauert Schreiben länger als 50 ms: Ethos hält den wakeup dann mittendrin an und ruft Menü, write oder ein anderes Widget auf.
+-- Schreibt dort noch jemand, kommt nil: später nochmals (X18RS, 25.12.2026). Nach 5 s gilt der erste als abgebrochen.
+local SCHREIBT
 local function SP()
   local F = lade("speicher.lua")
   local datei, hole = F.datei, F.hole
   F.datei = function(text, p)
+    local t, vor = os.clock(), OFFEN[p]
+    if SCHREIBT and t - SCHREIBT < 5 then OFFEN[p] = text return nil end
+    SCHREIBT = t
     local gut = datei(text, p)
-    OFFEN[p] = not gut and text or nil
+    SCHREIBT = nil
+    if OFFEN[p] == vor then OFFEN[p] = not gut and text or nil end   -- sonst kam inzwischen Neueres dazu
     return gut
   end
   F.hole = function(p) if OFFEN[p] then return OFFEN[p] end return hole(p) end
@@ -587,7 +594,8 @@ local function speichern(w, now)
   local ok, F = pcall(SP)
   local p, text = next(OFFEN)
   if p and now >= (w.tOffen or 0) and not (p == w.pfad and w.dateiOffen) then   -- zuerst das verlassene Modell; geht es nicht, in 10 s nochmals
-    if not (ok and F.datei(text, p)) then w.tOffen = now + 10 end
+    local gut = ok and F.datei(text, p)
+    if not gut then w.tOffen = now + (gut == nil and 1 or 10) end
     return
   end
   if not w.dateiOffen then return end
@@ -606,6 +614,7 @@ local function speichern(w, now)
     if w.pfad ~= pfad then return end              -- inzwischen ein anderes Modell
     gut = F.datei(t, pfad)
   end
+  if gut == nil then w.dateiOffen, w.tDatei, w.tOffen = true, now + 1, now + 1 return end
   if gut then
     local d = w.dauer
     w.mahDatei, w.volDatei, w.tMahDatei = (d.mahP or 0) + (d.mahR or 0), d.mahV, now
@@ -634,10 +643,12 @@ local function flReste(w, now)
   if B == w.fl then table.remove(l, 1) return true end
   if now < (w.tFlRest or 0) then return false end
   table.remove(l, 1)
-  if not FLUG.sichern(B, SP()) then
+  local gut = FLUG.sichern(B, SP())
+  if not gut then
     if not OFFEN[B.pfad] then l[#l + 1] = B end    -- der Text wartet sonst schon in OFFEN
-    w.tFlRest, w.tOffen = now + 10, now + 10
-    hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved")
+    local s = gut == nil and 1 or 10
+    w.tFlRest, w.tOffen = now + s, now + s
+    if gut == false then hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
   end
   return true
 end
@@ -762,9 +773,9 @@ function K.wecke(w)
     local gut = FLUG.sichern(w.fl, SP())
     w.fl.offen = not gut or nil
     local leer = w.fl.unlesbar == "leer"           -- noch zwei Versuche (fluege.lua)
-    if not gut and not leer then hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
-    w.tFlug = now + ((gut or leer) and 2 or 10)
-    if not gut then w.tOffen = now + 10 end
+    if gut == false and not leer then hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
+    w.tFlug = now + ((gut or leer) and 2 or gut == nil and 1 or 10)
+    if not gut then w.tOffen = now + (gut == nil and 1 or 10) end
     return
   end
   if w.anlegen and not w.tu then w.anlegen = nil end
