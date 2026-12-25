@@ -48,9 +48,9 @@ local f={
 if arg[3] == "aus" then
 -- wakeup angehalten, dann write für beide Widgets und Ausschalten: Der angehaltene wakeup läuft nicht weiter
 for _,fallx in ipairs{"dasselbe Widget speichert","das zweite Widget hat etwas Neues"} do
-local anz,weg=0,0
+local anz,weg,liste=0,0,0
 for runde=0,2 do local n=1 while true do
- anfang() local w=ws[1] w.zaehle(w,"fluege") w.dateiOffen=true w.tDatei=0
+ anfang() local w=ws[1] neuerFlug(w)
  for _=1,runde do weck(w,1) end
  local soll=4
  local z,war,snap=0,false zeit(0.05)
@@ -62,9 +62,58 @@ for runde=0,2 do local n=1 while true do
  H.dateien=snap local t=F.hole("daten/a.txt") or ""
  anz=anz+1 n=n+7
  if t:match("d_fluege=(%d+)")~=tostring(soll) then weg=weg+1 end
+ if ns(F.hole("daten/a-fluege.txt"))~="1:10 2:20 3:30 4:40" then liste=liste+1 end
 end end
-assert(anz > 400 and weg == 0, fallx .. ": " .. weg .. " von " .. anz .. " Flügen weg") end
+assert(anz > 400 and weg == 0, fallx .. ": " .. weg .. " von " .. anz .. " Flügen weg")
+assert(liste <= anz // 50, fallx .. ": " .. liste .. " von " .. anz .. " mal fehlt der Flug in der Liste") end
 return io.write("gut\n") end
+local function karte(m) local d=H.dateien["daten/"..m..".txt"] return d and (d:match("d_fluege=(%d+)") or "-").."/"..(d:match("kapaz=(%d+)") or "-").."/"..ns(H.dateien["daten/"..m.."-fluege.txt"]) end
+if arg[3] == "rest" then
+-- Ein alter Rest von write (.sof) darf nie gelten: spätere Flüge, dann Strom weg genau zwischen Löschen und Umbenennen
+  for _,rest in ipairs{".sof",".neu"} do
+    anfang() H.dateien["daten/a.txt"..rest]=H.dateien["daten/a.txt"] H.dateien["daten/a-fluege.txt"..rest]=H.dateien["daten/a-fluege.txt"]
+    neuerFlug(ws[1]) lauf(5) neuerFlug(ws[1])
+    local rm,snap=os.remove
+    os.remove=function(p) local r=rm(p) if p=="daten/a.txt" and not snap then snap={} for k,v in pairs(H.dateien) do snap[k]=v end end return r end
+    lauf(5) os.remove=rm
+    H.gleich(snap~=nil and snap["daten/a.txt"]==nil,true,"Strom weg nach dem Löschen")
+    H.dateien=snap OFF={} start() lauf(5)
+    H.gleich(ws[1].dauer.fluege,5,"Zähler nach dem Einschalten, Rest "..rest)
+  end
+  -- Original fehlt, die Zwischendatei lässt sich beim Einschalten kurz nicht lesen: nicht von vorn beginnen
+  anfang() H.dateien["daten/a.txt.neu"],H.dateien["daten/a.txt"]=H.dateien["daten/a.txt"],nil
+  local io1,zu=io.open,true io.open=function(p,m) if zu and p=="daten/a.txt.neu" and m~="w" then return {read=function() return nil,"x" end,close=function() end} end return io1(p,m) end
+  OFF={} start() lauf(1) zu=false lauf(5) io.open=io1
+  H.gleich(ws[1].dauer.fluege,3,"Zähler, Zwischendatei erst später lesbar")
+  return io.write("gut\n")
+end
+if arg[3] == "doppelt" then
+-- Beide Widgets stehen im Schreiben: das erste hält an, write läuft durch, das zweite hält an, das erste läuft fertig. Die Datei darf nie fehlen.
+  local halt local function op() if halt and coroutine.isyieldable() and halt() then coroutine.yield() end end
+  local io1,rn,rm=io.open,os.rename,os.remove
+  io.open=function(p,m) if p:find("^daten/") then op() end return io1(p,m) end os.rename=function(a,b) op() local r=rn(a,b) op() return r end os.remove=function(a) op() local r=rm(a) op() return r end
+  local function bis(w,n) local z=0 halt=function() z=z+1 return z==n end
+    for _=1,3 do local c=coroutine.create(function() K.wecke(w) end) assert(coroutine.resume(c)) zeit(0.05) if coroutine.status(c)=="suspended" then halt=nil return c end end halt=nil end
+  local faelle=0
+  for i=1,99 do local einer=false
+    for j=1,99 do
+      anfang() neuerFlug(ws[1]) zeit(0.05)
+      local a=bis(ws[1],i) if not a then break end einer=true
+      for k=1,2 do ethos(k) K.schreibe(ws[k]) end
+      neuerFlug(ws[2]) local b=bis(ws[2],j) if not b then break end
+      faelle=faelle+1
+      assert(coroutine.resume(a)) assert(coroutine.status(a)=="dead")
+      local wo=" ("..i.."/"..j..")"
+      local da=false for _,e in ipairs{"",".sof",".neu"} do da=da or (H.dateien["daten/a.txt"..e] or ""):find("ende=1",1,true)~=nil end
+      H.gleich(da,true,"eine vollständige Modelldatei ist da"..wo)
+      assert(coroutine.resume(b)) lauf(15)
+      H.gleich(karte("a"),"5/300/1:10 2:20 3:30 4:40 5:50","am Ende"..wo) H.gleich(#melds,0,"Fehlermeldungen"..wo)
+    end
+    if not einer then break end
+  end
+  assert(faelle>100,"nur "..faelle.." Fälle")
+  return io.write("gut\n")
+end
 local fall=f[arg[3]]
 local halte,schlecht=0,{}
 for runde=0,5 do local n=1+runde

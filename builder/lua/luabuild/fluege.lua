@@ -160,15 +160,16 @@ function M.lauf(w, now)
   end
   if B.ruht ~= ruht then B.ruht, B.rev = ruht, B.rev + 1 end
 end
-function M.sichern(B, F)
+function M.sichern(B, F, sofort)                    -- sofort: aus write
   if B.unlesbar then                               -- beim Öffnen war die Datei nicht lesbar: erst nachholen, nie überschreiben
     local text, fehler = F.hole(B.pfad)
     if fehler == true then return false end
     if fehler and (B.leer or 0) < 3 then B.leer = (B.leer or 0) + 1 return false end   -- dreimal leer: sie ist es
-    B.unlesbar = nil
     local l = eintraege(text)
     local n = #l > 0 and l[#l].n or 0
-    if n > 0 then
+    local nochNicht = B.unlesbar                     -- hielt Ethos beim Lesen an, hat ein anderes Widget schon nachgeholt
+    B.unlesbar = nil
+    if nochNicht and n > 0 then
       zu(l[#l])
       for _, e in ipairs(B.liste) do e.n = e.n + n l[#l + 1] = e end
       while #l > HOECHST do table.remove(l, 1) end
@@ -176,8 +177,8 @@ function M.sichern(B, F)
       zaehler(B, l[#l].n)
     end
   end
-  B.offen, B.neu = nil, nil                        -- vor dem Zusammenstellen: was jetzt noch kommt, setzt es wieder
-  return F.datei(function()
+  B.offen, B.neu = "läuft", nil                    -- bricht Ethos hier ab, bleibt es offen; was jetzt noch kommt, setzt true
+  local gut = F.datei(function()
     local z = {}
     for i, e in ipairs(B.liste) do
       local t = { "n=" .. string.format("%d", e.n) }
@@ -189,7 +190,9 @@ function M.sichern(B, F)
       z[i] = table.concat(t, ";")
     end
     return "# 2\n" .. table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n"
-  end, B.pfad)   -- erste und letzte Zeile: siehe speicher.lua
+  end, B.pfad, sofort)   -- erste und letzte Zeile: siehe speicher.lua
+  if not gut then B.offen = true elseif B.offen == "läuft" then B.offen = nil end
+  return gut
 end
 -- Einen Flug löschen: spätere Nummern rücken nach, der Zähler geht um eins zurück
 function M.loeschen(w, e)

@@ -166,20 +166,29 @@ local OFFEN = {}
 -- Auf der SD-Karte dauert Schreiben länger als 50 ms: Ethos hält den wakeup dann mittendrin an und ruft Menü, write oder ein anderes Widget auf.
 -- Schreibt dort noch jemand dieselbe Datei, kommt nil: später nochmals (X18RS, 25.12.2026). Nach 5 s gilt der erste als abgebrochen.
 -- write wartet nie, danach kann die Funke aus sein: Es schreibt sofort, und der angehaltene Vorgang lässt das Neuere stehen.
-local SCHREIBT = {}                                -- Pfad -> { Uhrzeit }, für jeden Vorgang eine neue Tabelle
+local SCHREIBT = {}                                -- Pfad -> { Uhrzeit, der von write überholte Vorgang }, für jeden Vorgang eine neue Tabelle
 local function SP()
   local F = lade("speicher.lua")
   local datei, hole = F.datei, F.hole
   F.datei = function(bilde, p, sofort)             -- bilde() macht den Text erst hier: vorher könnte ihn ein anderes Widget überholen
     local t, v = os.clock(), SCHREIBT[p]
     if v and not sofort and t >= v[1] and t - v[1] < 5 then OFFEN[p] = bilde() or OFFEN[p] return nil end
-    v = { t }
+    local halt = sofort and v and (v[2] or v) or nil   -- steht noch mittendrin und kommt wieder
+    v = { t, halt }
     SCHREIBT[p] = v
     local vor = OFFEN[p]
     local text, gut = bilde(), true
-    if text then gut = datei(text, p, function() return SCHREIBT[p] == v end, sofort) end
-    if SCHREIBT[p] ~= v then return nil end        -- überholt
-    SCHREIBT[p] = nil
+    if text then gut = datei(text, p, function()
+      local s = SCHREIBT[p]
+      if s == v then v[1] = os.clock() return true end   -- es geht voran, wenn auch langsam
+      return false, s ~= nil and s[2] == v
+    end, sofort) end
+    local s = SCHREIBT[p]
+    if s ~= v then                                 -- überholt
+      if s and s[2] == v then SCHREIBT[p] = nil end
+      return nil
+    end
+    SCHREIBT[p] = halt and { halt[1], halt }       -- bis der Angehaltene zurück ist, rührt kein anderer wakeup seine Zwischendatei an
     if gut == nil or text == nil then return gut end
     if OFFEN[p] == vor then OFFEN[p] = not gut and text or nil end   -- sonst kam inzwischen Neueres dazu
     return gut
@@ -607,6 +616,7 @@ local function speichern(w, now, sofort)            -- sofort: aus write
   if p and now >= (w.tOffen or 0) and not (p == w.pfad and w.dateiOffen) then   -- zuerst das verlassene Modell; geht es nicht, in 10 s nochmals
     local gut = ok and F.datei(function() return OFFEN[p] end, p, sofort)
     if not gut then w.tOffen = now + (gut == nil and 1 or 10) end
+    if gut == nil then for x in pairs(ALLE) do if x.pfad == p then x.dateiOffen = true end end end   -- überholt: der Text war vielleicht älter
     return
   end
   if not w.dateiOffen then return end
@@ -624,6 +634,7 @@ local function speichern(w, now, sofort)            -- sofort: aus write
     gut = F.datei(function()
       if w.pfad ~= pfad then return nil end
       local t = F.text(w, stand(w))
+      w.lang = #t
       return w.pfad == pfad and t or nil
     end, pfad, sofort)
     if w.pfad ~= pfad then return end              -- inzwischen ein anderes Modell
@@ -786,7 +797,6 @@ function K.wecke(w)
   if w.fl and w.fl.offen and now >= (w.tFlug or 0) then
     local B = w.fl
     local gut = FLUG.sichern(B, SP())
-    if not gut then B.offen = true end             -- was inzwischen dazukam, hat es selbst gesetzt
     if w.fl ~= B then return end
     local leer = B.unlesbar == "leer"           -- noch zwei Versuche (fluege.lua)
     if gut == false and not leer then hinweis(w, "Flugliste nicht gespeichert", "Flight list not saved") end
@@ -1275,10 +1285,20 @@ function K.schreibe(w)
   end
   local weg = SP().schreibe(w)                     -- zuerst der Speicher von Ethos: der geht nur hier, die Dateien auch später
   if LESEN[w.pfad] then return end                 -- Nachlesen ist zu viel für write, das macht der wakeup
+  local fremd = next(OFFEN)
+  w.lang = 0
   for _ = 1, 2 do                                  -- zuerst kommt, was von einem verlassenen Modell noch offen ist; klemmt die Karte, übernimmt der wakeup
     local now = os.clock()
-    if w.dateiOffen and now >= (w.tDatei or 0) - 2 then speichern(w, now, true) end
+    if next(OFFEN) or w.dateiOffen and now >= (w.tDatei or 0) - 2 then speichern(w, now, true) end
     if (w.tOffen or 0) > now then break end
+  end
+  -- Auch die Flugliste, wenn sie wartet oder ihr Schreiben gerade angehalten ist: Danach kann die Funke aus sein. Gemessen kostet sie
+  -- rund 45 Befehle je Feld, die Modelldatei rund 1,6 je Zeichen. Reicht es nicht unter 16'000, macht sie der wakeup.
+  local B = w.fl
+  if B and FLUG and not fremd and not B.unlesbar and (B.offen or B.neu) and (w.tOffen or 0) <= os.clock() then
+    local n = 2
+    for _ in pairs(B.felder) do n = n + 1 end
+    if 1500 + w.lang * 1.6 + #B.liste * n * 45 < 16000 then FLUG.sichern(B, SP(), true) end
   end
   if weg and weg > 0 and w.L then
     melde("Speicher von Ethos", "voll, " .. weg .. " Sensoren nicht gespeichert")

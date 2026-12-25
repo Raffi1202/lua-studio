@@ -127,8 +127,9 @@ function M.hole(ziel)
   if t or fehler == true then return t, fehler end
   for _, e in ipairs(M.ZWISCHEN) do
     if da(ziel .. e) then                            -- sonst durchsucht liesDatei jedes Mal den ganzen Ordner
-      t = liesDatei(ziel .. e)
-      if ganzDa(t) then return t end
+      local z, f = liesDatei(ziel .. e)
+      if ganzDa(z) then return z end
+      if f == true then fehler = true end            -- vielleicht der einzige Stand: später nochmals lesen, nicht von vorn beginnen
     end
   end
   return nil, fehler
@@ -266,6 +267,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
 end
 -- Sicher schreiben: erst die Zwischendatei, zurücklesen, dann das Original ersetzen (os.rename überschreibt am X18RS nicht).
 -- noch() == false: Ethos hielt hier an, und inzwischen hat jemand Neueres geschrieben. Das bleibt dann stehen, Rückgabe nil.
+-- Zweiter Wert von noch(): die Zwischendatei gehört trotzdem noch diesem Vorgang, sonst schreibt gerade ein anderer hinein.
 function M.datei(text, ziel, noch, sofort)
   noch = noch or function() return true end
   if type(text) == "function" then text = text() end   -- fluege.lua gibt eine Funktion, siehe SP() in kern.lua
@@ -274,27 +276,38 @@ function M.datei(text, ziel, noch, sofort)
   if not da(ziel) then for _, e in ipairs(M.ZWISCHEN) do
     local z = ziel .. e
     if da(z) and not da(ziel) then
-      if ganzDa(liesDatei(z)) then
+      local t, f = liesDatei(z)
+      if f == true then return false end             -- gerade nicht lesbar: nicht wegwerfen
+      if ganzDa(t) then
         pcall(os.rename, z, ziel)
         if not da(ziel) then return false end
       else pcall(os.remove, z) end                   -- abgebrochen: gilt nicht
     end
   end end
+  if not noch() then return nil end
   local ok, f = pcall(io.open, neu, "w")
   if not ok or not f then return false end
   local okw, r = pcall(f.write, f, text)
   pcall(f.close, f)
   if not (okw and r) or liesDatei(neu, #text) ~= text then
-    pcall(os.remove, neu)
-    if noch() then return false end
+    local gilt, mein = noch()
+    if gilt or mein then pcall(os.remove, neu) end
+    if gilt then return false end
     return nil
   end
+  local sof = ziel .. ".sof"
+  if not sofort and da(sof) and noch() then        -- Rest eines früheren write: Er ist älter und würde sonst nach einem Stromausfall gelten
+    pcall(os.remove, sof)
+    if da(sof) and noch() then return false end      -- das Original bleibt, bis es geht
+  end
   local alt = da(ziel)
-  if not noch() then pcall(os.remove, neu) return nil end
+  local gilt, mein = noch()
+  if not gilt then if mein then pcall(os.remove, neu) end return nil end
   if alt then pcall(os.remove, ziel) end
   if noch() or not da(ziel) then pcall(os.rename, neu, ziel) end   -- fehlt das Original jetzt, ist der ältere Stand besser als keiner
-  if not noch() then
-    if da(ziel) then pcall(os.remove, neu) end
+  gilt, mein = noch()
+  if not gilt then
+    if mein and da(ziel) then pcall(os.remove, neu) end
     return nil
   end
   return da(ziel) and not da(neu)
