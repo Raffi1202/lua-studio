@@ -356,6 +356,7 @@ function M.lesen(w, now, dt, s, setze)
   if nr > 1 and text then text = "T" .. nr .. " " .. text end
   local vor = t.g
   if g ~= nil then t.g = g end   -- ohne Daten bleibt der letzte Zustand gemerkt
+  if g ~= nil or v.rpm or v.egt or not w.tele then t.tDaten = now end   -- alarm.lua: «Keine ECU-Daten», wenn sie im Lauf verstummt
 
   -- Laufzeit: ein neuer Lauf beginnt, wenn die Turbine nach dem Stillstand wieder dreht
   if g == 2 or g == 3 then

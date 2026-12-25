@@ -989,6 +989,17 @@ function M.lesen(w, now, dt)
       elseif (w.tu and w.tu.dreht) or (w.gs and w.gs.lauf) or (hoehe and hoehe - (w.hStart or hoehe) > 15) then w.ruhe = nil end
     end
   end
+  -- Unterwegs? Reisst die Telemetrie dann ab, meldet es alarm.lua. Am Boden ausgesteckt ist kein Ausfall: dort steht der Motor, und die
+  -- Höhe bleibt gleich. Ein Motor zählt ab 3 s, so lange ziehen Servos allein nie am Stück.
+  if tele then
+    local r, hoch = w.lage, hoehe and hoehe - (w.hStart or hoehe) or 0
+    w.tMot = (antrieb or w.tu and w.tu.dreht or w.gs and w.gs.lauf) and (w.tMot or now) or nil
+    if hoehe == nil then w.lage = nil
+    elseif r == nil or max(hoehe, r[2]) - min(hoehe, r[1]) > 3 then w.lage = { hoehe, hoehe, now }
+    else r[1], r[2] = min(hoehe, r[1]), max(hoehe, r[2]) end
+    local ruht = w.lage and now - w.lage[3] >= (math.abs(hoch) < 15 and 6 or 15)
+    w.unterwegs = w.tMot ~= nil and now - w.tMot >= 3 or not ruht and (hoch > 15 or rec == nil and (treibt == "segler" or treibt == "dlg") and w.boden == false)
+  end
   if w.gp then w.GPS.lesen(w, now, s, zahl, an, antrieb and true or (da2 and "aus" or nil), hoehe, gps, ab) end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)

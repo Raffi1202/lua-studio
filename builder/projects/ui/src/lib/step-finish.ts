@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRend
 import { MatButtonModule } from '@angular/material/button'
 import { MatCheckboxModule } from '@angular/material/checkbox'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, missingOnRadio, newStep, packageName, radioFiles, suitePackage, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type Project, type RadioFile, type ValueDef } from '@lua-builder/core'
+import { MODEL_TYPES, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, lostAlarm, setLost, missingOnRadio, newStep, packageName, radioFiles, suitePackage, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type Project, type RadioFile, type ValueDef } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { radioPhotos } from './load-photo'
 import { LUA_BUILDER_RUNTIME } from './providers'
@@ -20,7 +20,7 @@ const TABLE = `table { width: 100%; border-collapse: collapse; background: var(-
 @Component({
   selector: 'lb-step-alarms', imports: [TranslatePipe, MatCheckboxModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: [CARD_STYLES, TABLE],
   template: `<h2>{{ 'LuaBuilder.Alarms.Title' | translate }}</h2>
-  @if (rows().length) { <p class="hint">{{ 'LuaBuilder.Alarms.Hint' | translate }}</p><div class="wrap"><table><thead><tr><th>{{ 'LuaBuilder.Alarms.Value' | translate }}</th><th></th><th data-help="alarm:limit">{{ 'LuaBuilder.Alarms.Limit' | translate }}</th><th data-help="alarm:show">{{ 'LuaBuilder.Alarms.Color' | translate }}</th>@for (k of kinds; track k.key) { <th [attr.data-help]="'alarm:' + k.key">{{ k.label | translate }}</th> }<th></th></tr></thead>
+  <p class="hint">{{ (rows().length ? 'LuaBuilder.Alarms.Hint' : 'LuaBuilder.Alarms.None') | translate }}</p><div class="wrap"><table><thead><tr><th>{{ 'LuaBuilder.Alarms.Value' | translate }}</th><th></th><th data-help="alarm:limit">{{ 'LuaBuilder.Alarms.Limit' | translate }}</th><th data-help="alarm:show">{{ 'LuaBuilder.Alarms.Color' | translate }}</th>@for (k of kinds; track k.key) { <th [attr.data-help]="'alarm:' + k.key">{{ k.label | translate }}</th> }<th></th></tr></thead>
     @for (r of rows(); track r.def.id) { <tbody>@for (l of r.lines; track $index; let first = $first) { @let n = state.text(r.def.name) + ' ' + (l.alarm ? ('LuaBuilder.Alarms.Alarm' | translate) : ('LuaBuilder.Alarms.More' | translate) + ' ' + (l.i + 1)); <tr [class.sub]="!first">
       @if (first) { <td [attr.rowspan]="r.lines.length" class="name" [attr.data-help]="'v:' + r.def.id">{{ state.text(r.def.name) }} <select data-help="alarm:side" [attr.aria-label]="state.text(r.def.name) + ': ' + ('LuaBuilder.Alarms.When' | translate)" (change)="side(r.def.id, $any($event.target).value === 'below')"><option value="below" [selected]="r.rule.below">{{ 'LuaBuilder.Alarms.below' | translate }}</option><option value="above" [selected]="!r.rule.below">{{ 'LuaBuilder.Alarms.above' | translate }}</option></select>@if (r.wrong) { <div class="bad" role="alert">{{ 'LuaBuilder.Alarms.Order' | translate }}</div> }
         @if (r.room) { <div><button type="button" class="more" data-help="alarm:more" (click)="open(r.def.id)">+ {{ 'LuaBuilder.Alarms.More' | translate }}</button></div> }</td> }
@@ -29,7 +29,9 @@ const TABLE = `table { width: 100%; border-collapse: collapse; background: var(-
       <td class="nowrap" data-help="alarm:show"><mat-checkbox [disabled]="!l.step" [checked]="!!l.step?.show" [aria-label]="n + ': ' + ('LuaBuilder.Alarms.Color' | translate)" (change)="edit(r.rule, l, { show: $event.checked })" /><input type="color" [disabled]="!l.step?.show" [attr.aria-label]="n + ': ' + ('LuaBuilder.Alarms.Paint' | translate)" [value]="l.step?.color ?? base(l.alarm)" (input)="paint(r.rule, l, $any($event.target).value)" #own />@if (l.step?.color) { <button type="button" class="x" [attr.aria-label]="n + ': ' + ('LuaBuilder.Build.ResetColor' | translate)" (click)="own.focus(); paint(r.rule, l, base(l.alarm))">↺</button> }</td>
       @for (k of kinds; track k.key) { <td [attr.data-help]="'alarm:' + k.key"><mat-checkbox [disabled]="!l.step" [checked]="!!l.step?.[k.key]" [aria-label]="n + ': ' + (k.label | translate)" (change)="flip(r.rule, l, k.key, $event.checked)" /></td> }
       <td>@if (l.step || (!l.alarm && l.i > 0)) { <button type="button" class="x" data-help="alarm:drop" [attr.aria-label]="n + ': ' + ((l.alarm ? 'LuaBuilder.Alarms.DropAlarm' : 'LuaBuilder.Alarms.Drop') | translate)" (click)="drop(r.rule, l, $event)">×</button> }</td></tr> }</tbody> }
-  </table></div> } @else { <p class="hint">{{ 'LuaBuilder.Alarms.None' | translate }}</p> }`,
+    <tbody>@let lostName = (jet() ? 'LuaBuilder.Alarms.LostEcu' : 'LuaBuilder.Alarms.Lost') | translate; <tr><td class="name" data-help="alarm:lost">{{ lostName }}</td><td>{{ 'LuaBuilder.Alarms.Alarm' | translate }}</td><td class="unit" data-help="alarm:lost">{{ 'LuaBuilder.Alarms.InFlight' | translate }}</td><td></td>
+      @for (k of kinds; track k.key) { <td [attr.data-help]="'alarm:' + k.key"><mat-checkbox [checked]="lost()[k.key]" [aria-label]="lostName + ': ' + (k.label | translate)" (change)="setLost(k.key, $event.checked)" /></td> }<td></td></tr></tbody>
+  </table></div>`,
 })
 export class StepAlarms {
   protected readonly state = inject(BuilderState)
@@ -45,6 +47,9 @@ export class StepAlarms {
       return [{ def, rule, wrong: alarmOrderWrong(rule), lines, room: !open && n < WARN_MAX }]
     })
   })
+  protected readonly lost = computed(() => lostAlarm(this.state.project()))
+  protected readonly jet = computed(() => this.state.project()?.models.includes('jet') ?? false)
+  protected setLost(key: 'sound' | 'speech' | 'vibration', on: boolean): void { this.state.change((p) => setLost(p, { [key]: on })) }
   protected unit(v: ValueDef): string { return v.time ? 'min:s' : unitText(v, this.state.language()) }
   /** Zeiten stehen als Minuten:Sekunden da, gespeichert sind Sekunden */
   protected shown(v: ValueDef, s: AlarmStep | null): string { return !s ? '' : v.time ? formatValue(v, s.at, this.state.language()) : String(s.at) }

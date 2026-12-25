@@ -26,6 +26,8 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
     c('«Tank voll» gilt für jede Turbine einzeln.', '“Tank full” applies to each turbine separately.', 'jet'),
     c('Die Höhe vom GPS zeigt vor dem ersten Fix «--» statt 0.', 'The altitude from GPS shows “--” instead of 0 before the first fix.'),
     c('In sehr kleinen Kacheln fallen Texte weg, die sich vorher überdeckt haben, zum Beispiel Einheiten, Min/Max/Ø oder die Temperaturen der einzelnen Zylinder. Zieh die Kachel grösser, dann stehen sie wieder da.', 'In very small tiles, texts that used to overlap are left out, for example units, min/max/avg or the temperatures of the single cylinders. Make the tile larger and they are back.'),
+    c('Neu meldet das Lua, wenn die Telemetrie im Flug abreisst oder die ECU verstummt. Es gilt, sobald du dein Layout neu auf die Funke lädst.', 'New: the Lua reports when telemetry drops out in flight or the ECU goes silent. It applies as soon as you load your layout onto the radio again.'),
+    c('Läuft der Empfänger über einen BEC, rechnet Empfängerakku % mit dem Akku davor. Dafür in der Ausrüstung «eigenen Akku mit BEC» wählen und das Layout neu laden.', 'If the receiver runs on a BEC, receiver battery % uses the battery before it. Choose “own battery with BEC” in the equipment and load the layout again.', 'glider'),
     c('Im Widget-Menü steht neu «Aufzeichnung bei». Bleibt die Zeile leer, erkennt das Lua den Flug wie bisher selbst.', 'The widget menu has the new row “Record at”. If it stays empty, the Lua detects the flight by itself as before.'),
   ],
   fixed: [

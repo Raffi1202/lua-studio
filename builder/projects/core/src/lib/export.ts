@@ -5,7 +5,7 @@ import { plain } from './fonts'
 import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
 import { photoOf, tidyPhotos } from './photo'
 import { forProject, phasesOf, phasesSpoken } from './phase-bar'
-import { alarmRule, alarmValues, flightValues, readProject } from './project'
+import { alarmRule, alarmValues, flightValues, lostAlarm, readProject } from './project'
 import { barSpan, screenOf } from './screen'
 import { ALIGNS } from './text'
 import { zip } from './zip'
@@ -89,7 +89,7 @@ export function layoutData(p: Project): Data {
       parts: parts.length ? parts : undefined, rows, mainGone: gone('main') || undefined, gone: hidden.length ? Object.fromEntries(hidden.map((x) => [x, true])) : undefined, slots: t.view === 'cells' ? cellSlots(p, v.id) : undefined, scale: t.view === 'cells' ? [...cellScale(p, v.id)] : undefined, cylinders: t.view === 'cylinders' ? cylinderCount(p) : undefined,
       reset: t.view === 'button' ? resetOf(t.value) : undefined, cols: t.view === 'list' ? flightCols(p, t.cols).map((c): Data => ({ id: c.value, s: c.stat, de: plain(colName(c, 'de')), en: plain(colName(c, 'en')), lde: plain(colLabel(c, 'de')), len: plain(colLabel(c, 'en')), kde: plain(colShort(c, 'de', p.models)), ken: plain(colShort(c, 'en', p.models)) })) : undefined, back: t.view === 'list' && !p.pages[0].tiles.includes(t) ? true : undefined }
   }
-  const rules = used.flatMap((id) => { const r = alarmRule(p, id); return r ? [[id, ruleData(r, id === 'cellVoltage' && !p.alarms.some((a) => a.value === id) ? cellLimits(p) : null)] as const] : [] })
+  const lost = lostAlarm(p), rules = used.flatMap((id) => { const r = alarmRule(p, id); return r ? [[id, ruleData(r, id === 'cellVoltage' && !p.alarms.some((a) => a.value === id) ? cellLimits(p) : null)] as const] : [] })
   return {
     format: LAYOUT_FORMAT, id: layoutId(p), name: plain(p.name) || 'Layout',
     screen: { top: s.top, alarm: { ...barSpan(s, 'alarm') }, phase: s.phase && { x: s.phase.x, y: s.phase.y, w: s.phase.w, h: s.phase.h, text: s.phase.text } },
@@ -101,6 +101,7 @@ export function layoutData(p: Project): Data {
       dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: WORKING_TIMES[(answer('task') ?? 1) - 1], poker: answer('pokerTarget'), phases: spoken || undefined } : undefined,
       electric: has('electric') || undefined, heli: has('heli') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined },
     values: Object.fromEntries(used.map((id) => [id, value(id)])), rules: Object.fromEntries(rules), alarms: alarmValues(p).filter((id) => { const r = alarmRule(p, id); return !!r && (r.warns.length > 0 || !!r.alarm) }),
+    lost: { sound: lost.sound || undefined, speech: lost.speech || undefined, vib: lost.vibration || undefined },
     pages: p.pages.map((x) => ({ name: plain(x.name), tiles: x.tiles.map(tile) })),
   }
 }

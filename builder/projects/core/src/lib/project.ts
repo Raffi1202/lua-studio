@@ -6,7 +6,7 @@ import { PHOTO_LIMIT, PHOTO_VALUE, readPhotos, tidyPhotos } from './photo'
 import { closeRows, fillList, readPhases, replaceTiles } from './phase-bar'
 import { GRID, barAreas, firstRow, isFlightPage, listArea, overlaps, readScreen, screenLayout, screenOf } from './screen'
 import { ALIGNS, cutText } from './text'
-import type { Align, AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
+import type { AlarmRule, AlarmStep, Align, Area, FlightCol, LostAlarm, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, TilePart, ViewKind } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
   number: [4, 2], ring: [4, 4], bar: [5, 2], column: [4, 4], curve: [6, 3], status: [4, 2], cylinders: [7, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 3], list: [24, 4],
@@ -281,6 +281,12 @@ export function alarmRule(project: Pick<Project, 'alarms' | 'models'> & Partial<
 export function newStep(project: Project, value: string, at: number): AlarmStep { const v = valueDef(value); return { at, show: true, sound: true, speech: true, vibration: !!(v && limitsOf(v, project.models)?.vibration) } }
 /** Unter oder über der Grenze warnen; die Zahlen bleiben */
 export function setBelow(project: Project, value: string, below: boolean): Project { const r = alarmRule(project, value); return !r || r.below === below ? project : setAlarm(project, { ...r, below }) }
+const LOST: LostAlarm = { sound: true, speech: true, vibration: false }
+/** Meldung bei Ausfall der Telemetrie; die Alarmleiste zeigt ihn immer */
+export function lostAlarm(p: Partial<Pick<Project, 'lost'>> | null | undefined): LostAlarm { return p?.lost ?? LOST }
+export function setLost(p: Project, change: Partial<LostAlarm>): Project {
+  const { lost: _, ...rest } = p, now = { ...lostAlarm(p), ...change }; return now.sound === LOST.sound && now.speech === LOST.speech && now.vibration === LOST.vibration ? rest : { ...rest, lost: now }
+}
 /** So viele Warnungen sind je Wert möglich, dazu der Alarm */
 export const WARN_MAX = 5
 /** Regel eintragen: Warnungen geordnet, je Zahl nur eine */
@@ -349,6 +355,12 @@ export function keepOther(project: Project, other: Project, at: number): Project
   if (project.saves?.some((s) => same(s.state, state))) return project
   return shed({ ...project, saves: [{ id: newId('z'), at, state }, ...(project.saves ?? [])].slice(0, MAX_SAVES), ...allPhotos(project, other) })
 }
+/** Rückgängig: der frühere Inhalt gilt wieder. Zwischenstände und die Kennzahl der Funke gehören nicht dazu, sie bleiben von jetzt. */
+export function undoTo(now: Project, old: Project): Project {
+  return shed({ ...stateOf(old), id: now.id, ...(now.saves ? { saves: now.saves } : {}), ...(now.synced ? { synced: now.synced } : {}), ...allPhotos(old, now) })
+}
+/** Hat sich am Inhalt etwas geändert, nicht nur an den Zwischenständen? */
+export function changedContent(a: Project, b: Project): boolean { return !same(stateOf(a), stateOf(b)) }
 export function removeSave(project: Project, saveId: string): Project { return { ...project, saves: (project.saves ?? []).filter((s) => s.id !== saveId) } }
 
 /** Projektdatei prüfen und übernehmen. Unbekannte Werte und unmögliche Kacheln fallen weg und werden gezählt. */
@@ -400,7 +412,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
     if (r) { saves.push({ id: own(s.id, 'z'), at: s.at, state: { ...stateOf(r.project), id: o.id } }); dropped += r.dropped } else dropped++
   }
   return {
-    project: withDrive({ schema: 1, id: o.id, name: cutText(o.name, NAME_MAX), models: (Array.isArray(o.models) ? o.models : []).filter((m, i, l) => known.includes(m) && l.indexOf(m) === i), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(phases ? { phases } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(typeof o.synced === 'string' && /^[0-9a-z.]{1,60}$/.test(o.synced) ? { synced: o.synced } : {}), ...(saves.length ? { saves } : {}) }),
+    project: withDrive({ schema: 1, id: o.id, name: cutText(o.name, NAME_MAX), models: (Array.isArray(o.models) ? o.models : []).filter((m, i, l) => known.includes(m) && l.indexOf(m) === i), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(o.lost && typeof o.lost === 'object' ? { lost: { sound: o.lost.sound === true, speech: o.lost.speech === true, vibration: o.lost.vibration === true } } : {}), ...(phases ? { phases } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(typeof o.synced === 'string' && /^[0-9a-z.]{1,60}$/.test(o.synced) ? { synced: o.synced } : {}), ...(saves.length ? { saves } : {}) }),
     dropped,
   }
 }

@@ -3,6 +3,7 @@
 local M = {}
 local AN_S, AUS_S, LUECKE_S = 1.0, 3.0, 3.0
 local ABSTAND_S = 3.0     -- s zwischen zwei Ansagen
+local AUSFALL_S = 2       -- s: kürzere Aussetzer melden sich nicht
 local WIEDER_S = 10       -- s: ein Alarm meldet sich so oft wieder; Warnungen einmal
 local WECHSEL_S = 3       -- s: mehrere gleich schwere Meldungen wechseln sich in der Alarmleiste ab
 local floor, min, max = math.floor, math.min, math.max
@@ -120,9 +121,6 @@ local function abschaltung(w, now)
   return { t = "Turbine  " .. tostring(a.text or (w.de and "Fehler" or "fault")), c = w.L.colors.alarm }
 end
 
--- Ansagen des Wurfgleiters (aus DLG): Wechsel der Flugphase und Zielzeit beim Wurf. Sie bremsen keinen Alarm.
-local PHASEN = { { "phase_start", "start", "launch" }, { "phase_zoom", "zoom" }, { "phase_speed", "speed", "schnell" }, { "phase_thermik", "therm" },
-  { "phase_strecke", "strecke", "cruise", "reise" }, { "phase_landung", "land" }, { "phase_normal", "normal" } }
 local GESAGT = {}                                  -- mehrere Widgets desselben Modells: nur eines spricht
 local function einmal(w, was)
   local k, t = tostring(w.pfad) .. was, os.clock()
@@ -130,6 +128,35 @@ local function einmal(w, was)
   GESAGT[k] = t
   return true
 end
+-- Telemetrie im Flug weg oder die ECU verstummt im Lauf: rote Leiste, bis wieder Daten da sind, und höchstens drei Ansagen.
+-- Layouts von früher kennen die Angabe «lost» nicht, dort bleibt es still.
+local function ausfall(w, now)
+  local e, t, art = w.L.lost, w.tu, nil
+  if e == nil then return nil end
+  if w.tele == false and w.teleDa then
+    w.tAus = w.tAus or now
+    if w.unterwegs and now - w.tAus >= AUSFALL_S then art = "telemetrie_weg" end
+  else
+    w.tAus = nil
+    if t and t.dreht and now - (t.tDaten or now) >= AUSFALL_S then art = "ecu_weg" end
+  end
+  local a = w.ausfall
+  if art == nil then w.ausfall = nil return nil end
+  if a == nil or a.art ~= art then a = { art = art, n = 0, t = -100 } w.ausfall = a end
+  if a.n < 3 and now - a.t >= WIEDER_S and now - (w.tAnsage or -100) >= ABSTAND_S and (e.sound or e.speech or e.vib) then
+    a.n, a.t, w.tAnsage = a.n + 1, now, now
+    if einmal(w, art) then
+      if e.sound then ton(true) end
+      if e.speech and not sage(w, art) and not e.sound then ton(true) end
+      if e.vib and system.playHaptic then pcall(system.playHaptic, "- . -") end
+    end
+  end
+  return { t = art == "ecu_weg" and (w.de and "Keine ECU-Daten" or "No ECU data") or w.de and "Keine Telemetrie" or "No telemetry", c = w.L.colors.alarm }
+end
+
+-- Ansagen des Wurfgleiters (aus DLG): Wechsel der Flugphase und Zielzeit beim Wurf. Sie bremsen keinen Alarm.
+local PHASEN = { { "phase_start", "start", "launch" }, { "phase_zoom", "zoom" }, { "phase_speed", "speed", "schnell" }, { "phase_thermik", "therm" },
+  { "phase_strecke", "strecke", "cruise", "reise" }, { "phase_landung", "land" }, { "phase_normal", "normal" } }
 local function phaseSagen(w, name)
   local klein, wahl, wav = name:lower(), 0, nil
   for _, p in ipairs(w.L.phases) do if p[1]:lower() == klein then wahl = p[3] or 0 break end end
@@ -162,7 +189,7 @@ end
 function M.alle(w, now, zeichnen)
   local L, C = w.L, w.L.colors
   local hoechst, gleiche, wahl = 0, {}, nil
-  local ab = abschaltung(w, now)
+  local ab = abschaltung(w, now) or ausfall(w, now)
   for _, id in ipairs(L.alarms) do
     local d, r = w.D[id], L.rules[id]
     local m = w.meld[id]

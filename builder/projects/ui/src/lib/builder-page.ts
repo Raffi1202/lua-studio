@@ -19,7 +19,7 @@ import { CARD_STYLES } from './styles'
 
 /** Ganze Seite «Lua Builder»: Projektliste und Assistent. Braucht nur provideLuaBuilder(…) und ngx-translate. */
 @Component({
-  selector: 'lb-builder-page', providers: [BuilderState, RadioState], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'lb-builder-page', host: { '(document:keydown)': 'key($event)' }, providers: [BuilderState, RadioState], changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator, HelpPanel, HelpTip, RadioList, RadioLua, RadioLoad],
   styles: [CARD_STYLES, `
     :host { display: block; padding: 20px; color: var(--fs-text-primary, #1B2844); font-family: Roboto, Helvetica, Arial, sans-serif; font-size: 15px; }
@@ -35,6 +35,7 @@ import { CARD_STYLES } from './styles'
   @if (state.project(); as p) {
     <div class="head"><button mat-stroked-button type="button" data-help="project:list" (click)="state.open(null)">{{ 'LuaBuilder.Projects' | translate }}</button>
       <input [value]="p.name" maxlength="40" data-help="project:name" [attr.aria-label]="'LuaBuilder.ProjectName' | translate" (input)="rename($event, false)" (change)="rename($event, true)" />
+      <button mat-stroked-button type="button" data-help="project:undo" [disabled]="!state.canUndo()" (click)="state.undo()">{{ 'LuaBuilder.Undo' | translate }}</button>
       @if (hasTiles()) { <button mat-flat-button type="button" data-help="sim:open" (click)="simulate.set(true)">{{ 'LuaBuilder.Sim.Open' | translate }}</button> }
       <button mat-stroked-button type="button" data-help="project:save" (click)="keep()">{{ 'LuaBuilder.Saves.Save' | translate }}</button>
       @if (p.saves?.length) { <button mat-stroked-button type="button" data-help="project:saves" [attr.aria-expanded]="showSaves()" (click)="showSaves.set(!showSaves())">{{ 'LuaBuilder.Saves.List' | translate: { count: p.saves!.length } }}</button> }
@@ -86,6 +87,12 @@ export class BuilderPage {
     addEventListener('error', wrong); addEventListener('unhandledrejection', wrong)
     addEventListener('pagehide', save)
     inject(DestroyRef).onDestroy(() => { clearTimeout(this.keptTimer); removeEventListener('pagehide', save); removeEventListener('error', wrong); removeEventListener('unhandledrejection', wrong); save() })
+  }
+  /** Cmd/Ctrl+Z; in einem Textfeld nimmt es wie gewohnt das Getippte zurück */
+  protected key(e: KeyboardEvent): void {
+    if (e.key.toLowerCase() !== 'z' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || this.simulate() || this.help() || !this.state.canUndo()) return
+    const el = e.target as HTMLElement | null; if (el?.closest?.('textarea, input:not([type=checkbox]):not([type=color]):not([type=radio])')) return
+    e.preventDefault(); this.state.undo()
   }
   protected index(): number { return STEPS.indexOf(this.state.step()) }
   protected go(s: Step): void { this.state.tileId.set(null); this.state.step.set(s) }

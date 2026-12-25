@@ -146,6 +146,32 @@ elseif fall == "rueckfrage" then                    -- Spannung bleibt gleich: d
   neu(1) lauf(6) H.offen = nil H.dialog.buttons[1].action() lauf(5) H.aus() ws = { H.start(cfg, true) } lauf(10) nah(ws[1].D.usedMah.x, 0, 1, "Neu, Funke neu gestartet")
   neu(1) lauf(6) H.offen = nil lauf(30) H.aus() m.x = 0 ws = { H.start(cfg, true) } lauf(1.5) H.menue(ws[1])("Verbrauch, Flugzeit, Min/Max").knopf.press() for _, b in ipairs(H.dialog.buttons) do if b.label == "Auf 0" then b.action() end end H.offen = nil lauf(10) mah(0, "Auf 0 im Menü gleich nach dem Einschalten")
   local f = form.openDialog form.openDialog = nil neu(1) lauf(10) mah(0, "ohne Rückfrage entscheidet die Pause") form.openDialog = f
+elseif fall == "ausfall" then                      -- die Telemetrie reisst im Flug ab oder die ECU verstummt. Am Boden ausgesteckt bleibt es still. arg 4: Modell
+  local art, da = arg[4], {} H.antwort = "neu" H.dateien["audio/de/telemetrie_weg.wav"], H.dateien["audio/de/ecu_weg.wav"] = "x", "x"
+  system.playFile = function(p) da[#da + 1] = p:match("([%w_]+)%.wav$") end
+  local function n(name) local z = 0 for _, x in ipairs(da) do if x == name then z = z + 1 end end return z end
+  local function still(was) gleich(n("telemetrie_weg") + n("ecu_weg"), 0, was) end
+  local function weg(ws, s, je) H.tele.an, H.tele.x = false, 0 H.lauf(ws, s, je) end
+  local function wieder(ws, s) H.tele.an, H.tele.x = true, 1 H.lauf(ws, s) end
+  if art == "electric" then
+    local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 23), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { u, i, m }
+    local ws = { H.start({ uGes = u, strom = i, mah = m }, true), H.start({ uGes = u, strom = i, mah = m }, true) }
+    H.lauf(ws, 10) weg(ws, 60) still("am Boden ausgesteckt") wieder(ws, 10)
+    i.x = 40 H.lauf(ws, 60) weg(ws, 1.5) wieder(ws, 5) still("kurzer Aussetzer") weg(ws, 1.8) gleich(ws[1].meldung, nil, "noch nichts")
+    weg(ws, 1) gleich(ws[1].meldung.t, "Keine Telemetrie", "Leiste") gleich(n("telemetrie_weg"), 1, "eine Ansage für beide Widgets") weg(ws, 60) gleich(n("telemetrie_weg"), 3, "höchstens drei") gleich(ws[2].meldung.t, "Keine Telemetrie", "Leiste bleibt")
+    wieder(ws, 5) gleich(ws[1].meldung and ws[1].meldung.t, nil, "wieder da") da = {} weg(ws, 5) gleich(n("telemetrie_weg"), 1, "neuer Ausfall") wieder(ws, 10) da = {}
+    i.x = 0 H.lauf(ws, 1) weg(ws, 60) still("1 s nach dem Motor ausgesteckt") wieder(ws, 20)
+    i.x = 4 H.lauf(ws, 1) weg(ws, 30) still("Servos ziehen beim Ausstecken") wieder(ws, 20)
+    i.x = 40 H.lauf(ws, 20) for _, w in ipairs(ws) do w.L.lost = nil end weg(ws, 30) still("Layout von früher") gleich(ws[1].meldung, nil, "Leiste leer") wieder(ws, 10) for _, w in ipairs(ws) do w.L.lost = {} end weg(ws, 30) still("alles aus") gleich(ws[1].meldung.t, "Keine Telemetrie", "nur Leiste")
+  elseif art == "jet" then
+    local r = q("Tmp RPM", 0x0500, 0x1B, UNIT_RPM, 0) H.liste = { r } local ws = { H.start({ tRpm = r }, true) } H.lauf(ws, 3) weg(ws, 20) still("vor dem Start") wieder(ws, 10)
+    r.x = 90000 H.lauf(ws, 30) r.an = false H.lauf(ws, 5) gleich(ws[1].meldung.t, "Keine ECU-Daten", "Leiste") gleich(n("ecu_weg"), 1, "ECU") gleich(n("telemetrie_weg"), 0, "nicht die Telemetrie") r.an = true H.lauf(ws, 5) gleich(ws[1].meldung, nil, "wieder da") da = {}
+    weg(ws, 5) gleich(n("telemetrie_weg"), 1, "Telemetrie") gleich(n("ecu_weg"), 0, "nicht die ECU") r.an = true wieder(ws, 5) da = {}
+    r.x = 0 H.lauf(ws, 20) r.an = false H.lauf(ws, 20) still("abgestellt, ECU aus") weg(ws, 60) still("abgestellt, Empfänger aus")
+  else                                             -- Segler ohne Motor: nur die Höhe sagt, ob er fliegt
+    H.liste = { hoehe, vario } local w = H.start({ hoehe = hoehe, vario = vario }, true) H.lauf({ w }, 20) weg({ w }, 30) still("vor dem Start") wieder({ w }, 10)
+    auf(w, 100, 20) auf(w, 80, 60) weg({ w }, 5) gleich(n("telemetrie_weg"), 1, "in der Luft") wieder({ w }, 5) da = {} auf(w, 0, 60) H.lauf({ w }, 8) weg({ w }, 60) still("8 s nach der Landung ausgesteckt")
+  end
 elseif fall == "bec" then                            -- 3S LiPo vor dem BEC, 8,4 V am Empfänger. arg 4: Sensor am Akku («volt», «ohne»), «direkt» ohne BEC
   local art = arg[4] local rx, m = q("RxBatt", 0xF104, 24, UNIT_VOLT, 8.4), nil
   H.liste = { rx, hoehe, vario }

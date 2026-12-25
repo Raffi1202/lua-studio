@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateService } from '@ngx-translate/core'
 import { map, startWith } from 'rxjs'
-import { NAME_MAX, copyProject, keepOther, projectMark, heaviestPage, newProject, pageLoad, readOwnTiles, readProject, replaceProject, screenLayout, screenOf, type Language, type LocalText, type OwnTile, type Project } from '@lua-builder/core'
+import { NAME_MAX, changedContent, copyProject, keepOther, projectMark, heaviestPage, newProject, pageLoad, readOwnTiles, readProject, replaceProject, screenLayout, screenOf, undoTo, type Language, type LocalText, type OwnTile, type Project } from '@lua-builder/core'
 import { LUA_BUILDER_STORE } from './providers'
 import { logError, logNote } from './report-log'
 
@@ -11,6 +11,18 @@ export type Step = (typeof STEPS)[number]
 interface Place { readonly step: Step; readonly page: string | null }
 
 /** Zustand der Seite: offenes Projekt, Schritt, Auswahl. Speichert jede Änderung nach kurzer Pause. */
+/** So viele Schritte lassen sich zurücknehmen */
+const UNDO_MAX = 50
+/** Stellen, an denen sich zwei Stände unterscheiden; null, wenn etwas dazukam oder wegfiel */
+function changedAt(a: unknown, b: unknown, path: string): string | null {
+  if (a === b) return ''
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return path + ';'
+  if (Array.isArray(a) !== Array.isArray(b) || (Array.isArray(a) && a.length !== (b as unknown[]).length)) return null
+  let out = ''
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const x = changedAt((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`); if (x === null) return null; out += x }
+  return out
+}
+
 @Injectable()
 export class BuilderState {
   private readonly store = inject(LUA_BUILDER_STORE)
@@ -108,6 +120,7 @@ export class BuilderState {
   /** Projekt von der Funke hier öffnen. Gibt es davon schon einen Stand, bleibt er als Zwischenstand erhalten. */
   take(p: Project, dropped = 0): void {
     const old = this.projects().find((x) => x.id === p.id), next = { ...(old ? replaceProject(old, p, Date.now()) : p), synced: projectMark(p) }
+    if (old) this.remember(old, next)
     if (dropped) this.dropped.set(dropped)
     this.projects.update((l) => (old ? l.map((x) => (x.id === p.id ? next : x)) : [next, ...l]))
     this.edit(next.id); this.save(next)
@@ -139,11 +152,34 @@ export class BuilderState {
     clearTimeout(this.waiting.get(id)); this.waiting.delete(id)
     try { await this.store.remove(id) } catch (e) { logError(e, 'Ablage, löschen'); this.saveError.set(true); return }
     if (this.openId() === id) this.open(null)
+    this.past.update((m) => { const n = new Map(m); n.delete(id); return n })
     this.projects.update((l) => l.filter((p) => p.id !== id))
+  }
+  /** Frühere Stände je Projekt, der neueste zuletzt; nur bis zum Schliessen des Programms */
+  private readonly past = signal<ReadonlyMap<string, readonly Project[]>>(new Map())
+  readonly canUndo = computed(() => !!this.past().get(this.openId() ?? '')?.length)
+  private lastStep = { key: '', at: 0 }
+  /** Merkt sich den Stand vor einer Änderung. Ziehen, Tippen und Farbe wählen ergeben zusammen einen Schritt. */
+  private remember(old: Project, next: Project): void {
+    if (!changedContent(old, next)) return
+    const at = Date.now(), where = changedAt(old, next, ''), key = where && `${old.id} ${where}`, list = this.past().get(old.id) ?? []
+    const goesOn = !!key && key === this.lastStep.key && at - this.lastStep.at < 800 && list.length > 0
+    this.lastStep = { key: key ?? '', at }
+    if (!goesOn) this.past.update((m) => new Map(m).set(old.id, [...list, old].slice(-UNDO_MAX)))
+  }
+  undo(): void {
+    const now = this.project(); if (!now) return
+    const list = [...(this.past().get(now.id) ?? [])]; let old = list.pop()
+    while (old && !changedContent(old, now)) old = list.pop() // hin und her geklickt: das war keine Änderung
+    this.past.update((m) => new Map(m).set(now.id, list)); this.lastStep = { key: '', at: 0 }
+    if (!old) return
+    const p = undoTo(now, old); this.tileId.set(null)
+    this.projects.update((l) => l.map((x) => (x.id === p.id ? p : x))); this.save(p)
   }
   change(f: (p: Project) => Project): void {
     const old = this.project(); if (!old) return
     const p = f(old); if (p === old) return
+    this.remember(old, p)
     this.projects.update((l) => l.map((x) => (x.id === p.id ? p : x)))
     this.save(p)
   }

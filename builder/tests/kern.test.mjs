@@ -791,3 +791,17 @@ test('Jede Vorlage bringt die Flugliste als eigene Seite mit', () => {
   // Gelöscht bleibt gelöscht, bis wieder eine Vorlage gewählt wird
   const ohne = K.removePage(r, r.pages[1].id); assert.equal(listen(ohne).length, 0)
 })
+
+test('Rückgängig lässt Zwischenstände und Funke, wie sie sind', () => {
+  const a = K.applyTemplate({ ...K.newProject('T'), models: ['electric'] }, 'electric-sport'), b = { ...K.removeTile(a, a.pages[0].id, a.pages[0].tiles[0].id), synced: 'neu' }, c = K.saveState(b, 5)
+  assert.ok(K.changedContent(a, b)); assert.ok(!K.changedContent(b, c)); assert.ok(!K.changedContent(b, { ...b, synced: 'x' }))
+  const u = K.undoTo(c, { ...a, synced: 'alt' }); assert.deepEqual(u.pages, a.pages); assert.equal(u.synced, 'neu'); assert.deepEqual(u.saves, c.saves)
+  assert.equal(K.undoTo({ ...b, synced: undefined }, { ...a, synced: 'alt' }).synced, undefined)
+  // Ein gelöschtes Bild kommt mit zurück, eines nur im Zwischenstand bleibt
+  const bild = (id) => ({ id, data: 'data:image/png;base64,' + id, w: 10, h: 10 }), mit = { ...a, photos: [bild('f1')] }, ohne = { ...a, photos: [bild('f2')], saves: c.saves }; assert.deepEqual(K.undoTo(ohne, mit).photos.map((x) => x.id).sort(), ['f1', 'f2'])
+})
+test('Alarm bei Telemetrie-Ausfall: Einstellung', () => {
+  const p = { ...K.newProject('T'), models: ['electric'] }; assert.deepEqual(K.lostAlarm(p), { sound: true, speech: true, vibration: false }); assert.match(K.layoutLua(p), /lost=\{sound=true,speech=true\}/)
+  const q = K.setLost(K.setLost(p, { sound: false }), { speech: false }); assert.match(K.layoutLua(q), /lost=\{\}/); assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(q))).project.lost, q.lost); assert.deepEqual(K.setLost(q, { sound: true, speech: true }), p)
+  for (const lost of [5, null, 'x', []]) assert.ok(K.readProject({ ...p, lost })); assert.deepEqual(K.readProject({ ...p, lost: { sound: 1 } }).project.lost, { sound: false, speech: false, vibration: false })
+})

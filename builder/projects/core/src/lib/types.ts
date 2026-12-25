@@ -148,6 +148,7 @@ export interface Palette {
 }
 
 /** Projektdatei des Lua Builders. Unabhängig von der Datei auf der Funke. */
+export interface LostAlarm { readonly sound: boolean; readonly speech: boolean; readonly vibration: boolean }
 export interface Project {
   readonly schema: 1
   readonly id: string
@@ -168,6 +169,8 @@ export interface Project {
   readonly photos?: readonly Photo[]
   /** Fehlt die Angabe, gelten die Standardfarben */
   readonly colors?: Palette
+  /** Meldung, wenn die Telemetrie im Flug abreisst oder die ECU verstummt; fehlt die Angabe: Ton und Ansage */
+  readonly lost?: LostAlarm
   /** Kennzahl des Stands, den dieser PC zuletzt auf die Funke geladen oder von ihr geholt hat; nach einem Unterbruch zwei, durch einen Punkt getrennt */
   readonly synced?: string
   /** Zwischenstände, der neueste zuerst */
