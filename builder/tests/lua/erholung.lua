@@ -126,5 +126,14 @@ do
 end
 -- 9. Der Regler startet in der Luft neu, der Motor steht: hoch über dem Start fragt es im Sinkflug nicht
 for _, typ in ipairs({ 1, 3 }) do local G = S.neu({ typ = typ, alt = true }) G.lauf(15) G.flug(1500) G.lauf(8, 0, 4) G.lauf(3, 0, -0.5) G.funkweg(35, 0, -0.5) G.zahl = 0 G.lauf(30, 0, -0.5) gut(G.hoehe > 15 and G.H.dialoge == 0, "keine Frage in der Luft, Art " .. typ, G) end
+-- 10. Ruder prüfen direkt nach dem Einstecken: Die Servos ziehen 5 A, der neue Akku hat 95 %. Erkannt oder gefragt
+for _, typ in ipairs({ 1, 3 }) do for _, fas in ipairs({ true, false }) do for _, art in ipairs({ "eigen", "funke" }) do
+  local G = S.neu({ typ = typ, fas = fas }) G.lauf(15) G.flug(3500) G.lande(60) G.H.antwort = "neu" G.pause(art, 60, 95) G.lauf(1) for _ = 1, 3 do G.lauf(0.5, 5) G.lauf(0.4) end G.lauf(20)
+  gut(G.x() and math.abs(G.x() - G.verb) <= 60, string.format("Servos beim Einstecken, Art %d, %s", typ, art), G)
+end end end
+-- 11. Derselbe Akku wieder drin, kurz geflogen, dann 25 s Empfangslücke unter Last: nichts geht verloren
+do local G = S.neu({ kap = 2200 }) G.H.antwort = "alt" G.lauf(15) G.flug(220) G.lande(10) G.pause("eigen", 30) G.lauf(8) G.flug(90, 30) G.funkweg(25, 30, 0) G.lauf(10) gut(math.abs(G.x() - G.verb) <= 40, "Lücke nach dem Wiedereinstecken", G) end
+-- 12. Funke im Flug neu gestartet: Akku % bleibt, auch kurz nach dem Motor und ohne Strom- und Drehzahlsensor
+for _, strom in ipairs({ true, false }) do local G = S.neu({ strom = strom, rf = 2, alt = true }) G.H.antwort = "alt" G.lauf(15) G.flug(1000, 40) G.lauf(3, 40) G.funkeNeu(8, 40, 0) G.lauf(20, 40) gut(math.abs(G.p() - G.soc) < 8, "Funke im Flug neu, Motor läuft", G) G.lauf(8, 0, -0.5) gut(math.abs(G.p() - G.soc) < 8, "Funke im Flug neu, Motor aus", G) end
 for _, x in ipairs(falsch) do ORIG[10](x) end
 ORIG[10](#falsch == 0 and "gut" or "falsch, " .. n .. " Fälle")

@@ -1170,9 +1170,9 @@ function K.lies(w, neu)                          -- neu: Widget ohne eigenen Spe
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     w.hStart, w.tTeleDa, w.boden, w.prozJetzt = nil, nil, nil, nil
     w.mahPlus, w.rohFall, w.mahRueck, w.uA, w.uB, w.uJetzt, w.tLast, w.uZuletzt, w.mahSens, w.tMahR, w.tSprung, w.mahRoh = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
-    w.tMah, w.tMahDa, w.mahWeg, w.mahAus, w.tLauf, w.uRuhe, w.hBoden, w.frisch, w.ruhte, w.frage, w.gibtGas, w.tStrom, w.tGas = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+    w.tMah, w.tMahDa, w.mahWeg, w.mahAus, w.tLauf, w.uRuhe, w.hBoden, w.frisch, w.ruhte, w.frage, w.gibtGas, w.tStrom = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
     w.unterwegs, w.tMot, w.motS, w.lage, w.tAus, w.ausfall = nil, nil, nil, nil, nil
-    w.tGas, w.mahTakt, w.vorPause, w.ankerFest, w.pruefU, w.nullWunsch, w.mahDatei, w.volDatei, w.tMahDatei, w.liefVor, w.frH, w.frLauf, w.tLeer, w.stromlos = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+    w.tGas, w.mahTakt, w.vorPause, w.pruefU, w.nullWunsch, w.mahDatei, w.volDatei, w.tMahDatei, w.liefVor, w.frH, w.frLauf, w.tLeer, w.stromlos = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
     if w.dlg then pcall(function() w.dlg.d:close() end) w.dlg = nil end
     w.hGps, w.gpsH, w.hFort, w.hFrag, w.liegtH = nil, nil, nil, nil, nil
     w.sg, w.dl, w.he, w.gs, w.gp, w.anVor = nil, nil, nil, nil, nil, nil
