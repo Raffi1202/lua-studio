@@ -177,7 +177,8 @@ local function uebernehmen(w, L)
   for wid, v in pairs(L.values) do w.D[wid] = { m = {}, n = 0, summe = 0, regel = L.rules[wid], v = v } end
   for _, id in ipairs(L.alarms) do if not (w.D[id] and L.rules[id]) then error("Alarm ohne Wert: " .. tostring(id), 0) end end
   for _, s in ipairs(L.pages) do
-    for _, t in ipairs(s.tiles) do
+    for i = 1, #s.tiles do
+      local t = s.tiles[i]
       local _ = t.x + t.y + t.w + t.h              -- beschädigte Datei: gleich hier als nicht lesbar melden
       if t.view == "curve" and w.D[t.value] then w.D[t.value].verlauf = {} end
     end
@@ -738,12 +739,12 @@ function K.wecke(w)
   if w.sucheDran then                              -- Sensorsuche in Schritten; jedes zweite Mal wird gezeichnet, sonst steht das Bild so lange still
     w.SUCHE = w.SUCHE or lade("suche.lua")
     if w.suchJob == nil then for _, f in ipairs(GELOESCHT) do merken(w, f) end end   -- zuerst alle eigenen, sonst gilt ein eigener als Vertretung
-    local ok, n
+    local L, ok, n = w.L, nil, nil
     for _ = 1, 6 do                                -- die Regeln am Schluss sind kurz: mehrere auf einmal
       ok, n = pcall(w.SUCHE, w)
       if not ok or n ~= nil or w.suchJob == nil or w.suchJob.schritt ~= "rueckfall" or os.clock() - now > ZEIT_BILD then break end
     end
-    if ok and n == nil then return end
+    if ok and n == nil or w.L ~= L then return end -- mitten darin kam ein anderes Modell
     local auto, turb, fehlt = w.suche ~= "menue", w.suche == "turb", w.suche == "fehlt" or w.suche == "sort"
     w.suche, w.suchJob, w.SUCHE = nil, nil, nil
     collectgarbage()

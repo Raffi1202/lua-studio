@@ -157,6 +157,10 @@ local function freigeben(w, J, alle, ist)
     if w.ersatz[f] or w.ids[f] and not ist[w.ids[f]] and not eigen(w, J.c[f]) then return end
   end
   local kopf = w.D.headSpeed ~= nil and w.gs ~= nil and J.c.kopf == nil   -- die Kopfdrehzahl zieht unten samt Teiler um
+  if kopf and J.c.rpm ~= nil then                  -- steht dort die Drehzahl des Reglers, zieht nichts um
+    local a, n = rufe(J.c.rpm, "appId"), rufe(J.c.rpm, "name")
+    kopf = type(a) ~= "number" or a & 0xFFF0 == 0x0500 or type(n) == "string" and hat(n:lower(), HNAMEN[1][2])
+  end
   for _, f in ipairs(alle) do
     if w.selbst[f] and J.c[f] ~= nil and not eigen(w, J.c[f]) and not BLEIBT[f] and not (kopf and f == "rpm") then
       J.war[f], J.c[f], J.neu = w.ids[f] or false, nil, true
@@ -443,7 +447,10 @@ return function(w)
       local n = 1
       for i = 1, zyl do
         local feld = "cht" .. i
-        if c[feld] == nil and not J.sperre[feld] and l[n] then nimm(feld, l[n]) n = n + 1 end
+        if c[feld] == nil and l[n] then             -- zeigt das Layout diesen Zylinder nicht, bleibt sein Sensor übrig und rückt nicht nach
+          if not J.sperre[feld] then nimm(feld, l[n]) end
+          n = n + 1
+        end
       end
       for _, feld in ipairs(GFOLGE) do
         for _, key in ipairs(c[feld] == nil and not J.sperre[feld] and not (carb and feld == "ecuV") and GRANG[feld] or {}) do

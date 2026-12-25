@@ -8,7 +8,7 @@ local SINK_S = 3                 -- s: so lange gesunken, dann war der höchste 
 local LUECKE_S = 3               -- s: kurzer Aussetzer, alles bleibt stehen
 local SICHERN_S, MOTOR_S, FORT_S = 60, 30, 180   -- s: so oft kommt der laufende Flug in die Modelldatei; so lange geht er nach einem Neustart weiter
 local OHNE_S = 5                 -- s: so lange fehlt die Höhe, dann gilt das Modell als ohne Höhensensor
-local LIEGT_S, LIEGT_M = 60, 2     -- s, m: so lange gleich hoch und ohne Motor ist es gelandet, auch hoch über dem Start (Hang, Drift des Höhenmessers)
+local LIEGT_S, LIEGT_M, LIEGT_H = 60, 2, 50     -- s, m: so lange gleich hoch und ohne Motor ist es gelandet, auch hoch über dem Start (Hang, Drift des Höhenmessers)
 local STILL_S, STILL_M, STILL_SINK, STILL_AB = 20, 5, 15, 45   -- Kupplung nur am Boden bewegt: so wird trotzdem der höchste Punkt genommen
 local TH_AB, TH_S, TH_AUS, TH_DELLE = 1.0, 3, 10, 2            -- Thermik: ab m/s, so viele s; Ende nach s unter der halben Schwelle; Delle
 
@@ -149,16 +149,17 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
         end
       end
       thermik(t, vs, h, laeuft, now, dt)
-      local still = (vs == nil or abs(vs) < 0.5) and not laeuft and not w.saust
+      local still = (vs == nil or abs(vs) < 0.5) and not laeuft
+      if w.saust and f.ruhig > 4 then f.ruhig = 0 end   -- GPS hinkt bis 3 s nach: länger ruhig, aber mit Fahrt über Grund, ist keine Landung
       if h < null + END_H and still then
         if f.ruhig == 0 then f.zeitB = zeit end
         f.ruhig = f.ruhig + dt
       else f.ruhig = 0 end
       f.unten = h < null + END_H and not laeuft
       -- höher gelandet
-      if not still or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ = 0, h, h, zeit
+      if not still or w.saust and (f.lT or 0) > 4 or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ = 0, h, h, zeit
       else f.lT, f.lHi, f.lLo = f.lT + dt, max(h, f.lHi), min(h, f.lLo) end
-      if f.lT >= LIEGT_S and h >= null + END_H then f.ruhig, f.zeitB, f.unten, t.null = RUHIG_S, f.lZ, true, h end
+      if f.lT >= LIEGT_S and h >= null + END_H and h <= null + END_H + LIEGT_H then f.ruhig, f.zeitB, f.unten, t.null = RUHIG_S, f.lZ, true, h end
       if f.ruhig >= RUHIG_S then
         ende = f.zeitB
         t.f, t.bewegt = nil, nil

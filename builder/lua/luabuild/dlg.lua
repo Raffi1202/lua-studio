@@ -7,7 +7,7 @@ local END_H = 2                  -- m: darunter und ruhig ist es gelandet
 local RUHIG_S, NEU_RUHE_S = 5, 1.5   -- s: gelandet; ab dann darf ein neuer Wurf den alten Flug abschliessen
 local WEG_M, NEU_S = 1, 2        -- so viele m über END_H bleiben so viele s für den neuen Wurf, sonst war es ein Tiefflug
 local WURF_MAX_S = { 6, 15, 15 } -- s: spätestens dann ist der Wurf zu Ende (von selbst, Schalter, Flugphase)
-local LIEGT_S, LIEGT_M = 20, 1   -- s, m: so lange gleich hoch ist es gelandet, auch über dem Start
+local LIEGT_S, LIEGT_M, LIEGT_H = 20, 1, 10   -- s, m: so lange gleich hoch ist es gelandet, auch über dem Start
 local LUECKE_S, OHNE_S = 3, 60
 
 function M.neu() return {} end
@@ -122,10 +122,12 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
         if f.ohneH >= LUECKE_S then f.ruhig = 0 end
       else
         f.ohneH = nil
-        local still = (vs == nil or abs(vs) < 0.5) and not w.saust
-        if not still or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ = 0, h, h, zeit
+        local still = (vs == nil or abs(vs) < 0.5)
+        -- GPS hinkt bis 3 s nach: erst eine Ruhe mit Fahrt über Grund, die länger dauert, ist keine Landung
+        if w.saust and f.ruhig > 4 then f.ruhig, f.unten, f.landT, f.weg = 0, false, nil, nil end
+        if not still or w.saust and (f.lT or 0) > 4 or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ = 0, h, h, zeit
         else f.lT, f.lHi, f.lLo = f.lT + sch, max(h, f.lHi), min(h, f.lLo) end
-        if f.lT >= LIEGT_S and h >= unten and e.land ~= 2 then f.ruhig, f.unten, f.landT, f.tRuhe, t.null = RUHIG_S, true, f.lZ, f.lZ, h
+        if f.lT >= LIEGT_S and h >= unten and h <= unten + LIEGT_H and e.land ~= 2 then f.ruhig, f.unten, f.landT, f.tRuhe, t.null = RUHIG_S, true, f.lZ, f.lZ, h
         elseif h < unten and still then
           if f.ruhig == 0 and not f.unten then f.tRuhe = zeit end
           f.ruhig, f.unten = f.ruhig + sch, true

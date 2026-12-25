@@ -71,8 +71,13 @@ elseif fall == "kopf" then                          -- Heli ohne Governor-Kachel
   local esc, kopf = q("ESC RPM", 0x0B60, 1, UNIT_RPM, 30000), q("Headspeed", 0x0500, 4, UNIT_RPM, 2000)
   H.liste = { esc, kopf } local w = H.start() H.lauf({ w }, 20) gleich(w.D.headSpeed.x, 2000, "beide da") w = nil H.aus() H.dateien["daten/a.txt"] = nil
   H.liste = { esc } w = H.start() H.lauf({ w }, 20) H.liste = { esc, kopf } H.lauf({ w }, 40) gleich(w.D.headSpeed.x, 2000, "kommt später")
+elseif fall == "zylinder" then                      -- nur Zylinder 2 in der Anzeige: er bekommt nicht den Sensor von Zylinder 1
+  local c1, c2 = q("CHT 1", 0x0D00, 4, UNIT_CELSIUS, 140), q("CHT 2", 0x0D10, 4, UNIT_CELSIUS, 120) H.liste = { q("RPM", 0x0D20, 4, UNIT_RPM, 0) } local w = H.start() H.lauf({ w }, 20)
+  H.liste = { H.liste[1], c1, c2 } H.lauf({ w }, 40) gleich(w.D.cylinder2.x, 120, "Zylinder 2")
+elseif fall == "kreist" then                        -- DLG kreist 60 s lang auf genau 40 m: der Flug läuft weiter
+  H.liste = { hoehe, vario } local w = H.start() H.lauf({ w }, 20) auf(w, 45, 4) auf(w, 40, 5) H.lauf({ w }, 60) local zeit = w.zeit assert(zeit > 60, "läuft weiter") auf(w, 0, 20) H.lauf({ w }, 20) nah(w.zeit, zeit + 20, 4, "Flugzeit")
 elseif fall == "hang" then                         -- Segler 30 m unter dem Start, das GPS meldet Fahrt: nicht gelandet
   local v = q("GPS speed", 0x0830, 4, UNIT_KILOMETER_PER_HOUR, 0) H.liste = { hoehe, vario, v } local w = H.start() H.lauf({ w }, 20) v.x = 40
-  auf(w, 40, 10) auf(w, -30, 30) H.lauf({ w }, 60) local zeit = w.zeit assert(zeit > 90, "fliegt weiter") v.x = 0 H.lauf({ w }, 60) nah(w.zeit, zeit, 3, "gelandet") gleich(w.dauer.fluege, 1, "ein Flug")
+  auf(w, 40, 10) auf(w, -30, 30) H.lauf({ w }, 60) local zeit = w.zeit assert(zeit > 90, "fliegt weiter") v.x = 0 H.lauf({ w }, 60) nah(w.zeit, zeit, 5, "gelandet") gleich(w.dauer.fluege, 1, "ein Flug")
 else error("Fall " .. tostring(fall)) end
 io.write("gut\n")
