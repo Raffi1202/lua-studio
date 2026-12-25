@@ -3,7 +3,7 @@
 local M = {}
 local AN_S, AUS_S, LUECKE_S = 1.0, 3.0, 3.0
 local ABSTAND_S = 3.0     -- s zwischen zwei Ansagen
-local RUHE_S = 60         -- s: so lange Lücke, dann beginnt die Verzögerung von vorn
+local RUHE_S = 10         -- s: so lange Lücke, dann beginnt die Verzögerung von vorn
 local GUT_S = 1           -- s: so lange muss ein Wert wieder gut sein, damit eine längere Verzögerung von vorn beginnt
 local AUSFALL_S = 2       -- s: kürzere Aussetzer melden sich nicht
 local WIEDER_S = 10       -- s: ein Alarm meldet sich so oft wieder; Warnungen einmal
@@ -54,19 +54,22 @@ function M.fuehre(m, r, x, now)
     if m.gut then for i, t in pairs(m.gut) do m.gut[i] = t + p end end
     if m.war and m.seit then for i, t in pairs(m.seit) do if i <= m.war then m.seit[i] = now end end end
     if m.ab then m.ab = m.ab + p end
-    m.fehlt = nil
+    m.fehlt, m.t = nil, now
   end
+  local dt = now - (m.t or now)
+  m.t = now
   local ziel = stufe(r, x)
   m.x = x
-  -- seit wann ist jede Stufe erreicht? So kommt auch der Alarm nach seiner Zeit, nicht erst nach jener der Warnung. Ein einzelner guter
-  -- Messwert unterbricht eine längere Verzögerung nicht
+  -- seit wann ist jede Stufe erreicht? So kommt auch der Alarm nach seiner Zeit, nicht erst nach jener der Warnung. Bei längerer
+  -- Verzögerung zählt gute Zeit zurück statt gleich alles zu löschen: ein guter Messwert hält den Alarm nicht auf, kurze Gasstösse lösen keinen aus
   local S, G, warte = m.seit, m.gut, r.wait or AN_S
   if S == nil then S, G = {}, {} m.seit, m.gut = S, G end
   for i = 1, #r.warns + 1 do
     if i <= ziel then S[i], G[i] = S[i] or now, nil
     elseif S[i] then
       G[i] = G[i] or now
-      if now - G[i] >= (warte > AN_S and GUT_S or 0) then S[i], G[i] = nil, nil if m.war and i <= m.war then m.war = i > 1 and i - 1 or nil end end
+      if warte > AN_S then S[i] = S[i] + 2 * dt end
+      if now - G[i] >= (warte > AN_S and GUT_S or 0) or S[i] >= now then S[i], G[i] = nil, nil if m.war and i <= m.war then m.war = i > 1 and i - 1 or nil end end
     end
   end
   if ziel > m.s then

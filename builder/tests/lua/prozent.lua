@@ -49,13 +49,24 @@ fall("Verbrauch: die Spannung fällt im Flug aus", A, function(s) s.u.x = 11.4 l
   flug(s, 53, 30) H.nah(proz(w), 30, 2, "nach 440 mAh") s.u.an = false flug(s, 30, 30) H.nah(proz(w), 18.6, 2, "ohne Spannung") flug(s, 50, 30) H.nah(proz(w), 0, 1, "leer") if not w.meldung then error("kein Alarm") end end)
 fall("Verbrauch: der Zähler kommt vor der Spannung", A, function(s) s.u.x, s.u.an = 11.1, false local w = start(s, { uGes = "u", mah = "m" }, { prozArt = 3 }) H.lauf({ w }, 5) H.gleich(proz(w), nil, "vor der Spannung") s.u.an = true H.lauf({ w }, 5) H.nah(proz(w), 20, 1, "danach") end)
 fall("Verbrauch ohne Kapazität: die Spannung gilt", A, function(s) s.u.x = 11.1 local w = start(s, { uGes = "u", mah = "m" }, { prozArt = 3 }) H.lauf({ w }, 1) w.L.equipment.capacity = nil w.A.kapaz = 0 H.lauf({ w }, 5) H.nah(proz(w), 20, 1, "Akku %") end)
-fall("toter mAh-Sensor: im Flug gilt die Spannung", A, function(s) s.u.x = 12.4 local w = start(s, { uGes = "u", strom = "i", mah = "m" }) s.w = w H.lauf({ w }, 10) s.i.x, s.u.x = 30, 10.5 H.lauf({ w }, 30) H.nah(proz(w), 4, 3, "Akku %") if not w.meldung then error("kein Alarm") end
-  s.u.x = 11.4 flug(s, 3, 30) H.nah(proz(w), 94, 2, "der Zähler lebt wieder") end)
+local function steht0(s, sek, a) s.i.x = a H.lauf({ s.w }, sek) end   -- Strom fliesst, der Zähler steht
+for _, a in ipairs({ 1, 3 }) do
+  fall("toter mAh-Sensor, Art " .. a, A, function(s) s.u.x = 12.4 local w = start(s, { uGes = "u", strom = "i", mah = "m" }, { prozArt = a }) s.w = w H.lauf({ w }, 10) steht0(s, 100, 30) H.nah(proz(w), VOLL - 37.9, 2, "nach 833 mAh") steht0(s, 150, 30) H.nah(proz(w), 0, 1, "leer") if not w.meldung then error("kein Alarm") end end)
+  fall("der Zähler setzt aus und läuft weiter, Art " .. a, A, function(s) s.u.x = 12.4 local w = start(s, { uGes = "u", strom = "i", mah = "m" }, { prozArt = a }) s.w = w H.lauf({ w }, 10) flug(s, 53, 30) steht0(s, 132, 30) local vor = proz(w) H.nah(vor, 25, 2, "vor dem Wiederanlauf") s.m.x = s.m.x + 1 H.lauf({ w }, 1) H.nah(proz(w), vor, 1, "danach") flug(s, 20, 30) H.nah(proz(w), vor - 7.6, 2, "weiter") end)
+  fall("grobe Schritte von 100 mAh, Art " .. a, A, function(s) s.u.x = 12.4 local w, q, unten = start(s, { uGes = "u", strom = "i", mah = "m" }, { prozArt = a }), 0, 100 s.w = w H.lauf({ w }, 10) s.i.x = 13.2
+    H.lauf({ w }, 200, function() q = q + 12 * 0.05 / 3.6 s.m.x = q // 100 * 100 unten = math.min(unten, proz(w)) if w.meldung then error("Alarm bei " .. proz(w)) end end) H.nah(proz(w), VOLL - q / 22, 3, "Akku %") end)
+end
+for _, a in ipairs({ 1, 3 }) do
+  fall("Spannung kommt nie, der Zähler läuft, Art " .. a, A, function(s) s.u.an = false local w = start(s, { uGes = "u", strom = "i", mah = "m" }, { prozArt = a }) s.w = w H.lauf({ w }, 12) flug(s, 240, 30) H.nah(proz(w), 9, 2, "Akku %") if not w.meldung then error("kein Alarm") end end)
+  fall("Funke im Flug neu, danach keine Spannung, Art " .. a, A, function(s) s.u.x = 11.4 local w = start(s, { uGes = "u", strom = "i", mah = "m" }, { prozArt = a }) s.w = w H.lauf({ w }, 10) flug(s, 60, 30) H.nah(proz(w), 27, 2, "vorher") H.K.schreibe(w) H.aus() H.K, s.u.an = nil, false
+    w = start(s, { uGes = "u", strom = "i", mah = "m" }, { prozArt = a }) s.w = w flug(s, 30, 30) H.nah(proz(w), 16, 3, "nachher") end)
+end
 fall("Layout neu geladen bei laufendem Motor", T, function(s) s.u.x = 12 local w = start(s, { uGes = "u", strom = "i", mah = "m" }, { prozArt = 1 }) s.w = w H.lauf({ w }, 10) flug(s, 100, 30) local vor = proz(w) H.nah(vor, 12, 2, "vorher") local c = {} for i, x in ipairs(w.L.equipment.curve) do c[i] = x end w.L.equipment.curve, w.A.kenn = c, c flug(s, 2, 30) H.nah(proz(w), vor, 2, "danach") end)
 fall("Akkuart im Menü gewechselt bei laufendem Motor", A, function(s) s.u.x = 11.4 local w = start(s, { uGes = "u", strom = "i", mah = "m" }) s.w = w H.lauf({ w }, 10) flug(s, 60, 30) local vor = proz(w) H.menue(w)("Akkuart").setze(2) flug(s, 2, 30) H.nah(proz(w), vor, 2, "danach") end)
 local function sichtbar(sek, je) return function(s) local w, da = start(s, { proz = "p" }), 0 s.p.x = 80 H.lauf({ w }, 5) s.p.x = 5 H.lauf({ w }, sek, function(t, i) je(s, t) if w.meldung and w.meldung.t:find("Akku") then da = da + 0.05 end end) return da end end
 fall("Empfang setzt immer wieder aus: der Alarm kommt trotzdem", A, function(s) local da = sichtbar(120, function(_, t) local an = t % 13 < 9 H.tele.an, H.tele.x = an, an and 1 or 0 end)(s) if da < 50 then error("nur " .. da .. " s sichtbar") end end)
 fall("einzelne gute Messwerte halten den Alarm nicht auf", A, function(s) local da = sichtbar(120, function(q, t) q.p.x = t % 8 < 0.25 and 35 or 5 end)(s) if da < 100 then error("nur " .. da .. " s sichtbar") end end)
+fall("kurze Gasstösse lösen nichts aus", A, function(s) local da = sichtbar(120, function(q, t) q.p.x = t % 1.2 < 0.3 and 5 or 60 end)(s) H.gleich(da, 0, "Sekunden") end)
 fall("Gaspausen von 2 s beginnen von vorn", A, function(s) local da = sichtbar(120, function(q, t) q.p.x = t % 10 < 2 and 60 or 5 end)(s) H.gleich(da, 0, "Sekunden") end)
 -- 6. Flugphasen: Ethos nennt sie «FP1 (Thermik)», nach der letzten kommt «---»
 local alt, PHASEN = system.getSource, {}

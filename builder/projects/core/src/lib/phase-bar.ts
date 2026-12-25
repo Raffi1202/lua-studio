@@ -151,13 +151,14 @@ export function usesPhases(project: Project): boolean { return !!screenOf(projec
 export interface PhaseMatch { readonly state: 'same' | 'take' | 'differs' | 'choose' | 'none'; readonly names: readonly string[]; readonly models: readonly string[] }
 /**
  * Passende Flugphasen auf der Funke. Es zählen die Modelle, die dieses Layout zeigen; bei mehreren gelten alle ihre Phasen.
- * Zeigt es noch keins, muss es eindeutig sein: nur ein Modell da.
+ * Zeigt es noch keins, wählt der User. Nur wo noch gar keine Namen stehen, gilt das einzige Modell von selbst.
  */
 export function matchPhases(project: Project, layout: string, models: readonly RadioModel[]): PhaseMatch {
-  const own = models.filter((m) => m.layout === layout), from = own.length ? own : models.length === 1 ? models : []
+  const own = models.filter((m) => m.layout === layout), only = models.length === 1 ? models : [], from = own.length ? own : only
   if (!from.length) return { state: models.length ? 'choose' : 'none', names: [], models: [] }
   const names = tidyNames(from.flatMap((m) => m.phases)), match = { names, models: from.map((m) => m.name) }
   if (!names.length) return { ...match, state: 'none' }
   if (project.phases && sameNames(names, project.phases.map((p) => p.name))) return { ...match, state: 'same' }
+  if (!own.length && project.phases) return { state: 'choose', names: [], models: [] }
   return { ...match, state: !project.phases || project.phasesFromRadio ? 'take' : 'differs' }
 }

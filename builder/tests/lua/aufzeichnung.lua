@@ -43,7 +43,7 @@ elseif fall == "akku" then                         -- 2000 mAh, 6S voll: Akku % 
   H.liste = { strom, mah, uGes } uGes.x = 25.2
   w = H.start(cfg, true) an(false) lauf(20) nah(x("batteryPct"), 100, 0.5, "voll")
   an(true) strom.x, uGes.x = 30, 23 lauf(100, function(t) mah.x = 10 * t end) nah(x("batteryPct"), 50, 1, "nach 1000 mAh")
-  an(false) lauf(5) an(true) lauf(0.3) nah(x("batteryPct"), 50, 1, "gleich nach dem zweiten Einschalten") lauf(10) nah(m("batteryPct", "min"), 50, 1, "Min im zweiten Flug")
+  strom.x = 2.5 an(false) lauf(5) an(true) lauf(0.3) nah(x("batteryPct"), 50, 1, "gleich nach dem zweiten Einschalten") lauf(10) nah(m("batteryPct", "min"), 50, 1, "Min im zweiten Flug")
   strom.x, uGes.x = 0, 22.8 an(false) lauf(10) an(true) for _ = 1, 10 do lauf(0.3) nah(x("batteryPct"), 50, 1, "in Ruhe eingeschaltet") end
   strom.x = 30 lauf(50, function(t) mah.x = 1000 + 10 * t end) nah(x("batteryPct"), 25, 1, "nach 1500 mAh")
   -- Neustart mit dem Schalter auf «Aus», gleich danach ein: neuer Flug

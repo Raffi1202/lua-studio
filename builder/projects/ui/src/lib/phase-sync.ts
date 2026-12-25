@@ -14,19 +14,22 @@ export class PhaseSync {
   private readonly found = signal<PhaseNews | null>(null)
   readonly news = computed(() => { const n = this.found(); return n && n.project === this.state.openId() ? n : null })
   private readonly done = new Set<string>()
+  private last: string | null = null
   constructor() {
     if (!this.radio.canModels) return
     effect((stop) => { if (this.wanted()) stop(untracked(() => this.radio.watch())) })
     effect(() => {
       const r = this.radio.ready() ? this.radio.radio()!.id : null, id = this.wanted()
-      if (!r) { this.done.clear(); this.found.set(null); return }
+      if (!r) { this.last = null; this.done.clear(); this.found.set(null); return }
+      if (r !== this.last) { this.last = r; this.done.clear(); this.found.set(null) }
       if (id && !this.done.has(id)) { this.done.add(id); untracked(() => void this.read(id)) }
     })
   }
   /** Nochmals lesen, etwa auf Knopfdruck; false: keine Funke bereit */
   async read(id = this.state.openId()): Promise<boolean> {
-    const all = await this.radio.models(), p = this.state.project(); if (!all) { if (id) this.done.delete(id); return false }
-    if (!p || p.id !== id) return true
+    const radio = this.radio.radio()?.id, all = await this.radio.models(), p = this.state.project(); if (!all) { if (id) this.done.delete(id); return false }
+    // Inzwischen ein anderes Projekt oder eine andere Funke: später nochmals lesen
+    if (!p || p.id !== id || radio !== this.radio.radio()?.id) { if (id) this.done.delete(id); return true }
     const m = matchPhases(p, layoutId(p), all); this.found.set({ ...m, project: p.id, all })
     if (m.state === 'take') this.take(m.names)
     return true

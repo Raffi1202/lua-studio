@@ -108,7 +108,7 @@ elseif fall == "anker" then                        -- halb voller Akku, Neustart
   local cfg = { mah = mah, strom = strom, uGes = v, zellenzahl = 3, kapaz = 1000 } H.liste = { vfr, strom, v, mah } w = H.start(cfg) H.lauf({ w }, 12)
   local function motor(s) strom.x = 18 local m0 = mah.x H.lauf({ w }, s, function(t) mah.x = m0 + t * 5 end) end
   motor(65) local p, e = x("batteryPct"), x("energy") nah(p, 17.5, 1, "vor dem Neustart")
-  w = nil H.aus() w = H.start(cfg) steht(10) mah.x = mah.x + 50 H.lauf({ w }, 5) nah(x("batteryPct"), p - 5, 1, "nach dem Neustart") nah(x("flightTime"), 80, 3, "Flugzeit") gleich(x("flights"), 1, "derselbe Flug") assert(x("energy") > e * 0.8, "Wh beginnen neu")
+  w = nil H.aus() w = H.start(cfg) steht(10) mah.x = mah.x + 50 motor(5) nah(x("batteryPct"), p - 7.5, 1, "nach dem Neustart") nah(x("flightTime"), 80, 3, "Flugzeit") gleich(x("flights"), 1, "derselbe Flug") assert(x("energy") > e * 0.8, "Wh beginnen neu")
   local z, m = x("flightTime"), mah.x mah.x = 60000 H.lauf({ w }, 0.5) mah.x = m H.lauf({ w }, 5) nah(x("flightTime"), z + 5.5, 0.5, "Ausreisser") nah(w.D.usedMah.m.max, m, 6, "Höchstwert ohne Ausreisser")
   e = x("energy") H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 20) H.tele.an, H.tele.x = true, 1 H.lauf({ w }, 1) nah(x("energy") - e, 18 * 11.4 * 21 / 3600, 0.15, "Wh in der Empfangslücke")
   strom.x = 0 H.lauf({ w }, 10) w = nil H.aus() strom.x, v.x, mah.x = 0, 12.6, 0 w = H.start(cfg) H.lauf({ w }, 6) nah(x("batteryPct"), 100, 1, "neuer Akku") strom.x = 18 H.lauf({ w }, 40) gleich(x("flights"), 2, "zweiter Flug") nah(x("flightTime"), 40, 1, "beginnt neu")
