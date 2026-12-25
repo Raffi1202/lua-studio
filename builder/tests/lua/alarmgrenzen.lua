@@ -136,7 +136,7 @@ fall("Melden: Zeilen zeigen den gewählten Schritt, jede ändert nur ihn", G, fu
   H.gleich(feld(z, "Ton").hole(), false, "Zeile Ton") feld(z, "Einstellen").setze(1) H.gleich(feld(z, "Ton").hole(), w.L.rules[w.L.alarms[1]].warns[1].sound or false, "erste Zeile")
   z = waehle(w, "Verbraucht Alarm >") feld(z, "Eingeschaltet").setze(false) assert(al.aus and al.sound, "Alarm aus, Ton gemerkt") feld(z, "Eingeschaltet").setze(true) assert(not al.aus, "wieder ein")
   feld(z, WARTE).setze(20) H.gleich(w.L.rules.usedMah.wait, 20, "Verzögerung") H.gleich(w.L.rules.rpm.wait, nil, "anderer Wert")
-  H.lauf({ w }, 5) local d = H.dateien["daten/a.txt"] assert(d:find("usedMah:2m=1>6>600", 1, true) and d:find("usedMah:wz=1>20", 1, true) and not d:find("usedMah:am", 1, true), d:match("gr_[^\n]*"))
+  H.lauf({ w }, 5) local d = H.dateien["daten/a.txt"] assert(d:find("usedMah:2n=1>6>600", 1, true) and d:find("usedMah:wy=1>20", 1, true) and not d:find("usedMah:an", 1, true), d:match("gr_[^\n]*"))
   w = neustart() s2 = w.L.rules.usedMah.warns[2] assert(not s2.sound and s2.speech and s2.vib, "nach Neustart") H.gleich(w.L.rules.usedMah.wait, 20, "nach Neustart")
   z = waehle(w, "Verbraucht Warnung 2 >") feld(z, "Ton").setze(true) feld(z, "Ansage").setze(false) feld(z, "Vibration").setze(false) feld(z, WARTE).setze(1) H.lauf({ w }, 5) assert(not H.dateien["daten/a.txt"]:find("gr_", 1, true), "wie im Builder: nichts gespeichert")
 end)
@@ -148,6 +148,11 @@ fall("ausgeschaltet: keine Meldung, keine Farbe, die übrigen gelten; der Knopf 
   z = waehle(w, ALARM) feld(z, "Eingeschaltet").setze(false) toene = 0 H.lauf({ w }, 15) H.gleich(w.meldung, nil, "alles aus") H.gleich(toene, 0, "still")
   H.lauf({ w }, 5) w = neustart() r = w.L.rules.packVoltage assert(r.warns[1].aus and r.alarm.aus, "nach dem Neustart aus")
   zeile(w, "Alle Alarme").knopf.press() H.dialog.buttons[1].action() assert(not r.warns[1].aus and not r.alarm.aus, "zurückgesetzt") H.nah((at(w)), 11.1, 1e-6, "Grenze") system.playTone = function() end
+end)
+fall("Striche im Tank ohne ausgeschaltete Warnungen", A, function()
+  local Z, C, v = loadfile("zeichnen.lua")(), { warn = 1, alarm = 2 }, { lo = 0, hi = 100 } local r = { below = true, warns = { { at = 40 }, { at = 30 } }, alarm = { at = 20 } }
+  local function z() local l = {} for i, x in ipairs(Z.tankMarken(r, v, C)) do l[i] = math.floor(x.teil * 100 + 0.5) .. ":" .. x.farbe end return table.concat(l, " ") end
+  H.gleich(z(), "40:1 30:1", "alle") r.warns[1].aus = true H.gleich(z(), "30:1", "erste aus") r.warns[2].aus = true H.gleich(z(), "20:2", "beide aus") r.alarm.aus = true H.gleich(z(), "", "alles aus")
 end)
 fall("Warnung dazwischen aus: der Alarm kommt, sie selbst nie", G, function()
   local w = start() w.de = true local AL = loadfile("alarm.lua")() local r = w.L.rules.usedMah r.wait = 2 r.warns[2].aus = true r.warns[3].aus = true
@@ -167,6 +172,24 @@ fall("Akkuart im Menü: eine ausgeschaltete Warnung bleibt aus", Z, function()
   local w = start() local r, name = w.L.rules.cellVoltage for _, x in ipairs(zeile(w, "Einstellen").wahl) do name = name or x[1] end
   local z = waehle(w, name) feld(z, "Eingeschaltet").setze(false) zeile(w, "Akkuart").setze(3) assert(r.warns[1].aus, "LiFe") z = waehle(w, name) feld(z, "Ton").setze(false) H.lauf({ w }, 5) w = neustart() r = w.L.rules.cellVoltage assert(r.warns[1].aus and not r.warns[1].sound, "Neustart") zeile(w, "Akkuart").setze(0) assert(r.warns[1].aus, "wieder Builder")
   local g = r.warns[1].at zeile(w, "Akkuart").setze(3) zeile(w, name).setze(250) H.gleich(r.warns[1].at, 2.5, "eigene bei LiFe") zeile(w, "Akkuart").setze(0) H.gleich(r.warns[1].at, g, "Grenze des Builders zurück")
+end)
+fall("Builder dreht unter und über um, gleiche Zahl: nichts Eigenes gilt mehr", A, function()
+  local w = start() local z = waehle(w, WARN) feld(z, "Eingeschaltet").setze(false) feld(z, WARTE).setze(60) H.lauf({ w }, 5)
+  H.dateien["layouts/lb-1.lua"] = A:gsub("below=true", "below=false") w = neustart() local r = w.L.rules.packVoltage assert(not r.below, "umgedreht") assert(not r.warns[1].aus, "Warnung ist ein") H.gleich(r.wait, 10, "Verzögerung")
+  H.lauf({ w }, 14) assert(w.meldung, "meldet sich")
+end)
+fall("Builder ändert nur die Meldung: seine gilt", A, function()
+  local w = start() local z = waehle(w, WARN) feld(z, "Eingeschaltet").setze(false) H.lauf({ w }, 5)
+  H.dateien["layouts/lb-1.lua"] = A:gsub("sound=true", "sound=true,vib=true") w = neustart() assert(not w.L.rules.packVoltage.warns[1].aus, "Warnung ist ein")
+end)
+fall("Verzögerung mehrmals nacheinander", A, function() local w = start() local r = w.L.rules.packVoltage
+  local z = waehle(w, WARN) for _, x in ipairs({ 20, 35, 0, 60, 10, 5 }) do feld(z, WARTE).setze(x) H.gleich(r.wait, x, "Verzögerung") H.gleich(feld(z, WARTE).hole(), x, "Zeile") end
+end)
+fall("beschädigte Angaben zum Melden gelten nicht", A, function()
+  local w = start() local g = at(w) H.lauf({ w }, 5) local d = H.dateien["daten/a.txt"]
+  for _, x in ipairs({ "wz=10>1e6", "wz=10>-5", "1m=1>99999>" .. g, "1m=1>-3>" .. g, "1m=1>9", "1m=1>9>1", "wm=1>9>" .. g, "1z=10>20" }) do
+    H.dateien["daten/a.txt"] = d:gsub("\nende=1", "\ngr_lb-1=packVoltage:" .. x .. "\nende=1") w = neustart() local r = w.L.rules.packVoltage H.gleich(r.wait, 10, x) assert(not r.warns[1].aus and r.warns[1].sound, x)
+  end
 end)
 fall("altes Menü ändert beim Melden nach einem Modellwechsel nichts", A, function()
   local w = start() local z = waehle(w, WARN) H.modell = "b" H.K.lies(w) w.layout = "lb-1" H.lauf({ w }, 5)

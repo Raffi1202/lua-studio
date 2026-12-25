@@ -198,6 +198,15 @@ local function lageFarbe(x, r, C)
   return nil
 end
 Z.lage, Z.lageFarbe, Z.erreicht = lage, lageFarbe, erreicht
+-- Striche im Tank: die Warnungen, ohne Warnung der Alarm. Ausgeschaltete stehen nicht da
+local function tankMarken(r, v, C)
+  local l = {}
+  if not (r and r.below) then return l end
+  for _, s in ipairs(r.warns) do if not s.aus then l[#l + 1] = { teil = (s.at - v.lo) / (v.hi - v.lo), farbe = s.color or C.warn } end end
+  if #l == 0 and r.alarm and not r.alarm.aus then l[1] = { teil = (r.alarm.at - v.lo) / (v.hi - v.lo), farbe = r.alarm.color or C.alarm } end
+  return l
+end
+Z.tankMarken = tankMarken
 local function begrenzt(x) return min(1, max(0, x)) end
 local function anteil(v, x) if x == nil then return 0 end return begrenzt((x - v.lo) / (v.hi - v.lo)) end
 
@@ -865,14 +874,9 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     local function eigen(y, r) return d.alt and C.label or lageFarbe(y, r, C) or t.color or C.ok end
     if art == "battery" or art == "segments" then akku(P, F, g, art == "segments")
     elseif art == "tank" then
-      local marken, r = {}, d.regel
-      if r and r.below then
-        for _, s in ipairs(r.warns) do if not s.aus then marken[#marken + 1] = { teil = (s.at - v.lo) / (v.hi - v.lo), farbe = s.color or C.warn } end end
-        if #marken == 0 and r.alarm and not r.alarm.aus then marken[1] = { teil = (r.alarm.at - v.lo) / (v.hi - v.lo), farbe = r.alarm.color or C.alarm } end
-      end
       local ml = t.parts and t.parts[1]
       local mx = ml and (D(ml) or NICHTS).x
-      tank(P, F, g, marken, (mx and not aus.amount) and wert(L.values[ml], mx, de) .. " " .. L.values[ml].u or nil)
+      tank(P, F, g, tankMarken(d.regel, v, C), (mx and not aus.amount) and wert(L.values[ml], mx, de) .. " " .. L.values[ml].u or nil)
     elseif art == "cells" then
       local r, Q, s = d.regel, {}, t.scale or NICHTS
       local fuss1, kopf1 = s[1] or 3, s[2] or 4.2   -- je Akkuart

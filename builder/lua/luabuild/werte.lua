@@ -283,20 +283,29 @@ function einzeln(w, was)
   return true
 end
 
+-- Angaben des Menüs zu Akku 1 und 2. Es gelten nur jene, nach denen es bei diesem Layout auch fragt: eine früher gestellte wirkte sonst unsichtbar.
+local function akkus(w)
+  local e, c, L = w.L and w.L.equipment or {}, w.cfg, w.L or {}
+  local art, zahl, art2, zahl2 = c.akkuart or 0, c.zellenzahl or 0, c.akkuart2 or 0, c.zellenzahl2 or 0
+  if e.onePack then art = 0 if e.cells then zahl = 0 end end
+  if not L.second then art2, zahl2 = 0, 0 end      -- ältere Layouts haben keine Grenzen je Akkuart für Akku 2
+  return art, zahl, art2, zahl2
+end
 -- Ausrüstung: Angabe des Modells im Menü, sonst jene des Builders
 function M.ausruestung(w)
   local e, c, V = w.L and w.L.equipment or {}, w.cfg, w.L and w.L.values or {}
+  local art, zahl, art2, zahl2 = akkus(w)
   -- Eigene Tabelle Zellenspannung -> % aus dem Builder: sie gehört zu dessen Akkuart. prozArt: 1 automatisch, 2 Sensor, 3 Verbrauch, 4 Zellenspannung
-  local vom, typ2, zellen2 = e.type or 1, (c.akkuart2 or 0) > 0 and c.akkuart2 or e.type2 or nil, (c.zellenzahl2 or 0) > 0 and c.zellenzahl2 or e.cells2 or nil
-  local typ, eigen = (c.akkuart or 0) > 0 and c.akkuart or vom, type(e.curve) == "table" and #e.curve >= 4 and e.curve or nil
-  return { typ = typ, kenn = typ == vom and eigen or typ, kenn2 = (typ2 or typ) == vom and eigen or typ2 or typ, prozArt = (c.prozArt or 0) > 0 and c.prozArt or e.percent or 1, zellen = (c.zellenzahl or 0) > 0 and c.zellenzahl or e.cells or nil,
+  local vom, typ2, zellen2 = e.type or 1, art2 > 0 and art2 or e.type2 or nil, zahl2 > 0 and zahl2 or e.cells2 or nil
+  local typ, eigen = art > 0 and art or vom, type(e.curve) == "table" and #e.curve >= 4 and e.curve or nil
+  return { typ = typ, kenn = typ == vom and eigen or typ, kenn2 = (typ2 or typ) == vom and eigen or typ2 or typ, prozArt = (c.prozArt or 0) > 0 and c.prozArt or e.percent or 1, zellen = zahl > 0 and zahl or e.cells or nil,
     typ2 = typ2, zellen2 = zellen2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 or e.rxPack and e.rxPack.from == 2 or V.cell2Voltage ~= nil or V.pack2Voltage ~= nil or V.battery2Pct ~= nil }
 end
 
 -- Je Akkuart und Zelle (LiPo, LiHV, LiFe, Li-Ion, NiMH): leer, voll, Fuss und Kopf der Säulen; wie im Builder (catalog.ts)
 local ZELLE = { { 3.3, 4.2, 3, 4.2 }, { 3.3, 4.35, 3, 4.35 }, { 2.8, 3.6, 2.5, 3.6 }, { 2.8, 4.2, 2.5, 4.2 }, { 1, 1.4, 0.9, 1.45 } }
 -- Alarme, im Widget-Menü geändert: cfg.grenzen[Layout]["packVoltage:1u"] = { Grenze des Builders, eigene }. 1 … 5 Warnung, a Alarm, u unter, o über.
--- "packVoltage:1m" = { Meldung des Builders, eigene, Grenze des Builders }: Ton 1, Ansage 2, Vibration 4, aus 8. "packVoltage:wz" = Verzögerung des Werts.
+-- "packVoltage:1m" (über: 1n) = { Meldung des Builders, eigene, Grenze des Builders }: Ton 1, Ansage 2, Vibration 4, aus 8. "packVoltage:wz" (über: wy) = Verzögerung.
 -- Stellt der Builder (oder die Akkuart) die Angabe später um, gilt seine: die eigene war für die alte gedacht.
 local function schrittVon(r, i) return i == "a" and r.alarm or r.warns[tonumber(i)] end
 local function eigeneGrenzen(w)
@@ -361,15 +370,16 @@ function M.meldungSetzen(w, lay, id, i, bit, ein)
   local o = w.L.vorher
   local vom, jetzt = o and o.meld[s] or meldung(s), meldung(s)
   jetzt = ein and jetzt | bit or jetzt & ~bit
-  local k = id .. ":" .. i .. "m"
+  local k = id .. ":" .. i .. (w.L.rules[id].below and "m" or "n")
   speicher(w, lay)[k] = jetzt ~= vom and { vom, jetzt, o and o.roh[s] or s.at } or nil
   return k
 end
 function M.warteSetzen(w, lay, id, i, x)
   local _, _, vom = M.meldungVon(w, lay, id, i)
   if not vom then return end
-  speicher(w, lay)[id .. ":wz"] = x ~= vom and { vom, x } or nil
-  return id .. ":wz"
+  local k = id .. (w.L.rules[id].below and ":wz" or ":wy")
+  speicher(w, lay)[k] = x ~= vom and { vom, x } or nil
+  return k
 end
 -- Eine Frage des Builders, im Menü beantwortet: cfg.wahl[Frage] = Antwort, "" oder nil = wie im Builder. Was sie ändert, steht fertig im Layout (menu).
 function M.wahlVon(w, id)
@@ -388,15 +398,15 @@ local function eigene(L, o, k, x)
   local s = r and (i == "w" and r or schrittVon(r, i))
   if not s then return false end
   if i == "w" then
-    if art ~= "z" then return false end
+    if art ~= (r.below and "z" or "y") then return false end
     if o.wart[r] then setze1(o, r, "wait", o.wart[r]) o.wart[r] = nil end
     local vom = r.wait or 1
-    if x and vom == x[1] then o.wart[r] = vom setze1(o, r, "wait", x[2]) return true end
-  elseif art == "m" then
+    if x and vom == x[1] and x[2] >= 0 and x[2] <= 60 then o.wart[r] = vom setze1(o, r, "wait", x[2]) return true end
+  elseif art == (r.below and "m" or "n") then      -- dreht der Builder die Seite um, gilt nichts Eigenes mehr
     if o.meld[s] then melden(o, s, o.meld[s]) o.meld[s] = nil end
     local vom = meldung(s)
     -- auch die Grenze muss noch die des Builders sein: sonst schwiege eine Warnung, die er inzwischen dazwischen gesetzt hat
-    if x and vom == x[1] and gleich(o.roh[s] or s.at, x[3]) then o.meld[s] = vom melden(o, s, floor(x[2])) return true end
+    if x and vom == x[1] and gleich(o.roh[s] or s.at, x[3]) and x[2] >= 0 and x[2] <= 15 then o.meld[s] = vom melden(o, s, floor(x[2])) return true end
   elseif art == (r.below and "u" or "o") then
     if o.um[s] then setze1(o, s, "at", o.um[s]) o.um[s] = nil end
     if o.roh[s] == nil then o.roh[s] = s.at end
@@ -456,12 +466,14 @@ function M.anpassen(w)
     local n = zahl or zellen
     if n and (Z or zahl) then Z = Z or ZELLE[art] bereich(pack, Z[1] * n, Z[2] * n) end
   end
-  akku(c.akkuart or 0, e.cellType or e.type or 1, c.zellenzahl or 0, e.cells, e.lipo, "cellVoltage", "packVoltage")
-  akku(c.akkuart2 or 0, e.type2 or 1, c.zellenzahl2 or 0, e.cells2, e.lipo2, "cell2Voltage", "pack2Voltage")
+  local art, zahl, art2, zahl2 = akkus(w)
+  akku(art, e.cellType or e.type or 1, zahl, e.cells, e.lipo, "cellVoltage", "packVoltage")
+  akku(art2, e.type2 or 1, zahl2, e.cells2, e.lipo2, "cell2Voltage", "pack2Voltage")
   if (c.kapaz or 0) > 0 then bereich("usedMah", 0, c.kapaz) end
   if (c.tank or 0) > 0 then bereich("fuelMl", 0, c.tank) bereich("fuelUsed", 0, c.tank) end
   -- ECU-Akku der Turbine: je Zelle Warnung, Alarm, leer, voll; bei eigener Regel im Builder bleiben die Grenzen
-  local E, art, n = L.ecu, c.ecuart or 0, c.ecuzellen or 0
+  local E, n = L.ecu, c.ecuzellen or 0
+  art = c.ecuart or 0
   if E and (art > 0 or n > 0) then
     local Z, r = E.table[art > 0 and art or E.type], R.ecuBattery
     n = n > 0 and n or E.cells

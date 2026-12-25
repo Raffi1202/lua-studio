@@ -224,7 +224,7 @@ return function(w, F, liste, a)
   local poker = ed and ed.poker and w.D.workingTime ~= nil
   local fragen = w.L and w.L.menu or {}
   if #E > 0 or tank or poker or #fragen > 0 then
-    p = form.addExpansionPanel(eg and t("Segler", "Glider") or ed and t("Wurfgleiter", "DLG") or t("Verbrenner", "Gas engine"))
+    p = form.addExpansionPanel(eg and ed and t("Segler", "Glider") .. " / " .. t("Wurfgleiter", "DLG") or eg and t("Segler", "Glider") or ed and t("Wurfgleiter", "DLG") or t("Verbrenner", "Gas engine"))
     pcall(p.open, p, false)
     for _, q in ipairs(fragen) do                  -- Fragen des Builders mit fertig gerechneten Antworten: Empfängerakku, BEC, Aufgabe, Flugphasen ansagen
       local l = { { wie .. " (" .. (de and q.nowDe or q.nowEn) .. ")", 0 } }
@@ -258,8 +258,8 @@ return function(w, F, liste, a)
   p = form.addExpansionPanel(t("Akku und Motor dieses Modells", "Battery and motor of this model"))
   pcall(p.open, p, false)
   if akku then
-  form.addChoiceField(form.addLine(t("Akkuart", "Battery type"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
-    function() return c.akkuart or 0 end, function(v) c.akkuart = v a.fertig() end)
+  if not eq.onePack then form.addChoiceField(form.addLine(t("Akkuart", "Battery type"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
+    function() return c.akkuart or 0 end, function(v) c.akkuart = v a.fertig() end) end   -- sonst steht der Akku schon beim Segler
   if D.batteryPct then form.addChoiceField(form.addLine(t("Akku % aus", "Battery % from"), p), nil, { { wie, 0 }, { t("automatisch", "automatic"), 1 }, { t("Sensor", "sensor"), 2 }, { t("Verbrauch (mAh)", "used mAh"), 3 }, { t("Zellenspannung", "cell voltage"), 4 } },
     function() return c.prozArt or 0 end, function(v) c.prozArt = v a.fertig() end) end
   end
@@ -271,9 +271,9 @@ return function(w, F, liste, a)
       pcall(f.default, f, vorgabe)
     end
   end
-  if akku then nummer(t("Zellenzahl (0 = wie im Builder)", "Cell count (0 = as in Builder)"), "zellenzahl", 0, 14, nil, " S", 0)
+  if akku then if not (eq.onePack and eq.cells) then nummer(t("Zellenzahl (0 = wie im Builder)", "Cell count (0 = as in Builder)"), "zellenzahl", 0, 14, nil, " S", 0) end
   nummer(t("Kapazität (0 = wie im Builder)", "Capacity (0 = as in Builder)"), "kapaz", 0, 50000, 100, " mAh", 0) end
-  if eins("cell2Voltage", "pack2Voltage", "battery2Pct") and w.L then
+  if w.L and w.L.second then
     form.addChoiceField(form.addLine(t("Akkuart Akku 2", "Battery type battery 2"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
       function() return c.akkuart2 or 0 end, function(v) c.akkuart2 = v a.fertig() end)
     nummer(t("Zellen Akku 2 (0 = Builder)", "Cells battery 2 (0 = Builder)"), "zellenzahl2", 0, 14, nil, " S", 0)

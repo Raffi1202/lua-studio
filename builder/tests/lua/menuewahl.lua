@@ -22,7 +22,7 @@ local function vergleich(a, b, wo, tief)
   elseif (a or false) ~= (b or false) then error(wo .. ": " .. tostring(a) .. " statt " .. tostring(b), 0) end
 end
 local function kopie(t) if type(t) ~= "table" then return t end local r = {} for k, x in pairs(t) do r[k] = kopie(x) end return r end
-local FAELLE = load(io.read("a"))()
+local FAELLE, EXTRA = load(io.read("a"))()
 for _, x in ipairs(FAELLE) do
   fall(x.name, x.basis, function()
     local soll, basis = load(x.soll)(), load(x.basis)()
@@ -65,4 +65,30 @@ for _, x in ipairs(FAELLE) do if x.frage == "rxPack" and x.antwort == "3:2" then
     local w = start() w.cfg.wahl = { rxPack = "9:9", weg = "1" } w.dateiOffen = true H.lauf({ w }, 5) w = neustart() vergleich(w.L, load(x.basis)(), "Builder", 0) H.gleich(zeile(w, w.L.menu[1].de).hole(), 0, "Menü") H.gleich(w.cfg.wahl.rxPack, "9:9", "bleibt gemerkt")
   end)
 end end
+local E = EXTRA                                    -- einzelne Layouts: { akku2, alt, segler, dlg, tank }
+fall("Akku 2: ein Layout von früher fragt nicht danach und wendet nichts an", E.alt, function()
+  local w = start() local r = w.L.rules.cell2Voltage local a, b = r.warns[1].at, r.alarm.at H.gleich(H.menue(w)("Akkuart Akku 2"), nil, "Zeile")
+  w.cfg.akkuart2, w.cfg.zellenzahl2 = 3, 6 w.dateiOffen = true H.lauf({ w }, 5) w = neustart() r = w.L.rules.cell2Voltage H.gleich(w.cfg.akkuart2, 3, "gemerkt") H.gleich(r.warns[1].at, a, "Warnung") H.gleich(r.alarm.at, b, "Alarm") H.gleich(w.A.kenn2, 1, "Kennlinie")
+end)
+fall("Akku 2: Kennlinie folgt der Wahl", E.akku2, function() local w = start() H.gleich(w.A.kenn2, 1, "vorher") zeile(w, "Akkuart Akku 2").setze(3) H.gleich(w.A.kenn2, 3, "LiFe") end)
+fall("Segler ohne Motor: nach dem Akku wird nur einmal gefragt", E.segler, function()
+  local w = start() local m = H.menue(w) H.gleich(m("Akkuart"), nil, "Akkuart") H.gleich(m("Zellenzahl (0 = wie im Builder)"), nil, "Zellenzahl") assert(m("Akku vor dem BEC"), "Akku vor dem BEC")
+  w.cfg.akkuart, w.cfg.zellenzahl = 3, 5 w.dateiOffen = true H.lauf({ w }, 5) w = neustart() vergleich(w.L, load(E.segler)(), "alte Angabe wirkt nicht", 0) H.gleich(w.A.typ, 1, "Akkuart") H.gleich(w.A.zellen, 3, "Zellen")
+end)
+fall("Akku 2 bei unlesbarer Modelldatei: eben Gestelltes geht vor, der Rest kommt aus der Datei", E.akku2, function()
+  local w = start() zeile(w, "Akkuart Akku 2").setze(2) zeile(w, "Kapazität (0 = wie im Builder)").setze(3000) H.lauf({ w }, 5) H.aus()
+  local auf, liste, zu = io.open, system.listFiles, true
+  io.open = function(p, a) if zu and p:find("^daten/") then return nil end return auf(p, a) end
+  system.listFiles = function(o) if o == "daten" then return { "a.txt" } end return liste(o) end
+  w = H.start({ uGes = u }, true) H.lauf({ w }, 6) assert((w.cfg.akkuart2 or 0) == 0, "Datei war noch nicht lesbar") zeile(w, "Akkuart Akku 2").setze(3) H.lauf({ w }, 6) zu = false H.lauf({ w }, 20) io.open, system.listFiles = auf, liste
+  H.gleich(w.cfg.akkuart2, 3, "eben gestellt") H.gleich(w.cfg.kapaz, 3000, "aus der Datei") H.gleich(w.A.typ2, 3, "wirkt") w = neustart() H.gleich(w.cfg.akkuart2, 3, "gesichert")
+end)
+fall("Flugphasen ansagen: nein ist still, ja sagt an", E.dlg, function()
+  local w = start() local gesagt = 0 system.playFile = function(p) if p:find("phase") then gesagt = gesagt + 1 end end H.dateien["audio/de/phase_speed.wav"], H.dateien["audio/de/phase_thermik.wav"] = "x", "x"
+  local name = "Speed" H.phase.stringValue = function() return name end local function wechsel() for _, x in ipairs({ "Thermik", "Speed" }) do name = x H.lauf({ w }, 4) end end
+  wechsel() assert(gesagt > 0, "Ansage kommt") zeile(w, "Flugphasen ansagen").setze(2) gesagt = 0 wechsel() H.gleich(gesagt, 0, "nein") zeile(w, "Flugphasen ansagen").setze(0) wechsel() assert(gesagt > 0, "wieder") system.playFile = function() end
+end)
+fall("altes Menü beantwortet nach einem Modellwechsel nichts", E.dlg, function()
+  local w = start() local z = zeile(w, "Aufgabe") H.modell = "b" H.K.lies(w) w.layout = "lb-1" H.lauf({ w }, 5) z.setze(5) H.gleich(w.cfg.wahl, nil, "anderes Modell") H.gleich(w.L.equipment.dlg.work, 420, "Arbeitszeit")
+end)
 io.write(falsch == 0 and "gut " .. n .. "\n" or falsch .. " falsch\n")

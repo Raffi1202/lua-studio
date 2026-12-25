@@ -618,6 +618,7 @@ end
 -- Die Modelldatei war nicht lesbar: nachholen. Einstellungen gelten wieder, seither Gezähltes kommt dazu. Rückgabe false: immer noch nicht
 -- In zwei Schritten: Ethos kann wakeup beim Lesen anhalten. Erst liest es eine eigene Tabelle, im nächsten wakeup bekommen sie alle Widgets auf einmal.
 local NACH = {}
+local HAND = {}                                    -- Pfad -> Feld -> true: im Menü gestellt, solange die Datei nicht lesbar war. Das geht ihr vor
 local function nachlesen(w, F)
   local p, n = w.pfad, NACH[w.pfad]
   if n == nil then
@@ -633,6 +634,7 @@ local function nachlesen(w, F)
   for k, v in pairs(n.dauer) do neu[k] = v end
   for _, k in ipairs(ZAEHLER) do if s[k] then neu[k] = (neu[k] or 0) + s[k] end end
   WERTE.grenzenDazu(n.cfg, w.cfg)
+  for k in pairs(HAND[p] or {}) do n.cfg[k] = w.cfg[k] end
   for x in pairs(ALLE) do if x.pfad == p then
     for _, f in ipairs(F.ZAHLEN) do if n.cfg[f[1]] then x.cfg[f[1]] = n.cfg[f[1]] end end
     for _, k in ipairs(F.KANAL) do x.cfg[k] = n.cfg[k] end
@@ -646,7 +648,7 @@ local function nachlesen(w, F)
     x.ids, x.ersatz, x.selbst = S[x.nr].ids, S[x.nr].ersatz, S[x.nr].selbst
     for k, v in pairs(neu) do x.dauer[k], x.gelesen[k] = v, v end
   end end
-  STAND[p], LESEN[p], NACH[p] = neu, nil, nil
+  STAND[p], LESEN[p], NACH[p], HAND[p] = neu, nil, nil, nil
   for x in pairs(ALLE) do if x.pfad == p and x.L then WERTE.anpassen(x) end end
   return true
 end
@@ -772,7 +774,7 @@ function K.wecke(w)
     else namenHolen() end
     return
   end
-  if w.neuAn then w.neuAn = nil WERTE.anpassen(w) end   -- im Menü eines anderen Widgets geändert
+  if w.neuAn then WERTE.anpassen(w) w.neuAn = nil end   -- im Menü eines anderen Widgets geändert
   if w.bildListe then                              -- Bilder einzeln laden
     local n = table.remove(w.bildListe)
     if n == nil then w.bildListe = nil
@@ -1172,6 +1174,8 @@ function K.menue(w)
   local frisch = w.pfad == nil or w.roh
   if frisch then K.lies(w, true, true) end               -- Ethos öffnet das Menü eines neuen Widgets noch vor dem ersten wakeup
   local F, liste = SP(), {}
+  local zuvor
+  if w.pfad and LESEN[w.pfad] then zuvor = { gasInv = w.cfg.gasInv or false } for _, f in ipairs(F.ZAHLEN) do zuvor[f[1]] = w.cfg[f[1]] or false end for _, k in ipairs(F.KANAL) do zuvor[k] = w.cfg[k] or false end end
   local l, neu, meins, drin = dateien(), 0, w.layout, w.layout == ""
   -- Gleich nach dem Einsetzen fehlen noch Namen: höchstens 5 hier lesen, später 15, sonst reichen die 20'000 Befehle nicht. Beim nächsten Öffnen stehen alle da.
   for i = 1, min(#l, 100) do
@@ -1187,6 +1191,11 @@ function K.menue(w)
   end
   lade("menue.lua")(w, F, liste, {
     fertig = function(eine)                        -- eine: nur diese Angabe der Alarme ist neu
+      if zuvor and w.pfad and LESEN[w.pfad] then
+        local h = HAND[w.pfad] or {}
+        HAND[w.pfad] = h
+        for k, x in pairs(zuvor) do if (w.cfg[k] or false) ~= x then h[k] = true end end
+      end
       if eine then WERTE.einzeln(w, eine) elseif w.L then WERTE.anpassen(w) end
       for x in pairs(ALLE) do                      -- die Angaben gehören zum Modell: für alle seine Widgets gleich
         if x ~= w and x.pfad == w.pfad and w.pfad then
