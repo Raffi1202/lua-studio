@@ -20,7 +20,7 @@ const TABLE = `table { width: 100%; border-collapse: collapse; background: var(-
 @Component({
   selector: 'lb-step-alarms', imports: [TranslatePipe, MatCheckboxModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: [CARD_STYLES, TABLE],
   template: `<h2>{{ 'LuaBuilder.Alarms.Title' | translate }}</h2>
-  <p class="hint">{{ (rows().length ? 'LuaBuilder.Alarms.Hint' : 'LuaBuilder.Alarms.None') | translate }}</p><div class="wrap"><table><thead><tr><th>{{ 'LuaBuilder.Alarms.Value' | translate }}</th><th></th><th data-help="alarm:limit">{{ 'LuaBuilder.Alarms.Limit' | translate }}</th><th data-help="alarm:show">{{ 'LuaBuilder.Alarms.Color' | translate }}</th>@for (k of kinds; track k.key) { <th [attr.data-help]="'alarm:' + k.key">{{ k.label | translate }}</th> }<th></th></tr></thead>
+  <p class="hint">{{ (rows().length ? 'LuaBuilder.Alarms.Hint' : 'LuaBuilder.Alarms.None') | translate }}</p>@if (dbm()) { <p class="hint">{{ 'LuaBuilder.Alarms.Dbm' | translate }}</p> }<div class="wrap"><table><thead><tr><th>{{ 'LuaBuilder.Alarms.Value' | translate }}</th><th></th><th data-help="alarm:limit">{{ 'LuaBuilder.Alarms.Limit' | translate }}</th><th data-help="alarm:show">{{ 'LuaBuilder.Alarms.Color' | translate }}</th>@for (k of kinds; track k.key) { <th [attr.data-help]="'alarm:' + k.key">{{ k.label | translate }}</th> }<th></th></tr></thead>
     @for (r of rows(); track r.def.id) { <tbody>@for (l of r.lines; track $index; let first = $first) { @let n = state.text(r.def.name) + ' ' + (l.alarm ? ('LuaBuilder.Alarms.Alarm' | translate) : ('LuaBuilder.Alarms.More' | translate) + ' ' + (l.i + 1)); <tr [class.sub]="!first">
       @if (first) { <td [attr.rowspan]="r.lines.length" class="name" [attr.data-help]="'v:' + r.def.id">{{ state.text(r.def.name) }} <select data-help="alarm:side" [attr.aria-label]="state.text(r.def.name) + ': ' + ('LuaBuilder.Alarms.When' | translate)" (change)="side(r.def.id, $any($event.target).value === 'below')"><option value="below" [selected]="r.rule.below">{{ 'LuaBuilder.Alarms.below' | translate }}</option><option value="above" [selected]="!r.rule.below">{{ 'LuaBuilder.Alarms.above' | translate }}</option></select><label class="after" data-help="alarm:wait">{{ 'LuaBuilder.Alarms.After' | translate }} <input type="number" min="0" [max]="waitMax" step="1" [value]="wait(r.rule)" [attr.aria-label]="state.text(r.def.name) + ': ' + ('LuaBuilder.Alarms.Wait' | translate)" (change)="setWait(r.rule, $event)" /> s</label>@if (r.wrong) { <div class="bad" role="alert">{{ 'LuaBuilder.Alarms.Order' | translate }}</div> }
         @if (r.room) { <div><button type="button" class="more" data-help="alarm:more" (click)="open(r.def.id)">+ {{ 'LuaBuilder.Alarms.More' | translate }}</button></div> }</td> }
@@ -48,6 +48,7 @@ export class StepAlarms {
       return [{ def, rule, wrong: alarmOrderWrong(rule), lines, room: !open && n < WARN_MAX }]
     })
   })
+  protected readonly dbm = computed(() => this.rows().some((r) => r.def.unit === 'dB'))
   protected readonly lost = computed(() => lostAlarm(this.state.project()))
   protected readonly jet = computed(() => this.state.project()?.models.includes('jet') ?? false)
   protected setLost(key: 'sound' | 'speech' | 'vibration', on: boolean): void { this.state.change((p) => setLost(p, { [key]: on })) }

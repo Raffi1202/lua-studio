@@ -11,11 +11,11 @@ local WECHSEL_S = 3       -- s: mehrere gleich schwere Meldungen wechseln sich i
 local floor, max, min = math.floor, math.max, math.min
 
 -- Sprachdatei je Wert: { Datei, gilt nur bei «unter» (true) oder «über» (false), nil = beide }
-local WAV = { batteryPct = { "akku" }, battery2Pct = { "akku2" }, cellVoltage = { "zelle_tief", true }, cell2Voltage = { "zelle2_tief", true },
+local WAV = { batteryPct = { "akku" }, battery2Pct = { "akku2" }, cellVoltage = { "zelle_tief", true }, cell2Voltage = { "zelle2_tief", true }, cell3Voltage = { "zelle3_tief", true },
   cellDifference = { "zellen_ungleich", false }, escTemp = { "regler_heiss", false }, current = { "strom_hoch", false }, usedPct = { "kapazitaet" },
-  usedMah = { "verbraucht" }, bec = { "bec_tief", true }, rxBattery = { "bec_tief", true }, rxBattery2 = { "bec2_tief", true }, altitude = { "hoehe" },
-  egt = { "egt_hoch", false }, fuelPct = { "kraftstoff" }, fuelMl = { "kraftstoff" }, ecuBattery = { "ecu_akku_tief", true },
-  engineTime = { "laufzeit" }, flightTime = { "flugzeit" }, signalDb = { "empfang" }, signalPct = { "empfang" }, linkQuality = { "empfang" }, rxVfr = { "empfang" },
+  usedMah = { "verbraucht" }, bec = { "bec_tief", true }, rxBattery = { "rx_akku", true }, rxBatteryPct = { "rx_akku", true }, rxBattery2 = { "bec2_tief", true }, altitude = { "hoehe" },
+  egt = { "egt_hoch", false }, fuelPct = { "kraftstoff" }, fuelMl = { "kraftstoff" }, fuelPressure = { "kraftstoffdruck" }, ecuBattery = { "ecu_akku_tief", true },
+  engineTime = { "laufzeit" }, flightTime = { "flugzeit" }, signalDb = { "empfang" }, signal2Db = { "empfang" }, signalPct = { "empfang" }, linkQuality = { "empfang" }, rxVfr = { "empfang" },
   rssi24 = { "empfang_24" }, vfr24 = { "empfang_24" }, rssi900 = { "empfang_900" }, vfr900 = { "empfang_900" },
   cylinderDifference = { "zyl_ungleich", false }, distance = { "distanz" }, trip = { "trip" }, satellites = { "satelliten" } }
 -- Zylinder: eigene Datei je Zylinder für Warnung und Alarm; «Zylinder max» nennt den heissesten
@@ -31,11 +31,12 @@ local EINHEIT = { V = "UNIT_VOLT", A = "UNIT_AMPERE", W = "UNIT_WATT", mAh = "UN
 local function stufe(r, x)
   local function jenseits(s) if s.aus then return false end if r.below then return x < s.at end return x > s.at end
   if r.alarm and jenseits(r.alarm) then return #r.warns + 1 end
-  for i = #r.warns, 1, -1 do if jenseits(r.warns[i]) then return i end end
+  local W = r.folge or r.warns                     -- folge: nach der Grenze geordnet, wenn sie im Widget-Menü über Kreuz geraten sind
+  for i = #W, 1, -1 do if jenseits(W[i]) then return i end end
   return 0
 end
 M.stufe = stufe
-local function schritt(r, s) return r.warns[s] or r.alarm end
+local function schritt(r, s) return (r.folge or r.warns)[s] or r.alarm end
 
 -- Eine Regel führen; Rückgabe true, wenn eine höhere Stufe neu gilt
 function M.fuehre(m, r, x, now)
@@ -113,36 +114,6 @@ local function zahlSagen(v, x)
   pcall(system.playNumber, floor(x * f + 0.5) / f, _ENV[EINHEIT[v.u] or ""] or 0, v.d or 0)
 end
 
-local function melde(w, m, now)
-  local r, v = w.L.rules[m.id], w.L.values[m.id]
-  local s, schwer = schritt(r, m.s), m.s > #r.warns
-  m.tAns, m.neu = now, false
-  if not (s.sound or s.speech or s.vib) then return false end
-  local a = wav(w, m.id, schwer)
-  local datei = a and (a[2] == nil or a[2] == (r.below == true)) and a[1] or nil
-  if s.sound then ton(schwer) end
-  if s.speech then
-    if not sage(w, datei) and not s.sound then ton(schwer) end   -- ohne Sprachdatei: Ton und Zahl
-    zahlSagen(v, m.x)
-  end
-  if s.vib and system.playHaptic then pcall(system.playHaptic, schwer and "- . -" or ".") end
-  return true
-end
-
--- Abschaltung der Turbine mit Fehlercode: kommt immer (wie Jet), wenn der Status im Layout steht
-local GRUND = { "flammabriss", "kraftstoff_leer", "ecu_akku_tief", "uebertemperatur", "failsafe", "stoerung" }
-local function abschaltung(w, now)
-  local a = w.tu and w.D.turbineState and w.tu.absch
-  if not a then return nil end
-  if a.neu or now - a.t >= WIEDER_S and a.n < 3 then
-    a.neu, a.t, a.n, w.tAnsage = nil, now, (a.n or 0) + 1, now
-    ton(true)
-    sage(w, GRUND[a.ansage] or "stoerung")
-    if system.playHaptic then pcall(system.playHaptic, "- . -") end
-  end
-  return { t = "Turbine  " .. tostring(a.text or (w.de and "Fehler" or "fault")), c = w.L.colors.alarm }
-end
-
 local GESAGT = {}                                  -- mehrere Widgets desselben Modells: nur eines spricht
 local function einmal(w, was, frei)                -- frei: so viele s bleibt es für die anderen gesagt
   local k, t = tostring(w.pfad) .. was, os.clock()
@@ -150,6 +121,54 @@ local function einmal(w, was, frei)                -- frei: so viele s bleibt es
   GESAGT[k] = t
   return true
 end
+-- Dasselbe für die Werte: Was ein anderes Widget eben gemeldet hat, meldet dieses nicht noch einmal. Seine eigenen Wiederholungen bremst es nicht.
+local VON = setmetatable({}, { __mode = "v" })
+local function meine(w, was)
+  local k, t = tostring(w.pfad) .. was, os.clock()
+  local g = GESAGT[k]
+  if g and t >= g and t - g < WIEDER_S - 1 and VON[k] ~= w and VON[k] ~= nil then return false end
+  GESAGT[k], VON[k] = t, w
+  return true
+end
+
+-- Werte, die nach dem Flug, dem Lauf oder dem Bart stehen bleiben: Der Alarm wiederholt sich, solange sie sich bewegen, danach noch zweimal
+local BLEIBT = { flightTime = true, engineTime = true, thermalTime = true, thermalGain = true, phaseTime = true, altitudeMax = true, releaseHeight = true, launchHeight = true, launchBest = true, trip = true }
+
+local function melde(w, m, now)
+  local r, v = w.L.rules[m.id], w.L.values[m.id]
+  local s, schwer = schritt(r, m.s), m.s > #r.warns
+  if BLEIBT[m.id] then m.oft = not m.neu and m.x == m.xAns and (m.oft or 1) + 1 or 1 m.xAns = m.x end
+  m.tAns, m.neu = now, false
+  local was = "a" .. m.id .. (schwer and "a" or m.s)
+  local ton_, sagt, vib = s.sound and meine(w, was .. "t"), s.speech and meine(w, was .. "s"), s.vib and meine(w, was .. "v")
+  if not (ton_ or sagt or vib) then return false end
+  local a = wav(w, m.id, schwer)
+  local datei = a and (a[2] == nil or a[2] == (r.below == true)) and a[1] or nil
+  if ton_ then ton(schwer) end
+  if sagt then
+    if not sage(w, datei) and not s.sound then ton(schwer) end   -- ohne Sprachdatei: Ton und Zahl
+    zahlSagen(v, m.x)
+  end
+  if vib and system.playHaptic then pcall(system.playHaptic, schwer and "- . -" or ".") end
+  return true
+end
+
+-- Abschaltung der Turbine mit Fehlercode: kommt immer, auch ohne die Kachel «Turbine Status»
+local GRUND = { "flammabriss", "kraftstoff_leer", "ecu_akku_tief", "uebertemperatur", "failsafe", "stoerung" }
+local function abschaltung(w, now)
+  local a = w.tu and w.tu.absch
+  if not a then return nil end
+  if a.neu or now - a.t >= WIEDER_S and a.n < 3 then
+    a.neu, a.t, a.n, w.tAnsage = nil, now, (a.n or 0) + 1, now
+    if meine(w, "absch") then
+      ton(true)
+      sage(w, GRUND[a.ansage] or "stoerung")
+    end
+    if system.playHaptic and meine(w, "abschV") then pcall(system.playHaptic, "- . -") end
+  end
+  return { t = "Turbine  " .. tostring(a.text or (w.de and "Fehler" or "fault")), c = w.L.colors.alarm }
+end
+
 -- Telemetrie im Flug weg oder die ECU verstummt im Lauf: rote Leiste, bis wieder Daten da sind, und höchstens drei Ansagen.
 -- Layouts von früher kennen die Angabe «lost» nicht, dort bleibt es still.
 local function ausfall(w, now)
@@ -218,21 +237,23 @@ function M.alle(w, now, zeichnen)
   local hoechst, gleiche, wahl = 0, {}, nil
   -- Auch nach einer Abschaltung: Ohne Telemetrie zeigt die Leiste den Ausfall, er ist neuer
   local aus = ausfall(w, now)
-  local ab = aus or abschaltung(w, now)
+  -- Mit zwei Turbinen kann eine stumm sein und die andere abstellen: dann wechseln sich beide Meldungen ab
+  local sturz = (aus == nil or w.tele ~= false) and abschaltung(w, now) or nil
+  local ab = aus and sturz and floor(now / WECHSEL_S / 2) % 2 == 1 and sturz or aus or sturz
   for _, id in ipairs(L.alarms) do
     local d, r = w.D[id], L.rules[id]
     local m = w.meld[id]
     if m == nil then m = { id = id, s = 0 } w.meld[id] = m end
     local x = d.alarm
     if x == nil then x = d.x elseif x == false then x = nil end
-    if m.neuS ~= w.neuS then m.neuS, m.seit, m.gut, m.war = w.neuS, nil, nil, nil end   -- neuer Akku oder neuer Flug: die Verzögerung beginnt von vorn
+    if m.neuA ~= w.neuA then m.neuA, m.seit, m.gut, m.war = w.neuA, nil, nil, nil end   -- neuer Akku: die Verzögerung beginnt von vorn
     if M.fuehre(m, r, x, now) then m.neu, m.tNeu = true, now end
     if m.s > 0 then
       local schwer = m.s > #r.warns
-      local rang = schwer and 100 or m.s
+      local rang = schwer and 100 or 1             -- Warnungen verschiedener Werte sind gleich wichtig, ihre Nummer sagt nur, die wievielte es ist
       if rang > hoechst then hoechst, gleiche = rang, {} end
       if rang == hoechst then gleiche[#gleiche + 1] = m end
-      local faellig = m.ab == nil and m.fehlt == nil and (m.neu or (schwer and now - (m.tAns or -100) >= WIEDER_S))
+      local faellig = m.ab == nil and m.fehlt == nil and (m.neu or (schwer and now - (m.tAns or -100) >= WIEDER_S and not (m.x == m.xAns and (m.oft or 0) >= 3)))
       if faellig then
         -- Reihenfolge der Ansagen: neuer Alarm, dann eine Warnung, die schon lange wartet, dann Wiederholungen. Sonst kämen Warnungen neben vier Alarmen nie dran.
         local r2 = rang

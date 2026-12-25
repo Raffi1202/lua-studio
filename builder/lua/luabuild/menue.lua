@@ -26,7 +26,7 @@ end
 local STUFE = { ["U/min"] = 100, mAh = 50, ml = 10, W = 10 }
 local ZEILEN = 40                -- mehr Grenzen kosten zu viele Befehle (20'000 je Aufruf); den Rest ändert der Builder
 local function ganz(x) return (x + 0.5) // 1 | 0 end
--- Eine Grenze: zeigt, was gerade gilt. ab: dBm rechnen intern um 120 höher
+-- Eine Grenze: zeigt, was gerade gilt. ab: dBm rechnen intern um 140 höher
 local function grenze(w, a, zeile, id, i, f, ab, alt, lo, hi)
   local lay, pfad = w.layout, w.pfad
   return form.addNumberField(zeile, nil, lo, hi, function()

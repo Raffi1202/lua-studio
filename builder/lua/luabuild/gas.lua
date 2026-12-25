@@ -117,6 +117,11 @@ function M.lesen(w, now, dt, rpm, motorAus, choke, s, setze)
   local kmax = nil
   for i = 1, 8 do local x = s("kanal" .. i) if x then kmax = max(kmax or x, x) end end
   setze("channelCurrentMax", kmax) setze("fuelPressure", s("druck"))
+  if w.D.fuelPressure then                         -- steht der Motor, ist kein Druck da: kein Alarm
+    local an = lauf if an == nil and motorAus ~= nil then an = not motorAus end
+    t.anSeit = an and (t.anSeit or now) or nil
+    w.D.fuelPressure.alarm = w.tele and (an == nil or t.anSeit and now - t.anSeit >= 5) and w.D.fuelPressure.x or false
+  end
   local rest, proz, fluss, verbr = kraftstoff(w, t, now, dt, s, lauf)
   setze("fuelUsed", verbr) setze("timeLeft", t.rest)
   if not w.tu then setze("fuelMl", rest) setze("fuelPct", proz) setze("fuelFlow", fluss) setze("ecuBattery", s("ecuV")) end

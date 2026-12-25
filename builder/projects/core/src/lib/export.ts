@@ -44,7 +44,9 @@ function usedValues(p: Project): string[] {
 }
 type Data = string | number | boolean | null | undefined | readonly Data[] | { readonly [key: string]: Data }
 const rgb = (c: string) => ({ rgb: colorNumber(c) }) as unknown as Data
-const ruleData = (r: AlarmRule, types: ReturnType<typeof cellLimits>): Data => { const step = (s: AlarmStep): Data => ({ at: s.at, show: s.show || undefined, color: s.color && rgb(s.color), sound: s.sound || undefined, speech: s.speech || undefined, vib: s.vibration || undefined }); return { types: types ? types.map((x) => [...x]) : undefined, below: r.below || undefined, wait: alarmWait(r) === 1 ? undefined : alarmWait(r), warns: r.warns.map(step), alarm: r.alarm ? step(r.alarm) : undefined } }
+/** dBm-Empfänger (ELRS, Crossfire) melden negative Zahlen, das Lua rechnet sie um so viel höher (werte.lua, DBM) */
+const DBM = 140
+const ruleData = (r: AlarmRule, types: ReturnType<typeof cellLimits>): Data => { const dbm = valueDef(r.value)?.unit === 'dB', step = (s: AlarmStep): Data => ({ at: dbm && s.at < 0 ? s.at + DBM : s.at, show: s.show || undefined, color: s.color && rgb(s.color), sound: s.sound || undefined, speech: s.speech || undefined, vib: s.vibration || undefined }); return { types: types ? types.map((x) => [...x]) : undefined, below: r.below || undefined, wait: alarmWait(r) === 1 ? undefined : alarmWait(r), warns: r.warns.map(step), alarm: r.alarm ? step(r.alarm) : undefined } }
 
 /** Bild, das der Export passend zuschneidet: Fläche der Kachel, ob ganz sichtbar und ob abgedunkelt */
 export interface PhotoJob { readonly file: string; readonly photo: string; readonly tile: Tile }

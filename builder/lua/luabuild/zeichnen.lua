@@ -170,7 +170,7 @@ local function wert(v, x, de)
     local g = floor(x + 0.5) % 360
     return fmt("%d° %s", g, (de and HIMMEL_DE or HIMMEL_EN)[floor(g / 45 + 0.5) % 8 + 1])
   end
-  return komma(gerundet(x - (v.ab or 0), v.d or 0), de)   -- ab: dBm-Sensoren rechnen intern um 120 höher
+  return komma(gerundet(x - (v.ab or 0), v.d or 0), de)   -- ab: dBm-Sensoren rechnen intern um 140 höher
 end
 local function mitEinheit(vor, v, x, de)
   if x == nil then return vor .. KEIN end
@@ -191,8 +191,9 @@ end
 local function lageFarbe(x, r, C)
   if x == nil or not r then return nil end
   if r.alarm and r.alarm.show and erreicht(x, r, r.alarm) then return r.alarm.color or C.alarm end
-  for i = #r.warns, 1, -1 do
-    local s = r.warns[i]
+  local W = r.folge or r.warns
+  for i = #W, 1, -1 do
+    local s = W[i]
     if s.show and erreicht(x, r, s) then return s.color or C.warn end
   end
   return nil

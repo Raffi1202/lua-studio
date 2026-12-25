@@ -206,6 +206,7 @@ function M.neu(w)
   w.mahStill, w.mahFalte = 0, 0
   w.mahVor, w.flugW, w.flugAb, w.oeAus, w.ruheProz = nil, nil, nil, nil, nil
   w.anker, w.ankerAlt, w.tRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, 0, nil, 0, nil
+  w.neuA = (w.neuA or 0) + 1                        -- neuer Akku (alarm.lua), neuS zählt auch die Flüge
   w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start, w.geflogen = (w.neuS or 0) + 1, nil, nil, nil, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
   if w.gp then w.gp.trip, w.gp.vorT = 0, nil end
@@ -247,8 +248,9 @@ function M.ankerMit(w)
 end
 -- Neuer Flug mit demselben Akku: der mAh-Zähler läuft weiter, also auch Wh, Zellenzahl und der Startwert für Akku % samt seinem mAh-Stand
 local function gleicherAkku(w)
-  local wh, a, alt, t, z, f, s = w.wh, w.anker, w.ankerAlt, w.tRuhe, w.zVoll, w.mahFalte, w.mahStill
+  local wh, a, alt, t, z, f, s, n = w.wh, w.anker, w.ankerAlt, w.tRuhe, w.zVoll, w.mahFalte, w.mahStill, w.neuA
   M.neu(w)
+  w.neuA = n
   w.wh, w.anker, w.ankerAlt, w.tRuhe, w.zVoll, w.mahFalte, w.mahStill = wh, a, alt, t, z, f, s
 end
 -- Knopf einer Kachel: «mah» setzt den Verbrauch auf 0, «tank» meldet den Tank als voll. Flugzeit und die übrigen Min/Max bleiben.
@@ -415,18 +417,28 @@ local function eigene(L, o, k, x)
   return false
 end
 -- Im Menü eben eine Angabe der Alarme geändert (Schlüssel wie in cfg.grenzen): nur sie anwenden, alles neu zu rechnen wäre bei vielen zu teuer
+local function ordne(L, o, id)
+  local r = L.rules[id]
+  local W, u, gut = r and r.warns or {}, r and r.below, true
+  for i = 2, #W do local a, b = W[i - 1].at, W[i].at if u and a < b or not u and a > b then gut = false break end end
+  if gut then if r then r.folge = nil end return end
+  local f = table.move(W, 1, #W, 1, {})
+  table.sort(f, function(a, b) if u then return a.at > b.at end return a.at < b.at end)
+  r.folge, o.folge[r] = f, true
+end
 function M.einzeln(w, k)
   if w.L == nil or w.L.vorher == nil then return end
   eigene(w.L, w.L.vorher, k, (eigeneGrenzen(w) or {})[k])
+  if k:find(":[1-5][uo]$") then ordne(w.L, w.L.vorher, k:match("^%w+")) end
   w.bild, w.job = nil, nil
 end
 -- Andere Angaben im Widget-Menü als im Builder: Bereiche, Säulen und Vorgabe-Grenzen folgen, 0 stellt den Builder wieder her.
 -- Die Grenzen je Akkuart (rules.cellVoltage.types) rechnet der Builder; bei eigenen Grenzen und in alten Layouts fehlen sie, dann bleibt es dabei.
 function M.anpassen(w)
   local L, c, o = w.L, w.cfg, w.L.vorher
-  if o then for i = #o.log, 1, -1 do local x = o.log[i] x[1][x[2]] = x[3] end end   -- zuerst alles zurück auf den Stand des Builders
+  if o then for i = #o.log, 1, -1 do local x = o.log[i] x[1][x[2]] = x[3] end for r in pairs(o.folge) do r.folge = nil end end   -- zuerst alles zurück auf den Stand des Builders
   -- log: was der Reihe nach geändert wurde; um, meld, wart: Angabe vor der eigenen; roh: Grenze, wie sie im Layout steht
-  o = { log = {}, um = {}, meld = {}, wart = {}, roh = o and o.roh or {} }
+  o = { log = {}, um = {}, meld = {}, wart = {}, roh = o and o.roh or {}, folge = {} }
   L.vorher = o
   local e, V, R = L.equipment, L.values, L.rules
   local function setz(t, k, x) setze1(o, t, k, x) end
@@ -482,7 +494,9 @@ function M.anpassen(w)
     if r and not E.own and #r.warns == 1 and r.alarm then grenze(r.warns[1], volt(Z[1])) grenze(r.alarm, volt(Z[2])) end
   end
   local g = eigeneGrenzen(w)
-  for k, x in pairs(g or {}) do if not eigene(L, o, k, x) then g[k], w.dateiOffen = nil, true end end
+  local ids = {}
+  for k, x in pairs(g or {}) do if not eigene(L, o, k, x) then g[k], w.dateiOffen = nil, true else ids[k:match("^%w+")] = true end end
+  for id in pairs(ids) do ordne(L, o, id) end
   w.bild, w.job = nil, nil
 end
 
@@ -526,10 +540,12 @@ local function setze(w, id, x)
   end
 end
 
+-- dBm-Empfänger (ELRS, Crossfire) melden negative Zahlen. Intern laufen sie um 140 höher: Die Vorgabe 45/40 dB von FrSky heisst dann -95/-100 dBm
+local DBM = 140
 -- Anzeige und Ansage in dBm, wenn der Sensor dBm liefert (v.ab wird beim Schreiben der Zahl abgezogen)
 local function alsDbm(w, id, an)
   local d = w.D[id]
-  if d and d.v then d.v.u, d.v.ab = an and "dBm" or "dB", an and 120 or nil end
+  if d and d.v then d.v.u, d.v.ab = an and "dBm" or "dB", an and DBM or nil end
 end
 -- Neuer Flug bei Segler, DLG und Verbrenner, der Akku ist derselbe: Verbrauch, Wh und Akku % laufen weiter.
 -- ende: Flugzeit des vorigen Flugs bis zum Aufsetzen, falls der neue Wurf ihn erst jetzt abschliesst
@@ -1058,16 +1074,16 @@ function M.lesen(w, now, dt)
     w.leistVor, w.leistAus, w.uZuletzt = strom >= 3 and leistung or nil, 0, uGes
   else w.leistAus = (w.leistAus or 0) + dt end
 
-  -- Empfang: dBm (negativ, ELRS/Crossfire) läuft intern um 120 höher. Eine 0, bevor der Sensor je gesendet hat, zählt nicht, sobald ein
+  -- Empfang: dBm (negativ, ELRS/Crossfire) läuft intern um DBM höher. Eine 0, bevor der Sensor je gesendet hat, zählt nicht, sobald ein
   -- anderer Empfangssensor schon Werte liefert.
   local e24, e900, v24, v900, rxv, lq = s("rssi"), s("rssi2"), s("vfr"), s("vfr2"), s("rxvfr"), s("lq")
   local dbm = e24 ~= nil and e24 < 0
-  if dbm then e24 = e24 + 120 end
+  if dbm then e24 = e24 + DBM end
   local dbm9 = e900 ~= nil and e900 < 0
-  if e900 == 0 then e900 = nil elseif dbm9 then e900 = e900 + 120 end
+  if e900 == 0 then e900 = nil elseif dbm9 then e900 = e900 + DBM end
   if e24 then alsDbm(w, "rssi24", dbm) end
   if e900 then alsDbm(w, "rssi900", dbm9) end
-  if e24 or e900 then alsDbm(w, "signalDb", dbm or dbm9) end
+  if e24 or e900 then alsDbm(w, "signalDb", e24 and dbm and (e900 == nil or dbm9 or e24 >= e900) or e900 ~= nil and dbm9 and (e24 == nil or e900 > e24) or false) end
   local function hat(k) return c[k] ~= nil and da[k] == c[k] end
   if hat("vfr") or hat("rssi") or hat("vfr2") or hat("rssi2") or hat("rxvfr") then
     if v24 == 0 and not hat("vfr") then v24 = nil end
@@ -1115,6 +1131,8 @@ function M.lesen(w, now, dt)
   local turbo = w.tu ~= nil and w.tu.dreht == true
   w.hJetzt = hoehe
   if motorAus ~= nil then an = not motorAus else an = (strom3 or 0) >= 3 or (gas or 0) >= 10 end
+  -- Der Schalter sagt «aus», es fliesst aber Motorstrom: falsch zugewiesen. Die Flugzeit zählt trotzdem, sonst schwiege ihr Alarm
+  if frei and motorAus and (strom or 0) >= 5 then w.tTrotz = w.tTrotz or now an = now - w.tTrotz >= 3 elseif strom3 == nil or strom3 < 5 then w.tTrotz = nil end
   local dreh3 = max(rpm3 or 0, halte(w, "kopf", kopf, now) or 0)
   if motorAus == nil and strom3 == nil and gas == nil and not w.tu and not w.gs then an = dreh3 >= 300 end   -- nur die Drehzahl ist da
   local anE = an                                   -- der Elektromotor allein, für «Motor»; neben Turbine oder Verbrenner zählt nur sein Strom
@@ -1324,10 +1342,10 @@ function M.lesen(w, now, dt)
   if c.rx2 == nil and c.vfr and c.vfr2 then setze(w, "rx1SignalPct", v24) setze(w, "rx2SignalPct", v900)
   else setze(w, "rx1SignalPct", (v24 or v900) and max(v24 or -1, v900 or -1) or (c.vfr == nil and c.vfr2 == nil and rxv) or nil) setze(w, "rx2SignalPct", rx2) end
   local r2 = s("rssiX")
-  if c.rssiX == nil and c.rssi and e900 then r2 = dbm9 and e900 - 120 or e900 end
+  if c.rssiX == nil and c.rssi and e900 then r2 = dbm9 and e900 - DBM or e900 end
   if r2 == 0 then r2 = nil end
   if r2 then alsDbm(w, "signal2Db", r2 < 0) end
-  setze(w, "signal2Db", r2 and (r2 < 0 and r2 + 120 or r2))
+  setze(w, "signal2Db", r2 and (r2 < 0 and r2 + DBM or r2))
   setze(w, "signalDb", besser) setze(w, "signalPct", prozE) setze(w, "linkQuality", lq or (c.lq == nil and prozE) or nil)
   setze(w, "rssi24", e24) setze(w, "rssi900", e900) setze(w, "vfr24", v24) setze(w, "vfr900", v900) setze(w, "rxVfr", rxv)
   setze(w, "bec", bec) setze(w, "rxBattery", bec) setze(w, "rxBattery2", bec2)

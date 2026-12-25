@@ -100,7 +100,7 @@ const values = Object.entries(W).map(([id, d]) => {
     benutzt.add(l + ':' + s)
     const w = wert(l, s), g = (L[l].standard.grenzen || {})['lua:' + s]
     if ((w.einheit || '') !== v.unit) throw new Error(`${id}: Einheit verschieden (${l} ${w.einheit} / ${v.unit})`)
-    if (Number.isFinite(w.min) && !v.ranges[ART[l]]) v.ranges[ART[l]] = [w.min, w.max]
+    if (Number.isFinite(w.min) && !v.ranges[ART[l]]) v.ranges[ART[l]] = [id === 'throttle' ? 0 : w.min, w.max]   // Gas % rechnet das Lua immer auf 0 bis 100
     if (w.grenzeRichtung && !v.limits[ART[l]]) v.limits[ART[l]] = { below: w.grenzeRichtung === 'unter', warn: g && !g.aus && g.warnung !== undefined ? g.warnung : null, alarm: g && !g.aus && g.alarm !== undefined ? g.alarm : null, vibration: vibriert(l, g) }
   }
   const zustaende = (w) => w.zustaende && w.zustaende.map((z) => ({ value: z.wert, name: { de: z.de, en: z.en }, color: 'rgb(' + z.farbe.join(',') + ')' }))

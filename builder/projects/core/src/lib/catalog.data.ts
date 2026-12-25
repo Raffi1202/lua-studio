@@ -966,7 +966,7 @@ export const VALUES: readonly ValueDef[] = [
     100
    ],
    "heli": [
-    -100,
+    0,
     100
    ],
    "jet": [
