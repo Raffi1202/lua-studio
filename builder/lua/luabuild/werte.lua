@@ -564,10 +564,10 @@ function M.ruhig(w, now)
   local hoch = (w.hBoden or 0) > 15
   if f and f.unten and not hoch or not f and h == nil then return true end
   if h == nil then return nil end
-  -- Die Landung ist noch nicht erkannt (GPS-Höhe, Hang): 6 s lang gleich hoch genügt, weit über dem Start 20 s, ohne Segler 3 s
+  -- Die Landung ist noch nicht erkannt (GPS-Höhe, Hang): 6 s lang gleich hoch genügt, mehr als 15 m über dem Start 20 s, ab 50 m 60 s, ohne Segler 3 s
   if r == nil or max(h, r[2]) - min(h, r[1]) > ((f or hoch) and 4 or 1.2) * (w.gpsH and 2 or 1) then w.frH = { h, h, now } return nil end
   r[1], r[2] = min(h, r[1]), max(h, r[2])
-  return now - r[3] >= (hoch and 20 or f and 6 or 3) or nil
+  return now - r[3] >= ((w.hBoden or 0) > 50 and 60 or hoch and 20 or f and 6 or 3) or nil
 end
 local function gleicherAkkuNoch(w)                 -- läuft der Motor schon wieder, war es eine Lücke im Flug: niemand steckt um und gibt sofort Gas
   local weg = w.tMahDa and w.mahWeg or 0
