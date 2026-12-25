@@ -143,7 +143,8 @@ end
 local NAMEN, NAMEN_OFFEN = {}, nil
 local function kopf(pfad)
   local f = io.open(pfad, "r")
-  local s = f:read(120)
+  if not f then return false end                   -- die Datei fehlt
+  local s = f:read(120) or ""
   f:close()
   return s:match("^%-%- Lua Builder: ([^\r\n]+)")
 end
@@ -1049,7 +1050,7 @@ function K.menue(w)
   end
   if not drin then
     local ok, n = pcall(kopf, "layouts/" .. meins .. ".lua")
-    if ok then liste[#liste + 1] = { meins, n or meins } end
+    if ok and n ~= false then liste[#liste + 1] = { meins, n or meins } end
   end
   lade("menue.lua")(w, F, liste, {
     fertig = function()
