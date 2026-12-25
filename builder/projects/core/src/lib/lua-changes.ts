@@ -13,6 +13,34 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.4.1', resets: [],
+  changed: [
+    c('Empfang in dBm (ELRS, Crossfire): Die Vorgabe 45 / 40 dB heisst jetzt −95 / −100 dBm statt −75 / −80 dBm und meldet sich nicht mehr zu früh.', 'Reception in dBm (ELRS, Crossfire): the default 45 / 40 dB now means −95 / −100 dBm instead of −75 / −80 dBm and no longer warns too early.'),
+    c('Nach dem Flug oder dem Bart wiederholt sich der Alarm auf Flugzeit, Laufzeit und Thermik noch zweimal, dann ist er still.', 'After the flight or the thermal, the alarm for flight time, running time and thermal repeats two more times, then it is silent.'),
+    c('Stellt die Turbine ab, meldet sich die Funke immer, auch ohne die Kachel «Turbine Status».', 'If the turbine shuts down, the radio always reports it, even without the “Turbine status” tile.', 'jet', 'heli'),
+    c('Passt die Zellenzahl nicht zur gemessenen Spannung, steht bei Akku % jetzt «--» und in der Alarmleiste «Zellenzahl prüfen» statt 100 %.', 'If the cell count does not fit the measured voltage, battery % now shows “--” and the alarm bar says to check the cell count, instead of 100 %.'),
+    c('Im Widget-Menü steht beim Verbrenner neu «Tank» mit dem Knopf «Tank voll», auch ohne die Kachel dafür.', 'For gas engines the widget menu has the new row “Tank” with the button “Tank full”, even without the tile for it.', 'gas'),
+    c('Fällt der Kraftstoffsensor bei laufendem Motor aus, meldet sich die Funke. Vorher blieb die Tankanzeige still stehen.', 'If the fuel sensor fails while the engine is running, the radio reports it. Before, the tank display just stood still.', 'gas'),
+  ],
+  fixed: [
+    c('Zwei Widgets im selben Modell melden dieselbe Warnung nur noch einmal.', 'Two widgets in the same model now report the same warning only once.'),
+    c('Kraftstoffdruck warnt nur noch bei laufendem Motor.', 'Fuel pressure now warns only while the engine is running.', 'gas'),
+    c('Warnungen, deren Grenzen im Widget-Menü über Kreuz gestellt sind, melden sich jetzt alle.', 'Warnings whose limits were set crosswise in the widget menu now all report.'),
+    c('Kraftstoffdruck, Empfängerakku, dritter Akku und zweiter Empfänger haben jetzt ihre eigene Ansage.', 'Fuel pressure, receiver battery, third battery and second receiver now have their own announcement.'),
+    c('Misst ein zweiter Zellensensor den Empfängerakku, zählt er nicht mehr zum Antriebsakku. Akku % war so bei leerem Akku zu hoch.', 'If a second cell sensor measures the receiver battery, it no longer counts towards the flight battery. Battery % was too high with an empty battery.'),
+    c('Akku % erkennt einen teilgeladenen neuen Akku zuverlässiger, auch nach einer Pause mit ausgeschalteter Funke.', 'Battery % detects a partly charged new battery more reliably, also after a break with the radio switched off.'),
+    c('Beim Verbrenner mit Durchflusssensor fehlt der Verbrauch während einer Empfangslücke nicht mehr.', 'With a flow sensor, consumption during a reception gap is no longer missing.', 'gas'),
+    c('Mit 2,4 GHz und 900 MHz wird der zweite Empfang auch gefunden, wenn er erst später erscheint.', 'With 2.4 GHz and 900 MHz, the second reception is found even if it appears later.'),
+    c('Ein Verbrauchssensor in Ah wird nicht mehr als Akku % gelesen.', 'A consumption sensor in Ah is no longer read as battery %.'),
+    c('Ein von Hand gewählter Sensor bleibt gewählt, auch wenn du in Ethos alle Sensoren löschst und neu suchst.', 'A sensor chosen by hand stays chosen, even if you delete all sensors in Ethos and discover them again.'),
+    c('In der Flugliste ändert sich ein beendeter Flug beim nächsten Start nicht mehr.', 'A finished flight in the flight list no longer changes at the next launch.', 'glider'),
+    c('Der grösste Thermikgewinn zählt den Hochstart oder Schlepp nicht mehr mit.', 'The best thermal gain no longer includes the launch or tow.', 'glider'),
+    c('Nach einem Start ohne GPS-Empfang kommt der Startpunkt für den nächsten Flug wieder von selbst.', 'After a launch without GPS reception, the start point for the next flight is set by itself again.'),
+    c('Steht der Motor, zeigt die Kopfleiste «AUS» wie die Kachel, nicht mehr «KEINE DATEN».', 'With the engine stopped, the header shows “OFF” like the tile, no longer “NO DATA”.', 'gas'),
+    c('Nach dem Löschen eines Flugs mit dem Drehrad steht der Rahmen nicht mehr auf einem falschen Knopf.', 'After deleting a flight with the rotary encoder, the frame no longer sits on the wrong button.'),
+    c('Auf kleinen Displays zeigt das Widget-Menü bei den Alarmen wieder Nummer und Zeichen.', 'On small displays the widget menu shows the number and sign of the alarms again.'),
+  ],
+}, {
   version: '0.4.0', resets: [],
   changed: [
     c('Wird Akku % aus der Spannung gerechnet, folgt der Wert ihr jetzt laufend: Bei Vollgas sinkt er, danach steigt er wieder.', 'If battery % is calculated from the voltage, the value now follows it all the time: it drops at full throttle and rises again afterwards.'),
@@ -25,19 +53,12 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
     c('Im Widget-Menü stehen neu Aufgabe und «Flugphasen ansagen». Die Zeilen erscheinen, sobald du dein Layout neu auf die Funke lädst.', 'The widget menu has the new rows “Task” and “Announce flight modes”. They appear as soon as you load your layout onto the radio again.', 'dlg'),
     c('«Motor aus bei» und die anderen Schalterzeilen verlangen jetzt eine Stellung, zum Beispiel SF↑. War nur der Schalter gewählt, gilt wie bisher die untere Stellung (bei umgekehrtem Schalter die obere) und steht jetzt da: bitte kontrollieren. Kanäle und Drehgeber, die dort gewählt waren, bleiben.', '“Motor off at” and the other switch rows now ask for a position, for example SF↑. If only the switch was chosen, the lower position still applies (the upper one for a reversed switch) and is now shown: please check. Channels and pots chosen there stay.'),
     c('Schaltest du das Modell aus, bleiben die letzten Werte grau stehen. Empfang und Zustände wie Motor oder Turbine zeigen den alten Stand nicht.', 'When you switch the model off, the last values stay in grey. Reception and states such as motor or turbine do not show the old state.'),
-    c('Empfang in dBm (ELRS, Crossfire): Die Vorgabe 45 / 40 dB heisst jetzt −95 / −100 dBm statt −75 / −80 dBm und meldet sich nicht mehr zu früh.', 'Reception in dBm (ELRS, Crossfire): the default 45 / 40 dB now means −95 / −100 dBm instead of −75 / −80 dBm and no longer warns too early.'),
-    c('Nach dem Flug oder dem Bart wiederholt sich der Alarm auf Flugzeit, Laufzeit und Thermik noch zweimal, dann ist er still.', 'After the flight or the thermal, the alarm for flight time, running time and thermal repeats two more times, then it is silent.'),
-    c('Stellt die Turbine ab, meldet sich die Funke immer, auch ohne die Kachel «Turbine Status».', 'If the turbine shuts down, the radio always reports it, even without the “Turbine status” tile.', 'jet', 'heli'),
     c('Das Lua notiert die Namen der Flugphasen, damit der Lua Builder sie übernehmen kann.', 'The Lua notes the names of the flight modes so that Lua Builder can take them over.'),
   ],
   fixed: [
     c('Akku % ohne eigenen Sensor blieb manchmal auf einem viel zu tiefen Wert stehen, zum Beispiel 18 % bei vollem Akku.', 'Battery % without its own sensor sometimes got stuck at a value far too low, for example 18 % with a full battery.'),
     c('Mit Stromsensor, aber ohne mAh, blieb Akku % im Flug auf dem Anfangswert stehen.', 'With a current sensor but no mAh, battery % stayed at its starting value in flight.'),
     c('Bleibt der mAh-Sensor im Flug stehen, zählt Akku % mit dem Stromsensor weiter, falls einer zugewiesen ist.', 'If the mAh sensor stops in flight, battery % keeps counting with the current sensor, if one is assigned.'),
-    c('Zwei Widgets im selben Modell melden dieselbe Warnung nur noch einmal.', 'Two widgets in the same model now report the same warning only once.'),
-    c('Kraftstoffdruck warnt nur noch bei laufendem Motor.', 'Fuel pressure now warns only while the engine is running.', 'gas'),
-    c('Warnungen, deren Grenzen im Widget-Menü über Kreuz gestellt sind, melden sich jetzt alle.', 'Warnings whose limits were set crosswise in the widget menu now all report.'),
-    c('Kraftstoffdruck, Empfängerakku, dritter Akku und zweiter Empfänger haben jetzt ihre eigene Ansage.', 'Fuel pressure, receiver battery, third battery and second receiver now have their own announcement.'),
     c('Bremst Ethos das Lua beim Speichern aus, geht kein Flug aus der Liste verloren.', 'If Ethos pauses the Lua while saving, no flight is lost from the list.'),
   ],
 }, {

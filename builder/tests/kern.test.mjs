@@ -850,3 +850,22 @@ test('Eigene Vorlagen: gleicher Name bekommt eine Nummer, Tank und Zeitpunkt hab
   assert.equal(K.tankSize(p), 50000); assert.ok(!/e\+/.test(K.layoutLua(p)))
   assert.equal(K.readProject({ ...p, saves: [{ id: 'z1', at: 1e300, state: p }] }).project.saves?.length ?? 0, 0)
 })
+
+test('Fehlersuche 26.12.: Alarmgrenzen folgen Akkuart und Zellenzahl, solange die Zahl nicht selbst gewählt ist', () => {
+  const mk = (models, equipment, ...v) => v.reduce((p, x) => K.addPreset(p, p.pages[0].id, x).project, { ...K.newProject('T'), models, equipment }), zahlen = (p, v) => { const r = K.alarmRule(p, v); return [...r.warns.map((s) => s.at), r.alarm?.at] }
+  const nurTon = (p, v) => { const r = K.alarmRule(p, v); return K.setAlarm(p, { ...r, warns: r.warns.map((s) => ({ ...s, vibration: !s.vibration, sound: false })) }) }
+  for (const [models, v, id, von, nach] of [[['electric'], 'cellVoltage', 'batteryType', '3', '1'], [['jet'], 'ecuBattery', 'ecuCells', '2', '3'], [['glider'], 'rxBattery', 'rxPack', '1:2', '3:2']]) {
+    const a = mk(models, { [id]: von }, v), soll = zahlen(K.setEquipment(a, id, nach), v), b = K.setEquipment(nurTon(a, v), id, nach)
+    assert.notDeepEqual(zahlen(a, v), soll, v); assert.deepEqual(zahlen(b, v), soll, v); assert.equal(K.alarmRule(b, v).warns[0].sound, false); assert.ok(!K.ownLimits(b, v)); assert.deepEqual(zahlen(K.setEquipment(b, id, von), v), zahlen(a, v))
+    const r = K.alarmRule(a, v), eigen = K.setAlarm(a, { ...r, warns: [{ ...r.warns[0], at: r.warns[0].at + 0.07 }] }); assert.deepEqual(zahlen(K.setEquipment(eigen, id, nach), v)[0], r.warns[0].at + 0.07); assert.ok(K.ownLimits(eigen, v))
+  }
+  // Auch auf der Funke folgt die Zellenspannung dann noch der Akkuart
+  assert.ok(K.layoutData(nurTon(mk(['electric'], {}, 'cellVoltage'), 'cellVoltage')).rules.cellVoltage.types)
+})
+test('Fehlersuche 26.12.: Vorlage mit zwei Akkus, unpassende Kacheln, Höchstwerte, Titel mit Ziffer', () => {
+  const zwei = K.TEMPLATES.find((t) => t.tiles.some((x) => x.value === 'cell2Voltage')); assert.equal(K.applyTemplate({ ...K.newProject('T'), models: ['electric'] }, zwei.id).equipment.batteries, '2')
+  let p = K.applyTemplate({ ...K.newProject('T'), models: ['electric'] }, 'electric-sport'); assert.equal(K.misfits(p).length, 0); p = K.toggleModel(K.toggleModel(p, 'electric'), 'jet'); assert.ok(K.misfits(p).length > 0)
+  const q = K.removeMisfits(p); assert.equal(K.misfits(q).length, 0); assert.ok(q.pages.some((s) => s.tiles.some((t) => t.value === 'flights'))); assert.equal(K.misfits({ ...p, models: ['free'] }).length, 0)
+  const tank = { ...K.newProject('T'), models: ['gas'], equipment: { jetTank: 50000 } }; assert.equal(K.tankSize(tank), K.equipmentValue(K.equipmentQuestions(tank).find((x) => x.id === 'gasTank'), 50000))
+  const F = K.fontsOf('X18RS'), w = 90; assert.equal(K.clip(F, '1240 U/min', 6, 60), '1240'); const t = K.clip(F, '2 Akku vorne links', 3, w); assert.ok(t.endsWith('..') && K.textWidth(F, t, 3) <= w, t)
+})

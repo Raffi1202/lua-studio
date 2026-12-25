@@ -82,7 +82,7 @@ export class StepAlarms {
   protected limit(rule: AlarmRule, l: Line, e: Event): void {
     const el = e.target as HTMLInputElement, v = valueDef(rule.value)!, at = this.read(v, el), p = this.state.project()!
     // Unlesbares löscht nichts, nur ein leeres Feld
-    if (el.validity.badInput || (v.time && el.value.trim() && !Number.isFinite(at))) { el.value = this.shown(v, l.step); return }
+    if (el.validity.badInput || Math.abs(at) > 1e6 || (v.time && el.value.trim() && !Number.isFinite(at))) { el.value = this.shown(v, l.step); return }
     // Zweimal dieselbe Zahl wäre eine Warnung weniger: Eingabe zurücknehmen
     if (!l.alarm && rule.warns.some((s, i) => i !== l.i && s.at === at)) { el.value = this.shown(v, l.step); return }
     if (!l.alarm) this.extra.set(null)

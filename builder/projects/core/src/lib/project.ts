@@ -227,6 +227,10 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
 export function removeTile(project: Project, pageId: string, tileId: string): Project {
   return closeRows(withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.filter((t) => t.id !== tileId) })))
 }
+/** Kacheln, die zu keiner gewählten Modellart gehören, etwa nach einem Wechsel der Modellart. Empfang, Flugliste und Bilder passen immer. */
+const misfit = (p: Project, t: Tile): boolean => { const v = valueDef(t.value); return !!v && !v.receiver && v.id !== 'flights' && v.models.length > 0 && !p.models.some((m) => v.models.includes(m)) }
+export function misfits(project: Project): Tile[] { return !project.models.length || project.models.includes('free') ? [] : project.pages.flatMap((s) => s.tiles.filter((t) => misfit(project, t))) }
+export function removeMisfits(project: Project): Project { return project.pages.reduce((p, s) => s.tiles.reduce((q, t) => (misfit(project, t) ? removeTile(q, s.id, t.id) : q), p), project) }
 export function addPage(project: Project): { project: Project; pageId: string } {
   const page = emptyPage()
   return { project: { ...project, pages: [...project.pages, page] }, pageId: page.id }

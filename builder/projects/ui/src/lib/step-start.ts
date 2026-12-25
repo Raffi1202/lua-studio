@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, TEMPLATES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, setEquipment, screenOf, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, freeName, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
+import { MODEL_TYPES, TEMPLATES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, setEquipment, screenOf, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, freeName, misfits, removeMisfits, valueDef, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { PagePreview } from './page-preview'
 import { PercentPanel } from './percent-panel'
@@ -9,15 +9,18 @@ import { logError } from './report-log'
 import { CARD_STYLES } from './styles'
 
 @Component({
-  selector: 'lb-step-model', imports: [TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
+  selector: 'lb-step-model', imports: [TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
   template: `<h2>{{ 'LuaBuilder.Model.Title' | translate }}</h2><p class="hint">{{ 'LuaBuilder.Model.Hint' | translate }}</p>
   <div class="cards">@for (m of types; track m.id) {
     <button type="button" class="card word" data-help="model:type" [class.on]="has(m.id)" [attr.aria-pressed]="has(m.id)" (click)="toggle(m.id)">
       <span class="name">{{ state.text(m.name) }}</span>
-    </button> }</div>`,
+    </button> }</div>
+  @if (wrong(); as l) { <div class="note" role="status"><span>{{ 'LuaBuilder.Model.Misfit' | translate }} {{ l }}</span><button mat-flat-button type="button" data-help="model:misfit" (click)="state.change(drop)">{{ 'LuaBuilder.Model.MisfitDrop' | translate }}</button></div> }`,
 })
 export class StepModel {
   protected readonly state = inject(BuilderState)
+  protected readonly wrong = computed(() => { const p = this.state.project(); return p ? [...new Set(misfits(p).map((t) => this.state.text(valueDef(t.value)!.name)))].join(', ') : '' })
+  protected readonly drop = removeMisfits
   protected readonly types = MODEL_TYPES
   protected has(m: ModelType): boolean { return this.state.project()?.models.includes(m) ?? false }
   protected toggle(m: ModelType): void { this.state.change((p) => toggleModel(p, m)) }
