@@ -118,12 +118,13 @@ local function hat(name, teile)
   return false
 end
 
+local function mah(e) return e == UNIT_MILLIAMPERE_HOUR or UNIT_AMPERE_HOUR ~= nil and e == UNIT_AMPERE_HOUR end   -- Verbrauch, auch auf Ah gestellt
 -- Passt die Art eines Schlüssels zur Einheit des Sensors? (nur für Sensoren ohne Teilwert)
 local function passt(key, e)
   if e == nil then return false end
   if key:find("_u$") or key:find("batt") then return e == UNIT_VOLT end
   if key:find("_i$") or key:find("strom") then return e == UNIT_AMPERE end
-  if key:find("mah") then return e == UNIT_MILLIAMPERE_HOUR end
+  if key:find("mah") then return mah(e) end
   if key:find("rpm") then return e == UNIT_RPM end
   if key:find("temp") then return e == UNIT_CELSIUS end
   return false
@@ -178,7 +179,8 @@ local function fertig(w, J)
     if w.cfg[f] == alt then
       local gleich = J.war[f] and x ~= nil and w.kennung(x) == J.war[f]
       if gleich and w.qAlt and w.qAlt[f] == alt then w.qAlt[f] = x end
-      if x ~= nil and (alt == nil or J.war[f] ~= nil) and not J.nachId[f] then w.selbst[f] = true end
+      -- vertritt er nur einen von Hand gewählten (Kennung gemerkt, aber nicht selbst gefunden), bleibt das Feld eine Wahl von Hand
+      if x ~= nil and (alt == nil or J.war[f] ~= nil) and not J.nachId[f] and (w.ids[f] == nil or w.selbst[f] or J.war[f]) then w.selbst[f] = true end
       if (x == nil) ~= (alt == nil) or x ~= nil and w.kennung(x) ~= w.kennung(alt) then n = n + 1 end
       if J.war[f] ~= nil and not gleich then w.ids[f], w.idVor[f] = nil, nil end   -- kern.lua merkt gleich den neuen
       w.cfg[f] = x
@@ -237,7 +239,8 @@ local function vfrErlaubt(w, J, c, feld)
   if rs == nil then return true end
   if (J.auto or 0) & bit ~= 0 then return true end
   if J.modus == "fehlt" then return true end       -- hier sind nur Felder von Werten frei, die gerade keine Quelle haben: nichts wechselt
-  if J.modus == "auto" or J.modus == "sort" then return false end
+  -- 2. Band: Das RSSI hat die Suche selbst eingetragen, sein VFR erschien nur später. Vor dem Flug darf es dazu, sonst fehlte es für immer.
+  if J.modus == "auto" or J.modus == "sort" then return bit == 2 and not w.gezaehlt and (w.rssiAuto or 0) & 2 ~= 0 end
   return (w.rssiAuto or 0) & bit ~= 0
 end
 
@@ -306,8 +309,8 @@ return function(w)
       s.wert = type(wert) == "number" and wert == wert and wert ~= 0
       s.key = schluessel(J, s)
       if s.key == "kraftstoff" then
-        s.kraft = s.einheit ~= UNIT_MILLIAMPERE_HOUR
-        s.key = (s.einheit == UNIT_MILLIAMPERE_HOUR) and "kraftstoff_mah" or "kraftstoff_proz"
+        s.kraft = not mah(s.einheit)
+        s.key = mah(s.einheit) and "kraftstoff_mah" or "kraftstoff_proz"
       end
       -- 0.10.0 (Issue #2): RSSI/VFR des zweiten Bands (TD 900 MHz = Band 1, LoRa = Band 2) über band() der Quelle
       -- (gemessen 26.2). Ohne band(): Reihenfolge, der zweite Sensor derselben Art ist das zweite Band.
@@ -370,7 +373,8 @@ return function(w)
       local ken = c[feld] == nil and J.war[feld] == nil and not (w.leerF and w.leerF[feld]) and w.ids and w.ids[feld]
       ken = ken and ist[ken] and ken
       for _, s in ipairs(ken and J.S or {}) do
-        if not s.vergeben and ken == s.ken then
+        -- von Hand darf derselbe Sensor in zwei Feldern stehen (Drehzahl und Kopfdrehzahl beim Verbrenner-Heli)
+        if ken == s.ken and (not s.vergeben or not w.selbst[feld]) then
           c[feld], s.vergeben, s.turb, J.nachId[feld], J.n = s.q, true, feld:find("^t%u") ~= nil, true, J.n + 1
           if feld == "rssi" then J.auto = (J.auto or 0) | 1 elseif feld == "rssi2" then J.auto = (J.auto or 0) | 2 end
           break
@@ -443,7 +447,7 @@ return function(w)
         if (a.phys or 99) ~= (b.phys or 99) then return (a.phys or 99) < (b.phys or 99) end
         return (a.id or 0) < (b.id or 0)
       end)
-      for _, s in ipairs(J.S) do if not s.key and not s.vergeben and s.einheit == UNIT_CELSIUS and hat(s.name, { "cht", "zyl", "cyl" }) then l[#l + 1] = s end end
+      for _, s in ipairs(J.S) do if not s.key and not s.vergeben and (s.einheit == UNIT_CELSIUS or UNIT_FAHRENHEIT ~= nil and s.einheit == UNIT_FAHRENHEIT) and hat(s.name, { "cht", "zyl", "cyl" }) then l[#l + 1] = s end end
       local n = 1
       for i = 1, zyl do
         local feld = "cht" .. i

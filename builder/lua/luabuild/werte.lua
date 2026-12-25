@@ -178,7 +178,15 @@ function M.timerNr(w)
   local nr, n, zahl = c.uhr or 0, c.uhrN, 0
   if nr < 1 then return nil end
   local da = M.timer(nr, "name")
-  if n ~= nil and da == n then return nr end
+  if n ~= nil and da == n then                     -- kam einer dazu oder ging einer weg, gilt ab jetzt die neue Anzahl
+    local z = c.uhrZ or 0
+    if z > 0 and (M.timer(z, "name") == nil or M.timer(z + 1, "name") ~= nil) then
+      z = nr
+      while z < 32 and M.timer(z + 1, "name") do z = z + 1 end
+      if z ~= c.uhrZ then c.uhrZ, w.dateiOffen = z, true end
+    end
+    return nr
+  end
   local tief, hoch                                 -- der nächste mit diesem Namen, zuerst davor
   for i = 1, 32 do
     local x = M.timer(i, "name")
@@ -830,6 +838,26 @@ function M.lesen(w, now, dt)
   local function weg(k, n) return tele and n == 0 and c[k] ~= nil and da[k] == c[k] and ausgefallen(c[k]) end
   local aus1, aus2 = weg("zellen", nz), weg("zellen2", nz2)
   local zelle2, u2, proz2
+  -- Ein Antriebsakku, zwei Zellensensoren: Hängen sie in einer Reihe (2 × 6S = 12S), oder misst einer den Empfängerakku? In einer Reihe nur,
+  -- wenn beide zusammen in die Zellenzahl passen oder gleich viele haben. Sonst zählt der mit mehr Zellen, der andere gar nicht.
+  local reihe = false
+  if not A.eigen2 and c.zellen and c.zellen2 then
+    local h = w.zHoch
+    if h == nil or h[3] ~= c.zellen or h[4] ~= c.zellen2 then h = { 0, 0, c.zellen, c.zellen2 } w.zHoch = h end
+    h[1], h[2] = max(h[1], nz), max(h[2], nz2)
+    local a, b = h[1], h[2]
+    if a == 0 or b == 0 then reihe = true
+    elseif a == b then reihe = a >= 3 or A.zellen == nil or a + b <= A.zellen
+    elseif A.zellen then reihe = a + b <= A.zellen
+    else reihe = min(a, b) >= 4 end
+    if not reihe then
+      if b > a then
+        for i = max(nz, nz2), 1, -1 do z[i] = z2[i] end
+        nz, aus1 = nz2, aus2
+      end
+      nz2, aus2 = 0, false
+    end
+  end
   if nz2 > 0 then
     local lo, _, summe = spanne(z2)
     if summe < 0.5 then nz2 = 0
@@ -1249,7 +1277,7 @@ function M.lesen(w, now, dt)
   if rec ~= nil then an, treibt, w.vorstart = rec, "schalter", nil end
   -- Lief der Motor vor und gleich nach einer Empfangslücke, zählt die Lücke zur Flugzeit
   if tele and w.anWeg and w.tTeleDa and w.tZaehl then
-    if an and w.gezaehlt and now - w.tTeleDa < 3 then
+    if an and (w.zeit or 0) > 0 and now - w.tTeleDa < 3 then
       w.zeit = (w.zeit or 0) + max(0, now - w.tZaehl - dt)
     end
     if an or now - w.tTeleDa >= 3 then w.anWeg = nil end

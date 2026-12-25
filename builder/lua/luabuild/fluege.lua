@@ -54,10 +54,10 @@ local function merke(w, e)
   local j, k = w.laufStand(w)
   if j and (j ~= j or j <= 0) then j = nil end
   if k ~= e.k and e.k then w.fl.merk = true end    -- an- oder abgestellt: gleich sichern
-  e.t, e.z, e.w, e.m, e.v, e.j, e.k = uhr(), w.zeit, w.wh, w.mahHoch, w.mahVor, j, k
+  e.t, e.z, e.w, e.m, e.v, e.j, e.k, e.g = uhr(), w.zeit, w.wh, w.mahHoch, w.mahVor, j, k, w.gs and w.gs.ml
   ZEILE[e] = nil
 end
-local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j, e.k = nil, nil, nil, nil, nil, nil, nil ZEILE[e] = nil end   -- Motor aus oder Flug abgeschlossen
+local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j, e.k, e.g = nil, nil, nil, nil, nil, nil, nil, nil ZEILE[e] = nil end   -- Motor aus oder Flug abgeschlossen
 local function weiter(w, f, s)
   local wh = (w.wh or 0) + (f.w or 0) * ((f.z or 0) >= 10 and 1 + s / f.z or 1)
   if f.w and f.m and w.mahHoch and w.uZuletzt and w.mahHoch >= f.m then wh = f.w + (w.mahHoch - f.m) / 1000 * w.uZuletzt end   -- genauer: der mAh-Zähler lief weiter
@@ -69,7 +69,7 @@ local function weiter(w, f, s)
       if c[2] == "min" and d.m.max then d.m.min = math.min(d.m.min, x) elseif c[2] == "min" then d.vorN = x elseif c[2] == "max" then if d.m.min then d.m.max = math.max(d.m.max or x, x) else d.vorX = x end end   -- ohne Messwert vorgemerkt
     end
   end
-  if w.gs then w.gs.flug = (f["fuelUsed.last"] or 0) + (w.gs.nach or 0) end
+  if w.gs then w.gs.flug = (f["fuelUsed.last"] or 0) + (f.g and w.gs.ml and w.gs.ml - f.g or w.gs.nach or 0) end   -- g: Stand beim Sichern des Eintrags, er ist jünger als die Modelldatei
   w.laufWeiter(w, f.j, f.k, s)
 end
 
@@ -80,6 +80,14 @@ end
 -- Werte des laufenden Flugs nachführen; Rückgabe true, wenn sich etwas geändert hat
 local function fuellen(w, e)
   if w.vorstart then return false end              -- der Antrieb läuft schon für den nächsten Flug (werte.lua)
+  -- Segler: Nach der erkannten Landung bleibt der Eintrag stehen, der nächste Start gehört nicht mehr dazu
+  if w.sg and w.L.equipment.glider and w.rec == nil then
+    if w.sg.f then w.sg.flog, w.sg.tEnde = true, nil
+    elseif w.sg.flog then
+      w.sg.tEnde = w.sg.tEnde or os.clock()
+      if os.clock() - w.sg.tEnde > 2 or os.clock() < w.sg.tEnde then return false end
+    end
+  end
   local neu = false
   for k, f in pairs(w.fl.felder) do
     local d = w.D[f[1]]

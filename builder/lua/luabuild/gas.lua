@@ -60,6 +60,8 @@ local function kraftstoff(w, t, now, dt, s, lauf)
     if plus or now - t.tErst > 10 then t.offen = nil end
     if plus and plus <= NACH_ML then plus = max(0, plus - (t.nur and t.flug or 0)) t.ml, t.nach, t.flug = min(t.ml + plus, 1e6), plus, t.flug + plus end
   end
+  -- der allererste Zählerstand des Modells: gleich sichern, sonst fehlt nach einem Neustart in der ersten Minute alles bis dahin
+  if imp and d0.gasImp == nil and not t.offen then d0.gasMl, d0.gasImp, w.dateiOffen = floor(t.ml), imp, true end
   if zu and zu > 0 then t.ml, t.flug = min(t.ml + zu, 1e6), t.flug + zu end   -- flug: nur dieser Flug, für die Flugliste
   if imp or fs then
     if t.tQ == nil and w.stand then local n = w.stand(w).gasMl if n and n ~= w.dauer.gasMl then t.ml, w.dauer.gasMl = n, n end end   -- Sensor kam später dazu: Stand des Modells

@@ -31,6 +31,10 @@ local function ausgeklinkt(w, f, h, art, fest, still)
   local t = w.sg
   t.merk = true
   t.th, t.kand, t.thT, t.thU = nil, nil, 0, 0      -- das Steigen bis hierher war der Start, keine Thermik
+  for _, id in ipairs({ "thermalGain", "thermalTime" }) do local d = w.D[id] if d then d.m, d.n, d.summe, d.vorX, d.vorN = {}, 0, 0, nil, nil end
+    local e = w.fl and w.fl.akt                    -- auch im Eintrag der Flugliste
+    if e then for _, s in ipairs({ "min", "max", "avg", "last" }) do e[id .. "." .. s] = nil end end
+  end
   f.ak, f.art, f.fest, f.still = h, art, fest, still or nil
   if w.rec ~= false then w.dauer.ak, w.dateiOffen = max(0, floor(h + 0.5)) + 1, true end
 end

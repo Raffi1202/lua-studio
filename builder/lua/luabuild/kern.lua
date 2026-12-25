@@ -774,7 +774,7 @@ function K.wecke(w)
     else namenHolen() end
     return
   end
-  if w.neuAn then WERTE.anpassen(w) w.neuAn = nil end   -- im Menü eines anderen Widgets geändert
+  if w.neuAn then w.neuAn = nil WERTE.anpassen(w) end   -- zuerst löschen: hält Ethos hier an, darf eine neue Änderung nicht verloren gehen; im Menü eines anderen Widgets geändert
   if w.bildListe then                              -- Bilder einzeln laden
     local n = table.remove(w.bildListe)
     if n == nil then w.bildListe = nil
@@ -961,7 +961,7 @@ local function tun(w, e)
   elseif e.flug then
     local n = string.format("%d", e.flug.n)
     frage(w, de and "Flug " .. n .. " löschen?" or "Delete flight " .. n .. "?", de and "Spätere Nummern rücken nach." or "Later numbers move up.", de and "Löschen" or "Delete", function()
-      if FLUG.loeschen(w, e.flug) then dreckig(w) end
+      if FLUG.loeschen(w, e.flug) then w.zeiger = nil dreckig(w) end   -- der Rahmen stünde sonst auf dem nächsten Knopf
     end)
   elseif e.t.reset == "starts" then
     frage(w, de and "Starts auf 0?" or "Reset launches?", de and "Zahl der Starts und beste Wurfhöhe beginnen neu." or "Launch count and best height start over.", de and "Auf 0" or "Reset", function()

@@ -108,7 +108,7 @@ end
 -- Neuer Akku (werte.lua). zaehler: der mAh-Zähler begann von vorn, das ist am Boden sicher ein neuer Akku
 function M.akku(w, zaehler)
   local t = w.gp
-  if zaehler and (t.luft or t.motor and t.weit or segelt(w)) then return end
+  if zaehler and (t.luft and (t.P or not t.sgLand) or t.motor and t.weit or segelt(w)) then return end
   offen(t)
   t.hOk, t.t0 = nil, nil
   if zaehler or not t.alt then t.alt, t.boden = nil, nil vergessen(w, t) end
@@ -167,6 +167,9 @@ local function luft(w, t, now, r, neu, sat, motor, h, grob)
     end
   end
   if schnell and (sat == nil or sat >= SAT_GUT) then t.luft = true end
+  local flug = w.sg and w.sg.f or w.dl and w.dl.f
+  -- Segler: Seine Landeerkennung allein genügt nicht (Hangwind), zusammen mit einem neuen Akku schon (M.akku)
+  if flug then t.sgFlog, t.sgLand = true, nil elseif t.sgFlog and (w.sg or w.dl) then t.sgLand, t.sgFlog = true, nil end
   if t.luft and t.P then t.weit = true end         -- einmal geflogen: der Punkt bleibt
   if motor or segelt(w) or not ruhig(r, RUHIG_S) then t.tRuhe = nil else t.tRuhe = t.tRuhe or now end
   -- gelandet: 15 s ruhig auf der Höhe des Bodens. Ohne Höhe eine Minute, gegen den Hangwind kann ein Segler stillstehen.
@@ -184,6 +187,7 @@ function M.lesen(w, now, s, zahl, an, motor, h, grob, setze)
   if not w.tele then
     if t.tWegS == nil then t.tWegS, t.von = now, t.p end
   elseif t.tWegS then
+    if now - t.tWegS > 2 and t.sgLand and t.P == nil then t.luft, t.hr = nil, nil end   -- gelandet und ausgesteckt: jetzt darf der Punkt kommen
     if now - t.tWegS > 2 and steht(t) then t.boden, t.hr = nil, nil end
     if now - t.tWegS > LUECKE_S and (t.P or t.alt) then offen(t) end
     t.tWegS = nil
@@ -206,7 +210,7 @@ function M.lesen(w, now, s, zahl, an, motor, h, grob, setze)
     local schnell = luft(w, t, now, r, neu, sat, motor, h, grob)
     t.motor = motor and true or false
     -- Höhe vom GPS: bis es gut ist, gilt sie als Boden (werte.lua), aber nur, solange nichts auf einen Flug deutet
-    if t.gut or t.luft or t.motor or schnell or segelt(w) or c.gps == nil and now - t.t0 > 25 then t.hOk = true end
+    if t.gut or t.luft or t.motor or schnell or segelt(w) or c.gps == nil and now - (t.t0 or now) > 25 then t.hOk = true end
     -- Platz = wo es zuletzt ohne Motor stand. Läuft er von Anfang an, zählt der erste Ort, aber nur, wenn das GPS erst suchte: Nach einem
     -- Neustart im Flug ist es sofort gut. Ein Heli ohne Höhe könnte dann schon schweben.
     if s("gps") ~= nil and (p == nil or sat and sat < SAT_GUT) then t.sucht = true end
@@ -229,7 +233,8 @@ function M.lesen(w, now, s, zahl, an, motor, h, grob, setze)
         vorbei = not weiter
       elseif c.gps == nil then vorbei = seit > 20 end
     end
-    if weiter then t.P, t.weit, t.trip, t.vorT, t.alt = P or t.P, true, t.trip + a.trip, a.vorT or t.vorT, nil merken(w, t, now)
+    if weiter and not (P or t.P) then t.luft = true end   -- es gab noch keinen Punkt: in der Luft keinen setzen, nach der Landung schon
+    if weiter then t.P, t.weit, t.trip, t.vorT, t.alt = P or t.P, (P or t.P) ~= nil, t.trip + a.trip, a.vorT or t.vorT, nil merken(w, t, now)
     elseif vorbei then t.alt, t.boden = nil, nil vergessen(w, t) end
   end
   if t.alt == nil and p and w.tele and not t.weit then
