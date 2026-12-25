@@ -49,21 +49,22 @@ local function alarme(w, a, t, frage)
   if L == nil or #L.alarms == 0 then return end
   local p = form.addExpansionPanel(t("Alarme", "Alarms"))
   pcall(p.open, p, false)
-  local warnung, alarm = t(" Warnung", " warning"), t(" Alarm", " alarm")   -- kurz: links ist nur Platz für rund 28 Zeichen
+  local warnung, alarm = t(" Warnung", " warning"), t(" Alarm", " alarm")
   for _, id in ipairs(L.alarms) do
     if mehr then break end
     local r, v = L.rules[id], L.values[id]
     local d, n, ab, u = v.d or 0, #r.warns, v.ab or 0, v.t and "s" or not w.de and v.ue or v.u
-    local f, name, seite, stufe = 10 ^ d, w.de and v.de or v.en, r.below and " <" or " >", v.t and 5 or STUFE[v.u] or 1
-    local frei = v.u == "%" and 1 or 2             -- ein grösserer Akku braucht mehr, als der Bereich der Kachel zeigt
+    local f, name, seite, stufe = 10 ^ d, w.de and v.de or v.en, r.below and "<" or ">", v.t and 5 or STUFE[v.u] or 1
+    local kurz = #name >= 17 and " Warn." or nil   -- links ist am X18RS nur Platz für 360 Pixel, sonst fehlten Nummer und Zeichen
+    local frei = v.u == "%" and 1 or (v.u == "V" or v.u == "°C") and 2 or 5   -- mehr, als der Bereich der Kachel zeigt: grösserer Akku, längerer Flug
     local lo, hi = min(0, v.lo) * frei, max(v.hi, 1) * frei
     u = u and u ~= "" and " " .. u or nil
     for i = 1, n + (r.alarm and 1 or 0) do
       if k == ZEILEN then mehr = true break end
       k = k + 1
-      local i, art = i <= n and i or "a", i > n and alarm or n > 1 and warnung .. " " .. i or warnung
+      local i, art = i <= n and i or "a", i > n and alarm or (kurz or warnung) .. (n > 1 and " " .. i or "")
       local s, vom = a.grenzeVon(w, lay, id, i)
-      local feld = grenze(w, a, form.addLine(name .. art .. seite, p), id, i, f, ab, s.at, ganz((min(lo, s.at * frei, vom * frei) - ab) * f), ganz((max(hi, s.at * frei, vom * frei) - ab) * f))
+      local feld = grenze(w, a, form.addLine(name .. art .. (kurz and i ~= "a" and "" or " ") .. seite, p), id, i, f, ab, s.at, ganz((min(lo, s.at * frei, vom * frei) - ab) * f), ganz((max(hi, s.at * frei, vom * frei) - ab) * f))
       if feld then
         if d > 0 then pcall(feld.decimals, feld, d) end
         if u then pcall(feld.suffix, feld, u) end

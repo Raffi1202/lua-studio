@@ -633,6 +633,7 @@ local function nachlesen(w, F)
   local s, S, neu = stand(w), n.saetze, {}
   for k, v in pairs(n.dauer) do neu[k] = v end
   for _, k in ipairs(ZAEHLER) do if s[k] then neu[k] = (neu[k] or 0) + s[k] end end
+  WERTE.grenzenDazu(n.cfg, w.cfg.grenzen)
   for x in pairs(ALLE) do if x.pfad == p then
     for _, f in ipairs(F.ZAHLEN) do if n.cfg[f[1]] then x.cfg[f[1]] = n.cfg[f[1]] end end
     for _, k in ipairs(F.KANAL) do x.cfg[k] = n.cfg[k] end

@@ -317,6 +317,17 @@ function M.grenzeVon(w, lay, id, i)
   if not s then return nil end
   return s, w.L.vorher and w.L.vorher.um[s] or s.at
 end
+-- Die Modelldatei war lange nicht lesbar: was seither im Menü gestellt wurde, geht dem Stand der Datei vor
+function M.grenzenDazu(alt, neu)
+  for lay, t in pairs(neu or {}) do
+    if type(t) == "table" and next(t) then
+      alt.grenzen = alt.grenzen or {}
+      local z = eigeneGrenzen({ cfg = alt, layout = lay }) or {}
+      alt.grenzen[lay] = z
+      for k, x in pairs(t) do z[k] = x end
+    end
+  end
+end
 -- at == nil: wieder wie im Builder
 function M.grenzeSetzen(w, lay, id, i, at)
   local s, vom = M.grenzeVon(w, lay, id, i)
