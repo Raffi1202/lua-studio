@@ -1,4 +1,4 @@
-import { alarmWait, ownCurve, percentFrom } from './battery'
+import { alarmWait, hasFlightBattery, ownCurve, percentFrom } from './battery'
 import { colLabel, colName, colShort, flightCols } from './flights'
 import { rxPack, rxSupply, cellLimits, cellScale, cellType, isSailplane, savedAnswer, tankSize, isPlainButton, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
 import { colorNumber, colorsOf } from './colors'
@@ -66,7 +66,7 @@ function equipmentValueOf(p: Project, id: string): string | number | undefined {
 const side = (a?: Align) => (a ? ALIGNS.indexOf(a) + 1 : undefined)
 export function layoutData(p: Project): Data {
   const s = screenOf(p), C = colorsOf(p), jobs = photoJobs(p), used = usedValues(p), ask = equipmentQuestions(p), answer = (id: string) => { const q = ask.find((x) => x.id === id); return q ? Number(equipmentValue(q, savedAnswer(p.equipment, id))) : undefined }
-  const spoken = phasesSpoken(p)
+  const spoken = phasesSpoken(p), flight = hasFlightBattery(p)
   // «maker:2» = Hersteller, «vspeak:1» = ECU hinter dem VSpeak-Converter; 0 = automatisch
   const [kind, nr] = String(equipmentValueOf(p, 'turbine') ?? '').split(':'), turbine = nr ? { [kind]: Number(nr) } : undefined
   const has = (m: Project['models'][number]) => p.models.includes(m), supply = has('glider') ? rxSupply(p) : 0, [rxType, rxCells] = supply && supply < 3 ? rxPack(p) : []
@@ -97,7 +97,7 @@ export function layoutData(p: Project): Data {
     colors: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, rgb(c)])),
     header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(f.source)) || undefined } : false)),
     phases: phasesOf(p, 'de').flatMap((x, i): Data[] => { const c = x.color ? rgb(x.color) : false, en = phasesOf(p, 'en')[i].name, voice = spoken && x.voice ? [x.voice] : []; return [[x.name, c, ...voice], ...(en === x.name ? [] : [[en, c, ...voice]])] }),
-    equipment: { type, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, percent: percentFrom(p) === 1 ? undefined : percentFrom(p), curve: ownCurve(p)?.flatMap((x) => [...x]), batteries: answer('batteries'), type2: answer('battery2Type'), turbine, tank: tankSize(p) || undefined,
+    equipment: { type, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, percent: flight && percentFrom(p) !== 1 ? percentFrom(p) : undefined, curve: flight ? ownCurve(p)?.flatMap((x) => [...x]) : undefined, batteries: answer('batteries'), type2: answer('battery2Type'), turbine, tank: tankSize(p) || undefined,
       glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells, from: supply === 2 ? (isSailplane(p.equipment ?? {}) ? 1 : answer('batteries') === 2 ? 3 : 2) : undefined } : undefined,
       dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: WORKING_TIMES[(answer('task') ?? 1) - 1], poker: answer('pokerTarget'), phases: spoken || undefined } : undefined,
       electric: has('electric') || undefined, heli: has('heli') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined },

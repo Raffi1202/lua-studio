@@ -1,0 +1,54 @@
+-- Letzte Werte nach dem Ausschalten des Modells: stehen grau da, lösen nichts aus, weichen dem ersten neuen Wert.
+-- Aufruf: lua rest.lua <Ordner luabuild> <Layout Elektro>
+local H = dofile((arg[0]:gsub("[^/]*$", "")) .. "funke.lua")(arg[1])
+local n, falsch, LAYOUT = 0, 0, arg[2]
+local function fall(was, f)
+  for k in pairs(H.dateien) do H.dateien[k] = nil end
+  H.dateien["layouts/lb-1.lua"], H.tele.an, H.tele.x, H.modell = LAYOUT, true, 1, "a"
+  local s = { uGes = H.q("VFAS", 0x0210, 1, UNIT_VOLT, 12.0), strom = H.q("Current", 0x0200, 1, UNIT_AMPERE, 20), mah = H.q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 500), temp = H.q("Temp", 0x0B70, 1, UNIT_CELSIUS, 61),
+    zellen = H.q("Cells", 0x0300, 1, UNIT_VOLT, 12), hoehe = H.q("Alt", 0x0100, 1, UNIT_METER, 0), vfr = H.q("VFR", 0xF010, 1, UNIT_PERCENT, 97), rssi = H.q("RSSI", 0xF101, 1, nil, 80) }
+  s.zellen.z = { 4.01, 3.99, 4.0 }
+  local c = { kapaz = 2200 } H.liste = {} for f, q in pairs(s) do c[f] = q H.liste[#H.liste + 1] = q end
+  local w = H.start(c, true) H.lauf({ w }, 10)
+  local ok, e = pcall(f, w, s)
+  n = n + 1 if not ok then falsch = falsch + 1 io.write(was, ": ", tostring(e), "\n") end
+  H.aus() H.K = nil
+end
+local function modell(w, an, s) H.tele.an, H.tele.x = an, an and 1 or 0 H.lauf({ w }, s or 5) end
+-- alle Texte einer Kachel: { Text = Farbe }
+local function kachel(w, id)
+  for nr, p in ipairs(w.L.pages) do for i, t in ipairs(p.tiles) do if t.value == id then
+    w.seite = nr H.lauf({ w }, 1)
+    local l = {} for _, x in ipairs(w.bild.t[i]) do if x[1] == 3 then l[x[4]] = x[6] end end
+    return l, w.bild.t[i]
+  end end end
+  error("keine Kachel " .. id)
+end
+local function text(l) local z = {} for t in pairs(l) do z[#z + 1] = t end table.sort(z) return table.concat(z, " | ") end
+local function steht(w, id, muster, grau)
+  local l = kachel(w, id)
+  for t, c in pairs(l) do if t:find(muster) then local g = c == w.gr if g ~= grau then error(id .. ": «" .. t .. "» ist " .. (g and "grau" or "nicht grau"), 2) end return end end
+  error(id .. ": «" .. muster .. "» fehlt, da steht " .. text(l), 2)
+end
+local function grau(w) w.gr = kachel(w, "signalPct")["--"] or error("Empfang ohne Strich") end   -- ohne Modell: Titel und Strich
+
+fall("Werte bleiben grau stehen", function(w, s)
+  steht(w, "current", "^20", false) modell(w, false) grau(w)
+  steht(w, "current", "^20", true) steht(w, "escTemp", "^61", true) steht(w, "usedMah", "^500", true) steht(w, "packVoltage", "^12", true) steht(w, "batteryPct", "^%d", true)
+  steht(w, "signalPct", "^%-%-", true)              -- keine Verbindung: hier wäre ein alter Wert falsch
+  modell(w, true) steht(w, "current", "^20", false) steht(w, "signalPct", "^97", false)
+end)
+fall("Min und Max bleiben", function(w, s) s.strom.x = 45 H.lauf({ w }, 3) s.strom.x = 5 H.lauf({ w }, 3) modell(w, false, 60) grau(w) steht(w, "current", "^5", true) steht(w, "current", "Max 45", true) end)
+fall("Zellen als Einzelwerte", function(w, s) modell(w, false) grau(w) H.gleich(#w.D.packVoltage.restL, 3, "Zellen")
+  local _, l = kachel(w, "packVoltage") local g = 0 for _, x in ipairs(l) do if x[1] < 3 and x[6] == w.gr then g = g + 1 end end if g < 3 then error("nur " .. g .. " graue Balken") end end)
+fall("neue Werte lösen die alten ab", function(w, s) modell(w, false) s.strom.x, s.temp.x = 3, 20 modell(w, true) steht(w, "current", "^3", false) steht(w, "escTemp", "^20", false) end)
+fall("ein ausgefallener Sensor zeigt bei laufender Telemetrie den Strich", function(w, s) s.temp.an = false H.lauf({ w }, 5) if not kachel(w, "escTemp")["--"] then error("kein Strich") end modell(w, false) grau(w) steht(w, "escTemp", "^61", true) end)
+fall("nach langer Pause beginnt alles neu", function(w, s) s.strom.x = 0 H.lauf({ w }, 15) modell(w, false, 60) s.temp.an, s.temp.x = true, nil modell(w, true, 3) modell(w, false, 3) grau(w) steht(w, "escTemp", "^%-%-", true) end)
+fall("«Auf 0» löscht sie", function(w) modell(w, false) grau(w) H.menue(w)("Verbrauch, Flugzeit, Min/Max").knopf.press() H.dialog.buttons[1].action() H.lauf({ w }, 2) steht(w, "current", "^%-%-", true) end)
+fall("anderes Modell: nichts vom alten", function(w) modell(w, false) grau(w) H.modell = "b" H.K.lies(w) H.lauf({ w }, 5) steht(w, "current", "^%-%-", true) end)
+fall("kein Alarm aus alten Werten", function(w, s)
+  s.strom.x, s.temp.x, s.uGes.x, s.zellen.z = 0, 250, 9, { 3, 3, 3 } H.lauf({ w }, 20) if not w.meldung then error("mit Modell sollte er kommen") end
+  modell(w, false, 6) local kam H.lauf({ w }, 60, function() kam = kam or w.meldung end) H.gleich(kam and kam.t, nil, "Meldung") grau(w) steht(w, "escTemp", "250", true)
+end)
+fall("die Rechnung sieht sie nicht", function(w) modell(w, false) for _, id in ipairs({ "current", "escTemp", "usedMah", "packVoltage", "batteryPct", "cellVoltage" }) do H.gleich(w.D[id].x, nil, id) end end)
+io.write(falsch == 0 and "gut " .. n .. "\n" or falsch .. " von " .. n .. " falsch\n")

@@ -3,10 +3,12 @@
 local M = {}
 local AN_S, AUS_S, LUECKE_S = 1.0, 3.0, 3.0
 local ABSTAND_S = 3.0     -- s zwischen zwei Ansagen
+local RUHE_S = 60         -- s: so lange Lücke, dann beginnt die Verzögerung von vorn
+local GUT_S = 1           -- s: so lange muss ein Wert wieder gut sein, damit eine längere Verzögerung von vorn beginnt
 local AUSFALL_S = 2       -- s: kürzere Aussetzer melden sich nicht
 local WIEDER_S = 10       -- s: ein Alarm meldet sich so oft wieder; Warnungen einmal
 local WECHSEL_S = 3       -- s: mehrere gleich schwere Meldungen wechseln sich in der Alarmleiste ab
-local floor, max = math.floor, math.max
+local floor, max, min = math.floor, math.max, math.min
 
 -- Sprachdatei je Wert: { Datei, gilt nur bei «unter» (true) oder «über» (false), nil = beide }
 local WAV = { batteryPct = { "akku" }, battery2Pct = { "akku2" }, cellVoltage = { "zelle_tief", true }, cell2Voltage = { "zelle2_tief", true },
@@ -39,26 +41,39 @@ local function schritt(r, s) return r.warns[s] or r.alarm end
 function M.fuehre(m, r, x, now)
   if x == nil then
     m.fehlt = m.fehlt or now
-    if now - m.fehlt >= LUECKE_S then m.s, m.seit, m.ab, m.h = 0, nil, nil, nil end
+    if now - m.fehlt >= LUECKE_S then                -- die Anzeige geht aus; war die Grenze schon erreicht, meldet sie sich danach nach 1 s wieder
+      if m.s > 0 then m.war = m.s end
+      m.s, m.ab, m.h = 0, nil, nil
+      if now - m.fehlt >= RUHE_S then m.seit, m.gut, m.war = nil, nil, nil end
+    end
     return false
   end
   if m.fehlt then                                  -- die Lücke zählt nicht für die Entprellung
     local p = now - m.fehlt
     if m.seit then for i, t in pairs(m.seit) do m.seit[i] = t + p end end
+    if m.gut then for i, t in pairs(m.gut) do m.gut[i] = t + p end end
+    if m.war and m.seit then for i, t in pairs(m.seit) do if i <= m.war then m.seit[i] = now end end end
     if m.ab then m.ab = m.ab + p end
     m.fehlt = nil
   end
   local ziel = stufe(r, x)
   m.x = x
-  -- seit wann ist jede Stufe ohne Unterbruch erreicht? So kommt auch der Alarm nach seiner Zeit, nicht erst nach jener der Warnung
-  local S, warte = m.seit, r.wait or AN_S
-  if S == nil then S = {} m.seit = S end
-  for i = 1, #r.warns + 1 do if i > ziel then S[i] = nil elseif S[i] == nil then S[i] = now end end
+  -- seit wann ist jede Stufe erreicht? So kommt auch der Alarm nach seiner Zeit, nicht erst nach jener der Warnung. Ein einzelner guter
+  -- Messwert unterbricht eine längere Verzögerung nicht
+  local S, G, warte = m.seit, m.gut, r.wait or AN_S
+  if S == nil then S, G = {}, {} m.seit, m.gut = S, G end
+  for i = 1, #r.warns + 1 do
+    if i <= ziel then S[i], G[i] = S[i] or now, nil
+    elseif S[i] then
+      G[i] = G[i] or now
+      if now - G[i] >= (warte > AN_S and GUT_S or 0) then S[i], G[i] = nil, nil if m.war and i <= m.war then m.war = i > 1 and i - 1 or nil end end
+    end
+  end
   if ziel > m.s then
     m.ab, m.h = nil, nil
     for i = ziel, m.s + 1, -1 do
-      if now - S[i] >= warte then
-        m.s, m.tAns = i, nil
+      if now - S[i] >= (m.war and i <= m.war and min(warte, AN_S) or warte) then
+        m.s, m.tAns, m.war = i, nil, nil
         return true
       end
     end
@@ -207,6 +222,7 @@ function M.alle(w, now, zeichnen)
     if m == nil then m = { id = id, s = 0 } w.meld[id] = m end
     local x = d.alarm
     if x == nil then x = d.x elseif x == false then x = nil end
+    if m.neuS ~= w.neuS then m.neuS, m.seit, m.gut, m.war = w.neuS, nil, nil, nil end   -- neuer Akku oder neuer Flug: die Verzögerung beginnt von vorn
     if M.fuehre(m, r, x, now) then m.neu, m.tNeu = true, now end
     if m.s > 0 then
       local schwer = m.s > #r.warns

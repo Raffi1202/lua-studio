@@ -27,7 +27,7 @@ for _, fall in ipairs(dofile(daten .. "/faelle.lua")) do
   local function D(id) return fall.live[id] end
   if fall.seite == 0 then
     Z.leisten(P, F, L, l, { name = fall.name, uhr = "14:32", seite = 1, seiten = #L.pages, de = fall.de, phase = fall.phase, meldung = fall.meldung,
-      x = function(id) return D(id) and D(id).x end, regel = function(id) return L.rules[id] end })
+      wert = function(id) return D(id) end, regel = function(id) return L.rules[id] end })
   else
     local t = L.pages[fall.seite].tiles[fall.kachel]
     local x, y, w, h = Z.box(l, t)

@@ -202,7 +202,7 @@ local function begrenzt(x) return min(1, max(0, x)) end
 local function anteil(v, x) if x == nil then return 0 end return begrenzt((x - v.lo) / (v.hi - v.lo)) end
 
 -- ===== Kopfleiste =====
--- S: Zustand { name, uhr, seite, seiten, x(id), regel(id), de }
+-- S: Zustand { name, uhr, seite, seiten, wert(id), regel(id), de }
 local function kopfTeil(f, L, S)
   local C, de = L.colors, S.de
   local function titel(a, b) if f.noTitle then return "" end return f.title or (de and a or b) end
@@ -211,9 +211,10 @@ local function kopfTeil(f, L, S)
   if f.s == "page" then return { l = titel("Seite", "Page"), t = S.seite .. "/" .. S.seiten, c = C.text } end
   local v = L.values[f.s]
   if not v then return nil end
-  local x = S.x(f.s)
+  local d = S.wert(f.s)
+  local x, alt = d and d.x, d and d.alt
   local treffer, teil = lageFarbe(x, S.regel(f.s), C), anteil(v, x)
-  local c = x == nil and C.label or treffer or (v.tx and teil <= 0.25 and C.alarm) or (f.bar and C.ok) or C.text
+  local c = (x == nil or alt) and C.label or treffer or (v.tx and teil <= 0.25 and C.alarm) or (f.bar and C.ok) or C.text
   local t
   if v.st then
     t = KEIN
@@ -390,7 +391,7 @@ local function zellen(P, F, g, liste, plaetze, gestapelt, aus)
   local mx = (gestapelt or g.top == 0) and w - 24 or w * 0.36
   local gross = fit(F, g.voll, size, mx)
   local kopfH = not ganz and g.top + 2 or gestapelt and g.top + gross * 0.75 + 10 or max(g.top + 4, gross * 0.75 + 8)
-  if ganz then text(P, F, w - 12, kopfH - 4 - gross * 0.355, g.voll, size, C.text, 2, mx) end
+  if ganz then text(P, F, w - 12, kopfH - 4 - gross * 0.355, g.voll, size, g.text, 2, mx) end
   local y0 = kopfH + 4
   local H = max(8, h - y0 - 6)
   local reihen = n > 7 and H > 80 and (w - 24) / n < 30 and 2 or 1
@@ -404,7 +405,7 @@ local function zellen(P, F, g, liste, plaetze, gestapelt, aus)
     kasten(P, cx - bw / 2, y, bw, bh, 2, C.track)
     if c then
       kasten(P, cx - bw / 2 + 2, y + 2 + (bh - 4) * (1 - c.teil), bw - 4, (bh - 4) * c.teil, 1, c.farbe)
-      if tx > 0 then text(P, F, cx, y + bh + 3 + tx * 0.4, komma(gerundet(c.u, 2), g.de), 15, C.text, 1, schritt - 2) end
+      if tx > 0 then text(P, F, cx, y + bh + 3 + tx * 0.4, komma(gerundet(c.u, 2), g.de), 15, g.text, 1, schritt - 2) end
     end
   end
 end
@@ -436,7 +437,7 @@ local function tank(P, F, g, marken, menge)
   local mitte = y + H / 2 - (beide and s2 * 0.6 or 0)
   local vx, vs = platz(g, 1, lx, lx + lw)
   text(P, F, vx, mitte, g.voll, will, g.ink, vs, lw)
-  if beide then text(P, F, vx, mitte + s * 0.36 + s2 * 0.9, menge, will2, C.text, vs, lw) end
+  if beide then text(P, F, vx, mitte + s * 0.36 + s2 * 0.9, menge, will2, g.text, vs, lw) end
 end
 
 local function zylinder(P, F, g, liste, aus)
@@ -502,7 +503,7 @@ local function empfang(P, F, g, zeilen)
   for i, r in ipairs(zeilen) do
     local m = start + rh * (i - 0.5)
     text(P, F, 14, m, r.name, s, C.label, 0, nw)
-    text(P, F, ende, m, r.text, v, C.text, 2, vw)
+    text(P, F, ende, m, r.text, v, r.alt and C.label or C.text, 2, vw)
     if bw > 8 then
       kasten(P, bx, m - bh / 2, bw, bh, 3, C.track)
       if r.teil > 0 then kasten(P, bx + 2, m - bh / 2 + 2, (bw - 4) * r.teil, bh - 4, 2, r.farbe) end
@@ -687,7 +688,7 @@ local function flugseite(P, F0, L, t, d, w, h, de)
   end
   d.lage = { y = ys, rh = rh, n = n, x = xl, w = pw, knoepfe = knoepfe, sel = sel }
 end
--- t: Kachel der Gestaltung; D(id) liefert { x, m = { min, max, avg }, regel, liste, verlauf } oder NICHTS
+-- t: Kachel der Gestaltung; D(id) liefert { x, m = { min, max, avg }, regel, liste, verlauf } oder NICHTS; alt: letzter Wert, das Modell ist aus
 function Z.kachel(P, F, L, t, w, hh, D, de)
   if t.view == "list" and w >= 380 and hh >= 150 then return flugseite(P, F, L, t, D(t.value) or NICHTS, w, hh, de) end
   local C, v, d = L.colors, L.values[t.value], D(t.value) or NICHTS
@@ -708,15 +709,16 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     if F.b(table.concat(z, "  "), 1) > w - 24 then zwei, fuss = true, 2 * fuss end
   end
   local h = hh - fuss
-  local treffer = (not t.mainGone and lageFarbe(x, d.regel, C)) or nil
+  local blass = x == nil or d.alt == true
+  local treffer = (not t.mainGone and not blass and lageFarbe(x, d.regel, C)) or nil
   local gezeichnet = not EIGEN[art]
-  local farbe = x == nil and C.label or treffer or t.color or (gezeichnet and C.ok or C.value)
+  local farbe = blass and C.label or treffer or t.color or (gezeichnet and C.ok or C.value)
   -- Anzeigen mit mehreren Werten: der Strich am Rand zeigt den schlimmsten
   local rand, innen, innenLage = treffer or C.ok, nil, 0
   if art == "cells" or art == "link" then
     for _, id in ipairs(t.parts or NICHTS) do
       local p = D(id) or NICHTS
-      if not (t.gone and t.gone[id]) then
+      if not p.alt and not (t.gone and t.gone[id]) then
         local f, s = lageFarbe(p.x, p.regel, C), lage(p.x, p.regel)
         if f and (not innen or (s == 2 and innenLage ~= 2)) then innen, innenLage = f, s end
       end
@@ -790,7 +792,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     P.bogen(w / 2, cy, r, a0, a1, C.track, r * 0.2)
     if teil > 0.01 then P.bogen(w / 2, cy, r, a0, a0 + (a1 - a0) * teil, farbe, r * 0.2) end
     local s = fit(F, zahl, r * 0.62, r * 1.45)
-    text(P, F, w / 2, cy, zahl, r * 0.62, x == nil and C.label or C.text, 1, r * 1.45)
+    text(P, F, w / 2, cy, zahl, r * 0.62, blass and C.label or C.text, 1, r * 1.45)
     if einh ~= "" then
       local us = fit(F, einh, max(10, r * 0.2)) * CAP
       if s * (zahl:find(",", 1, true) and 0.55 or 0.4) < r * 0.72 - us - 1.5 and F.b(einh, 1) <= r then
@@ -859,8 +861,8 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     end
     text(P, F, w - 12, kopfH + 8 - wertS * CAP / 2, gross, kopfH * 1.15, farbe, 2, max(wide(F, gross, wertS), 1))
   elseif gezeichnet then
-    local g = { w = w, h = h, top = titel > 0 and grund or 0, teil = teil, voll = voll, farbe = farbe, ink = x == nil and C.label or lesbar(farbe, C.tile), C = C, de = de, va = t.va }
-    local function eigen(y, r) return lageFarbe(y, r, C) or t.color or C.ok end
+    local g = { w = w, h = h, top = titel > 0 and grund or 0, teil = teil, voll = voll, farbe = farbe, ink = blass and C.label or lesbar(farbe, C.tile), C = C, de = de, va = t.va, text = d.alt and C.label or C.text }
+    local function eigen(y, r) return d.alt and C.label or lageFarbe(y, r, C) or t.color or C.ok end
     if art == "battery" or art == "segments" then akku(P, F, g, art == "segments")
     elseif art == "tank" then
       local marken, r = {}, d.regel
@@ -896,7 +898,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
           if r.rssi then extra = mitEinheit("RSSI ", L.values[r.rssi], (D(r.rssi) or NICHTS).x, de) end
         elseif r.side ~= "none" then extra = STAT[r.side] .. " " .. wert(rv, (q.m or NICHTS)[r.side], de) end
         Q[i] = { name = r.name or (de and r.de or r.en), teil = y == nil and 0 or r.id == "main" and teil or begrenzt(y / 100),
-          text = mitEinheit("", rv, y, de), farbe = lageFarbe(y, q.regel, C) or r.color or C.ok, extra = extra }
+          text = mitEinheit("", rv, y, de), farbe = q.alt and C.label or lageFarbe(y, q.regel, C) or r.color or C.ok, extra = extra, alt = q.alt }
       end
       empfang(P, F, g, Q)
     end

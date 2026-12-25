@@ -281,14 +281,25 @@ local function fotos(w)
   if weg then collectgarbage() end
 end
 
+-- Was gezeichnet wird. Ist das Modell aus, steht statt des Strichs der letzte Wert da, grau (alt). Alarme, Ansagen, Flugliste und
+-- Akku-Rechnung sehen ihn nie: sie lesen w.D. Fällt bei laufender Telemetrie nur ein Sensor aus, bleibt der Strich.
+local function anzeige(w, id)
+  local d = w.D[id]
+  if d == nil or w.tele or d.x ~= nil or d.text or d.rest == nil then return d end
+  local a = d.zeig or {}
+  d.zeig, a.x, a.v, a.m, a.regel, a.liste, a.verlauf, a.alt = a, d.rest, d.v, d.m, d.regel, d.restL, d.verlauf, true
+  return a
+end
+
 -- ===== Bild: welche Kachel hat sich geändert? =====
 local function schluessel(w, t)
   if t.view == "photo" then return w.bilder[t.img] and "b" or "" end
   if t.view == "list" then return w.fl.rev .. "|" .. (w.flOben or 0) .. "|" .. tostring(w.flWahl) end
   local z, n = {}, 0
   local function dazu(id)
-    local d = w.D[id]
+    local d = anzeige(w, id)
     if not d then return end
+    if d.alt then n = n + 1 z[n] = "alt" end
     n = n + 1
     z[n] = d.text and d.text .. (d.grau and "g" or "") or d.x == nil and d.wart and d.wart[1] or Z.wert(d.v, d.x, w.de)
     n = n + 1
@@ -312,8 +323,9 @@ local function leistenSchluessel(w, S)
   local z = { S.rec and "r" or "", S.name, S.uhr, S.seite, S.phase or "-", S.meldung and S.meldung.t or "", S.meldung and S.meldung.c or "" }
   for i = 1, 4 do
     local f = w.L.header[i]
-    local d = f and w.D[f.s]
+    local d = f and anzeige(w, f.s)
     if d then
+      if d.alt then z[#z + 1] = "alt" end
       z[#z + 1] = Z.wert(d.v, d.x, w.de) .. "/" .. tostring(Z.lageFarbe(d.x, d.regel, w.L.colors))
       if f.bar and d.x then z[#z + 1] = floor((d.x - d.v.lo) / (d.v.hi - d.v.lo) * 100) end
     end
@@ -336,7 +348,7 @@ local function malen(w, now)
   if J == nil then
     local seite = L.pages[w.seite]
     local S = { name = w.modell or "", uhr = w.uhr or "", seite = w.seite, seiten = #L.pages, de = w.de, phase = w.phase, meldung = w.meldung, rec = w.rec == true,
-      x = function(id) return w.D[id] and w.D[id].x end, regel = function(id) return L.rules[id] end }
+      wert = function(id) return anzeige(w, id) end, regel = function(id) return L.rules[id] end }
     local alt = w.bild
     if alt and (alt.seite ~= w.seite or alt.l ~= l or alt.L ~= L or alt.de ~= w.de) then alt = nil end
     if w.fl and w.D.flights then                   -- neueste zuerst
@@ -368,7 +380,7 @@ local function malen(w, now)
       local x, y, b, h = Z.box(l, t)
       local P, liste = stift(w.F, x + 3, y + 3, w.bilder)
       if t.view == "photo" then if t.img then P.bild(0, 0, b - 6, h - 6, t.img) end
-      else Z.kachel(P, w.F, L, t, b - 6, h - 6, function(id) return w.D[id] end, w.de) end
+      else Z.kachel(P, w.F, L, t, b - 6, h - 6, function(id) return anzeige(w, id) end, w.de) end
       J.t[i] = liste
     end
   until J.i >= #J.offen or os.clock() - now > ZEIT_BILD
