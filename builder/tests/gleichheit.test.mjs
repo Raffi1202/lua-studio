@@ -267,4 +267,5 @@ test('Rechengrenze: auch die vollste Seite zeichnet die Funke, und die Auslastun
     assert.ok(ist < 80, `${was}: ${befehle[i]} Befehle`); assert.ok(soll >= ist - 4 && soll <= ist + 20, `${was}: Anzeige ${soll} %, gemessen ${ist.toFixed(0)} %`)
   })
 })
+test('Ethos hält das Einlesen an beliebiger Stelle an: kein Flug, keine Einstellung geht verloren', { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('anhalten', funkeLayout(['electric'], ['current', 'usedMah'])), 'gut') })
 test('Rechengrenze: Menü, Sichern und Lesen mit 100 Layouts und 6 vollen Widgets', { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('grenzen', 'menue', funkeLayout(['electric', 'gas'], alleWerte('gas'), { cylinders: '5' })), 'gut') })

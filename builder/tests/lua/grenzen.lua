@@ -50,7 +50,7 @@ do
   local voll = F.text(w, d) H.dateien["daten/voll.txt"], H.dateien["daten/anderes.txt"] = voll, voll
   local pfad, name = model.path, "voll.bin" model.path = function() return name end
   local function dreck() for i, x in ipairs(ws) do x.dateiOffen, x.tDatei, x.tOffen = true, nil, nil for k in pairs(x.dauer) do x.dauer[k] = x.dauer[k] + i end end end
-  local function lese(k) ethos(k) lies = math.max(lies, zahl(K.lese, ws[k])) schreibe = math.max(schreibe, zahl(K.schreibe, ws[k])) K.wecke(ws[k]) end
+  local function lese(k) ethos(k) lies = math.max(lies, zahl(K.lese, ws[k])) schreibe = math.max(schreibe, zahl(K.schreibe, ws[k])) for _ = 1, 4 do K.wecke(ws[k]) end end
   zu = true                                        -- die Karte klemmt beim Einschalten
   for k = 1, 6 do H.dateien["layouts/eigenes-" .. k .. ".lua"] = arg[3] ws[k] = K.neu() ethos(k) F.schreibe({ cfg = w.cfg, layout = "eigenes-" .. k, nr = k }) lese(k) end
   zu = false ethos(1) dreck() schreibe = math.max(schreibe, zahl(K.schreibe, ws[1])) H.gleich(H.dateien["daten/voll.txt"], voll, "write überschreibt nichts Ungelesenes")
