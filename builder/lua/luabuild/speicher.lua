@@ -210,6 +210,8 @@ function M.ausText(w, text, ohneSaetze)
   for _, k in ipairs(M.KANAL) do c[k] = quelleAus(Z["q_" .. k] or "") end
   c.gasInv = Z.gasInv == "1"
   w.phasen, w.modellN = Z.phasen, Z.modell       -- nur für den Builder, siehe phasenLesen in kern.lua
+  -- Grenzen der Alarme, auf der Funke geändert: je Layout eine Zeile, zerlegt wird sie erst bei Gebrauch (werte.lua)
+  for lay, s in text:gmatch("\ngr_([%w%-]+)=([^\r\n]+)") do c.grenzen = c.grenzen or {} c.grenzen[lay] = s end
   c.uhrN = Z.uhrN ~= "" and Z.uhrN or nil        -- Name des Timers der Stoppuhr
   if w.layout == "" then w.layout = Z.layout or "" end
   w.turbDa = Z.turb == "1" or nil
@@ -250,6 +252,15 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   for _, f in ipairs(M.ZAHLEN) do z[#z + 1] = f[1] .. "=" .. string.format("%d", math.floor(c[f[1]] or f[2])) end
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
   if w.phasen then z[#z + 1] = "modell=" .. (w.modellN or "") z[#z + 1] = "phasen=" .. w.phasen end
+  for lay, g in pairs(c.grenzen or {}) do
+    if type(g) == "table" then
+      local l = {}
+      for k, x in pairs(g) do l[#l + 1] = string.format("%s=%.9g>%.9g", k, x[1], x[2]) end
+      table.sort(l)
+      g = table.concat(l, ";")
+    end
+    if g ~= "" then z[#z + 1] = "gr_" .. lay .. "=" .. g end
+  end
   if c.uhrN then z[#z + 1] = "uhrN=" .. c.uhrN:gsub("[\r\n]", " ") end
   z[#z + 1] = "such=" .. (w.autoOffen and "0" or "1")
   if w.turbDa then z[#z + 1] = "turb=1" end

@@ -637,7 +637,7 @@ local function nachlesen(w, F)
     for _, f in ipairs(F.ZAHLEN) do if n.cfg[f[1]] then x.cfg[f[1]] = n.cfg[f[1]] end end
     for _, k in ipairs(F.KANAL) do x.cfg[k] = n.cfg[k] end
     for _, k in ipairs(F.OHNE) do x.cfg[k] = x.cfg[k] or n.cfg[k] end
-    x.cfg.gasInv, x.cfg.uhrN, x.rssiAuto, x.turbDa, x.leerF = n.cfg.gasInv, n.cfg.uhrN, n.rssiAuto, n.turbDa, {}
+    x.cfg.gasInv, x.cfg.uhrN, x.cfg.grenzen, x.rssiAuto, x.turbDa, x.leerF = n.cfg.gasInv, n.cfg.uhrN, n.cfg.grenzen, n.rssiAuto, n.turbDa, {}
     for f in pairs(n.leerF) do x.leerF[f] = true end
     if x.layout == "" then x.layout = n.layout end
     if n.da then x.autoOffen = false end
@@ -1191,12 +1191,13 @@ function K.menue(w)
         if x ~= w and x.pfad == w.pfad and w.pfad then
           for _, f in ipairs(F.ZAHLEN) do x.cfg[f[1]] = w.cfg[f[1]] end
           for _, k in ipairs(F.KANAL) do x.cfg[k] = w.cfg[k] end
-          x.cfg.gasInv, x.cfg.uhrN = w.cfg.gasInv, w.cfg.uhrN
+          x.cfg.gasInv, x.cfg.uhrN, x.cfg.grenzen = w.cfg.gasInv, w.cfg.uhrN, w.cfg.grenzen
           if x.L then x.A = WERTE.ausruestung(x) WERTE.anpassen(x) end
         end
       end
       dreckig(w)
     end,
+    grenzeVon = WERTE.grenzeVon, grenzeSetzen = WERTE.grenzeSetzen,
     suchen = function()
       w.suche, w.suchJob = "menue", nil
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then x.leerF = {} end end
@@ -1272,7 +1273,7 @@ function einsetzen(w, n, F)
     n.saetze = S
     for _, f in ipairs(F.ZAHLEN) do n.cfg[f[1]] = mit.cfg[f[1]] end   -- im Menü eben geändert und vielleicht noch nicht auf der Karte
     for _, k in ipairs(F.KANAL) do n.cfg[k] = mit.cfg[k] end
-    n.cfg.gasInv, n.cfg.uhrN, n.leerF = mit.cfg.gasInv, mit.cfg.uhrN, {}
+    n.cfg.gasInv, n.cfg.uhrN, n.cfg.grenzen, n.leerF = mit.cfg.gasInv, mit.cfg.uhrN, mit.cfg.grenzen, {}
     for f in pairs(mit.leerF or {}) do n.leerF[f] = true end
     uebernehmen(n, stand(mit))
   else

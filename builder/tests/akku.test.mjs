@@ -85,3 +85,11 @@ test('Modelle der Funke: nur Name, Layout und Flugphasen, nur lesend', async (t)
   mkdirSync(o, { recursive: true }); for (const [n, x] of Object.entries({ 'extra.txt': '# 2\nlayout=lb-1\nmodell=Extra 330\nphasen=Reise\tLandung Ä\ni_uGes=1:2:3:4\nende=1\n', 'ohne.txt': '# 2\nlayout=lb-1\nende=1\n', 'extra-fluege.txt': 'phasen=falsch\n', 'model01.txt': 'phasen=Start\n', 'x.txt.neu': 'phasen=falsch\n', '._extra.txt': 'phasen=falsch\n' })) writeFileSync(join(o, n), x)
   const vorher = readdirSync(o); assert.deepEqual(await port.models(f.id), [{ name: 'Extra 330', phases: ['Reise', 'Landung Ä'], layout: 'lb-1' }, { name: 'model01', phases: ['Start'], layout: '' }]); assert.deepEqual(readdirSync(o), vorher); await assert.rejects(port.models('ffff'), /gone/)
 })
+test('Alarmgrenzen im Widget-Menü: ändern, merken, neue Grenze aus dem Builder, Rechengrenze', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
+  const a = mit('packVoltage'), r = K.alarmRule({ ...a, equipment: { ...a.equipment, cells: '3' } }, 'packVoltage') ?? { value: 'packVoltage', below: true, warns: [], alarm: null }, schritt = (at) => ({ at, show: true, sound: true })
+  const grenzen = (p, warn, alarm) => K.setAlarm(p, { ...r, value: 'packVoltage', below: true, warns: [schritt(warn)], alarm: schritt(alarm), wait: 10 })
+  const alle = K.VALUES.filter((v) => v.models.some((m) => ['electric', 'gas'].includes(m))).map((v) => v.id)
+  let voll = alle.reduce((p, v) => { const x = K.addPreset(p, p.pages.at(-1).id, v); let q = x.project ?? x; if (q === p) { const s = K.addPage(p); q = s.project ?? s; const y = K.addPreset(q, q.pages.at(-1).id, v); q = y.project ?? y } return q }, { ...K.newProject('Extra 330'), models: ['electric', 'gas'], equipment: { cylinders: '5' } })
+  for (const v of K.alarmValues(voll)) { const x = K.alarmRule(voll, v); if (x) voll = K.setAlarm(voll, { ...x, below: false, warns: [1, 2, 3, 4, 5].map(schritt), alarm: schritt(6) }) }
+  const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/alarmgrenzen.lua', import.meta.url)), LUA, K.layoutLua(grenzen(a, 11.1, 10.5)), K.layoutLua(grenzen(a, 10.8, 10.5)), K.layoutLua(mit('cellVoltage')), K.layoutLua(voll)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }); assert.match(aus, /^gut \d+\n$/)
+})

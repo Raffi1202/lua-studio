@@ -1,4 +1,5 @@
--- Lua Builder: Einstellungen im Widget-Menü von Ethos. Was der Builder festlegt (Seiten, Farben, Grenzen), steht nicht hier.
+-- Lua Builder: Einstellungen im Widget-Menü von Ethos. Was der Builder festlegt (Seiten, Farben), steht nicht hier.
+local min, max = math.min, math.max
 local SENS = {
   uGes = { "Gesamtspannung", "Pack voltage" }, zellen = { "Zellen (Zellensensor)", "Cells (cell sensor)" }, strom = { "Strom", "Current" },
   mah = { "Verbraucht (mAh)", "Used (mAh)" }, proz = { "Akku % (Regler)", "Battery % (ESC)" }, rpm = { "Drehzahl", "RPM" },
@@ -22,7 +23,65 @@ local function zeigt(w, k)
   if n and n > ((w.L and w.L.equipment.gas or {}).cylinders or 5) then return false end
   return w.L == nil or w.felder[k] == true
 end
--- a: { fertig, suchen, auf0, layout(id), hand(feld) }, liste: { { id, Name }, … }
+local STUFE = { ["U/min"] = 100, mAh = 50, ml = 10, W = 10 }
+local ZEILEN = 40                -- mehr Grenzen kosten zu viele Befehle (20'000 je Aufruf); den Rest ändert der Builder
+local function ganz(x) return (x + 0.5) // 1 | 0 end
+-- Eine Grenze: zeigt, was gerade gilt. ab: dBm rechnen intern um 120 höher
+local function grenze(w, a, zeile, id, i, f, ab, alt, lo, hi)
+  local lay, pfad = w.layout, w.pfad
+  return form.addNumberField(zeile, nil, lo, hi, function()
+    local s = w.pfad == pfad and a.grenzeVon(w, lay, id, i)
+    alt = s and s.at or alt
+    return ganz((alt - ab) * f)
+  end, function(x)
+    if w.pfad ~= pfad then return end
+    local s, vom = a.grenzeVon(w, lay, id, i)
+    if not s or x == ganz((s.at - ab) * f) then return end
+    local neu = x / f + ab
+    if x == ganz((vom - ab) * f) then neu = nil end
+    a.grenzeSetzen(w, lay, id, i, neu)
+    a.fertig()
+  end)
+end
+-- Grenzen der Alarme: je Warnung und Alarm des Layouts eine Zeile. Es gelten jene des Builders, bis hier jemand etwas ändert
+local function alarme(w, a, t, frage)
+  local L, lay, pfad, k, mehr = w.L, w.layout, w.pfad, 0, false
+  if L == nil or #L.alarms == 0 then return end
+  local p = form.addExpansionPanel(t("Alarme", "Alarms"))
+  pcall(p.open, p, false)
+  local warnung, alarm = t(" Warnung", " warning"), t(" Alarm", " alarm")   -- kurz: links ist nur Platz für rund 28 Zeichen
+  for _, id in ipairs(L.alarms) do
+    if mehr then break end
+    local r, v = L.rules[id], L.values[id]
+    local d, n, ab, u = v.d or 0, #r.warns, v.ab or 0, v.t and "s" or not w.de and v.ue or v.u
+    local f, name, seite, stufe = 10 ^ d, w.de and v.de or v.en, r.below and " <" or " >", v.t and 5 or STUFE[v.u] or 1
+    local frei = v.u == "%" and 1 or 2             -- ein grösserer Akku braucht mehr, als der Bereich der Kachel zeigt
+    local lo, hi = min(0, v.lo) * frei, max(v.hi, 1) * frei
+    u = u and u ~= "" and " " .. u or nil
+    for i = 1, n + (r.alarm and 1 or 0) do
+      if k == ZEILEN then mehr = true break end
+      k = k + 1
+      local i, art = i <= n and i or "a", i > n and alarm or n > 1 and warnung .. " " .. i or warnung
+      local s, vom = a.grenzeVon(w, lay, id, i)
+      local feld = grenze(w, a, form.addLine(name .. art .. seite, p), id, i, f, ab, s.at, ganz((min(lo, s.at * frei, vom * frei) - ab) * f), ganz((max(hi, s.at * frei, vom * frei) - ab) * f))
+      if feld then
+        if d > 0 then pcall(feld.decimals, feld, d) end
+        if u then pcall(feld.suffix, feld, u) end
+        if stufe > 1 then pcall(feld.step, feld, stufe) end
+        pcall(feld.default, feld, ganz((vom - ab) * f))
+      end
+    end
+  end
+  if mehr then form.addStaticText(form.addLine(t("Weitere Grenzen", "More limits"), p), nil, t("im Lua Builder", "in Lua Builder")) end
+  form.addButton(form.addLine(t("Alle Grenzen", "All limits"), p), nil, { text = t("Wie im Builder", "As in Builder"), press = function()
+    frage(t("Grenzen zurücksetzen?", "Reset limits?"), t("Es gelten wieder alle Grenzen aus dem Builder.", "All limits from the Builder apply again."), t("Zurücksetzen", "Reset"), function()
+      if w.pfad ~= pfad or w.layout ~= lay then return end
+      if w.cfg.grenzen then w.cfg.grenzen[lay] = nil end
+      a.fertig()
+    end)
+  end })
+end
+-- a: { fertig, grenzeVon, grenzeSetzen, suchen, auf0, layout(id), hand(feld) }, liste: { { id, Name }, … }
 return function(w, F, liste, a)
   local c, de = w.cfg, w.de
   w.felder = w.L and loadfile("bedarf.lua")().felder(w) or {}
@@ -123,6 +182,8 @@ return function(w, F, liste, a)
     zahl(t("Leerlauf ab (0 = 10000)", "Idle from (0 = 10000)"), "leerlauf", 200000, 500, t(" U/min", " rpm"))
     form.addChoiceField(form.addLine(t("Drehzahl mal", "RPM times"), tp), nil, { { "1", 1 }, { "10", 10 }, { "100", 100 } }, function() return c.rpmMal or 1 end, function(v) c.rpmMal = v a.fertig() end)
   end
+
+  alarme(w, a, t, frage)
 
   local function schalter(p, name, feld) form.addSourceField(form.addLine(name, p), nil, function() return c[feld] end, function(v) c[feld] = F.istQuelle(v) and v or nil a.fertig() end) end
   local eg, ed = w.L and w.L.equipment.glider, w.L and w.L.equipment.dlg

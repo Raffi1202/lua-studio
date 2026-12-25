@@ -2,7 +2,7 @@
 -- Akku %, Verbrauch ab null, Empfang, Flugzeit. Ergebnis ist w.D[Kennung] = { x, m = { min, max, avg }, … } mit den
 -- Kennungen des Builders. x = nil heisst «kein Wert».
 local M = {}
-local floor, max, min = math.floor, math.max, math.min
+local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 
 local LUECKE_S = 3.0     -- s: kurzer Aussetzer
 local LUFT_S = 180        -- s: so lange darf der Empfang in der Luft fehlen, ohne dass ein neuer Flug beginnt
@@ -295,18 +295,51 @@ end
 
 -- Je Akkuart und Zelle (LiPo, LiHV, LiFe, Li-Ion, NiMH): leer, voll, Fuss und Kopf der Säulen; wie im Builder (catalog.ts)
 local ZELLE = { { 3.3, 4.2, 3, 4.2 }, { 3.3, 4.35, 3, 4.35 }, { 2.8, 3.6, 2.5, 3.6 }, { 2.8, 4.2, 2.5, 4.2 }, { 1, 1.4, 0.9, 1.45 } }
+-- Grenzen der Alarme, im Widget-Menü geändert: cfg.grenzen[Layout]["packVoltage:1u"] = { Grenze des Builders, eigene }. 1 … 5 Warnung, a Alarm,
+-- u unter, o über. Stellt der Builder (oder die Akkuart) die Grenze später um, gilt diese: die eigene war für die alte gedacht.
+local function schrittVon(r, i) return i == "a" and r.alarm or r.warns[tonumber(i)] end
+local function eigeneGrenzen(w)
+  local g = w.cfg.grenzen
+  local t = g and g[w.layout]
+  if type(t) ~= "string" then return t end
+  local l = {}
+  for k, a, b in t:gmatch("(%w+:%w%l)=([^>;]+)>([^>;]+)") do
+    a, b = tonumber(a), tonumber(b)
+    if a and b and abs(a) < 1e7 and abs(b) < 1e7 then l[k] = { a, b } end
+  end
+  g[w.layout] = l
+  return l
+end
+-- Der Schritt einer Regel und die Grenze ohne eigene Angabe; nil, wenn das Widget gerade ein anderes oder kein Layout hat
+function M.grenzeVon(w, lay, id, i)
+  local r = w.L and w.layout == lay and w.L.rules[id]
+  local s = r and schrittVon(r, i)
+  if not s then return nil end
+  return s, w.L.vorher and w.L.vorher.um[s] or s.at
+end
+-- at == nil: wieder wie im Builder
+function M.grenzeSetzen(w, lay, id, i, at)
+  local s, vom = M.grenzeVon(w, lay, id, i)
+  if not s then return end
+  local g = w.cfg.grenzen or {}
+  w.cfg.grenzen = g
+  local t = eigeneGrenzen(w) or {}
+  g[lay] = t
+  t[id .. ":" .. i .. (w.L.rules[id].below and "u" or "o")] = at and { vom, at } or nil
+end
 -- Andere Angaben im Widget-Menü als im Builder: Bereiche, Säulen und Vorgabe-Grenzen folgen, 0 stellt den Builder wieder her.
 -- Die Grenzen je Akkuart (rules.cellVoltage.types) rechnet der Builder; bei eigenen Grenzen und in alten Layouts fehlen sie, dann bleibt es dabei.
 function M.anpassen(w)
   local L, c, e = w.L, w.cfg, w.L.equipment
   local r, o = L.rules.cellVoltage, L.vorher
   if o == nil then
-    o = { v = {}, t = {} }
+    o = { v = {}, t = {}, um = {} }                -- um: Schritt -> Grenze vor der eigenen
     for _, id in ipairs({ "cellVoltage", "packVoltage", "usedMah", "fuelMl", "fuelUsed" }) do local v = L.values[id] if v then o.v[id] = { v.lo, v.hi } end end
     if r and r.types and #r.warns == 1 and r.alarm then o.r = { r.warns[1].at, r.alarm.at } end
     for _, s in ipairs(L.pages) do for _, t in ipairs(s.tiles) do if t.scale and (t.value == "cellVoltage" or t.value == "packVoltage") then o.t[t] = { t.scale, t.slots } end end end
     L.vorher = o
   end
+  for s, at in pairs(o.um) do s.at, o.um[s] = at, nil end
   for id, x in pairs(o.v) do L.values[id].lo, L.values[id].hi = x[1], x[2] end
   for t, x in pairs(o.t) do t.scale, t.slots = x[1], x[2] end
   if o.r then r.warns[1].at, r.alarm.at = o.r[1], o.r[2] end
@@ -325,6 +358,14 @@ function M.anpassen(w)
   if n and (Z or zahl) then Z = Z or ZELLE[art] bereich("packVoltage", Z[1] * n, Z[2] * n) end
   if (c.kapaz or 0) > 0 then bereich("usedMah", 0, c.kapaz) end
   if (c.tank or 0) > 0 then bereich("fuelMl", 0, c.tank) bereich("fuelUsed", 0, c.tank) end
+  local g = eigeneGrenzen(w)
+  for k, x in pairs(g or {}) do
+    local id, i, seite = k:match("^(%w+):(%w)(%l)$")
+    local r = id and L.rules[id]
+    local s = r and schrittVon(r, i)
+    if s and (r.below and "u" or "o") == seite and abs(s.at - x[1]) <= 1e-4 * max(1, abs(s.at)) then o.um[s], s.at = s.at, x[2]
+    else g[k], w.dateiOffen = nil, true end
+  end
   w.bild, w.job = nil, nil
 end
 
