@@ -67,7 +67,7 @@ local GNAMEN = { { "druck", { "druck", "press" }, { "baro", "luft", "air" } } }
 local HRPM = { "rpm", "esc_rpm" }          -- Heli: zuerst die Kopfdrehzahl, dann jene des Reglers
 local HNAMEN = { { "rpm", { "headspeed", "head speed", "hspd" }, {} }, { "pid", { "pid prof", "pid_prof", "pidprof" }, {} }, { "rate", { "rate prof", "rate_prof", "rateprof", "rates prof" }, {} } }
 -- allgemeiner Schlüssel -> Werte des Layouts, die ihn sonst brauchen; true = nie von einer anderen Physical ID
-local KONKURRENZ = { rpm = { "rpm" }, temp1 = { "escTemp" }, temp2 = true, strom = true, akku_u = { "packVoltage", "cellVoltage", "batteryPct" },
+local KONKURRENZ = { rpm = { "rpm", "headSpeed" }, temp1 = { "escTemp" }, temp2 = true, strom = true, akku_u = { "packVoltage", "cellVoltage", "batteryPct" },
   adc3 = {}, adc4 = {}, kraftstoff_proz = { "batteryPct", "usedMah" }, kraftstoff_ml = { "batteryPct", "usedMah" } }
 local TNAMEN = { { "tEgt", { "egt" } }, { "tEcu", { "ecu" } }, { "tPumpe", { "pump" } }, { "tMl", { "fuel ml", "tank ml", "restfuel" } },
   { "tProz", { "fuel", "tank", "kraftstoff" } }, { "tWelle", { "shaft", "welle" } } }
@@ -149,14 +149,16 @@ local function kopie(w, J)
   J.c, J.vor, J.war, J.nachId = {}, {}, {}, {}
   for f, q in pairs(w.cfg) do J.c[f], J.vor[f] = q, q end
 end
+-- Gerade selbst angelegt: steht vielleicht noch nicht in der Liste von Ethos
+local function eigen(w, q) for _, x in pairs(w.angelegt or {}) do if x == q then return rufe(q, "name") ~= "---" end end return false end
 local function freigeben(w, J, alle, ist)
   if J.modus ~= "sort" and J.modus ~= "menue" then return end
   for _, f in ipairs(alle) do                      -- fehlt ein gemerkter Sensor, geht es nur um ihn (Vertretung)
-    if w.ersatz[f] or w.ids[f] and not ist[w.ids[f]] then return end
+    if w.ersatz[f] or w.ids[f] and not ist[w.ids[f]] and not eigen(w, J.c[f]) then return end
   end
   local kopf = w.D.headSpeed ~= nil and w.gs ~= nil and J.c.kopf == nil   -- die Kopfdrehzahl zieht unten samt Teiler um
   for _, f in ipairs(alle) do
-    if w.selbst[f] and J.c[f] ~= nil and not BLEIBT[f] and not (kopf and f == "rpm") then
+    if w.selbst[f] and J.c[f] ~= nil and not eigen(w, J.c[f]) and not BLEIBT[f] and not (kopf and f == "rpm") then
       J.war[f], J.c[f], J.neu = w.ids[f] or false, nil, true
     end
   end
@@ -329,7 +331,6 @@ return function(w)
       return tostring(id) .. ":" .. tostring(teil) .. ":" .. tostring(phys) .. ":" .. tostring(name)
     end
     -- eben vom Lua angelegt: steht erst nach dem Neuladen des Modells in der Liste
-    local function eigen(q) for _, x in pairs(w.angelegt or {}) do if x == q then return rufe(q, "name") ~= "---" end end return false end
     local da = {}
     for _, s in ipairs(J.S) do
       local k = kenn(s.id, s.teil, s.phys, s.roh)
@@ -355,7 +356,7 @@ return function(w)
           -- derselbe Sensor, nur ein neues Objekt: Höchst-/Tiefstwerte bleiben (kern.lua vergleicht mit w.qAlt)
           if w.qAlt and w.qAlt[feld] == q then w.qAlt[feld] = s.q end
           c[feld], s.vergeben = s.q, true
-        elseif J.modus ~= "fehlt" and not eigen(q) then
+        elseif J.modus ~= "fehlt" and not eigen(w, q) then
           c[feld] = nil
         end
       end
@@ -474,8 +475,9 @@ return function(w)
       for _, s in ipairs(beste == nil and J.nach.rpm or {}) do if not s.vergeben and (beste == nil or vor(s, beste, "kopf")) then beste = s end end
       if beste then nimm("kopf", beste) end
     end
+    local heli = w.he or w.L.equipment.heli or w.D.headSpeed   -- heli.lua ist nur mit Governor, Armed oder Profil geladen
     local namen = {}
-    for _, l in ipairs({ w.gs and GNAMEN or {}, w.he and HNAMEN or {} }) do for _, r in ipairs(l) do namen[#namen + 1] = r end end
+    for _, l in ipairs({ w.gs and GNAMEN or {}, heli and HNAMEN or {} }) do for _, r in ipairs(l) do namen[#namen + 1] = r end end
     for _, r in ipairs(namen) do
       for _, s in ipairs(c[r[1]] == nil and not J.sperre[r[1]] and not (kopf and r[1] == "rpm") and J.S or {}) do
         if not s.key and not s.vergeben and hat(s.name, r[2]) and not hat(s.name, r[3]) then nimm(r[1], s) break end
@@ -485,7 +487,7 @@ return function(w)
     for _, l in ipairs({ FOLGE, w.gp and PFOLGE or {} }) do for _, f in ipairs(l) do folge[#folge + 1] = f end end
     for _, feld in ipairs(folge) do
       if c[feld] == nil and not J.sperre[feld] then
-        for _, key in ipairs(w.he and not kopf and feld == "rpm" and HRPM or RANG[feld]) do
+        for _, key in ipairs(heli and not kopf and feld == "rpm" and HRPM or RANG[feld]) do
           local beste, anz = nil, 0
           local physZ = c.zellen and rufe(c.zellen, "physId") or nil
           local phys2 = c.zellen2 and rufe(c.zellen2, "physId") or nil

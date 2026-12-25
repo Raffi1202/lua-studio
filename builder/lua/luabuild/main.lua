@@ -59,8 +59,10 @@ end
 
 -- Ein Fehler im Skript darf die Funke nicht stören: einmal pro Stelle melden und weiterlaufen.
 local function ruf(name, w, ...)
+  local L = type(w) == "table" and w.L or nil
   local ok, a = pcall(function(...) return kern(w)[name](w, ...) end, ...)
   if ok then return a end
+  if L and w.L ~= L and name == "wecke" then return nil end   -- mitten im wakeup kam ein anderes Modell oder Layout
   melde(name, a)
   if type(w) == "table" then w.fehler = name .. ": " .. tostring(a) end
   return nil

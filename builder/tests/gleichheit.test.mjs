@@ -224,6 +224,10 @@ test('Widget-Menü: nur Zeilen, mit denen Layout und Modell etwas anfangen', { s
   const e = menue(['electric'], ['batteryPct', 'rpm', 'flightTime']); for (const n of ['Akkuart', 'Gaskanal', 'Motor aus bei', 'Drehzahl teilen durch', 'Strom', 'Drehzahl', 'Verbraucht (mAh)']) assert.ok(e.includes(n), n); assert.ok(!e.includes('Höhe'))
   assert.ok(menue(['gas'], ['timeLeft', 'engineState'], {}).includes('Motor aus bei'))
 })
+for (const [fall, m, values, ausr = {}, mehr] of [['spaet', ['jet'], ['fuelPct', 'turbineRpm'], { turbine: 'maker:0' }], ['hand', ['electric'], ['packVoltage']], ['landung', ['glider'], ['altitude', 'flightTime']], ['landung', ['dlg'], ['launchHeight', 'flightTime'], {}, 'dlg'],
+  ['gpshoehe', ['glider'], ['altitude', 'altitudeMax', 'flightTime']], ['lesefehler', ['electric'], ['altitude', 'usedPct']], ['abgebrochen', ['electric'], ['altitude']], ['karte', ['electric'], ['altitude', 'usedPct']], ['layoutwechsel', ['electric'], ['altitude'], {}, 'phase'], ['kaputt', ['electric'], ['altitude']], ['ansagen', ['electric'], ['altitude']],
+  ['selten', ['electric'], ['altitude']], ['turbine', ['jet'], ['flightTime', 'flights'], { turbine: 'maker:0' }], ['turbine', ['heli', 'jet'], ['headSpeed', 'flightTime'], { turbine: 'maker:0' }], ['kopf', ['heli'], ['headSpeed']], ['hang', ['glider'], ['altitude', 'speed', 'flightTime']]])
+  test(`Härtetest bleibt behoben: ${fall} ${m}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('haerte', fall, funkeLayout(m, values, ausr), ...(mehr === 'phase' ? [K.layoutLua(K.showPhase(K.addPreset({ ...K.newProject('Mit Leiste'), models: m }, '', 'altitude').project, true))] : mehr ? [mehr] : [])), 'gut') })
 /** Seite, die mit einer Darstellung so voll ist, wie es das Programm zulässt */
 function volleSeite(view, phase, id, top = 0) {
   let b = phase ? K.showPhase(K.newProject('T'), true) : K.newProject('T')

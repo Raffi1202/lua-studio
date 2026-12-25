@@ -363,10 +363,11 @@ local function abbruch(w)
   if w.sg then w.sg.f, w.sg.boden, w.sg.null = nil, nil, nil end
   if w.dl then w.dl.f, w.dl.null = nil, nil end
 end
-local function gpsHoehe(q)
+local SAUST = 10                                 -- km/h; aus der Position gerechnet das Doppelte
+local function gpsHoehe(q, ab)
   if q == nil or type(q.appId) ~= "function" then return false end
   local ok, a = pcall(q.appId, q)
-  return ok and type(a) == "number" and a >= 0x0820 and a <= 0x082F
+  return ok and type(a) == "number" and a & 0xFFF0 == (ab or 0x0820)
 end
 -- Wh seit dem letzten Sichern: mit der mittleren Leistung des Flugs weitergerechnet
 function M.whNach(wh, zeit, s) return wh + ((zeit or 0) >= 10 and wh / zeit * s or 0) end
@@ -650,6 +651,9 @@ function M.lesen(w, now, dt)
   if hoehe and tele and w.hStart == nil then w.hStart = hoehe end
   if gps and hoehe and w.gp and not w.gp.hOk and not w.hFort then w.hStart = hoehe end   -- mit wenig Satelliten liegt die Höhe weit daneben
   local hS = gps and hoehe and hoehe - (w.hStart or hoehe) or hoehe
+  local g = w.gp                                   -- laut GPS unterwegs, auch tief am Hang: nicht gelandet
+  w.saust = speed ~= nil and speed > SAUST and gpsHoehe(c.speed, 0x0830)
+    or g ~= nil and (g.tempo or 0) * 3.6 > 2 * SAUST and now - (g.tNeu or -9) < 3 and (g.sat or 7) >= 7
   if w.gs then
     local lauf, start = w.GAS.lesen(w, now, dt, rpm or c.rpm == nil and kopf or nil, motorAus, aktiv(c.swChoke), s, ab)
     if eq.gas and lauf ~= nil then

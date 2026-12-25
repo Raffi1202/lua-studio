@@ -182,6 +182,7 @@ local function uebernehmen(w, L)
       if t.view == "curve" and w.D[t.value] then w.D[t.value].verlauf = {} end
     end
   end
+  Z.fenster(L.screen, 800, 480)                    -- ebenso bei Alarmleiste und Phasenleiste
   w.A = WERTE.ausruestung(w)
   WERTE.anpassen(w)
   local e = L.equipment.turbine or L.values.egt or L.values.turbineRpm or L.values.turbineState or L.values.shaftRpm or L.values.pump
@@ -434,8 +435,8 @@ local function fehlendeSuchen(w, now)
   local fehlt = w.geloescht or next(w.ersatz) ~= nil   -- ein bekannter Sensor ist noch nicht wieder da
   for f in pairs(w.ids) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer, fehlt = true, true break end end
   leer = leer or fehlt
-  -- Kommt ein Sensor dazu, verteilt die Suche ihre eigenen Zuweisungen neu (suche.lua), aber nie im Flug: dann nach dem nächsten Akku
-  local sort = next(w.selbst) ~= nil and not w.gezaehlt and not (w.sg and w.sg.f) and not (w.dl and w.dl.f)
+  -- Kommt ein Sensor dazu, verteilt die Suche ihre eigenen Zuweisungen neu (suche.lua), aber nie im Flug: dann nach dem nächsten Akku, beim Jet mit stehender Turbine
+  local sort = next(w.selbst) ~= nil and (not w.gezaehlt or w.tu and not w.tu.dreht and not w.gs and not w.L.equipment.electric) and not (w.sg and w.sg.f) and not (w.dl and w.dl.f)
   if not (leer or sort) or not (system.getSources and CATEGORY_TELEMETRY_SENSOR) then return end
   local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
   l = ok and type(l) == "table" and l or {}
@@ -649,7 +650,9 @@ function K.wecke(w)
     end
     return
   end
-  if now - w.tL >= DT then
+  if now < w.tL then w.tL, w.tR = now - DT, now end  -- die Uhr sprang zurück
+  if now - w.tL >= DT and not w.leseRunde then       -- nach dem Lesen kommt immer zuerst die übrige Arbeit, auch wenn Ethos selten weckt
+    w.leseRunde = true
     w.tL, w.malNeu = now, true
     local dt = max(0, now - w.tR)
     w.tR = now
@@ -696,6 +699,7 @@ function K.wecke(w)
     if not w.autoOffen and not (w.tu and not w.turbDa) then fehlendeSuchen(w, now) end
     return
   end
+  w.leseRunde = nil
   if w.dateiOffen and now >= (w.tDatei or 0) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
   if flReste(w, now) then return end
   if w.fl and w.fl.offen and now >= (w.tFlug or 0) then

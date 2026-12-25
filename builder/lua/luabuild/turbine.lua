@@ -48,9 +48,10 @@ local function imBereich(k, x)
   return x
 end
 
--- Zeigt das Layout Turbinenwerte?
+-- Turbine im Modell oder Turbinenwerte im Layout? Beim Jet zählt sie die Flüge, auch wenn keine Kachel sie zeigt.
 function M.braucht(L)
-  for _, id in ipairs(M.WERTE) do if L.values[id] and (not AUCH[id] or L.equipment.turbine) then return true end end
+  if L.equipment.turbine then return true end
+  for _, id in ipairs(M.WERTE) do if L.values[id] and not AUCH[id] then return true end end
   return false
 end
 function M.neu() return { R = { {}, {}, {}, {} }, n = 1, leser = {}, diag = {}, nDiag = 0, st = {}, zeit = 0, tb = { {}, {}, {}, {} } } end

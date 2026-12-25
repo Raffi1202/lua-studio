@@ -122,7 +122,7 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
         if f.ohneH >= LUECKE_S then f.ruhig = 0 end
       else
         f.ohneH = nil
-        local still = vs == nil or abs(vs) < 0.5
+        local still = (vs == nil or abs(vs) < 0.5) and not w.saust
         if not still or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ = 0, h, h, zeit
         else f.lT, f.lHi, f.lLo = f.lT + sch, max(h, f.lHi), min(h, f.lLo) end
         if f.lT >= LIEGT_S and h >= unten and e.land ~= 2 then f.ruhig, f.unten, f.landT, f.tRuhe, t.null = RUHIG_S, true, f.lZ, f.lZ, h

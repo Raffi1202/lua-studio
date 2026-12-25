@@ -149,7 +149,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
         end
       end
       thermik(t, vs, h, laeuft, now, dt)
-      local still = (vs == nil or abs(vs) < 0.5) and not laeuft
+      local still = (vs == nil or abs(vs) < 0.5) and not laeuft and not w.saust
       if h < null + END_H and still then
         if f.ruhig == 0 then f.zeitB = zeit end
         f.ruhig = f.ruhig + dt

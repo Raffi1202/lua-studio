@@ -1,4 +1,5 @@
 export * from './lib/types'
+export { cutText } from './lib/text'
 export * from './lib/catalog'
 export { VALUES, TEMPLATES } from './lib/catalog.data'
 export * from './lib/colors'

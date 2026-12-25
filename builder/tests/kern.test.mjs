@@ -696,3 +696,12 @@ test('Mindestgrössen: Kacheln aus älteren Projekten bleiben, lassen sich versc
   }
   for (const m of K.MODEL_TYPES.map((x) => x.id ?? x)) for (const v of K.templatesFor([m])) { const q = K.applyTemplate({ ...K.newProject('T'), models: [m] }, v.id); assert.ok(q.pages[0].tiles.length, v.id); for (const s of q.pages) assert.equal(K.tooSmall(q, s).length, 0, v.id) }
 })
+test('Härtetest: doppelte Kennungen, Emoji, eigene hohe Kachel, Bilder, widersprüchliche Grenzen', () => {
+  const T = (id, x) => ({ id, value: 'rpm', view: 'number', x, y: 0, w: 6, h: 3 }), datei = { schema: 1, id: 'd', name: 'x'.repeat(39) + '😀', models: ['jet', 'jet'], equipment: {}, template: null, alarms: [], pages: [{ id: 's', name: '', tiles: [T('k', 0), T('k', 6)] }, { id: 's', name: '', tiles: [T('k', 0)] }] }
+  const p = K.readProject(datei).project, ids = p.pages.flatMap((s) => [s.id, ...s.tiles.map((t) => t.id)]); assert.equal(new Set(ids).size, ids.length); assert.deepEqual(p.models, ['jet']); assert.equal(p.name, 'x'.repeat(39)); assert.equal(K.cutText('ab😀', 3), 'ab'); assert.equal(K.cutText('ab😀', 4), 'ab😀')
+  assert.ok(!('gliderKind' in ['electric', 'glider', 'free'].reduce((q, m) => K.toggleModel(q, m), K.newProject('x')).equipment))
+  const o = K.ownTile(K.newProject('x'), { id: 'k', value: 'fuelUsed', view: 'bar', x: 0, y: -3, w: 16, h: 13 }, 'hoch'); assert.equal(K.readOwnTiles(JSON.parse(JSON.stringify([o]))).tiles.length, 1)
+  const bild = (i) => ({ id: `f${i}`, name: 'B', w: 10, h: 10, data: 'data:image/png;base64,' + String(i).repeat(1_300_000) }), mit = (i) => { const a = K.addTile(K.newProject('x'), '', 'photo', 'photo').project, q = K.addPhoto(a, bild(i)); return K.setTilePhoto(q, q.pages[0].id, q.pages[0].tiles[0].id, `f${i}`) }
+  let q = mit(1); for (let i = 2; i < 7; i++) { q = K.replaceProject(q, { ...mit(i), id: q.id }, i); assert.ok(q.photos.reduce((n, x) => n + x.data.length, 0) <= K.PHOTO_LIMIT.all); assert.equal(q.saves[0].at, i); assert.ok(q.photos.some((x) => x.id === `f${i}`) && q.photos.some((x) => x.id === `f${i - 1}`)) }
+  const g = (value, below, at) => ({ value, below, warns: [{ at, show: true, sound: false, speech: false, vibration: false }], alarm: null }), w = { ...K.newProject('x'), models: ['electric'], equipment: { cells: 6 }, alarms: [g('cellVoltage', true, 3.5), g('packVoltage', false, 5)] }; assert.ok(K.calmSample(w, K.valueDef('cellVoltage')) > 3.5)
+})

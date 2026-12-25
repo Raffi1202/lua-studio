@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import fsp from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -120,6 +120,13 @@ test('Abbruch beim Tauschen heisst «cut», nochmals laden behebt es', async (t)
   const laut = console.error; console.error = () => {}; try { await assert.rejects(K.installOnRadio(x.port, id, p, alles(p)), /cut/) } finally { fsp.rename = rename; console.error = laut }
   await K.installOnRadio(x.port, id, p, alles(p)); assert.ok(x.da(`${L}/${K.layoutId(p)}.lua`)); assert.ok(!x.liste('ETHOS_SD/scripts/luabuild').some((f) => f.endsWith('.neu')))
 })
+test('Härtetest: Reste gelöschter Layouts und «._» gehen weg, ein Verweis statt eines Ordners wird nie beschrieben', async (t) => {
+  const N = 'scripts/luabuild/layouts', x = laufwerke(t, X18({ [`${N}/lb-weg0001.json`]: '{}', [`${N}/lb-weg0001-1.png`]: 'x', [`${N}/lb-weg0002.lua.neu`]: 'x', [`${N}/lb-da00001.lua`]: 'return {}', [`${N}/lb-da00001-1.png`]: 'x', [`${N}/eigenes.json`]: '{}', [`${N}/._lb-x.lua.neu`]: 'x' })), [{ id }] = await x.port.find(), p = projekt()
+  await K.installOnRadio(x.port, id, p, alles(p)); assert.deepEqual(x.liste(L), ['eigenes.json', 'lb-da00001-1.png', 'lb-da00001.lua', `${K.layoutId(p)}.json`, `${K.layoutId(p)}.lua`].sort())
+  const y = laufwerke(t, X18({ 'scripts/x.txt': '' })), [f] = await y.port.find(); mkdirSync(join(y.w, 'FREMD/ziel')); symlinkSync(join(y.w, 'FREMD/ziel'), join(y.w, 'ETHOS_SD/scripts/luabuild'))
+  await assert.rejects(K.installOnRadio(y.port, f.id, p, alles(p))); assert.deepEqual(y.liste('FREMD/ziel'), [])
+})
+
 test('Trennen: beide Laufwerke, und nur gemeldet, wenn wirklich weg', async (t) => {
   for (const [plattform, geht] of [['darwin', true], ['darwin', false], ['win32', true], ['win32', false]]) {
     const x = laufwerke(t, X18()), rufe = [], port = funkenZugriff({ wurzel: x.w, plattform, starte: async (prog, args) => { rufe.push([prog, ...args].join(' ')); const l = rufe.length === 1 ? 'ETHOS_SD' : 'RADIO'; if (!geht && l === 'RADIO') return plattform === 'darwin' ? null : ''; rmSync(join(x.w, l), { recursive: true }); return '' } }), [{ id }] = await port.find()

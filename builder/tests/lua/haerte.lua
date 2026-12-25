@@ -1,0 +1,78 @@
+-- Funde aus dem Härtetest vom 25.12.2026, mit dem echten Kern. arg: Ordner, Fall, Layout, zweites Layout
+local ordner, hier, fall = arg[1], arg[0]:match("^(.*)/"), arg[2]
+local H = dofile(hier .. "/funke.lua")(ordner)
+local gleich, nah, q = H.gleich, H.nah, H.q
+H.dateien["layouts/lb-1.lua"] = arg[3]
+H.tele.an, H.tele.x = true, 1
+local echt = io.open
+local hoehe, vario = q("Altitude", 0x0100, 1, UNIT_METER, 0), q("VSpeed", 0x0110, 1, UNIT_METER_PER_SECOND, 0)
+-- in s Sekunden auf die Höhe h, der Vario passt dazu
+local function auf(w, h, s) local a = hoehe.x vario.x = (h - a) / s H.lauf({ w }, s, function(t) hoehe.x = a + (h - a) * math.min(1, t / s) end) vario.x = 0 end
+
+if fall == "spaet" then                            -- Ethos findet den Tanksensor der Turbine erst 10 s nach den übrigen
+  local proz = q("ESC fuel", 0x0600, 1, UNIT_PERCENT, 90)
+  local tank = q("Tank %", 0x0600, 0x1B, UNIT_PERCENT, 55)
+  H.liste = { q("ESC voltage", 0x0B50, 1, UNIT_VOLT, 24), q("Tmp RPM", 0x0500, 0x1B, UNIT_RPM, 0), q("Temp1", 0x0400, 0x1B, UNIT_CELSIUS, 60), q("Temp2", 0x0410, 0x1B, UNIT_CELSIUS, 1), proz }
+  local w = H.start() H.lauf({ w }, 10) H.liste[#H.liste + 1] = tank H.lauf({ w }, 40)
+  gleich(w.cfg.tProz, tank, "Kraftstoff vom Tanksensor")
+  w = nil H.aus() w = H.start() H.lauf({ w }, 40) gleich(w.cfg.tProz, tank, "nach dem Neustart")
+elseif fall == "hand" then                         -- von Hand gewählt: ein später gefundener Sensor ändert daran nichts
+  local a, b = q("VFAS", 0x0210, 2, UNIT_VOLT, 24), q("ESC voltage", 0x0B50, 1, UNIT_VOLT, 24)
+  H.liste = { a } local w = H.start() H.lauf({ w }, 20) gleich(w.cfg.uGes, a, "gefunden")
+  H.menue(w)("Gesamtspannung").setze(a) H.liste[2] = b H.lauf({ w }, 40) gleich(w.cfg.uGes, a, "bleibt")
+elseif fall == "landung" then                      -- gelandet 12 m (Segler) oder 4 m (DLG) über dem Start
+  local dlg = arg[4] == "dlg"
+  H.liste = { hoehe, vario } local w = H.start() H.lauf({ w }, 20) local ziel = dlg and 4 or 12
+  for flug = 1, 2 do
+    auf(w, 60 + ziel, dlg and 6 or 20) auf(w, 70, 20) auf(w, ziel, 40) H.lauf({ w }, 100)
+    local zeit = w.zeit nah(zeit, dlg and 66 or 80, 6, "Flugzeit bis zum Aufsetzen") H.lauf({ w }, 60) gleich(w.zeit, zeit, "steht am Boden") gleich(w.dauer.fluege, flug, "Flüge")
+  end
+  auf(w, 60, dlg and 6 or 20) auf(w, 0, 40) H.lauf({ w }, 20) local zeit = w.zeit H.lauf({ w }, 60) gleich(w.zeit, zeit, "wieder unten gelandet") gleich(w.dauer.fluege, 3, "dritter Flug")
+elseif fall == "gpshoehe" then                     -- ohne Fix meldet das GPS 0 m; Neustart der Funke in der Luft
+  local h = q("GPS alt.", 0x0820, 1, UNIT_METER, 0) H.liste = { h }
+  local w = H.start() H.lauf({ w }, 20) gleich(w.D.altitude.x, nil, "keine Höhe ohne Fix")
+  h.x = 440 H.lauf({ w }, 10) nah(w.D.altitude.x, 0, 0.1, "am Boden 0 m") h.x = 0 H.lauf({ w }, 2) gleich(w.D.altitude.x, nil, "Fix verloren")
+  for i = 1, 30 do h.x = 440 + i * 4 H.lauf({ w }, 1) end H.lauf({ w }, 70, function(t) h.x = 560 + math.floor(4 * math.sin(t / 5)) end) h.x = 560 H.lauf({ w }, 1) nah(w.D.altitude.x, 120, 0.1, "120 m") local zeit = w.zeit
+  H.K.schreibe(w) w = nil H.aus() H.uhr = H.uhr + 15 w = H.start() H.lauf({ w }, 20) nah(w.D.altitude.x, 120, 1.1, "nach dem Neustart in der Luft") nah(w.zeit, zeit + 35, 12, "der Flug läuft weiter")
+elseif fall == "lesefehler" then                   -- eine Datei, die beim Start nicht lesbar ist, wird nie überschrieben
+  H.liste = { hoehe } local w = H.start() w.cfg.kapaz, w.dauer.fluege, w.dateiOffen = 2200, 9, true H.lauf({ w }, 5) local p = w.pfad assert(H.dateien[p]:find("kapaz=2200"), "gesichert")
+  local listFiles = system.listFiles system.listFiles = function(o) if o == "daten" then return { "a.txt" } end return listFiles(o) end
+  w = nil H.aus() local n = 0 io.open = function(d, a) if d == p and a == "r" then n = n + 1 if n < 3 then return nil end end return echt(d, a) end
+  w = H.start() w.dateiOffen = true H.lauf({ w }, 20) io.open = echt gleich(w.cfg.kapaz, 2200, "Einstellung") gleich(w.dauer.fluege, 9, "Zähler") assert(H.dateien[p]:find("kapaz=2200"), "auf der Karte")
+elseif fall == "abgebrochen" then                  -- halbe «.neu» vom allerersten Sichern gilt nicht
+  H.dateien["daten/a.txt.neu"] = "layout=lb-1\nkapaz=22" local w = H.start() gleich(w.cfg.kapaz or 0, 0, "halbe Zahl") w.dateiOffen = true H.lauf({ w }, 5) assert(H.dateien["daten/a.txt"]:sub(-7) == "ende=1\n", "Schlusszeile") gleich(H.dateien["daten/a.txt.neu"], nil, "aufgeräumt")
+elseif fall == "karte" then                        -- Karte klemmt, dann wechselt das Modell und Ethos verwirft das Widget
+  local offen = {} H.kern().OFFEN = offen H.liste = { hoehe } local w = H.start() H.lauf({ w }, 5)
+  local zu = true io.open = function(d, a) if a == "w" and zu then return nil end return echt(d, a) end
+  w.cfg.kapaz, w.dateiOffen = 1300, true H.lauf({ w }, 5) w.cfg.kapaz, w.dateiOffen = 1400, true H.lauf({ w }, 3) w = nil H.aus() H.modell = "b" zu = false H.kern().OFFEN = offen
+  w = H.start() H.lauf({ w }, 5) assert((H.dateien["daten/a.txt"] or ""):find("kapaz=1400"), "Angabe des verlassenen Modells") gleich(next(offen), nil, "nichts mehr offen") io.open = echt
+elseif fall == "layoutwechsel" then                -- das Fenster gehört zum neuen Layout; die Suche hält das Bild nicht auf
+  H.dateien["layouts/lb-2.lua"] = arg[4] H.dateien["daten/a.txt"] = "layout=lb-1\n" local w = H.start() H.lauf({ w }, 3) gleich(w.l.phase, nil, "ohne Leiste") 
+  local z = H.menue(w)("Layout") for _, e in ipairs(z.wahl) do if e[1] ~= z.wahl[1][1] and e[2] == 2 then z.setze(2) end end H.lauf({ w }, 3) gleich(w.layout, "lb-2", "gewählt") assert(w.l.phase, "Leiste des neuen Layouts")
+  w = nil H.aus() H.liste = {} for i = 1, 100 do H.liste[i] = q("Sensor " .. i, 0x5000 + i, 1, UNIT_VOLT, 1) end w = H.start() H.lauf({ w }, 0.5) assert(w.bild, "nach 0,5 s ein Bild")
+elseif fall == "kaputt" then                       -- Kachel ohne Breite: Meldung statt Lua-Fehler
+  local t, n = arg[3]:gsub("w=%d+", "", 1) assert(n == 1) H.dateien["layouts/lb-1.lua"] = t local w = H.start() H.lauf({ w }, 5) gleich(w.leer, "kaputt", "nicht lesbar") gleich(w.fehler, nil, "kein Fehler")
+elseif fall == "ansagen" then                      -- vier Alarme gleichzeitig: die Warnung kommt trotzdem dran; nach gutem Wert nichts mehr
+  local A, Z = loadfile("alarm.lua")(), { wert = function() return "" end, einheit = function() return "" end }
+  local L = { alarms = {}, rules = {}, values = {}, colors = { warn = 1, alarm = 2 } } local w = { L = L, D = {}, meld = {}, de = true }
+  for i = 1, 5 do local id = "w" .. i L.alarms[i], L.rules[id], L.values[id], w.D[id] = id, { warns = { { at = 10, sound = true } }, alarm = { at = 20, sound = true } }, { de = id, en = id }, { x = i < 5 and 30 or 15 } end
+  local t, wann = 0, nil while t < 60 do t = t + 0.2 A.alle(w, t, Z) if w.meld.w5.tAns and not wann then wann = t end end assert(wann and wann < 20, "Warnung angesagt: " .. tostring(wann))
+  local n = 0 system.playTone = function() n = n + 1 end for i = 1, 5 do w.D["w" .. i].x = 5 end t = t + 0.2 A.alle(w, t, Z) n = 0 while t < 90 do t = t + 0.2 A.alle(w, t, Z) end gleich(n, 0, "Ansagen nach gutem Wert")
+  w = { L = L, D = { w1 = { x = 30 }, w2 = { x = 5 }, w3 = { x = 5 }, w4 = { x = 5 }, w5 = { x = 5 } }, meld = {}, de = true, tAnsage = 104 } for _, x in ipairs({ { 30, 2 }, { 15, 1 }, { 5, 20 } }) do w.D.w1.x = x[1] for _ = 1, x[2] * 5 do t = t + 0.2 w.tAnsage = x[1] == 5 and w.tAnsage or t A.alle(w, t, Z) end end gleich(n, 0, "Alarm, Warnung, gut: nichts mehr anzusagen")
+elseif fall == "selten" then                        -- Ethos weckt nur alle 0,25 s: trotzdem suchen, zeichnen und sichern
+  H.liste = { hoehe } local w = H.start() for _ = 1, 200 do H.t, H.uhr = H.t + 0.25, H.uhr + 0.25 H.K.wecke(w) end
+  gleich(w.cfg.hoehe, hoehe, "gefunden") assert(w.bild, "gezeichnet") assert(H.dateien["daten/a.txt"], "gesichert") H.t = 20 for _ = 1, 8 do H.t = H.t + 0.25 H.K.wecke(w) end hoehe.x = 33 for _ = 1, 8 do H.t = H.t + 0.25 H.K.wecke(w) end gleich(w.D.altitude.x, 33, "nach einem Rücksprung der Uhr")
+elseif fall == "turbine" then                      -- Jet ohne Turbinenkachel zählt; Heli mit Turbine: die Kopfdrehzahl bleibt am Kopf
+  local dreh, kopf = q("Tmp RPM", 0x0500, 0x1B, UNIT_RPM, 0), q("Headspeed", 0x0500, 4, UNIT_RPM, 2000)
+  H.liste = { dreh, q("Temp1", 0x0400, 0x1B, UNIT_CELSIUS, 600), kopf, q("ESC RPM", 0x0B60, 1, UNIT_RPM, 30000) } local w = H.start() H.lauf({ w }, 40)
+  gleich(w.cfg.tRpm, dreh, "Turbine") if w.D.headSpeed then gleich(w.D.headSpeed.x, 2000, "Kopfdrehzahl") end
+  dreh.x = 90000 H.lauf({ w }, 60) dreh.x = 0 H.lauf({ w }, 20) gleich(w.dauer.fluege, 1, "Flug gezählt") nah(w.zeit, 60, 5, "Flugzeit")
+elseif fall == "kopf" then                          -- Heli ohne Governor-Kachel: Kopfdrehzahl, nicht die des Reglers, egal was zuerst kommt
+  local esc, kopf = q("ESC RPM", 0x0B60, 1, UNIT_RPM, 30000), q("Headspeed", 0x0500, 4, UNIT_RPM, 2000)
+  H.liste = { esc, kopf } local w = H.start() H.lauf({ w }, 20) gleich(w.D.headSpeed.x, 2000, "beide da") w = nil H.aus() H.dateien["daten/a.txt"] = nil
+  H.liste = { esc } w = H.start() H.lauf({ w }, 20) H.liste = { esc, kopf } H.lauf({ w }, 40) gleich(w.D.headSpeed.x, 2000, "kommt später")
+elseif fall == "hang" then                         -- Segler 30 m unter dem Start, das GPS meldet Fahrt: nicht gelandet
+  local v = q("GPS speed", 0x0830, 4, UNIT_KILOMETER_PER_HOUR, 0) H.liste = { hoehe, vario, v } local w = H.start() H.lauf({ w }, 20) v.x = 40
+  auf(w, 40, 10) auf(w, -30, 30) H.lauf({ w }, 60) local zeit = w.zeit assert(zeit > 90, "fliegt weiter") v.x = 0 H.lauf({ w }, 60) nah(w.zeit, zeit, 3, "gelandet") gleich(w.dauer.fluege, 1, "ein Flug")
+else error("Fall " .. tostring(fall)) end
+io.write("gut\n")

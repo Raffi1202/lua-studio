@@ -23,6 +23,7 @@ test('jede Angabe in der Oberfläche zeigt auf einen Text', () => {
   assert.ok(fest.length > 50); for (const x of fest) assert.equal(helpFor(x).length, 1, x)
   for (const x of ['alarm:sound', 'alarm:speech', 'alarm:vibration', 'bar:alarm', 'bar:phase', 'build:mine', 'build:library']) assert.equal(helpFor(x).length, 1, x)
 })
+test('Suche: jeder Eintrag findet sich über seinen eigenen Titel', () => { for (const l of ['de', 'en']) { for (const c of HELP) for (const e of c.entries) assert.ok(searchHelp(e.title[l], l).some((x) => x.entries.some((y) => y.id === e.id)), `${l}: ${e.title[l]}`); assert.equal(searchHelp('???', l).length, 0); assert.ok(searchHelp(' ', l).length) } })
 test('Suche', () => { for (const [w, l] of [['DLG', 'de'], ['Glider', 'de'], ['Gas Engine', 'de'], ['Segler', 'de'], ['Drehzahl', 'de'], ['throttle', 'en']]) assert.ok(searchHelp(w, l).length, w); assert.ok(searchHelp('egt', 'de').every((c) => c.entries.every((e) => /\begt/i.test(c.name.de + ' ' + e.title.de + ' ' + e.text.de)))); assert.ok(searchHelp('xicoy', 'de').length); assert.equal(searchHelp('qqqq', 'de').length, 0); assert.ok(searchHelp('layout menu', 'en').length) })
 test('jede Zeile im Widget-Menü der Funke ist erklärt', () => {
   const lua = readFileSync(new URL('../lua/luabuild/menue.lua', import.meta.url), 'utf8'), [sens, menue] = [lua.slice(0, lua.indexOf('for i = 1, 5')), lua.slice(lua.indexOf('return function(w, F'))]
