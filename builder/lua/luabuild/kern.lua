@@ -129,9 +129,11 @@ local function dateien()
   if ok and type(l) == "table" then
     -- in einem Zug statt Datei für Datei: viele Bilder im Ordner kosten so keine Befehle (Grenze im Widget-Menü)
     local ok2, t = pcall(table.concat, l, "\n\n")
+    local k = 0
     for n in ("\n" .. (ok2 and t or "") .. "\n"):gmatch("\n([%w%-]+)%.lua\n") do
-      r[#r + 1] = n
-      if #r >= 400 then break end                  -- mehr kostete im Menü zu viele Befehle
+      k = k + 1
+      r[k] = n
+      if k == 400 then break end                   -- mehr kostete im Menü zu viele Befehle
     end
   end
   table.sort(r)
@@ -1036,7 +1038,19 @@ end
 function K.menue(w)
   if w.pfad == nil then K.lies(w, true) end        -- Ethos öffnet das Menü eines neuen Widgets noch vor dem ersten wakeup
   local F, liste = SP(), {}
-  for i, id in ipairs(dateien()) do if i <= 100 or id == w.layout then liste[#liste + 1] = { id, NAMEN[id] or nameVon(id) } end end
+  local l, neu, meins, drin = dateien(), 0, w.layout, w.layout == ""
+  -- Gleich nach dem Einsetzen fehlen noch Namen: höchstens 40 hier lesen, sonst reichen die 20'000 Befehle nicht. Beim nächsten Öffnen stehen alle da.
+  for i = 1, min(#l, 100) do
+    local id = l[i]
+    local n = NAMEN[id]
+    if id == meins then drin = true end
+    if n == nil and (neu < 40 or id == meins) then n, neu = nameVon(id), neu + 1 end
+    liste[i] = { id, n or id }
+  end
+  if not drin then
+    local ok, n = pcall(kopf, "layouts/" .. meins .. ".lua")
+    if ok then liste[#liste + 1] = { meins, n or meins } end
+  end
   lade("menue.lua")(w, F, liste, {
     fertig = function()
       if w.L then w.A = WERTE.ausruestung(w) WERTE.anpassen(w) end
