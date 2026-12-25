@@ -1,0 +1,65 @@
+-- Befunde der Fehlersuche vom 25./26.12.2026: Zellensensoren, Kraftstoff, Empfang, Handwahl. Aufruf: lua jagd.lua <luabuild> <Layouts …>
+local H = dofile((arg[0]:gsub("[^/]*$", "")) .. "funke.lua")(arg[1])
+local LAY = { zellen = arg[2], sechs = arg[3], gas = arg[4], band = arg[5], heli = arg[6] }
+local toene, zahl = {}, 0
+local function neu(n)
+  H.aus() for k in pairs(H.dateien) do H.dateien[k] = nil end
+  H.dateien["layouts/" .. n .. ".lua"] = LAY[n]:gsub('id="[^"]*"', 'id="' .. n .. '"', 1)
+  for _, s in ipairs({ "akku", "zelle_tief", "kraftstoff_weg", "kraftstoff", "zellendifferenz", "empfang" }) do H.dateien["audio/de/" .. s .. ".wav"] = "RIFF" end
+  toene = {} system.playFile = function(p) local x = p:match("([^/]+)%.wav$") toene[x] = (toene[x] or 0) + 1 end
+  H.tele.an, H.tele.x, H.modell, H.liste = true, 1, "a", {}
+end
+local function start(lay, cfg) local w = H.start(cfg or {}, true) w.layout, w.L, w.tLade, w.de = lay, nil, 0, true return w end
+local function lauf(w, s, je) for i = 1, math.floor(s * 10 + 0.5) do H.t, H.uhr = H.t + 0.1, H.uhr + 0.1 if je then je(i / 10) end H.K.wecke(w) assert(not w.fehler, w.fehler) end end
+local function gleich(a, b, was) zahl = zahl + 1 if a ~= b then error((was or "") .. ": " .. tostring(a) .. " statt " .. tostring(b), 2) end end
+local function nah(a, b, um, was) zahl = zahl + 1 if type(a) ~= "number" or math.abs(a - b) > um then error((was or "") .. ": " .. tostring(a) .. " statt " .. tostring(b), 2) end end
+local schlecht = 0
+local function fall(name, f) local ok, e = pcall(f) if not ok then schlecht = schlecht + 1 io.write(name .. ": " .. tostring(e) .. "\n") end end
+local function zellen(n, x) local z, s = {}, 0 for i = 1, n do z[i] = x s = s + x end local q = H.q("Cells", 0x0300, 1, UNIT_VOLT) q.z, q.x = z, s return q end
+local function stell(q, x) for i in ipairs(q.z) do q.z[i] = x end q.x = x * #q.z end
+
+for _, lay in ipairs({ "zellen", "sechs" }) do
+  fall("Zellensensor am Empfängerakku zählt nicht zum Antriebsakku, " .. lay, function()
+    for _, vorn in ipairs({ true, false }) do
+      neu(lay) local a, r = zellen(6, 3.6), zellen(2, 4.15)
+      local w = start(lay, vorn and { zellen = a, zellen2 = r } or { zellen = r, zellen2 = a }) lauf(w, 20)
+      nah(w.D.packVoltage.x, 21.6, 0.01, "Gesamtspannung") nah(w.D.cellVoltage.x, 3.6, 0.001, "Zelle") assert(w.D.batteryPct.x < 15, "Akku % " .. tostring(w.D.batteryPct.x))
+      stell(r, 3.3) lauf(w, 5) nah(w.D.cellVoltage.x, 3.6, 0.001, "leerer Empfängerakku ist keine Antriebszelle")
+    end
+  end)
+end
+fall("Zwei Sensoren in einer Reihe: 2 × 6S = 12S", function()
+  neu("zellen") local a, b = zellen(6, 3.9), zellen(6, 3.8) local w = start("zellen", { zellen = a, zellen2 = b }) lauf(w, 10)
+  nah(w.D.packVoltage.x, 46.2, 0.01, "Gesamtspannung") nah(w.D.cellVoltage.x, 3.8, 0.001, "tiefste Zelle")
+end)
+fall("Zellenzahl stimmt nicht: lieber Strich als 100 %", function()
+  neu("zellen") local u = H.q("VFAS", 0x0210, 1, UNIT_VOLT) u.x = 14.8 local w = start("zellen", { uGes = u, zellenzahl = 3 }) lauf(w, 25)
+  gleich(w.D.batteryPct.x, nil, "Akku %") assert(w.meldung and w.meldung.t:find("Zellenzahl"), "Leiste: " .. tostring(w.meldung and w.meldung.t))
+end)
+local function motor(mit)
+  neu("gas") local r = H.q("RPM", 0x0500, 1, UNIT_RPM) r.x = 0 local s = H.q("Fluss", 0x5200, 1, UNIT_MILLILITER_PER_MINUTE) s.x = 0
+  local w = start("gas", { rpm = r, fluss = s, mlImp = mit }) lauf(w, 5) r.x, s.x = 6000, 60 return w, r, s
+end
+fall("Durchfluss: eine Empfangslücke zählt mit", function()
+  local w = motor() lauf(w, 60) local vor = w.gs.ml H.tele.an, H.tele.x = false, 0 lauf(w, 30) H.tele.an, H.tele.x = true, 1 lauf(w, 10) nah(w.gs.ml - vor, 40, 3, "ml in 40 s")
+end)
+fall("Kraftstoffsensor fällt im Lauf aus", function()
+  local w, r, s = motor() lauf(w, 30) gleich(toene.kraftstoff_weg, nil, "mit Sensor") s.an = false lauf(w, 20)
+  assert(w.meldung and w.meldung.t:find("Kraftstoffsensor"), "Leiste: " .. tostring(w.meldung and w.meldung.t)) assert(toene.kraftstoff_weg, "Ansage")
+end)
+fall("Verbrenner: «Tank voll» steht auch im Widget-Menü", function()
+  local w = motor() lauf(w, 60) assert(w.D.fuelPct.x < 95, "verbraucht") local m = H.menue(w) assert(m("Tank"), "Zeile Tank")
+end)
+fall("900 MHz: VFR kommt lange nach RSSI", function()
+  neu("band") local function e(n, id, b, x) local q = H.q(n, id, 24, UNIT_PERCENT) q.x = x q.band = function() return b end H.liste[#H.liste + 1] = q return q end
+  local w = start("band") w.autoOffen = true e("RSSI", 0xF101, 0, 80) lauf(w, 20) e("VFR", 0xF010, 0, 30) lauf(w, 20) e("RSSI 900M", 0xF101, 1, 80) lauf(w, 30) local v = e("VFR 900M", 0xF010, 1, 96) lauf(w, 60) gleich(w.cfg.vfr2, v, "VFR 900 MHz")
+end)
+fall("Verbrauch, auf Ah gestellt, ist Verbrauch und nicht Akku %", function()
+  neu("sechs") local q = H.q("Fuel", 0x0600, 1, UNIT_AMPERE_HOUR or 299) q.x = 1.5 H.liste = { q } local w = start("sechs") w.autoOffen = true lauf(w, 40)
+  if UNIT_AMPERE_HOUR then gleich(w.cfg.mah, q, "mAh") gleich(w.cfg.proz, nil, "Akku %") end
+end)
+fall("Derselbe Sensor von Hand in zwei Feldern bleibt nach dem Neustart", function()
+  neu("heli") local r = H.q("RPM", 0x0500, 1, UNIT_RPM) r.x = 1500 H.liste = { r } local w = start("heli", { rpm = r, kopf = r }) w.selbst = {} lauf(w, 20) H.menue(w)("Kopfdrehzahl").setze(r) lauf(w, 20)
+  H.aus() w = start("heli") lauf(w, 40) gleich(w.cfg.rpm, r, "Drehzahl") gleich(w.cfg.kopf, r, "Kopfdrehzahl")
+end)
+io.write(schlecht == 0 and "gut " .. zahl .. "\n" or schlecht .. " falsch\n")

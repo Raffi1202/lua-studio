@@ -42,6 +42,8 @@ local function grenze(w, a, zeile, id, i, f, ab, alt, lo, hi)
     a.fertig(a.grenzeSetzen(w, lay, id, i, neu))
   end)
 end
+local BREIT = 800                                  -- Breite der Anzeige, wird beim Öffnen gelesen
+local KURZ = { ["automatisch, sobald die ECU sendet"] = "wenn die ECU sendet", ["automatic once the ECU sends"] = "when the ECU sends", ["Battery and motor of this model"] = "Battery and motor", ["Poker target time (0 = Builder)"] = "Poker target (0 = Builder)" }
 -- Grenzen der Alarme: je Warnung und Alarm des Layouts eine Zeile. Es gelten jene des Builders, bis hier jemand etwas ändert
 local function alarme(w, a, t, frage)
   local L, lay, pfad, k, mehr = w.L, w.layout, w.pfad, 0, false
@@ -56,17 +58,20 @@ local function alarme(w, a, t, frage)
     local r, v = L.rules[id], L.values[id]
     local d, n, ab, u = v.d or 0, #r.warns, v.ab or 0, v.t and "s" or not w.de and v.ue or v.u
     local f, name, seite, stufe = 10 ^ d, w.de and v.de or v.en, r.below and "<" or ">", v.t and 5 or STUFE[v.u] or 1
-    local kurz = #name >= 17 and " Warn." or nil   -- links ist am X18RS nur Platz für 360 Pixel, sonst fehlten Nummer und Zeichen
+    local schmal = BREIT <= 480
+    local lang = schmal and #name >= 18            -- «Kraftstoff verbraucht W2 <»
+    local kurz = lang and " W" or (schmal or #name >= 17) and " Warn." or nil   -- links ist am X18RS nur Platz für 360 Pixel, sonst fehlten Nummer und Zeichen
     local frei = v.u == "%" and 1 or (v.u == "V" or v.u == "°C") and 2 or 5   -- mehr, als der Bereich der Kachel zeigt: grösserer Akku, längerer Flug
     local lo, hi = min(0, v.lo) * frei, max(v.hi, 1) * frei
     u = u and u ~= "" and " " .. u or nil
     for i = 1, n + (r.alarm and 1 or 0) do
       if k == zeilen then mehr = true break end
       k = k + 1
-      local i, art = i <= n and i or "a", i > n and alarm or (kurz or warnung) .. (n > 1 and " " .. i or "")
+      local i, art = i <= n and i or "a", i > n and (lang and " A" or alarm) or (kurz or warnung) .. (n > 1 and (lang and "" or " ") .. i or "")
       local s, vom = a.grenzeVon(w, lay, id, i)
       local titel = name .. art .. (kurz and i ~= "a" and "" or " ") .. seite
-      liste[k], stufen[k] = { titel, k }, { id, i }
+      -- im Auswahlfeld ist noch weniger Platz: dort steht die Stufe vorn, damit man sieht, welche gewählt ist
+      liste[k], stufen[k] = { BREIT <= 640 and (i == "a" and "Alarm " or "Warn. " .. (n > 1 and i .. " " or "")) .. name or titel, k }, { id, i }
       local feld = grenze(w, a, form.addLine(titel, p), id, i, f, ab, s.at, ganz((min(lo, s.at * frei, vom * frei) - ab) * f), ganz((max(hi, s.at * frei, vom * frei) - ab) * f))
       if feld then
         if d > 0 then pcall(feld.decimals, feld, d) end
@@ -107,7 +112,13 @@ end
 return function(w, F, liste, a)
   local c, de = w.cfg, w.de
   w.felder = w.L and loadfile("bedarf.lua")().felder(w) or {}
-  local function t(d, e) return de and d or e end
+  local okv, ver = pcall(system and system.getVersion)
+  BREIT = okv and type(ver) == "table" and type(ver.lcdWidth) == "number" and ver.lcdWidth or 800
+  -- 480 Pixel breit (X18, Twin X Lite): links ist nur Platz für 216 Pixel
+  local function t(d, e)
+    local x = de and d or e
+    return BREIT <= 480 and (KURZ[x] or x:gsub("%(0 = wie im Builder%)", "(0 = Builder)"):gsub("%(0 = as in Builder%)", "(0 = Builder)")) or x
+  end
   local function frage(titel, text, ja, tat)
     if not form.openDialog then return tat() end
     pcall(form.openDialog, { title = titel, message = text, buttons = {   -- Ethos zeigt den letzten Knopf links und wählt ihn vor

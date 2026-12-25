@@ -344,7 +344,7 @@ return function(w)
       if da[k] == nil then da[k] = s end
     end
     local alle = {}
-    for _, l in ipairs({ FOLGE, w.tu and TFOLGE or {}, w.gs and GALLE or {}, w.he and { "pid", "rate", "kopf" } or {}, w.gp and PFOLGE or {} }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
+    for _, l in ipairs({ FOLGE, w.tu and TFOLGE or {}, w.gs and GALLE or {}, w.he and { "pid", "rate", "kopf" } or w.D.headSpeed and { "kopf" } or {}, w.gp and PFOLGE or {} }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
     J.alle = alle
     -- Ist ein gemerkter Sensor zurück, den gerade ein anderer vertritt, werden alle Vertretungen neu verteilt
     local zurueck = false

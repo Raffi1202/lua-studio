@@ -87,7 +87,8 @@ export class BuilderPage {
   protected drop(s: ProjectSave): void { this.state.change((p) => removeSave(p, s.id)) }
   constructor() {
     void this.state.start()
-    const save = () => this.state.flush(), wrong = (e: ErrorEvent | PromiseRejectionEvent) => logNote('reason' in e ? `Fehler: ${String(e.reason)}` : `Fehler: ${e.message} ${e.lineno}:${e.colno}`)
+    // Ein Feld, in dem noch getippt wird, übernimmt seinen Wert erst beim Verlassen
+    const save = () => { (document.activeElement as HTMLElement | null)?.blur?.(); this.state.flush() }, wrong = (e: ErrorEvent | PromiseRejectionEvent) => logNote('reason' in e ? `Fehler: ${String(e.reason)}` : `Fehler: ${e.message} ${e.lineno}:${e.colno}`)
     addEventListener('error', wrong); addEventListener('unhandledrejection', wrong)
     addEventListener('pagehide', save)
     inject(DestroyRef).onDestroy(() => { clearTimeout(this.keptTimer); removeEventListener('pagehide', save); removeEventListener('error', wrong); removeEventListener('unhandledrejection', wrong); save() })

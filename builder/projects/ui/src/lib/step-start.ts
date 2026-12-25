@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, TEMPLATES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, withAnswer, screenOf, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, freeName, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
+import { MODEL_TYPES, TEMPLATES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, setEquipment, screenOf, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, freeName, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { PagePreview } from './page-preview'
 import { PercentPanel } from './percent-panel'
@@ -40,7 +40,7 @@ export class StepEquipment {
   protected readonly state = inject(BuilderState)
   protected readonly groups = computed(() => { const p = this.state.project(); return p ? equipmentGroups(p) : [] })
   protected value(q: EquipmentQuestion): string { return String(equipmentValue(q, savedAnswer(this.state.project()?.equipment ?? {}, q.id))) }
-  protected set(q: EquipmentQuestion, v: string | number): void { this.state.change((p) => ({ ...p, equipment: withAnswer(p.equipment, q.id, v) })) }
+  protected set(q: EquipmentQuestion, v: string | number): void { this.state.change((p) => setEquipment(p, q.id, v)) }
   protected number(q: EquipmentQuestion, e: Event): void {
     const el = e.target as HTMLInputElement, v = equipmentValue(q, el.value)
     el.value = String(v); this.set(q, v)

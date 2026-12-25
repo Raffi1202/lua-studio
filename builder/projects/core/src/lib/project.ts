@@ -1,4 +1,4 @@
-import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEquipment, isSailplane, needsMotor } from './catalog'
+import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEquipment, isSailplane, needsMotor, withAnswer, SECOND_BATTERY } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
@@ -239,9 +239,32 @@ export function removePage(project: Project, pageId: string): Project {
 
 export function toggleModel(project: Project, model: ModelType): Project {
   const on = project.models.includes(model)
-  if (model === 'free') return withDrive({ ...project, models: on ? [] : ['free'] })
+  if (model === 'free') return carryAlarms(project, withDrive({ ...project, models: on ? [] : ['free'] }))
   const models = on ? project.models.filter((m) => m !== model) : [...project.models.filter((m) => m !== 'free'), model]
-  return withDrive({ ...project, models })
+  return carryAlarms(project, withDrive({ ...project, models }))
+}
+/** Antwort zur Ausrüstung eintragen */
+export function setEquipment(project: Project, id: string, value: string | number): Project { return carryAlarms(project, { ...project, equipment: withAnswer(project.equipment, id, value) }) }
+/** Grenzen der Vorgabe zu einem Wert: Zahlen der Warnungen, dann der Alarm */
+const factory = (p: Project, id: string): AlarmRule | undefined => alarmRule({ ...p, alarms: [] }, id)
+/** Wer bei einem Alarm nur Ton, Farbe oder Vibration umstellt, hat die Zahl nicht gewählt: Sie folgt weiter der Akkuart und der Zellenzahl. */
+export function carryAlarms(before: Project, after: Project): Project {
+  let moved = false
+  const alarms = after.alarms.map((rule) => {
+    const a = factory(before, rule.value), b = factory(after, rule.value); if (!a || !b) return rule
+    const to = new Map<number, number>()
+    a.warns.forEach((s, i) => { const x = b.warns[i]; if (x && x.at !== s.at) to.set(s.at, x.at) })
+    const top = a.alarm && b.alarm && a.alarm.at !== b.alarm.at ? [a.alarm.at, b.alarm.at] : null
+    const warns = rule.warns.map((s) => (to.has(s.at) ? { ...s, at: to.get(s.at)! } : s)), alarm = rule.alarm && top && rule.alarm.at === top[0] ? { ...rule.alarm, at: top[1] } : rule.alarm
+    if (alarm === rule.alarm && warns.every((s, i) => s === rule.warns[i])) return rule
+    moved = true; return { ...rule, warns: sorted(warns, rule.below), alarm }
+  })
+  return moved ? { ...after, alarms } : after
+}
+/** Hat der Nutzer die Zahlen selbst gewählt? Nur andere Schalter zählen nicht. */
+export function ownLimits(project: Project, id: string): boolean {
+  const r = project.alarms.find((a) => a.value === id), f = r && factory(project, id); if (!r || !f) return !!r
+  return r.below !== f.below || r.alarm?.at !== f.alarm?.at || r.warns.length !== f.warns.length || r.warns.some((s, i) => s.at !== f.warns[i].at)
 }
 /** Segler und Electric zusammen (FES, auch mit Turbine): der Segler hat einen Motor, solange nichts anderes angegeben ist */
 export function withDrive(project: Project): Project {
@@ -265,8 +288,10 @@ export function applyTemplate(project: Project, id: string | null): Project {
   const several = tiles.some((t) => t.value === 'activeReceiver') && String(project.equipment['receivers'] ?? '1') === '1'
   // Eine Vorlage für den E-Segler setzt einen Motor voraus
   const motor = !!template && needsMotor(template) && isSailplane(project.equipment)
+  // Eine Vorlage mit den Werten des zweiten Antriebsakkus setzt zwei Akkus voraus
+  const twin = project.models.includes('electric') && String(project.equipment['batteries'] ?? '1') === '1' && tiles.some((t) => SECOND_BATTERY.includes(t.value))
   const next = replaceTiles(project, (p) => ({ ...p, pages: p.pages.map((s, i) => (i === 0 ? { ...s, tiles } : s)) }))
-  return { ...(template ? withFlightPage(next) : next), ...(several || motor ? { equipment: { ...project.equipment, ...(several ? { receivers: '2' } : {}), ...(motor ? { gliderKind: '2' } : {}) } } : {}), template: id }
+  return { ...(template ? withFlightPage(next) : next), ...(several || motor || twin ? { equipment: { ...project.equipment, ...(several ? { receivers: '2' } : {}), ...(motor ? { gliderKind: '2' } : {}), ...(twin ? { batteries: '2' } : {}) } } : {}), template: id }
 }
 
 /** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */

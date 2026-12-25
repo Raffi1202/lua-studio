@@ -6,7 +6,7 @@ import { plain } from './fonts'
 import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
 import { photoOf, tidyPhotos } from './photo'
 import { forProject, phasesOf, phasesSpoken } from './phase-bar'
-import { alarmRule, alarmValues, flightValues, lostAlarm, readProject } from './project'
+import { alarmRule, alarmValues, carryAlarms, flightValues, lostAlarm, ownLimits, readProject } from './project'
 import { barSpan, screenOf } from './screen'
 import { ALIGNS } from './text'
 import { zip } from './zip'
@@ -109,7 +109,7 @@ function menuData(p: Project, used: readonly string[]): Data {
     const q = ask.find((x) => x.id === id); if (!q?.options || !shown(p, used)) return []
     const chosen = String(equipmentValue(q, savedAnswer(p.equipment, id)))
     const opts = q.options.map((o) => {
-      const v = look({ ...p, equipment: { ...p.equipment, [id]: o.value } }), e: Record<string, Data> = {}
+      const v = look(carryAlarms(p, { ...p, equipment: { ...p.equipment, [id]: o.value } })), e: Record<string, Data> = {}
       for (const [k, x] of Object.entries(differs(now.e, v.e) ?? {})) { const a = now.e[k]; e[k] = x && a && typeof x === 'object' && !Array.isArray(x) && typeof a === 'object' && !Array.isArray(a) ? differs(a as Fields, x as Fields) : x }
       const values = Object.entries(v.values).flatMap(([n, x]) => { const d = differs(now.values[n], x); return d ? [[n, d] as const] : [] })
       return { k: o.value, de: plain(o.name.de), en: plain(o.name.en), e: Object.keys(e).length ? e : undefined, v: values.length ? Object.fromEntries(values) : undefined }
@@ -142,7 +142,7 @@ export function layoutData(p: Project): Data {
       parts: parts.length ? parts : undefined, rows, mainGone: gone('main') || undefined, gone: hidden.length ? Object.fromEntries(hidden.map((x) => [x, true])) : undefined, slots: t.view === 'cells' ? cellSlots(p, v.id) : undefined, scale: t.view === 'cells' ? [...cellScale(p, v.id)] : undefined, cylinders: t.view === 'cylinders' ? cylinderCount(p) : undefined,
       reset: t.view === 'button' ? resetOf(t.value) : undefined, cols: t.view === 'list' ? flightCols(p, t.cols).map((c): Data => ({ id: c.value, s: c.stat, de: plain(colName(c, 'de')), en: plain(colName(c, 'en')), lde: plain(colLabel(c, 'de')), len: plain(colLabel(c, 'en')), kde: plain(colShort(c, 'de', p.models)), ken: plain(colShort(c, 'en', p.models)) })) : undefined, back: t.view === 'list' && !p.pages[0].tiles.includes(t) ? true : undefined }
   }
-  const own = (id: string) => p.alarms.some((a) => a.value === id), ecu = used.includes('ecuBattery') ? ecuPack(p) : null
+  const own = (id: string) => ownLimits(p, id), ecu = used.includes('ecuBattery') ? ecuPack(p) : null
   const lost = lostAlarm(p), rules = used.flatMap((id) => { const r = alarmRule(p, id); return r ? [[id, ruleData(r, (id === 'cellVoltage' || id === 'cell2Voltage') && !own(id) ? cellLimits(p, id) : null)] as const] : [] })
   return {
     format: LAYOUT_FORMAT, id: layoutId(p), name: plain(p.name) || 'Layout',

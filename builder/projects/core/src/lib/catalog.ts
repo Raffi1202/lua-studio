@@ -167,7 +167,7 @@ export function templateById(id: string): PageTemplate | undefined { return TEMP
 const SECOND_LINK: readonly string[] = ['signal2Db', 'rx2SignalPct']
 /** Werte, die es nur auf diesem Funkband gibt */
 const BAND: Readonly<Record<string, string>> = { rssi24: '24', vfr24: '24', rssi900: '900', vfr900: '900' }
-const SECOND_BATTERY: readonly string[] = ['battery2Pct', 'cell2Voltage', 'pack2Voltage']
+export const SECOND_BATTERY: readonly string[] = ['battery2Pct', 'cell2Voltage', 'pack2Voltage']
 /** Alle Werte für die Suche, auch was die Ausrüstung gerade nicht vorsieht */
 /** Weitere Suchwörter */
 const WORDS: Readonly<Record<string, string>> = { flights: 'flugliste liste flugbuch flight list log', distance: 'gps abstand entfernung pilot', trip: 'gps flugdistanz strecke', position: 'gps koordinaten coordinates', rxBattery: 'bec', rxBattery2: 'bec', course: 'gps richtung heading', satellites: 'gps' }
@@ -212,7 +212,9 @@ function valid(p: Pick<Project, 'equipment' | 'models'>, ids: readonly string[])
 /** Antwort auf eine geltende Frage; Antworten früherer Modellarten zählen nicht, solange eine passende gestellt wird */
 function answered(project: Partial<Pick<Project, 'equipment' | 'models'>> | null | undefined, ids: readonly string[]): number | null {
   const p = { models: project?.models ?? [], equipment: project?.equipment ?? {} }
-  for (const id of valid(p, ids)) { const n = Number(savedAnswer(p.equipment, id)); if (n > 0) return n }
+  const ask = equipmentQuestions(p)
+  // Eine Zahl von einer anderen Modellart kann grösser sein, als diese Frage erlaubt: Bereich, Alarm und Funke rechnen mit demselben Wert
+  for (const id of valid(p, ids)) { const s = savedAnswer(p.equipment, id), q = ask.find((x) => x.id === id), n = Number(q && !q.options && s !== undefined && s !== '' ? equipmentValue(q, s) : s); if (n > 0) return n }
   return null
 }
 /** Mehr Zellen misst ein FrSky-Sensor (FLVS ADV, MLVSS) nicht */

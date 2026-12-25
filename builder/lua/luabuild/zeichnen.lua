@@ -89,7 +89,7 @@ local function ohneRand(t) return (t:gsub("%s+$", "")) end
 local function laenge(t) local _, n = t:gsub("[^\128-\191]", "") return n end
 local function clip(F, t, i, breite)
   if F.b(t, i) <= breite then return t end
-  if t:find("^%-?%d") then return (t:gsub(" %S+$", "")) end
+  if t:find("^%-?[%d%.,:']+ %S+$") then return (t:gsub(" %S+$", "")) end   -- nur «Zahl Einheit», ein eigener Titel darf mit einer Ziffer beginnen
   -- Die Nummer am Ende bleibt: sie unterscheidet zwei gleiche Werte
   local name, nr = t:match("^(.*%D) (%d)$")
   if nr then
@@ -226,7 +226,8 @@ local function kopfTeil(f, L, S)
   local treffer, teil = lageFarbe(x, S.regel(f.s), C), anteil(v, x)
   local c = (x == nil or alt) and C.label or treffer or (v.tx and teil <= 0.25 and C.alarm) or (f.bar and C.ok) or C.text
   local t
-  if v.st then
+  if d and d.text and not alt and laenge(d.text) <= 14 and not d.text:find("|", 1, true) then t = d.text   -- dasselbe Wort wie in der Kachel (AUS, Name der Flugphase)
+  elseif v.st then
     t = KEIN
     for _, s in ipairs(v.st) do if s[1] == x then t = de and s[2] or s[3] end end
   else

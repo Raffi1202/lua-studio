@@ -325,7 +325,7 @@ local function leistenSchluessel(w, S)
     local d = f and anzeige(w, f.s)
     if d then
       if d.alt then z[#z + 1] = "alt" end
-      z[#z + 1] = Z.wert(d.v, d.x, w.de) .. "/" .. tostring(Z.lageFarbe(d.x, d.regel, w.L.colors))
+      z[#z + 1] = (d.text or "") .. Z.wert(d.v, d.x, w.de) .. "/" .. tostring(Z.lageFarbe(d.x, d.regel, w.L.colors))
       if f.bar and d.x then z[#z + 1] = floor((d.x - d.v.lo) / (d.v.hi - d.v.lo) * 100) end
     end
   end
