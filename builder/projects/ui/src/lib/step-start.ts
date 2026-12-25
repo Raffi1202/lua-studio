@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, withAnswer, screenOf, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
+import { MODEL_TYPES, TEMPLATES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, withAnswer, screenOf, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { PagePreview } from './page-preview'
 import { logError } from './report-log'
@@ -57,7 +57,7 @@ export class StepEquipment {
   @if (state.templatesUnread()) { <div class="note" role="status">{{ (state.templatesUnread() < 0 ? 'LuaBuilder.MyTemplates.UnreadAll' : 'LuaBuilder.MyTemplates.Unread') | translate }}</div> }
   @if (state.ownTemplates(); as mine) { <h3>{{ 'LuaBuilder.MyTemplates.Title' | translate }}</h3><p class="hint">{{ 'LuaBuilder.MyTemplates.Hint' | translate }}</p>
     @if (askOwn(); as o) { <div class="note" role="alert"><span>{{ 'LuaBuilder.MyTemplates.Replace' | translate: { name: o.name } }}</span><button mat-flat-button type="button" (click)="use(o)">{{ 'LuaBuilder.Template.ReplaceYes' | translate }}</button><button mat-button type="button" (click)="askOwn.set(null)">{{ 'LuaBuilder.No' | translate }}</button></div> }
-    <div class="acts">@if (naming()) { <input #name type="text" maxlength="40" [value]="state.project()!.name" [attr.aria-label]="'LuaBuilder.MyTemplates.Name' | translate" (keydown.enter)="keep(name.value)" (keydown.escape)="naming.set(false)" /><button mat-flat-button type="button" (click)="keep(name.value)">{{ 'LuaBuilder.Own.Yes' | translate }}</button><button mat-button type="button" (click)="naming.set(false)">{{ 'LuaBuilder.Own.Cancel' | translate }}</button> }
+    <div class="acts">@if (naming()) { <input #name type="text" maxlength="40" [value]="proposal()" [attr.aria-label]="'LuaBuilder.MyTemplates.Name' | translate" (keydown.enter)="keep(name.value)" (keydown.escape)="naming.set(false)" /><button mat-flat-button type="button" (click)="keep(name.value)">{{ 'LuaBuilder.Own.Yes' | translate }}</button><button mat-button type="button" (click)="naming.set(false)">{{ 'LuaBuilder.Own.Cancel' | translate }}</button> }
       @else { <button mat-stroked-button type="button" data-help="template:save" [disabled]="!hasTiles()" (click)="startNaming()">{{ 'LuaBuilder.MyTemplates.Save' | translate }}</button> <label class="file" data-help="template:load">{{ 'LuaBuilder.MyTemplates.Load' | translate }}<input type="file" accept=".json,application/json" [attr.aria-label]="'LuaBuilder.MyTemplates.Load' | translate" (change)="load($event)" /></label> }</div>
     @if (say(); as m) { <p [class]="m.bad ? 'err' : 'hint'" [attr.role]="m.bad ? 'alert' : 'status'">{{ 'LuaBuilder.MyTemplates.' + m.key | translate: { name: m.name, count: m.count } }}</p> }
     @if (mine.length) { <div class="cards wide">@for (o of mine; track o.id) { <div class="own"><button type="button" class="use" data-help="template:mine" (click)="chooseOwn(o)"><lb-page-preview [title]="state.project()!.name" [tiles]="o.project.pages[0].tiles" [screen]="screen(o.project)" [colors]="colors(o.project)" [project]="o.project" /><span class="name">{{ o.name }}</span></button>
@@ -87,11 +87,13 @@ export class StepTemplate {
   protected readonly say = signal<{ readonly key: string; readonly bad?: boolean; readonly name?: string; readonly count?: number } | null>(null)
   private readonly name = viewChild<ElementRef<HTMLInputElement>>('name')
   private readonly injector = inject(Injector)
+  /** Vorschlag ohne den Modellnamen: die Vorlage geht vielleicht an andere */
+  protected proposal(): string { const p = this.state.project()!, t = TEMPLATES.find((x) => x.id === p.template); return t ? this.state.text(t.name) : MODEL_TYPES.filter((m) => p.models.includes(m.id)).map((m) => this.state.text(m.name)).join(' + ') || 'Layout' }
   protected startNaming(): void { this.say.set(null); this.naming.set(true); afterNextRender(() => this.name()?.nativeElement.select(), { injector: this.injector }) }
   private async add(o: OwnTemplate): Promise<boolean> { const ok = await this.state.setOwnTemplates([o, ...(this.state.ownTemplates() ?? [])]); if (!ok) this.say.set({ key: 'Full', bad: true }); return ok }
   protected async keep(name: string): Promise<void> {
     const p = this.state.project()!; this.naming.set(false)
-    const o = ownTemplate(p, name.trim() || p.name); if (await this.add(o)) this.say.set({ key: 'Saved', name: o.name })
+    const o = ownTemplate(p, name.trim() || this.proposal()); if (await this.add(o)) this.say.set({ key: 'Saved', name: o.name })
   }
   protected chooseOwn(o: OwnTemplate): void { this.say.set(null); this.ask.set(undefined); if (this.hasTiles()) this.askOwn.set(o); else this.use(o) }
   protected use(o: OwnTemplate): void {

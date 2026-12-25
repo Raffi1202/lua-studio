@@ -1022,12 +1022,17 @@ function M.lesen(w, now, dt)
   -- Höhe bleibt gleich. Ein Motor zählt ab 3 s, so lange ziehen Servos allein nie am Stück.
   if tele then
     local r, hoch = w.lage, hoehe and hoehe - (w.hStart or hoehe) or 0
-    w.tMot = (antrieb or w.tu and w.tu.dreht or w.gs and w.gs.lauf) and (w.tMot or now) or nil
+    -- Schalter oder Gas allein genügen nicht, wenn der Stromsensor zeigt, dass der Motor steht. Gaspausen bis 4 s gehören dazu.
+    local lauf = antrieb
+    if strom3 and strom3 < 3 and not (rpm3 and rpm3 >= 300) then lauf = false end
+    if lauf or w.tu and w.tu.dreht or w.gs and w.gs.lauf then w.tMot, w.motS = now, (w.motS or 0) + min(dt, 1)
+    elseif w.tMot and now - w.tMot > 4 then w.tMot, w.motS = nil, 0 end
     if hoehe == nil then w.lage = nil
-    elseif r == nil or max(hoehe, r[2]) - min(hoehe, r[1]) > 3 then w.lage = { hoehe, hoehe, now }
+    elseif r == nil or max(hoehe, r[2]) - min(hoehe, r[1]) > (gps and 3 or 1) then w.lage = { hoehe, hoehe, now }
     else r[1], r[2] = min(hoehe, r[1]), max(hoehe, r[2]) end
-    local ruht = w.lage and now - w.lage[3] >= (math.abs(hoch) < 15 and 6 or 15)
-    w.unterwegs = w.tMot ~= nil and now - w.tMot >= 3 or not ruht and (hoch > 15 or rec == nil and (treibt == "segler" or treibt == "dlg") and w.boden == false)
+    -- Hoch über dem Start fliegt ein Segler auch lange fast gleich hoch: dort gilt es erst nach einer Minute als gelandet
+    local ruht = w.lage and now - w.lage[3] >= (math.abs(hoch) < 15 and 6 or hoch < 50 and 10 or 60)
+    w.unterwegs = (w.motS or 0) >= 3 or not ruht and (hoch > 15 or rec == nil and (treibt == "segler" or treibt == "dlg") and w.boden == false)
   end
   if w.gp then w.GPS.lesen(w, now, s, zahl, an, antrieb and true or (da2 and "aus" or nil), hoehe, gps, ab) end
   setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)

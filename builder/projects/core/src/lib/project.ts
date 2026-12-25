@@ -297,8 +297,10 @@ function sorted(list: readonly AlarmStep[], below: boolean): AlarmStep[] { retur
 /** true, wenn eine Warnung erst nach dem Alarm käme (z. B. «unter»: Orange 20, Rot 30) */
 export function alarmOrderWrong(rule: AlarmRule): boolean { const a = rule.alarm; return a !== null && rule.warns.some((w) => (rule.below ? w.at <= a.at : w.at >= a.at)) }
 /** Regel lesen. Bis 23.12.2026 gab es eine Warnung und einen Alarm als Zahl mit gemeinsamen Schaltern. */
+/** Grössere Zahlen kommen nur aus kaputten Dateien */
+const NUMBER_MAX = 1e6
 export function readRule(data: unknown): AlarmRule {
-  const o = data as Record<string, unknown>, num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x), below = !!o['below']
+  const o = data as Record<string, unknown>, num = (x: unknown): x is number => typeof x === 'number' && Math.abs(x) <= NUMBER_MAX, below = !!o['below']
   const step = (x: unknown): AlarmStep[] => {
     if (num(x)) return [{ at: x, show: o['color'] !== false, sound: o['sound'] !== false, speech: o['speech'] !== false, vibration: !!o['vibration'] }]
     const s = x as Partial<AlarmStep> | null; if (!s || typeof s !== 'object' || !num(s.at)) return []
@@ -338,7 +340,7 @@ export function copyProject(project: Project, name: string, taken: readonly stri
 }
 /** Zusammen haben beide Stände vielleicht mehr Bilder, als die Ablage fasst: dann gehen die ältesten Zwischenstände, nie der neueste */
 function shed(p: Project): Project {
-  let q = p; const over = (x: Project) => (x.photos ?? []).reduce((n, f) => n + f.data.length, 0) > PHOTO_LIMIT.all
+  let q = p; const over = (x: Project) => !photosFit(x)
   if (over(q)) q = tidyPhotos(q)
   while (over(q) && (q.saves?.length ?? 0) > 1) q = tidyPhotos({ ...q, saves: q.saves!.slice(0, -1) })
   return q
@@ -355,10 +357,13 @@ export function keepOther(project: Project, other: Project, at: number): Project
   if (project.saves?.some((s) => same(s.state, state))) return project
   return shed({ ...project, saves: [{ id: newId('z'), at, state }, ...(project.saves ?? [])].slice(0, MAX_SAVES), ...allPhotos(project, other) })
 }
-/** Rückgängig: der frühere Inhalt gilt wieder. Zwischenstände und die Kennzahl der Funke gehören nicht dazu, sie bleiben von jetzt. */
-export function undoTo(now: Project, old: Project): Project {
-  return shed({ ...stateOf(old), id: now.id, ...(now.saves ? { saves: now.saves } : {}), ...(now.synced ? { synced: now.synced } : {}), ...allPhotos(old, now) })
+/** Rückgängig: der frühere Inhalt gilt wieder. Zwischenstände und die Kennzahl der Funke gehören nicht dazu, sie bleiben von jetzt. null = die Bilder haben zusammen keinen Platz. */
+export function undoTo(now: Project, old: Project): Project | null {
+  const p: Project = { ...stateOf(old), id: now.id, ...(now.saves ? { saves: now.saves } : {}), ...(now.synced ? { synced: now.synced } : {}), ...allPhotos(old, now) }
+  if (photosFit(p)) return p
+  const tidy = tidyPhotos(p); return photosFit(tidy) ? tidy : null
 }
+export function photosFit(p: Project): boolean { return (p.photos ?? []).reduce((n, f) => n + f.data.length, 0) <= PHOTO_LIMIT.all }
 /** Hat sich am Inhalt etwas geändert, nicht nur an den Zwischenständen? */
 export function changedContent(a: Project, b: Project): boolean { return !same(stateOf(a), stateOf(b)) }
 export function removeSave(project: Project, saveId: string): Project { return { ...project, saves: (project.saves ?? []).filter((s) => s.id !== saveId) } }
@@ -399,7 +404,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
   const known: readonly string[] = ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas', 'free']
   const alarms = (Array.isArray(o.alarms) ? o.alarms : []).filter((a, i, l) => a && valueDef(a.value) && l.findIndex((b) => b?.value === a.value) === i).map(readRule)
-  const equipment = Object.fromEntries(Object.entries(o.equipment && typeof o.equipment === 'object' ? o.equipment : {}).filter(([, x]) => typeof x === 'string' || num(x) !== null))
+  const equipment = Object.fromEntries(Object.entries(o.equipment && typeof o.equipment === 'object' ? o.equipment : {}).filter(([, x]) => (typeof x === 'string' && x.length <= 60) || (num(x) !== null && Math.abs(x as number) <= NUMBER_MAX)))
   // Bis 23.12.2026 gab es nur eine Empfangsfrage «link»
   const { link, ...answers } = equipment
   if (link === '24+900') answers['band'] ??= link

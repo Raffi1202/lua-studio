@@ -326,6 +326,7 @@ function M.lesen(w, now, dt, s, setze)
   local b1 = t.tb[1]
   b1.rpm = v.rpm
   zustand(w, b1, v.status, tabelle(w))
+  if v.rpm or v.egt or v.status or t.n < 2 and b1.g ~= nil then b1.tD = now end   -- tD: letzte Daten je Turbine
   local schlimm, nr = b1, 1
   for n = 2, t.n do
     local b, r = t.tb[n], t.R[n]
@@ -333,6 +334,7 @@ function M.lesen(w, now, dt, s, setze)
     if b.rpm then b.rpm = b.rpm * f end
     zustand(w, b, (hol(r, "status")), 1)
     local e, p, u = hol(r, "egt"), hol(r, "proz"), hol(r, "ecu")
+    if b.rpm or e or hol(r, "status") then b.tD = now end
     local m, pn, mn = b.rohMl, (d["tankPz" .. n] or 0) - 1, (d["tankMl" .. n] or 0) - 1
     if p and pn >= 0 then                          -- «Tank voll» gilt für jede Turbine ab ihrem eigenen Stand
       if p > pn + 3 then d["tankPz" .. n], w.dateiOffen = 0, true else p = p <= 1 and 0 or max(0, 100 - max(0, pn - p)) end
@@ -356,7 +358,12 @@ function M.lesen(w, now, dt, s, setze)
   if nr > 1 and text then text = "T" .. nr .. " " .. text end
   local vor = t.g
   if g ~= nil then t.g = g end   -- ohne Daten bleibt der letzte Zustand gemerkt
-  if g ~= nil or v.rpm or v.egt or not w.tele then t.tDaten = now end   -- alarm.lua: «Keine ECU-Daten», wenn sie im Lauf verstummt
+  t.tDaten, t.stumm = now, nil                     -- alarm.lua: «Keine ECU-Daten», wenn im Lauf eine verstummt
+  for n = 1, t.n do
+    local b = t.tb[n]
+    if not w.tele then b.tD = b.tD and now
+    elseif b.tD and b.tD < t.tDaten then t.tDaten, t.stumm = b.tD, t.n > 1 and n or nil end
+  end
 
   -- Laufzeit: ein neuer Lauf beginnt, wenn die Turbine nach dem Stillstand wieder dreht
   if g == 2 or g == 3 then

@@ -1,6 +1,7 @@
 import { layoutName } from './export'
-import { PHOTO_LIMIT, tidyPhotos } from './photo'
-import { newId, readProject } from './project'
+import { EQUIPMENT, RECEIVER_EQUIPMENT } from './catalog.data'
+import { tidyPhotos } from './photo'
+import { newId, photosFit, readProject } from './project'
 import { cutText } from './text'
 import type { OwnTemplate, Project } from './types'
 
@@ -8,10 +9,12 @@ import type { OwnTemplate, Project } from './types'
 export const TEMPLATE_FILE_MAX = 6_000_000
 const KIND = 'lua-builder-vorlage'
 
+const QUESTIONS = new Set([...Object.values(EQUIPMENT).flat(), ...RECEIVER_EQUIPMENT].map((q) => q.id).concat('gliderKindAuto'))
 /** Nur das Layout: ohne Modellname, Zwischenstände, Funke und die Dateinamen der Bilder */
 function bare(p: Project): Project {
   const { saves: _, synced: __, ...rest } = p, q = tidyPhotos(rest)
-  return { ...q, id: 'v', name: 'Layout', ...(q.photos ? { photos: q.photos.map((f, i) => ({ ...f, name: `Bild ${i + 1}` })) } : {}) }
+  const equipment = Object.fromEntries(Object.entries(q.equipment).filter(([k]) => QUESTIONS.has(k)))
+  return { ...q, id: 'v', name: 'Layout', equipment, ...(q.photos ? { photos: q.photos.map((f, i) => ({ ...f, name: `Bild ${i + 1}` })) } : {}) }
 }
 /** Ganzes Projekt als eigene Vorlage festhalten: Seiten, Ausrüstung, Alarme, Leisten und Farben */
 export function ownTemplate(project: Project, name: string): OwnTemplate { return { id: newId('t'), name: cutText(name.trim(), 40), project: bare(project) } }
@@ -25,9 +28,8 @@ export function useTemplate(project: Project, own: OwnTemplate): Project | null 
   }
   const pages = look.pages.map((s) => ({ ...s, id: newId('s'), tiles: s.tiles.map((t) => { const { photo, ...rest } = t, id = photo && ids.get(photo); return { ...rest, id: newId('k'), ...(id ? { photo: id } : {}) } }) }))
   const next: Project = { ...look, pages, id: project.id, name: project.name, ...(project.saves ? { saves: project.saves } : {}), ...(project.synced ? { synced: project.synced } : {}), ...(added.length ? { photos: added } : {}) }
-  const over = (p: Project) => (p.photos ?? []).reduce((n, x) => n + x.data.length, 0) > PHOTO_LIMIT.all
-  if (!over(next)) return next
-  const tidy = tidyPhotos(next); return over(tidy) ? null : tidy
+  if (photosFit(next)) return next
+  const tidy = tidyPhotos(next); return photosFit(tidy) ? tidy : null
 }
 
 function read(o: any): { readonly own: OwnTemplate; readonly dropped: number } | null {

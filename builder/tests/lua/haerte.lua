@@ -159,10 +159,14 @@ elseif fall == "ausfall" then                      -- die Telemetrie reisst im F
     H.lauf(ws, 10) weg(ws, 60) still("am Boden ausgesteckt") wieder(ws, 10)
     i.x = 40 H.lauf(ws, 60) weg(ws, 1.5) wieder(ws, 5) still("kurzer Aussetzer") weg(ws, 1.8) gleich(ws[1].meldung, nil, "noch nichts")
     weg(ws, 1) gleich(ws[1].meldung.t, "Keine Telemetrie", "Leiste") gleich(n("telemetrie_weg"), 1, "eine Ansage für beide Widgets") weg(ws, 60) gleich(n("telemetrie_weg"), 3, "höchstens drei") gleich(ws[2].meldung.t, "Keine Telemetrie", "Leiste bleibt")
-    wieder(ws, 5) gleich(ws[1].meldung and ws[1].meldung.t, nil, "wieder da") da = {} weg(ws, 5) gleich(n("telemetrie_weg"), 1, "neuer Ausfall") wieder(ws, 10) da = {}
-    i.x = 0 H.lauf(ws, 1) weg(ws, 60) still("1 s nach dem Motor ausgesteckt") wieder(ws, 20)
+    wieder(ws, 5) gleich(ws[1].meldung and ws[1].meldung.t, nil, "wieder da") H.lauf(ws, 10) da = {} weg(ws, 5) gleich(n("telemetrie_weg"), 1, "neuer Ausfall") wieder(ws, 10) da = {}
+    i.x = 0 H.lauf(ws, 5) weg(ws, 60) still("5 s nach dem Motor ausgesteckt") wieder(ws, 20)
     i.x = 4 H.lauf(ws, 1) weg(ws, 30) still("Servos ziehen beim Ausstecken") wieder(ws, 20)
     i.x = 40 H.lauf(ws, 20) for _, w in ipairs(ws) do w.L.lost = nil end weg(ws, 30) still("Layout von früher") gleich(ws[1].meldung, nil, "Leiste leer") wieder(ws, 10) for _, w in ipairs(ws) do w.L.lost = {} end weg(ws, 30) still("alles aus") gleich(ws[1].meldung.t, "Keine Telemetrie", "nur Leiste")
+    -- Motorschalter steht noch auf «an», der Strom sagt: er steht
+    local sw = q("SA", nil, nil, nil, 1024, 5) i.x = 0 for _, w in ipairs(ws) do w.L.lost = { sound = true, speech = true } w.cfg.swMotor = sw end wieder(ws, 30) da = {} weg(ws, 60) still("Schalter an, Motor steht") for _, w in ipairs(ws) do w.cfg.swMotor = nil end wieder(ws, 20)
+    for _ = 1, 8 do i.x = 40 H.lauf(ws, 2) i.x = 0 H.lauf(ws, 1) end da = {} weg(ws, 5) gleich(n("telemetrie_weg"), 1, "kurze Gasstösse") wieder(ws, 20)
+    i.x = 40 H.lauf(ws, 20) da = {} for _ = 1, 15 do weg(ws, 3) wieder(ws, 1) end gleich(n("telemetrie_weg"), 3, "Wackelkontakt: höchstens drei")
   elseif art == "jet" then
     local r = q("Tmp RPM", 0x0500, 0x1B, UNIT_RPM, 0) H.liste = { r } local ws = { H.start({ tRpm = r }, true) } H.lauf(ws, 3) weg(ws, 20) still("vor dem Start") wieder(ws, 10)
     r.x = 90000 H.lauf(ws, 30) r.an = false H.lauf(ws, 5) gleich(ws[1].meldung.t, "Keine ECU-Daten", "Leiste") gleich(n("ecu_weg"), 1, "ECU") gleich(n("telemetrie_weg"), 0, "nicht die Telemetrie") r.an = true H.lauf(ws, 5) gleich(ws[1].meldung, nil, "wieder da") da = {}
@@ -170,7 +174,8 @@ elseif fall == "ausfall" then                      -- die Telemetrie reisst im F
     r.x = 0 H.lauf(ws, 20) r.an = false H.lauf(ws, 20) still("abgestellt, ECU aus") weg(ws, 60) still("abgestellt, Empfänger aus")
   else                                             -- Segler ohne Motor: nur die Höhe sagt, ob er fliegt
     H.liste = { hoehe, vario } local w = H.start({ hoehe = hoehe, vario = vario }, true) H.lauf({ w }, 20) weg({ w }, 30) still("vor dem Start") wieder({ w }, 10)
-    auf(w, 100, 20) auf(w, 80, 60) weg({ w }, 5) gleich(n("telemetrie_weg"), 1, "in der Luft") wieder({ w }, 5) da = {} auf(w, 0, 60) H.lauf({ w }, 8) weg({ w }, 60) still("8 s nach der Landung ausgesteckt")
+    auf(w, 100, 20) auf(w, 80, 60) weg({ w }, 5) gleich(n("telemetrie_weg"), 1, "in der Luft") wieder({ w }, 5) da = {} auf(w, 0, 60) H.lauf({ w }, 8) weg({ w }, 60) still("8 s nach der Landung ausgesteckt") wieder({ w }, 20)
+    auf(w, 70, 30) H.lauf({ w }, 40) da = {} weg({ w }, 5) gleich(n("telemetrie_weg"), 1, "40 s auf gleicher Höhe geflogen") wieder({ w }, 20) auf(w, 20, 30) H.lauf({ w }, 12) da = {} weg({ w }, 60) still("20 m höher gelandet, nach 12 s ausgesteckt")
   end
 elseif fall == "bec" then                            -- 3S LiPo vor dem BEC, 8,4 V am Empfänger. arg 4: Sensor am Akku («volt», «ohne»), «direkt» ohne BEC
   local art = arg[4] local rx, m = q("RxBatt", 0xF104, 24, UNIT_VOLT, 8.4), nil

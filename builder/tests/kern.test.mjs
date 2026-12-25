@@ -830,3 +830,12 @@ test('Eigene Vorlagen: speichern, einsetzen, weitergeben', () => {
   const boese = JSON.parse(text); boese.project.pages[0].tiles[0].value = 'gibtsnicht'; boese.project.saves = [1]; boese.project.synced = 'y'; boese.name = 'x'.repeat(500); const b = K.readTemplateFile(JSON.stringify(boese)); assert.equal(b.dropped, 1); assert.equal(b.own.name.length, 40); assert.ok(!('saves' in b.own.project) && !('synced' in b.own.project))
   assert.equal(K.templateFileName({ ...o, name: 'Größe/../x' }), 'Lua Builder Vorlage - Groesse x.json')
 })
+test('Rückgängig wirft nie Zwischenstände weg, Riesenzahlen und fremde Angaben fallen weg', () => {
+  const bild = (id, n) => ({ id, name: id, data: 'data:image/png;base64,' + id + 'A'.repeat(n), w: 10, h: 10 }), kachel = (photo) => [{ id: 'k' + photo, value: K.PHOTO_VALUE, view: 'photo', x: 0, y: 0, w: 6, h: 6, photo }]
+  const p = K.applyTemplate({ ...K.newProject('T'), models: ['electric'] }, 'electric-sport'), mit = (id) => ({ ...p, photos: [bild('f1', 1.6e6), bild('f2', 1.6e6)].filter((x) => x.id === id), pages: [{ ...p.pages[0], tiles: kachel(id) }] })
+  let jetzt = mit('f2'); for (let i = 1; i < 5; i++) jetzt = K.saveState(K.setColor(jetzt, 'value', '#0000' + (10 + i)), i)
+  assert.equal(K.undoTo(jetzt, mit('f1')), null); assert.equal(jetzt.saves.length, 4); assert.equal(K.undoTo(jetzt, { ...jetzt, name: 'x' }).saves.length, 4)
+  const r = K.readProject({ ...p, equipment: { cells: 1e300, capacity: 5000, x: 'y'.repeat(100) }, alarms: [{ value: 'current', warn: 80, alarm: 1e300 }] }).project
+  assert.deepEqual(r.equipment, { capacity: 5000 }); assert.equal(r.alarms[0].alarm, null); assert.equal(r.alarms[0].warns.length, 1)
+  assert.deepEqual(K.ownTemplate({ ...p, equipment: { cells: 6, mail: 'a@b' } }, 'v').project.equipment, { cells: 6 })
+})

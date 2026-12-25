@@ -122,7 +122,7 @@ export class BuilderState {
   /** Projekt öffnen, und zwar dort, wo zuletzt daran gearbeitet wurde */
   open(id: string | null): void {
     const place = id ? this.places[id] : undefined
-    this.openId.set(id); this.step.set(place && STEPS.includes(place.step) ? place.step : 'model'); this.pageId.set(place?.page ?? null); this.tileId.set(null)
+    this.undoFull.set(false); this.openId.set(id); this.step.set(place && STEPS.includes(place.step) ? place.step : 'model'); this.pageId.set(place?.page ?? null); this.tileId.set(null)
   }
   /** «Bearbeiten»: gleich zum Bauen; was noch leer ist, dort, wo es stehen blieb */
   edit(id: string): void { this.open(id); if (this.project()?.pages.some((s) => s.tiles.length)) this.step.set('build') }
@@ -176,19 +176,24 @@ export class BuilderState {
     this.lastStep = { key: key ?? '', at }
     if (!goesOn) this.past.update((m) => new Map(m).set(old.id, [...list, old].slice(-UNDO_MAX)))
   }
+  /** Rückgängig ging nicht: die Bilder haben zusammen keinen Platz */
+  readonly undoFull = signal(false)
   undo(): void {
+    this.undoFull.set(false)
     const now = this.project(); if (!now) return
     const list = [...(this.past().get(now.id) ?? [])]; let old = list.pop()
     while (old && !changedContent(old, now)) old = list.pop() // hin und her geklickt: das war keine Änderung
     this.past.update((m) => new Map(m).set(now.id, list)); this.lastStep = { key: '', at: 0 }
     if (!old) return
-    const p = undoTo(now, old); this.tileId.set(null)
+    const p = undoTo(now, old)
+    if (!p) { this.past.update((m) => new Map(m).set(now.id, [...list, old!])); this.undoFull.set(true); return }
+    this.tileId.set(null)
     this.projects.update((l) => l.map((x) => (x.id === p.id ? p : x))); this.save(p)
   }
   change(f: (p: Project) => Project): void {
     const old = this.project(); if (!old) return
     const p = f(old); if (p === old) return
-    this.remember(old, p)
+    this.undoFull.set(false); this.remember(old, p)
     this.projects.update((l) => l.map((x) => (x.id === p.id ? p : x)))
     this.save(p)
   }

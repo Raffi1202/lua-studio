@@ -141,8 +141,12 @@ local function ausfall(w, now)
     if t and t.dreht and now - (t.tDaten or now) >= AUSFALL_S then art = "ecu_weg" end
   end
   local a = w.ausfall
-  if art == nil then w.ausfall = nil return nil end
+  if art == nil then                               -- Wackelkontakt: erst nach 10 s am Stück mit Daten beginnt das Zählen neu
+    if a then a.da = a.da or now if now - a.da >= WIEDER_S then w.ausfall = nil end end
+    return nil
+  end
   if a == nil or a.art ~= art then a = { art = art, n = 0, t = -100 } w.ausfall = a end
+  a.da = nil
   if a.n < 3 and now - a.t >= WIEDER_S and now - (w.tAnsage or -100) >= ABSTAND_S and (e.sound or e.speech or e.vib) then
     a.n, a.t, w.tAnsage = a.n + 1, now, now
     if einmal(w, art) then
@@ -151,7 +155,7 @@ local function ausfall(w, now)
       if e.vib and system.playHaptic then pcall(system.playHaptic, "- . -") end
     end
   end
-  return { t = art == "ecu_weg" and (w.de and "Keine ECU-Daten" or "No ECU data") or w.de and "Keine Telemetrie" or "No telemetry", c = w.L.colors.alarm }
+  return { t = art == "ecu_weg" and (w.de and "Keine ECU-Daten" or "No ECU data") .. (t.stumm and " T" .. t.stumm or "") or w.de and "Keine Telemetrie" or "No telemetry", c = w.L.colors.alarm }
 end
 
 -- Ansagen des Wurfgleiters (aus DLG): Wechsel der Flugphase und Zielzeit beim Wurf. Sie bremsen keinen Alarm.
@@ -189,7 +193,9 @@ end
 function M.alle(w, now, zeichnen)
   local L, C = w.L, w.L.colors
   local hoechst, gleiche, wahl = 0, {}, nil
-  local ab = abschaltung(w, now) or ausfall(w, now)
+  -- Auch nach einer Abschaltung: Ohne Telemetrie zeigt die Leiste den Ausfall, er ist neuer
+  local aus = ausfall(w, now)
+  local ab = aus or abschaltung(w, now)
   for _, id in ipairs(L.alarms) do
     local d, r = w.D[id], L.rules[id]
     local m = w.meld[id]
