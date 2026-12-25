@@ -13,6 +13,11 @@ M.FELDER = { table.unpack(M.SENS) }
 M.OHNE = { "kopf", "gps", "gpsSat", "gpsKurs", "trip" }
 for _, f in ipairs(M.OHNE) do M.FELDER[#M.FELDER + 1] = f end
 M.WIDGETS = 6                    -- so viele Widgets desselben Modells merken sich ihre Sensoren einzeln
+-- Kennungen: je Widget ein fertiges Muster «i2_strom=<strom>», gsub setzt sie ein. Eine Schleife über alle Felder aller Widgets kostet
+-- zu viel: Ethos bricht auch read nach 20'000 Befehlen ab (im Simulator gemessen 25.12.2026).
+local FELD, MUSTER = {}, {}
+for _, f in ipairs(M.FELDER) do FELD[f] = true end
+for nr = 1, M.WIDGETS do MUSTER[nr] = (table.concat(M.FELDER, "|") .. "|"):gsub("(%w+)|", "\ni" .. (nr > 1 and nr or "") .. "_%1=<%1>") end
 -- FORMAT 4: vor den Sensoren das Layout, damit zwei Widgets im selben Modell je ihr eigenes behalten
 local ANZAHL = { [1] = 20, [2] = 32 }
 -- Ethos nimmt je Widget höchstens 51 Einträge an (gemessen 26.2.0, «Max size reached»). Seit FORMAT 3 stehen darum nur belegte Felder darin; m1 und m2
@@ -158,8 +163,13 @@ end
 -- Inhalt der Modelldatei übernehmen; Rückgabe wie M.lies
 function M.ausText(w, text)
   local c, da = w.cfg, false
-  local Z = {}
-  for k, v in text:gmatch("([%w_]+)=([^\r\n]*)") do Z[k] = v end
+  local Z, ids = {}, {}
+  for nr = 1, M.WIDGETS do ids[nr > 1 and tostring(nr) or ""] = {} end
+  text = "\n" .. text
+  for a, f, k in text:gmatch("\ni([2-6]?)_(%w+)=(%-?%d+:%-?%d+:%-?%d+:%-?%d+)%f[\r\n\0]") do
+    if FELD[f] then ids[a][f] = k end
+  end
+  for k, v in text:gsub("\ni%d?_[^\n]*", ""):gmatch("([%w_]+)=([^\r\n]*)") do Z[k] = v end
   da = Z.such == "1"
   for _, f in ipairs(M.ZAHLEN) do
     local x = tonumber(Z[f[1]] or "")
@@ -172,8 +182,8 @@ function M.ausText(w, text)
   w.turbDa = Z.turb == "1" or nil
   for f in (Z.leer or ""):gmatch("%w+") do w.leerF[f] = true end   -- im Menü geleert: die Suche lässt diese Felder leer
   for nr = 1, M.WIDGETS do
-    local a, x = nr > 1 and nr or "", { ids = {}, ersatz = {}, selbst = {} }
-    for _, f in ipairs(M.FELDER) do x.ids[f] = (Z["i" .. a .. "_" .. f] or ""):match("^%-?%d+:%-?%d+:%-?%d+:%-?%d+$") end
+    local a = nr > 1 and tostring(nr) or ""
+    local x = { ids = ids[a], ersatz = {}, selbst = {} }
     for f in (Z["ers" .. a] or ""):gmatch("%w+") do x.ersatz[f] = x.ids[f] and true or nil end
     for f in (Z["von" .. a] or ""):gmatch("%w+") do x.selbst[f] = true end
     if nr == 1 or next(x.ids) then w.saetze[nr] = x end
@@ -216,7 +226,10 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   z[#z + 1] = "auto=" .. string.format("%d", w.rssiAuto or 0)
   for nr = 1, M.WIDGETS do
     local a, x = nr > 1 and nr or "", (w.saetze or {})[nr] or { ids = {}, ersatz = {}, selbst = {} }
-    for _, f in ipairs(M.FELDER) do if x.ids[f] then z[#z + 1] = "i" .. a .. "_" .. f .. "=" .. x.ids[f] end end
+    if next(x.ids) then
+      local t = MUSTER[nr]:gsub("<(%w+)>", x.ids):gsub("\n[^\n]*>", "")   -- was keine Kennung hat, fällt weg
+      if t ~= "" then z[#z + 1] = t:sub(2) end
+    end
     for k, s in pairs({ ers = x.ersatz, von = x.selbst }) do   -- «von»: von der Suche
       l = {}
       for f in pairs(s) do l[#l + 1] = f end

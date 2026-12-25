@@ -38,6 +38,16 @@ local text = F.text(w, w.dauer) assert(#text > 8192, "Datei nur " .. #text .. " 
 menue = math.max(menue, zahl(H.menue, w)) local schreibe = zahl(K.schreibe, w)
 H.gleich(H.dateien[w.pfad] ~= nil, true, "gesichert")
 H.dateien[w.pfad] = text local lies = zahl(K.lies, w) H.gleich(w.dauer.fluege, 4321, "Zähler am Ende der Datei") H.gleich(w.saetze[6].ids.trip, "61712:26:15:1", "sechstes Widget")
+-- Schwerster Fall: 6 Widgets, Speicher von Ethos voll, das Modell wechselt mit Ungesichertem. Ethos bricht read nach 20'000 Befehlen ab (Simulator, 25.12.2026)
+do
+  local e = {} storage = { write = function(k, v) e[k] = v end, read = function(k) return e[k] end }
+  for _ = 2, 6 do local x = K.neu() K.lies(x) x.cfg = w.cfg end
+  for i, f in ipairs(F.FELDER) do w.cfg[f] = H.q("Sensor " .. i, 0x5000 + i, 3, 0, 1) for nr = 1, 6 do w.saetze[nr].ersatz[f] = true end end
+  K.schreibe(w) w.dateiOffen = true
+  lies = math.max(lies, zahl(K.lies, w)) H.gleich(w.cfg.strom ~= nil, true, "Sensor aus dem Speicher von Ethos")
+  H.dateien["daten/anderes.txt"] = F.text(w, w.dauer) local pfad = model.path model.path = function() return "anderes.bin" end
+  w.dateiOffen = true lies = math.max(lies, zahl(K.lies, w)) H.gleich(w.saetze[6].ids.trip, "61712:26:15:1", "anderes Modell ganz gelesen") model.path = pfad
+end
 if os.getenv("ZAHLEN") then io.stderr:write("Menü ", menue, ", sichern ", schreibe, ", lesen ", lies, "\n") end
-assert(menue < 17000 and schreibe < 17000 and lies < 17000, "Menü " .. menue .. ", sichern " .. schreibe .. ", lesen " .. lies)
+assert(menue < 17000 and schreibe < 17000 and lies < 14000, "Menü " .. menue .. ", sichern " .. schreibe .. ", lesen " .. lies)
 io.write("gut\n")
