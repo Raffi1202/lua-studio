@@ -203,7 +203,7 @@ return function(w, F, liste, a)
     zahl(t("Tankgrösse (0 = wie im Builder)", "Tank size (0 = as in Builder)"), "tank", 50000, 50, " ml")
     if w.L and w.L.ecu then
       form.addChoiceField(form.addLine(t("ECU-Akkuart", "ECU battery type"), tp), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiFe", 2 }, { "Li-Ion", 3 }, { "NiMH", 4 } }, function() return c.ecuart or 0 end, function(v) c.ecuart = v a.fertig() end)
-      zahl(t("ECU-Akku Zellen (0 = wie im Builder)", "ECU battery cells (0 = as in Builder)"), "ecuzellen", 6, 1, " S")
+      zahl(t("ECU-Zellen (0 = wie im Builder)", "ECU cells (0 = as in Builder)"), "ecuzellen", 6, 1, " S")
     end
     form.addChoiceField(form.addLine(t("Kraftstoff ml ist", "Fuel ml is"), tp), nil, { { t("nach Hersteller", "by manufacturer"), 0 }, { t("Rest im Tank", "remaining"), 1 }, { t("verbraucht", "used"), 2 } },
       function() return c.kraftArt or 0 end, function(v) c.kraftArt = v a.fertig() end)
@@ -238,7 +238,7 @@ return function(w, F, liste, a)
     end
     for _, x in ipairs(E) do schalter(p, x[1], x[2]) end
     if poker then
-      local f = form.addNumberField(form.addLine(t("Poker Zielzeit (0 = wie im Builder)", "Poker target time (0 = as in Builder)"), p), nil, 0, 900, function() return c.pokerZiel or 0 end, function(v) c.pokerZiel = v a.fertig() end)
+      local f = form.addNumberField(form.addLine(t("Poker Zielzeit (0 = Builder)", "Poker target time (0 = Builder)"), p), nil, 0, 900, function() return c.pokerZiel or 0 end, function(v) c.pokerZiel = v a.fertig() end)
       if f then pcall(f.step, f, 5) pcall(f.suffix, f, " s") pcall(f.default, f, 0) end
     end
     if tank then
@@ -276,7 +276,7 @@ return function(w, F, liste, a)
   if eins("cell2Voltage", "pack2Voltage", "battery2Pct") and w.L then
     form.addChoiceField(form.addLine(t("Akkuart Akku 2", "Battery type battery 2"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
       function() return c.akkuart2 or 0 end, function(v) c.akkuart2 = v a.fertig() end)
-    nummer(t("Zellenzahl Akku 2 (0 = wie im Builder)", "Cell count battery 2 (0 = as in Builder)"), "zellenzahl2", 0, 14, nil, " S", 0)
+    nummer(t("Zellen Akku 2 (0 = Builder)", "Cells battery 2 (0 = Builder)"), "zellenzahl2", 0, 14, nil, " S", 0)
   end
   if dreh then nummer(t("Drehzahl teilen durch", "Divide RPM by"), "teiler", 1, 30, nil, nil, 1) end
   if w.gs and D.headSpeed then nummer(t("Kopfdrehzahl teilen durch", "Divide head speed by"), "kopfT", 1, 30, nil, nil, 1) end

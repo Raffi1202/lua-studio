@@ -42,7 +42,7 @@ elseif fall == "poker" then
   wurf(20) hoere("zielzeit 30", "Zielzeit des Builders") w.cfg.pokerZiel = 45 wurf(35) hoere("zielzeit 30", "nicht erreicht: das Ziel bleibt")
   wurf(50) hoere("zielzeit 45", "erreicht: neues Ziel aus dem Menü") wurf(50) hoere("zielzeit 45", "drittes Ziel") wurf(10) hoere("", "nach drei Treffern keines mehr")
   w.DLG.arbeitszeit(w, H.t) H.lauf({ w }, 1) w.DLG.arbeitszeit(w, H.t) H.lauf({ w }, 1) wurf(10) hoere("zielzeit 45", "neue Runde")
-  local z = H.menue(w)("Poker Zielzeit (0 = wie im Builder)") assert(z, "Zeile im Menü") z.setze(90) gleich(w.cfg.pokerZiel, 90, "Menü") H.lauf({ w }, 5)
+  local z = H.menue(w)("Poker Zielzeit (0 = Builder)") assert(z, "Zeile im Menü") z.setze(90) gleich(w.cfg.pokerZiel, 90, "Menü") H.lauf({ w }, 5)
   w = nil H.aus() w = H.start() gleich(w.cfg.pokerZiel, 90, "nach dem Neustart") fehlerlos()
 end
 io.write("gut\n")
