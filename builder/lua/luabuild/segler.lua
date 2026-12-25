@@ -87,7 +87,8 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   local quelle, laeuft, ende = e.release or 1, motor == true, nil
   local echt = min(dt, 1800)                       -- stand das Lua still, läuft die Motorzeit trotzdem
   dt = min(dt, 1)
-  if t.null and h then t.null = max(0, min(t.null, h)) if t.null == 0 then t.null = nil end end   -- hinuntergetragen: der Boden geht mit, höchstens bis zum Start
+  if h and not t.bGelesen then t.null, t.bGelesen = t.null or (w.dauer.sgB or 0) > 0 and w.dauer.sgB or nil, true end   -- Funke am Boden neu gestartet
+  if t.null and h then t.null = max(0, min(t.null, h)) if t.null == 0 then t.null, w.dauer.sgB, w.dateiOffen = nil, nil, true end end   -- hinuntergetragen: der Boden geht mit, höchstens bis zum Start
   local null = t.null or 0                         -- Boden der letzten Landung über dem Start
   if h and h < null + START_H then t.boden = true end     -- vom Boden an dabei, nicht erst im Flug eingeschaltet
   local kommt = w.tele and h ~= nil
@@ -159,7 +160,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
       -- höher gelandet
       if not still or w.saust and (f.lT or 0) > 4 or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ = 0, h, h, zeit
       else f.lT, f.lHi, f.lLo = f.lT + dt, max(h, f.lHi), min(h, f.lLo) end
-      if f.lT >= LIEGT_S and h >= null + END_H and h <= null + END_H + LIEGT_H then f.ruhig, f.zeitB, f.unten, t.null = RUHIG_S, f.lZ, true, h end
+      if f.lT >= LIEGT_S and h >= null + END_H and h <= null + END_H + LIEGT_H then f.ruhig, f.zeitB, f.unten, t.null = RUHIG_S, f.lZ, true, h w.dauer.sgB = max(0, floor(h)) end
       if f.ruhig >= RUHIG_S then
         ende = f.zeitB
         t.f, t.bewegt = nil, nil

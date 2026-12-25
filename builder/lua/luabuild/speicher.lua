@@ -104,8 +104,9 @@ local function liesDatei(pfad, laenge)               -- laenge: so viele Zeichen
   return table.concat(t)
 end
 -- Beide Dateien des Modells enden mit dieser Zeile. Fehlt sie in der «.neu», brach das Schreiben ab: sie gilt nicht.
-local SCHLUSS = "ende=1\n"
-local function ganzDa(t) return t ~= nil and t:sub(-#SCHLUSS) == SCHLUSS end
+-- Lua bis 0.2.0 schrieb weder die Kopfzeile noch den Schluss: so eine «.neu» gilt wie damals.
+local KOPF, SCHLUSS = "# 2\n", "ende=1\n"
+local function ganzDa(t) return t ~= nil and (t:sub(-#SCHLUSS) == SCHLUSS or t:sub(1, #KOPF) ~= KOPF and t:sub(-1) == "\n" and t:find("=", 1, true) ~= nil) end
 -- Inhalt einer Datei, sonst der ihrer vollständigen «.neu». Zweiter Wert true: gerade nicht lesbar; "leer": da, aber ohne Inhalt.
 -- Ob sie wirklich leer ist oder nur nichts herkam, zeigt erst ein zweiter Versuch.
 function M.hole(ziel)
@@ -180,7 +181,7 @@ function M.ausText(w, text)
   for _, f in ipairs(M.OHNE) do c[f] = c[f] or quelleAus(Z["q_" .. f] or "") end   -- berechneter Sensor ohne Kennung
   local a = tonumber(Z.auto or "")
   if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
-  for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "tankMl2", "tankPz2", "tankMl3", "tankPz3", "tankMl4", "tankPz4", "ak", "starts", "wurfBest", "gasMl", "gasImp", "gasU", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "flT", "flU", "flW", "flL", "flA", "reH", "sgL", "sgA", "sgN", "azU", "azR", "azC", "azT", "azZ", "gpA", "gpB", "gpC", "gpD", "gpT", "gpV", "gpU", "gpH" }) do
+  for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "tankMl2", "tankPz2", "tankMl3", "tankPz3", "tankMl4", "tankPz4", "ak", "starts", "wurfBest", "gasMl", "gasImp", "gasU", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "mahP", "mahR", "sgB", "flT", "flU", "flW", "flL", "flA", "reH", "sgL", "sgA", "sgN", "azU", "azR", "azC", "azT", "azZ", "gpA", "gpB", "gpC", "gpD", "gpT", "gpV", "gpU", "gpH" }) do
     local x = tonumber(Z["d_" .. k] or "")
     if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
   end
@@ -226,7 +227,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   for _, f in ipairs(M.OHNE) do if c[f] and not (w.ids and w.ids[f]) then z[#z + 1] = "q_" .. f .. "=" .. quelleText(c[f]) end end
   for _, k in ipairs(M.KANAL) do z[#z + 1] = "q_" .. k .. "=" .. quelleText(c[k]) end
   for k, x in pairs(dauer or w.dauer) do z[#z + 1] = "d_" .. k .. "=" .. string.format("%d", math.floor(x)) end
-  return table.concat(z, "\n") .. "\n" .. SCHLUSS
+  return KOPF .. table.concat(z, "\n") .. "\n" .. SCHLUSS
 end
 local function da(p)
   local ok, f = pcall(io.open, p, "r")

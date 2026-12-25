@@ -228,8 +228,16 @@ for (const [fall, m, values, ausr = {}, mehr] of [['spaet', ['jet'], ['fuelPct',
   ['gpshoehe', ['glider'], ['altitude', 'altitudeMax', 'flightTime']], ['lesefehler', ['electric'], ['altitude', 'usedPct']], ['abgebrochen', ['electric'], ['altitude']], ['karte', ['electric'], ['altitude', 'usedPct']], ['layoutwechsel', ['electric'], ['altitude'], {}, 'phase'], ['kaputt', ['electric'], ['altitude']], ['ansagen', ['electric'], ['altitude']],
   ['selten', ['electric'], ['altitude']], ['turbine', ['jet'], ['flightTime', 'flights'], { turbine: 'maker:0' }], ['turbine', ['heli', 'jet'], ['headSpeed', 'flightTime'], { turbine: 'maker:0' }], ['kopf', ['heli'], ['headSpeed']], ['zylinder', ['gas'], ['cylinder2', 'flightTime'], { cylinders: '2' }], ['kreist', ['dlg'], ['launchHeight', 'flightTime']], ['hang', ['glider'], ['altitude', 'speed', 'flightTime']],
   ['regler', ['electric'], ['batteryPct', 'usedMah', 'flightTime'], { capacity: 5000, cells: '6' }], ['ruhe', ['electric'], ['batteryPct', 'usedMah'], { capacity: 5000, cells: '6' }], ['schnitt', ['electric'], ['current', 'flightTime']], ['einheit', ['electric', 'gas'], ['usedMah', 'fuelPressure']],
-  ['zweitank', ['jet'], ['fuelPct', 'fuelMl'], { turbine: 'maker:1', jetTank: 2000 }], ['kuehlt', ['jet'], ['engineTime', 'turbineRuns'], { turbine: 'maker:0' }], ['impulse', ['gas'], ['fuelUsed', 'engineState'], { gasTank: 1000 }]])
+  ['zweitank', ['jet'], ['fuelPct', 'fuelMl'], { turbine: 'maker:1', jetTank: 2000 }], ['kuehlt', ['jet'], ['engineTime', 'turbineRuns'], { turbine: 'maker:0' }], ['impulse', ['gas'], ['fuelUsed', 'engineState'], { gasTank: 1000 }],
+  ['mah_landung', ['electric'], ['batteryPct', 'usedMah', 'flightTime'], { capacity: 5000, cells: '6' }], ['mah_neustart', ['electric'], ['batteryPct', 'usedMah', 'flightTime'], { capacity: 5000, cells: '6' }], ['mah_modell', ['electric'], ['batteryPct', 'usedMah', 'flightTime'], { capacity: 5000, cells: '6' }], ['schnellwechsel', ['electric'], ['batteryPct', 'usedMah', 'flightTime'], { capacity: 5000, cells: '6' }],
+  ['phantom', ['glider'], ['altitude', 'flightTime']], ['dreimal', ['electric'], ['flightTime', 'current']], ['altesneu', ['electric'], ['altitude']]])
   test(`Härtetest bleibt behoben: ${fall} ${m}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('haerte', fall, funkeLayout(m, values, ausr), ...(mehr === 'phase' ? [K.layoutLua(K.showPhase(K.addPreset({ ...K.newProject('Mit Leiste'), models: m }, '', 'altitude').project, true))] : mehr ? [mehr] : [])), 'gut') })
+test('Härtetest bleibt behoben: maxspaet mit Flugliste', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  let p = K.addPreset({ ...K.newProject('T'), models: ['electric'] }, '', 'speed').project
+  p = K.addPreset(p, p.pages[0].id, 'flights', { topic: 'state', view: 'list', stats: [] }).project
+  p = { ...p, pages: p.pages.map((s) => ({ ...s, tiles: s.tiles.map((t) => (t.view === 'list' ? { ...t, cols: [{ value: 'speed', stat: 'max' }] } : { ...t, stats: ['max'] })) })) }
+  assert.equal(funke('haerte', 'maxspaet', K.layoutLua(p)), 'gut')
+})
 /** Seite, die mit einer Darstellung so voll ist, wie es das Programm zulässt */
 function volleSeite(view, phase, id, top = 0) {
   let b = phase ? K.showPhase(K.newProject('T'), true) : K.newProject('T')

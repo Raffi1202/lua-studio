@@ -138,14 +138,15 @@ export class RadioState {
    * Lässt er sich nicht lesen, wird mit `unread` zuerst gefragt; `sure` ist die Antwort darauf. `begun` läuft, bevor das erste Mal geschrieben wird. Rückgabe: ist es drauf?
    */
   async load(project: Project, files: () => Promise<readonly RadioFile[]>, keep: (other: Project) => Promise<void>, begun: () => void): Promise<boolean> {
-    let id = ''; const sure = this.unread() === project.id
+    let id = '', replaced = false; const sure = this.unread() === project.id
     const ok = await this.run('load', async (radio) => {
       this.target.set(project.id); let data = await files(); const other = await unknownOnRadio(this.port!, radio, project); if (other === 'unread') { if (!sure) throw ASK } else if (other) { await keep(other); this.kept.set(true) }
       // Ein neueres Lua auf der Funke bleibt, es zeigt auch dieses Layout
-      if (!this.luaCut() && (await luaOnRadio(this.port!, radio, await this.runtime()))?.state === 'newer') data = data.filter((f) => f.path.startsWith(`${RADIO_FOLDER}/layouts/`))
+      const lua = await luaOnRadio(this.port!, radio, await this.runtime()); replaced = lua?.state === 'old'
+      if (!this.luaCut() && lua?.state === 'newer') data = data.filter((f) => f.path.startsWith(`${RADIO_FOLDER}/layouts/`))
       await installOnRadio(this.port!, radio, project, data, (n) => { if (!this.writing) { this.writing = true; begun() } this.progress.set(Math.round(n * 100)) }); id = radio
     })
-    if (ok) { this.loaded.set(projectFile(project)); this.setCut(id, (s) => { s.delete(''); s.delete(layoutId(project)) }) }
+    if (ok) { this.loaded.set(projectFile(project)); this.setCut(id, (s) => { s.delete(''); s.delete(layoutId(project)) }); this.updated.set(replaced) }
     if (this.ready()) await this.read(this.radio()!.id, id ? layoutId(project) : undefined)
     return ok
   }

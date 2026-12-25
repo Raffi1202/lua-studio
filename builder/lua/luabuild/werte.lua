@@ -202,7 +202,7 @@ end
 
 -- Alles neu: Min/Max/Ø, Verlauf, Flugzeit, Akku-Rechnung (neuer Akku oder Knopf «Auf 0»)
 function M.neu(w)
-  for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.verlauf = {}, 0, 0, nil, d.verlauf and {} or nil end
+  for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.vorX, d.vorN, d.verlauf = {}, 0, 0, nil, nil, nil, d.verlauf and {} or nil end
   w.mahVor, w.flugW, w.flugAb, w.oeAus, w.ruheProz = nil, nil, nil, nil, nil
   w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, nil, 0, nil, 0, nil
   w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start, w.geflogen = (w.neuS or 0) + 1, nil, nil, nil, nil, nil
@@ -328,6 +328,8 @@ local function setze(w, id, x)
   if x == nil or (STILL[id] and x <= STILL[id]) then return end
   d.l = x                                          -- letzter Wert, für die Flugliste
   local m = d.m
+  if d.vorX then m.max, d.vorX = d.vorX, nil end   -- aus der Flugliste, vor einem Neustart im Flug
+  if d.vorN then m.min, d.vorN = d.vorN, nil end
   if m.min == nil or x < m.min then m.min = x end
   if m.max == nil or x > m.max then m.max = x end
   if not (w.oeAus and d.n > 0) then                -- Ø ohne die Zeit am Boden nach dem Flug
@@ -412,7 +414,7 @@ local function flugMerken(w, now, tele, an)
     local seit = u and (u - d.flU) % 1000000
     if d.flU == nil or w.gezaehlt or seit == nil or seit > LUFT_S or now - w.tFort > 8 then w.fortDa = true if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
     elseif an then
-      w.fortDa, w.geflogen, w.zeit, w.wh, w.gezaehlt, w.tFlug0 = true, true, (w.zeit or 0) + (d.flT or 0) + seit, (w.wh or 0) + M.whNach((d.flW or 0) / 100, d.flT, seit), true, now
+      w.fortDa, w.geflogen, w.zeit, w.wh, w.gezaehlt, w.tFlug0 = true, true, (w.zeit or 0) + (d.flT or 0) + seit, (w.wh or 0) + M.whNach((d.flW or 0) / 100, d.flT, seit), true, nil
       M.laufWeiter(w, d.flL or w.tu and w.zeit - seit or nil, d.flA, seit)
     end
   end
@@ -450,7 +452,7 @@ function M.lesen(w, now, dt)
     local q = w.L.equipment
     local luft = (q.dlg and w.dl and w.dl.f or q.glider and not q.dlg and w.sg and w.sg.f) and c.hoehe and SEGELN_S or LUFT_S
     if w.tTeleWeg and now - w.tTeleWeg > AKKU_WEG_S and (w.boden ~= false or now - w.tTeleWeg > luft) then w.hStart = nil abbruch(w) if w.gp then w.GPS.akku(w) end M.neu(w) if rec ~= nil and w.sg then w.SEGL.beginnt(w) end end   -- in der Luft nur eine Lücke im Empfang
-    if w.tTeleWeg then w.tTeleDa = now end
+    if w.tTeleWeg then w.tTeleDa = now if now - w.tTeleWeg >= 10 then w.tLuecke = now end end
     w.tTeleWeg = nil
   elseif w.tTeleWeg == nil then w.tTeleWeg, w.anWeg = now, w.anVor end
   w.tele = tele
@@ -526,7 +528,19 @@ function M.lesen(w, now, dt)
 
   -- Verbrauch ab dem Nullpunkt; beginnt der Sensor selbst von vorn (2 s am Stück geglaubt), ist es ein neuer Akku
   if strom3 and strom3 >= 3 then w.tLast = now end
-  if roh and w.mahPlus then roh = roh + w.mahPlus end
+  local sensor = roh                               -- Stand des Sensors selbst
+  if roh and w.mahHoch == nil and w.stand then     -- nach einem Neustart der Funke: Zuschlag aus der Modelldatei, ausser der Sensor steht tiefer als damals (neuer Akku)
+    local s = w.stand(w)
+    d.mahP, d.mahR = s.mahP, s.mahR
+    if (d.mahP or 0) > 0 then if roh >= (d.mahR or 0) - 5 and (d.mahR or 0) > 5 then w.mahPlus = d.mahP else d.mahP, d.mahR, w.dateiOffen = nil, nil, true if (d.mahNull or 0) > 0 then d.mahNull = 0 end end end
+  end
+  if roh and w.mahPlus then
+    -- nach einer Lücke steht der Sensor tiefer als davor: neuer Akku, der Zuschlag gehört zum alten
+    if w.tLuecke and w.tLuecke > (w.tLast or 0) and w.mahSens and roh < w.mahSens - 0.5 then w.mahPlus, w.mahHoch, w.tLast = nil, max(w.mahHoch or 0, roh + 6), nil
+    else roh = roh + w.mahPlus end
+    if w.mahPlus and (d.mahR == nil or sensor > d.mahR and now - (w.tMahR or -99) >= 20) then d.mahP, d.mahR, w.tMahR, w.dateiOffen = floor(w.mahPlus + 0.5), floor(sensor), now, true end
+  end
+  if sensor then w.mahSens = sensor end
   if roh and w.mahHoch and roh > w.mahHoch + SPRUNG_MAH then   -- Sprung nach oben: erst nach 2 s am Stück geglaubt
     w.tSprung, w.mahRoh = w.tSprung or now, roh
     if now - w.tSprung < 2 then roh = w.mahHoch end
@@ -539,14 +553,15 @@ function M.lesen(w, now, dt)
     local hoch = w.mahHoch or ((d.mahNull or 0) > 0 and d.mahNull or nil)
     if hoch and roh < hoch - 5 then
       w.tFall = w.tFall or now
-      if w.mahHoch and w.tLast and w.tFall - w.tLast < (w.boden == false and 60 or 4) then   -- eben lief der Motor noch oder das Modell ist in der Luft: der Regler hat neu gestartet, der Akku ist derselbe
+      if w.mahHoch and w.tLast and not (w.tLuecke and w.tLuecke > w.tLast) and w.tFall - w.tLast < (w.boden == false and 60 or 4) then   -- eben lief der Motor noch oder das Modell ist in der Luft: der Regler hat neu gestartet, der Akku ist derselbe
         w.rohFall = min(w.rohFall or roh, roh)
-        if now - w.tFall >= 2 then w.mahPlus, w.tFall, w.rohFall = (w.mahPlus or 0) + hoch - w.rohFall, nil, nil end
+        if now - w.tFall >= 2 then w.mahPlus, w.tFall, w.rohFall = (w.mahPlus or 0) + hoch - w.rohFall, nil, nil d.mahP, d.mahR = floor(w.mahPlus + 0.5), floor(sensor) w.dateiOffen = true if w.fl then w.fl.merk = true end end
         roh = hoch
       elseif now - w.tFall >= 2 then
         roh = roh - (w.mahPlus or 0)
         w.mahHoch, w.tFall, w.mahPlus, w.tLast, w.rohFall = roh, nil, nil, nil, nil
         if (d.mahNull or 0) > 0 then d.mahNull, w.dateiOffen = 0, true end
+        if d.mahP then d.mahP, d.mahR, w.dateiOffen = nil, nil, true end
         w.hStart = nil
         if w.gp then w.GPS.akku(w, true) end
         M.neu(w)

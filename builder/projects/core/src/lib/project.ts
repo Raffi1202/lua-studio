@@ -9,14 +9,16 @@ import { cutText } from './text'
 import type { AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [4, 2], ring: [4, 4], bar: [5, 2], column: [3, 4], curve: [6, 3], status: [4, 2], cylinders: [7, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 3], list: [24, 4],
+  number: [4, 2], ring: [4, 4], bar: [5, 2], column: [4, 4], curve: [6, 3], status: [4, 2], cylinders: [7, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 3], list: [24, 4],
 }
 /** Ohne Titel reicht weniger Platz */
 const MIN_SIZE_PLAIN: Readonly<Record<ViewKind, readonly [number, number]>> = {
-  number: [3, 1], ring: [3, 3], bar: [4, 2], column: [3, 4], curve: [6, 2], status: [3, 1], cylinders: [7, 4], battery: [4, 2], segments: [4, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [24, 4],
+  number: [3, 1], ring: [3, 3], bar: [4, 2], column: [3, 4], curve: [6, 2], status: [3, 1], cylinders: [7, 4], battery: [5, 2], segments: [5, 2], cells: [6, 3], tank: [4, 3], link: [6, 3], photo: [2, 2], button: [5, 2], list: [24, 4],
 }
 /** Vor dem 25.12.2026 durften diese kleiner sein: solche Kacheln bleiben beim Laden erhalten */
-const MIN_OLD: Partial<Record<ViewKind, readonly [number, number]>> = { number: [3, 1], column: [3, 3], cylinders: [6, 4], button: [5, 2], list: [8, 3] }
+const MIN_OLD: Partial<Record<ViewKind, readonly [number, number]>> = { number: [3, 1], column: [3, 3], battery: [4, 2], segments: [4, 2], status: [3, 1], cylinders: [6, 4], button: [5, 2], list: [8, 3] }
+/** So breit muss ein Zustand sein, damit sein längster Text in beiden Sprachen ganz dasteht */
+const STATE_W: Readonly<Record<string, number>> = { motorState: 5, turbineState: 5, flightPhase: 5, governor: 6, gliderState: 6, engineState: 6, position: 6 }
 export type Look = Pick<Tile, 'view' | 'hideTitle' | 'stats'> & Partial<Pick<Tile, 'value' | 'w' | 'h'>>
 /** Die Zeile mit Min/Max/Ø braucht den Platz eines Titels, alle drei zusammen mindestens sechs Felder Breite */
 export function minSize(t: Look, cell = CELL_H): readonly [number, number] {
@@ -34,9 +36,19 @@ export function setScreen(project: Project, change: Pick<Screen, 'size'>): Proje
 /** Kacheln, die im gewählten Fenster zu niedrig sind, um gut lesbar zu sein */
 export function tooSmall(project: Project, page: Page): readonly Tile[] { const c = cellOf(project); return page.tiles.filter((t) => { const [w, h] = minSize(t, c); return t.w < w || t.h < h }) }
 function baseSize(t: Look): readonly [number, number] {
-  const n = footStats(t).length, [w, h] = (t.hideTitle && !n ? MIN_SIZE_PLAIN : MIN_SIZE)[t.view]
+  const n = footStats(t).length, [w, h] = oldSize(t, false), plain = t.hideTitle ?? false
+  if (t.view === 'status') return [Math.max(w, STATE_W[t.value ?? ''] ?? 4), t.value === 'position' ? (plain ? 2 : 4) : h] // Breite und Länge brauchen zwei Zeilen
+  if (!n) return [w, h]
+  // Min/Max/Ø müssen auch auf den kleinen Displays dastehen: ab zwei Angaben braucht es eine zweite Zeile
+  if (t.view === 'cells' || t.view === 'cylinders') return [Math.max(w, [7, 10, 12][n - 1]), h]
+  if (t.view === 'column') return [Math.max(4, w), n > 1 ? 6 : h]
+  return [w, n < 2 ? h : t.view === 'ring' ? Math.max(5, h) : ['number', 'bar', 'battery', 'segments'].includes(t.view) ? 3 : h]
+}
+/** Mindestgrösse bis zum 25.12.2026 (`kept`), zugleich die Grundlage der heutigen */
+function oldSize(t: Look, kept: boolean): readonly [number, number] {
+  const n = footStats(t).length, now = (t.hideTitle && !n ? MIN_SIZE_PLAIN : MIN_SIZE)[t.view], old = kept ? MIN_OLD[t.view] : undefined, w = Math.min(now[0], old?.[0] ?? now[0]), h = Math.min(now[1], old?.[1] ?? now[1])
   // Balken mit Titel und Fusszeile: drei Zeilen, sonst bleibt für die Zahl nichts übrig
-  return [n > 2 ? Math.max(6, w) : w, t.view === 'number' && n && !t.hideTitle ? 3 : ['bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : t.value === 'position' && !t.hideTitle ? 4 : h] // Breite und Länge brauchen zwei Zeilen
+  return [n > 2 && !kept ? Math.max(6, w) : w, !kept && ['number', 'bar', 'battery', 'segments'].includes(t.view) && n && !t.hideTitle ? 3 : h]
 }
 const VIEWS: readonly ViewKind[] = ['number', 'ring', 'bar', 'column', 'curve', 'status', 'cylinders', 'battery', 'segments', 'cells', 'tank', 'link', 'button', 'list']
 export const START_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
@@ -55,7 +67,7 @@ export function emptyPage(): Page { return { id: newId('s'), name: '', tiles: []
 /** `first`: oberste Zeile, siehe firstRow */
 /** Eine Kachel, die schon kleiner ist als heute erlaubt, darf so bleiben und verschoben werden. `kept`: aus einer Datei gelesen */
 export function fits(area: Area, look: Look, cell = CELL_H, first = 0, kept = false): boolean {
-  const [a, b] = minSize(look, cell), old = kept ? MIN_OLD[look.view] : undefined, w = Math.min(a, look.w ?? a, old?.[0] ?? a), h = Math.min(b, look.h ?? b, old?.[1] ?? b)
+  const [a, b] = minSize(look, cell), old = kept ? oldSize(look, true) : [a, b], w = Math.min(a, look.w ?? a, old[0]), h = Math.min(b, look.h ?? b, old[1])
   return [area.x, area.y, area.w, area.h].every(Number.isInteger) && area.x >= 0 && area.y >= first && area.w >= w && area.h >= h && area.x + area.w <= GRID.columns && area.y + area.h <= GRID.rows
 }
 /** Frei von anderen Kacheln und, mit `screen`, von den Leisten */

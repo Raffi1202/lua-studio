@@ -63,7 +63,7 @@ local function weiter(w, f, s)
   for k, c in pairs(w.fl and w.fl.felder or {}) do
     local d, x = w.D[c[1]], f[k]
     if d and type(x) == "number" and c[1] ~= "fuelUsed" then
-      if c[2] == "min" then d.m.min = math.min(d.m.min or x, x) elseif c[2] == "max" and d.m.min then d.m.max = math.max(d.m.max or x, x) end
+      if c[2] == "min" and d.m.max then d.m.min = math.min(d.m.min, x) elseif c[2] == "min" then d.vorN = x elseif c[2] == "max" then if d.m.min then d.m.max = math.max(d.m.max or x, x) else d.vorX = x end end   -- ohne Messwert vorgemerkt
     end
   end
   if w.gs then w.gs.flug = (f["fuelUsed.last"] or 0) + (w.gs.nach or 0) end
@@ -120,6 +120,7 @@ function M.lauf(w, now)
       if t and t >= f.t and t - f.t <= 180 and not (f.m and w.mahHoch and w.mahHoch < f.m - 5) then
         for x in pairs(B.alle) do if x.pfad == B.modell then weiter(x, f, t - f.t) end end
         B.akt, B.ruht, B.t, B.tS, B.neuS, B.rev = f, false, now, now, w.neuS, B.rev + 1
+        B.merk = true                              -- gleich sichern: die Uhrzeit für den nächsten Neustart
       else zu(f) B.offen = true end
     elseif now - B.tFort > 8 then B.fort = nil zu(f) B.offen = true end
   end
@@ -186,7 +187,7 @@ function M.sichern(B, F)
     z[i] = table.concat(t, ";")
   end
   B.offen, B.neu = nil, nil
-  return F.datei(table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n", B.pfad)   -- letzte Zeile: siehe speicher.lua
+  return F.datei("# 2\n" .. table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n", B.pfad)   -- erste und letzte Zeile: siehe speicher.lua
 end
 -- Einen Flug löschen: spätere Nummern rücken nach, der Zähler geht um eins zurück
 function M.loeschen(w, e)

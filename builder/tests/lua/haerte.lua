@@ -100,5 +100,36 @@ elseif fall == "kuehlt" then                        -- der Anlasser kühlt die T
 elseif fall == "impulse" then                       -- Neustart im Flug: der Verbrauch seit dem letzten Sichern fehlt nicht
   local r, z = q("RPM", 0x0500, 4, UNIT_RPM, 4000), q("Pulse", 0x5102, 4, 0, 0) H.liste = { r, z } local w = H.start({ rpm = r, impulse = z }, true) H.lauf({ w }, 5) H.lauf({ w }, 100, function() z.x = z.x + 1 end) local v = w.D.fuelUsed.x assert(v > 1, "zählt: " .. tostring(v))
   w = nil H.aus() z.x = z.x + 100 H.uhr = H.uhr + 10 w = H.start({ rpm = r, impulse = z }, true) H.lauf({ w }, 5) nah(w.D.fuelUsed.x, v + 10, 1, "Verbrauch")
+elseif fall:sub(1, 4) == "mah_" then                -- der Regler startete im Flug neu: der Zuschlag überlebt den Neustart der Funke, geht aber nie auf einen neuen Akku oder ein anderes Modell über
+  local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 25.2), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { u, i, m } local cfg = { uGes = u, strom = i, mah = m }
+  local function flieg(w, s, a) i.x = a H.lauf({ w }, s, function() m.x = m.x + a * 0.05 / 3.6 end) end
+  local function akku(w, s) H.tele.an, H.tele.x = false, 0 H.lauf({ w }, s) m.x, u.x = 0, 25.2 H.tele.an, H.tele.x = true, 1 end
+  local w = H.start(cfg, true) flieg(w, 10, 0) flieg(w, 100, 54) m.x = 0
+  if fall == "mah_landung" then flieg(w, 4, 1) flieg(w, 10, 0) akku(w, 60) flieg(w, 20, 0) nah(w.D.usedMah.x, 0, 1, "neuer Akku") nah(w.D.batteryPct.x, 100, 1, "voll")
+  else
+    flieg(w, 100, 54) nah(w.D.usedMah.x, 3000, 40, "ein Akku")
+    if fall == "mah_neustart" then w = nil H.aus() w = H.start(cfg, true) flieg(w, 20, 54) nah(w.D.usedMah.x, 3300, 40, "nach dem Neustart der Funke") gleich(w.dauer.fluege, 1, "ein Flug")
+      flieg(w, 20, 0) akku(w, 60) flieg(w, 10, 0) nah(w.D.usedMah.x, 0, 1, "neuer Akku danach")
+      flieg(w, 100, 54) m.x = 0 flieg(w, 50, 54) w = nil H.aus() m.x, u.x = 0, 25.2 w = H.start(cfg, true) flieg(w, 10, 0) nah(w.D.usedMah.x, 0, 1, "Akku bei ausgeschalteter Funke gewechselt")
+    else H.modell = "b" m.x = 0 H.K.lies(w) for k, x in pairs(cfg) do w.cfg[k] = x end w.autoOffen = false H.lauf({ w }, 10) nah(w.D.usedMah.x or 0, 0, 1, "anderes Modell") end
+  end
+elseif fall == "schnellwechsel" then                -- neuer Akku in 30 s, der Motorschalter blieb an
+  local u, i, m, sw = q("VFAS", 0x0210, 1, UNIT_VOLT, 25.2), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR, 0), q("SA", nil, nil, nil, -1024, 5) H.liste = { u, i, m }
+  local function flieg(w, s, a) i.x = a H.lauf({ w }, s, function() m.x = m.x + a * 0.05 / 3.6 end) end
+  local w = H.start({ uGes = u, strom = i, mah = m, swMotor = sw }, true) flieg(w, 1, 0) if not w.anVor then sw.x = 1024 end flieg(w, 100, 54) flieg(w, 10, 0)
+  H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 30) m.x, u.x = 0, 25.2 H.tele.an, H.tele.x = true, 1 flieg(w, 10, 0) nah(w.D.usedMah.x, 0, 1, "neuer Akku")
+elseif fall == "maxspaet" then                      -- Neustart im Flug, der Sensor meldet sich erst nach 1 s: Max und Min bleiben
+  local v, i = q("Speed", 0x0A00, 1, UNIT_KILOMETER_PER_HOUR, 0), q("Current", 0x0200, 1, UNIT_AMPERE, 0) H.liste = { v, i } local cfg = { speed = v, strom = i }
+  local w = H.start(cfg, true) H.lauf({ w }, 10) i.x, v.x = 30, 180 H.lauf({ w }, 60) v.x = 60 H.lauf({ w }, 60) w = nil H.aus() v.an = false w = H.start(cfg, true) H.lauf({ w }, 1) v.an = true H.lauf({ w }, 15) nah(w.D.speed.m.max, 180, 1, "Max")
+elseif fall == "phantom" then                       -- 12 m höher gelandet, Funke am Boden neu gestartet: kein neuer Flug
+  H.liste = { hoehe, vario } local cfg = { hoehe = hoehe, vario = vario } local w = H.start(cfg, true) H.lauf({ w }, 10) auf(w, 72, 20) auf(w, 80, 30) auf(w, 12, 40) H.lauf({ w }, 120) gleich(w.dauer.fluege, 1, "ein Flug")
+  w = nil H.aus() H.uhr = H.uhr + 300 w = H.start(cfg, true) H.lauf({ w }, 120) gleich(w.dauer.fluege, 1, "bleibt einer") nah(w.zeit, 0, 1, "keine Flugzeit")
+elseif fall == "dreimal" then                       -- dreimal hintereinander neu gestartet: ein Flug
+  local u, i = q("VFAS", 0x0210, 1, UNIT_VOLT, 24), q("Current", 0x0200, 1, UNIT_AMPERE, 0) H.liste = { u, i } local cfg = { uGes = u, strom = i } local w = H.start(cfg, true) H.lauf({ w }, 10) i.x = 30 H.lauf({ w }, 110) local soll = 110
+  for _ = 1, 3 do w = nil H.aus() H.uhr = H.uhr + 45 w = H.start(cfg, true) H.lauf({ w }, 50) soll = soll + 95 nah(w.zeit, soll, 2, "Flugzeit") gleich(w.dauer.fluege, 1, "ein Flug") end
+elseif fall == "altesneu" then                      -- beim alten Lua fiel beim Sichern der Strom aus: nur die vollständige «.neu» ist da, ohne Kopf und Schluss
+  H.liste = { hoehe } local w = H.start({ hoehe = hoehe }, true) H.lauf({ w }, 5) w.dauer.fluege, w.dateiOffen = 87, true H.lauf({ w }, 30) w = nil H.aus()
+  local p = "daten/a.txt" local t = assert(H.dateien[p], "gesichert"):gsub("^# 2\n", ""):gsub("ende=1\n$", "") H.dateien[p], H.dateien[p .. ".neu"] = nil, t w = H.start() H.lauf({ w }, 5) gleich(w.dauer.fluege, 87, "Flüge")
+  w = nil H.aus() H.dateien[p], H.dateien[p .. ".neu"] = nil, t:sub(1, #t - 3) w = H.start() H.lauf({ w }, 5) gleich(w.dauer.fluege or 0, 0, "halbe Datei gilt nicht")
 else error("Fall " .. tostring(fall)) end
 io.write("gut\n")

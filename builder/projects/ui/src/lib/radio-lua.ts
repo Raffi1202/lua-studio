@@ -14,8 +14,8 @@ import { CARD_STYLES } from './styles'
   @if (radio.busy() === 'update') { <div class="box" role="status"><div><span>{{ 'LuaBuilder.OnRadio.LuaBusy' | translate }}</span> @if (radio.progress()) { <progress max="100" [value]="radio.progress()" [attr.aria-label]="'LuaBuilder.OnRadio.LuaBusy' | translate"></progress> } @else { <progress [attr.aria-label]="'LuaBuilder.OnRadio.LuaBusy' | translate"></progress> }</div></div> }
   @else if (radio.luaCut() || old()) { <div class="box" data-help="radio:lua"><div>
       @if (radio.luaCut()) { <span class="err" role="alert">{{ 'LuaBuilder.OnRadio.LuaCut' | translate }}</span> }
-      @else { <b class="top" role="status">{{ 'LuaBuilder.OnRadio.LuaTitle' | translate }}@if (known()) { <span class="small"> · {{ 'LuaBuilder.OnRadio.LuaVersions' | translate: { from: radio.lua()!.version, to: radio.lua()!.mine } }}</span> }</b><span>{{ 'LuaBuilder.OnRadio.LuaOld' | translate }}</span>
-        @if (!known()) { <span>{{ 'LuaBuilder.OnRadio.LuaUnknown' | translate }}</span> } @else if (!radio.changes()?.resets?.length) { <span>{{ 'LuaBuilder.OnRadio.LuaKeeps' | translate }}</span> }
+      @else { <b class="top" role="status">{{ 'LuaBuilder.OnRadio.' + (sameNumber() ? 'LuaOther' : 'LuaTitle') | translate }}@if (known()) { <span class="small"> · {{ 'LuaBuilder.OnRadio.LuaVersions' | translate: { from: radio.lua()!.version, to: radio.lua()!.mine } }}</span> }</b><span>{{ 'LuaBuilder.OnRadio.LuaOld' | translate }}</span>
+        @if (!known() && !sameNumber()) { <span>{{ 'LuaBuilder.OnRadio.LuaUnknown' | translate }}</span> } @else if (!radio.changes()?.resets?.length) { <span>{{ 'LuaBuilder.OnRadio.LuaKeeps' | translate }}</span> }
         <ng-container [ngTemplateOutlet]="list" /> }</div>
     <button mat-flat-button type="button" [disabled]="!!radio.busy() || !radio.ready()" (click)="radio.update()">{{ 'LuaBuilder.OnRadio.LuaUpdate' | translate }}</button></div> }
   @else if (radio.updated()) { <div class="box"><div><span class="ok" role="status">{{ 'LuaBuilder.OnRadio.LuaDone' | translate }}</span><ng-container [ngTemplateOutlet]="list" /></div></div> }
@@ -27,6 +27,8 @@ export class RadioLua {
   protected readonly state = inject(BuilderState)
   protected readonly groups = [{ key: 'resets', text: 'LuaResets' }, { key: 'changed', text: 'LuaChanged' }, { key: 'fixed', text: 'LuaFixed' }] as const
   protected readonly old = computed(() => this.radio.ready() && this.radio.lua()?.state === 'old')
+  /** Gleiche Nummer, anderer Inhalt: welches älter ist, weiss niemand */
+  protected readonly sameNumber = computed(() => { const l = this.radio.lua(); return !!l && l.version === l.mine })
   /** Ältere Nummer, nicht nur anderer Inhalt */
   protected readonly known = computed(() => { const l = this.radio.lua(); return !!l && l.version !== '0' && l.version !== l.mine })
 }

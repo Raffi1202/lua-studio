@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, outpu
 import { CdkTrapFocus } from '@angular/cdk/a11y'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe, TranslateService } from '@ngx-translate/core'
-import { DISPLAYS, crowded, fontsOf, phasesOf, forProject, placeOf, sampleOf, alarmRule, cellCount, cellSlots, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type SimAlarm, type Stat, tileHelp } from '@lua-builder/core'
+import { DISPLAYS, crowded, missingStats, fontsOf, phasesOf, forProject, placeOf, sampleOf, alarmRule, cellCount, cellSlots, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type SimAlarm, type Stat, tileHelp } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ScreenBars } from './screen-bars'
 import { TileView, type LiveValue } from './tile-view'
@@ -83,7 +83,9 @@ export class Simulator {
     const drawn = (now: BarsNow) => drawBars(L, { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, equipment: p.equipment, page: this.index() + 1, pages: p.pages.length, now })
     const small = (now: BarsNow, bar?: { readonly y: number; readonly h: number }) => crowded(drawn(now).filter((i) => i.t === 'text' && (bar ? i.y > bar.y && i.y < bar.y + bar.h : i.y < L.header.h)), L.w, L.h)
     const bars = [...(small({}) ? [named('Header.Title')] : []), ...(this.alarms().some((a) => small({ alarm: { level: a.level, text: this.message(a, a.at) } }, L.alarm)) ? [named('View.alarm')] : []), ...(L.phase && phasesOf(p, l).some((x) => small({ phase: x.name }, L.phase)) ? [named('View.phase')] : [])]
-    return [...bars, ...this.page().tiles.flatMap((t) => { const def = valueDef(t.value), v = def && forProject(def, p), b = placeOf(L, t); return v && crowded(drawTile({ fonts: L.fonts, value: v, view: t.view, w: b.w, h: b.h, x: sampleOf(p, v), models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, rows: t.rows, off: t.off, cells: cellCount(p, v.id), slots: cellSlots(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id, x: sampleOf(p, valueDef(id)!) })) }), b.w, b.h) ? [t.title || v.name[l]] : [] })]
+    return [...bars, ...this.page().tiles.flatMap((t) => { const def = valueDef(t.value), v = def && forProject(def, p), b = placeOf(L, t); if (!v) return []; const look = (x: number) => ({ fonts: L.fonts, value: v, view: t.view, w: b.w, h: b.h, x, models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, rows: t.rows, off: t.off, cells: cellCount(p, v.id), slots: cellSlots(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id, x: sampleOf(p, valueDef(id)!) })) })
+      // Bei Zuständen zählt jeder Text, sonst der Beispielwert; dazu Min/Max/Ø, die wegfallen
+      return (v.states?.map((s) => s.value) ?? [sampleOf(p, v)]).some((x) => crowded(drawTile(look(x)), b.w, b.h)) || missingStats(look(sampleOf(p, v))).length ? [t.title || v.name[l]] : [] })]
   })
 
   constructor() {

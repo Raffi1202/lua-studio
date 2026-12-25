@@ -22,12 +22,14 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
     c('Der Mittelwert (Ø) zählt nur den Flug, nicht mehr die Zeit am Boden davor und danach. Er fällt dadurch meist höher aus.', 'The average (avg) counts only the flight, no longer the time on the ground before and after. It is therefore usually higher.'),
     c('Bei zwei oder mehr Turbinen zeigen Kraftstoff % und ml die Turbine mit dem kleinsten Rest.', 'With two or more turbines, fuel % and ml show the turbine with the smallest remainder.', 'jet'),
     c('Ein neuer Alarm wird vor den Wiederholungen der anderen angesagt.', 'A new alarm is announced before the repetitions of the others.'),
+    c('In sehr kleinen Kacheln fallen Texte weg, die sich vorher überdeckt haben, zum Beispiel Einheiten, Min/Max/Ø oder die Temperaturen der einzelnen Zylinder. Zieh die Kachel grösser, dann stehen sie wieder da.', 'In very small tiles, texts that used to overlap are left out, for example units, min/max/avg or the temperatures of the single cylinders. Make the tile larger and they are back.'),
     c('Im Widget-Menü steht neu «Aufzeichnung bei». Bleibt die Zeile leer, erkennt das Lua den Flug wie bisher selbst.', 'The widget menu has the new row “Record at”. If it stays empty, the Lua detects the flight by itself as before.'),
   ],
   fixed: [
     c('Akku % zählt über mehrere Flüge mit demselben Akku richtig.', 'Battery % counts correctly over several flights with the same battery.'),
     c('Volle Seiten mit vielen Kurven werden nicht mehr abgebrochen.', 'Full pages with many curves are no longer cut off.'),
     c('Klemmt die Karte oder fällt der Strom beim Speichern aus, bleiben die schon gespeicherten Sensoren und Flüge erhalten.', 'If the card stalls or the power fails while saving, the sensors and flights already saved are kept.'),
+    c('Dreht der Anlasser die Turbine nach dem Lauf zum Abkühlen, zählt das nicht mehr als neuer Start.', 'If the starter turns the turbine after the run to cool it down, this no longer counts as a new start.', 'jet'),
     c('Startet der Regler im Flug neu, zählen mAh und Akku % weiter. Ein halb leerer Akku steht nicht mehr als voll da.', 'If the ESC restarts in flight, mAh and battery % keep counting. A half-empty battery is no longer shown as full.'),
     c('Nach einem Neustart der Funke im Flug fehlt beim Kraftstoff kein Verbrauch mehr.', 'After a restart of the radio in flight, no fuel consumption is missing any more.', 'gas'),
     c('Weitere Einheiten werden umgerechnet, zum Beispiel Ah, PSI, kPa, cm und mA.', 'More units are converted, for example Ah, PSI, kPa, cm and mA.'),
@@ -37,9 +39,9 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
 const parts = (v: string): readonly number[] => v.split('.').map(Number)
 /** > 0: a ist neuer als b */
 export function compareVersions(a: string, b: string): number { const x = parts(a), y = parts(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return d } return 0 }
-/** Alles, was seit der Fassung `from` anders ist; `models` null: Modellarten unbekannt, dann zählt alles */
+/** Alles, was seit der Fassung `from` anders ist; `models` null: Modellarten unbekannt, dann zählt alles, ebenso bei «Alles frei» */
 export function luaChanges(from: string, to: string, models: readonly ModelType[] | null): Omit<LuaVersion, 'version'> {
   const list = LUA_VERSIONS.filter((v) => compareVersions(v.version, from) > 0 && compareVersions(v.version, to) <= 0)
-  const all = (k: 'resets' | 'changed' | 'fixed') => list.flatMap((v) => v[k]).filter((x) => !models || !x.models || x.models.some((m) => models.includes(m)))
+  const all = (k: 'resets' | 'changed' | 'fixed') => list.flatMap((v) => v[k]).filter((x) => !models || models.includes('free') || !x.models || x.models.some((m) => models.includes(m)))
   return { resets: all('resets'), changed: all('changed'), fixed: all('fixed') }
 }
