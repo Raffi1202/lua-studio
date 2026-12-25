@@ -733,6 +733,11 @@ test('Keine Änderung macht eine Kachel so klein, dass sie beim nächsten Laden 
     assert.equal(r.dropped, 0, `${v.id} ${from} -> ${to} ${size}`); assert.equal(r.project.pages.flatMap((x) => x.tiles).length, n)
   }
 })
+test('Neben eine alte, schmale Flugliste kommt keine neue Kachel', () => {
+  const p = { ...K.newProject('T'), models: ['electric'] }, seite = p.pages[0], alt = { ...p, pages: [{ ...seite, tiles: [{ id: 'l', value: 'flights', view: 'list', x: 0, y: 0, w: 12, h: 6 }, { id: 'z', value: 'current', view: 'number', x: 12, y: 0, w: 6, h: 3 }] }] }
+  const r = K.addPreset(alt, seite.id, 'usedMah').project
+  assert.equal(r.pages.length, 2); assert.deepEqual(r.pages[0].tiles.map((t) => t.id), ['l', 'z'])
+})
 test('Flugliste: allein auf der Seite füllt sie immer den ganzen Platz', () => {
   const list = (h, y = 0) => ({ id: 'l', value: 'flights', view: 'list', x: 0, y, w: 24, h }), page = (tiles) => ({ ...K.newProject('x'), pages: [{ id: 's', name: '', tiles }] })
   assert.equal(K.readProject(page([list(6)])).project.pages[0].tiles[0].h, 12)

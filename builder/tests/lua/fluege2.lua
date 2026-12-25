@@ -110,8 +110,8 @@ do
 end
 weg()
 
--- Akkuwechsel in 0 und 20 s: die mAh des ersten Flugs bleiben stehen
-for i, pause in ipairs({ 0, 20 }) do
+-- Akkuwechsel in 12 und 20 s: die mAh des ersten Flugs bleiben stehen
+for i, pause in ipairs({ 12, 20 }) do
   mah.x = 0 local w = dran(neu("daten/tausch" .. i .. ".txt", FLUG, COLS)) lauf({ w }, 60, 30, 900) lauf({ w }, 5, 0, 0)
   an = false lauf({ w }, pause, 0, 0) an = true mah.x = 0 lauf({ w }, 5, 0, 0) lauf({ w }, 40, 30, 300)
   gleich(#w.fl.liste, 2, "zwei Flüge") nah(w.fl.liste[1]["usedMah.last"], 900, 1, "mAh des ersten Flugs") w = nil weg()

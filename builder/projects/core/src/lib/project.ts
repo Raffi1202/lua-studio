@@ -78,7 +78,7 @@ const startSize = (look: Look, cell: number): readonly [number, number] => [STAR
 export function findFree(page: Page, view: ViewKind, cell = CELL_H, size?: { readonly w: number; readonly h: number } | null, screen?: Screen): Area | null {
   // Die Flugliste hat eine Seite für sich allein
   if (view === 'list') return page.tiles.length ? null : listArea(screen ?? screenOf(null))
-  if (isFlightPage(page)) return null
+  if (page.tiles.some((t) => t.view === 'list')) return null
   for (const [w, h] of size ? [[size.w, size.h]] : [startSize({ view }, cell), minSize({ view }, cell)]) {
     for (let y = screen ? firstRow(screen) : 0; y + h <= GRID.rows; y++) for (let x = 0; x + w <= GRID.columns; x++) {
       const a = { x, y, w, h }
