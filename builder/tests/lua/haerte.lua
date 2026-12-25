@@ -113,6 +113,21 @@ elseif fall:sub(1, 4) == "mah_" then                -- der Regler startete im Fl
       flieg(w, 100, 54) m.x = 0 flieg(w, 50, 54) w = nil H.aus() m.x, u.x = 0, 25.2 w = H.start(cfg, true) flieg(w, 10, 0) nah(w.D.usedMah.x, 0, 1, "Akku bei ausgeschalteter Funke gewechselt")
     else H.modell = "b" m.x = 0 H.K.lies(w) for k, x in pairs(cfg) do w.cfg[k] = x end w.autoOffen = false H.lauf({ w }, 10) nah(w.D.usedMah.x or 0, 0, 1, "anderes Modell") end
   end
+elseif fall == "luft" then                          -- der Regler startet im Gleitflug neu: 90 s nach dem Motor, während einer Lücke im Empfang, oder der Sensor meldet nur kurz 0. Immer derselbe Akku und derselbe Flug
+  local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 25.2), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { u, i, m, hoehe, vario }
+  local cfg = { uGes = u, strom = i, mah = m, hoehe = hoehe, vario = vario }
+  local function motor(w, s, a) i.x = a H.lauf({ w }, s, function() m.x = m.x + a * 0.05 / 3.6 hoehe.x = hoehe.x + 0.1 end) i.x = 0 end
+  local w0 = arg[4] == "segler" and 4 or 3          -- ohne Segler gilt der Flug mit dem Motor als abgeschlossen
+  local function gleit(w, s) vario.x = -1 H.lauf({ w }, s, function() hoehe.x = hoehe.x - 0.05 end) end
+  for art = 1, w0 do
+    for k in pairs(H.dateien) do if k:find("^daten/") then H.dateien[k] = nil end end hoehe.x, m.x = 0, 0
+    local w = H.start(cfg, true) H.lauf({ w }, 10) motor(w, 110, 50) nah(w.D.usedMah.x, 1528, 20, "vorher") local soll = 1528
+    if art == 1 then gleit(w, 90) m.x = 0 gleit(w, 10)
+    elseif art == 2 then gleit(w, 10) H.tele.an, H.tele.x = false, 0 gleit(w, 15) m.x = 0 H.tele.an, H.tele.x = true, 1 gleit(w, 10)
+    elseif art == 3 then local alt = m.x m.x = 0 gleit(w, 4) m.x = alt gleit(w, 10)
+    else gleit(w, 10) m.x = 0 gleit(w, 30) w = nil H.aus() w = H.start(cfg, true) gleit(w, 10) end   -- Funke neu, der Zähler steht noch auf 0
+    nah(w.D.usedMah.x, soll, 25, "Fall " .. art) gleich(w.dauer.fluege, 1, "ein Flug, Fall " .. art) w = nil H.aus()
+  end
 elseif fall == "schnellwechsel" then                -- neuer Akku in 30 s, der Motorschalter blieb an
   local u, i, m, sw = q("VFAS", 0x0210, 1, UNIT_VOLT, 25.2), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR, 0), q("SA", nil, nil, nil, -1024, 5) H.liste = { u, i, m }
   local function flieg(w, s, a) i.x = a H.lauf({ w }, s, function() m.x = m.x + a * 0.05 / 3.6 end) end

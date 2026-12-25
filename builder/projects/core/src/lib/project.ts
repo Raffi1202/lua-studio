@@ -3,7 +3,7 @@ import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
 import { PHOTO_LIMIT, PHOTO_VALUE, readPhotos, tidyPhotos } from './photo'
-import { closeRows, readPhases, replaceTiles } from './phase-bar'
+import { closeRows, fillList, readPhases, replaceTiles } from './phase-bar'
 import { GRID, barAreas, firstRow, isFlightPage, listArea, overlaps, readScreen, screenLayout, screenOf } from './screen'
 import { cutText } from './text'
 import type { AlarmRule, AlarmStep, Area, FlightCol, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, ViewKind, TilePart } from './types'
@@ -39,7 +39,7 @@ function baseSize(t: Look): readonly [number, number] {
   const n = footStats(t).length, [w, h] = oldSize(t, false), plain = t.hideTitle ?? false
   if (t.view === 'status') return [Math.max(w, STATE_W[t.value ?? ''] ?? 4), t.value === 'position' ? (plain ? 2 : 4) : h] // Breite und Länge brauchen zwei Zeilen
   if (!n) return [w, h]
-  // Min/Max/Ø müssen auch auf den kleinen Displays dastehen: ab zwei Angaben braucht es eine zweite Zeile
+  // Ab zwei Angaben brauchen Min/Max/Ø auf schmalen Displays eine zweite Zeile. Reicht es auf den kleinsten trotzdem nicht, meldet es der Simulator.
   if (t.view === 'cells' || t.view === 'cylinders') return [Math.max(w, [7, 10, 12][n - 1]), h]
   if (t.view === 'column') return [Math.max(4, w), n > 1 ? 6 : h]
   return [w, n < 2 ? h : t.view === 'ring' ? Math.max(5, h) : ['number', 'bar', 'battery', 'segments'].includes(t.view) ? 3 : h]
@@ -206,6 +206,7 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
     const list: Tile = { ...next, ...listArea(screenOf(project)) }, i = project.pages.indexOf(page), rest = page.tiles.filter((t) => t.id !== tileId)
     return closeRows({ ...project, pages: rest.length ? [...project.pages.slice(0, i), { ...page, tiles: rest }, { ...emptyPage(), tiles: [list] }, ...project.pages.slice(i + 1)] : project.pages.map((s) => (s === page ? { ...s, tiles: [list] } : s)) })
   }
+  if (tile.view === 'list' && next.view === 'list') return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? next : t)) })) // auch eine schmale aus einem älteren Projekt bleibt, wo sie ist
   if (tile.view === 'list' && next.view !== 'list' && isFlightPage(page)) { const [w, h] = startSize(next, cellOf(project)); return withPage(project, pageId, (s) => ({ ...s, tiles: [{ ...next, x: 0, y: tile.y, w, h: Math.min(h, tile.h) }] })) }
   // Anzeigen mit mehreren Werten bekommen beim Umschalten ihre volle Grösse, wenn daneben Platz ist, sonst die kleinste lesbare
   const min = minSize(next, cellOf(project)), wide = change.view && change.view !== tile.view && ['cells', 'cylinders', 'link'].includes(change.view)
@@ -214,7 +215,7 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
     if (area.y >= firstRow(screenOf(project)) && isFree(page, area, tileId, screenOf(project))) return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? { ...next, ...area } : t)) }))
   }
   // Kein Platz zum Wachsen, die Änderung braucht aber auch keinen: die kleine Kachel bleibt, wie sie ist
-  const was = minSize(tile, cellOf(project)); if (min[0] <= was[0] && min[1] <= was[1]) return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? next : t)) }))
+  const was = minSize(tile, cellOf(project)); if (min[0] <= was[0] && min[1] <= was[1] && fits(tile, { view: next.view, hideTitle: next.hideTitle, stats: next.stats }, CELL_H, firstRow(screenOf(project)), true)) return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => (t.id === tileId ? next : t)) }))
   return project
 }
 export function removeTile(project: Project, pageId: string, tileId: string): Project {
@@ -374,7 +375,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
       if (!v || typeof t.id !== 'string' || !viewsFor(v).includes(t.view) || !fits(t, { view: t.view, hideTitle: t.hideTitle === true, stats }, CELL_H, first, true) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
       page = { ...page, tiles: [...page.tiles, { id: t.id, value: t.value, view: t.view, x: t.x, y: t.y, w: t.w, h: t.h, ...(t.hideTitle === true ? { hideTitle: true } : {}), ...(t.hideMark === true ? { hideMark: true } : {}), ...(typeof t.title === 'string' && t.title.trim() ? { title: cutText(t.title, TITLE_MAX) } : {}), ...(photos.some((x) => x.id === t.photo) ? { photo: t.photo!, ...(t.whole === true ? { whole: true } : {}), ...(t.clear === true ? { clear: true } : {}) } : {}), ...(stats.length ? { stats } : {}), ...(off.length ? { off } : {}), ...(viewsFor(v).includes('link') && readRows(t.rows) ? { rows: readRows(t.rows) } : {}), ...(typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color) ? { color: t.color } : {}), ...(v.id === 'flights' && readCols(t.cols) ? { cols: readCols(t.cols)! } : {}) }] }
     }
-    pages.push(page)
+    pages.push(fillList(page, screenOf({ screen })))
   }
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
   const known: readonly string[] = ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas', 'free']

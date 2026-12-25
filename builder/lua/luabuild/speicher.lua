@@ -106,7 +106,7 @@ end
 -- Beide Dateien des Modells enden mit dieser Zeile. Fehlt sie in der «.neu», brach das Schreiben ab: sie gilt nicht.
 -- Lua bis 0.2.0 schrieb weder die Kopfzeile noch den Schluss: so eine «.neu» gilt wie damals.
 local KOPF, SCHLUSS = "# 2\n", "ende=1\n"
-local function ganzDa(t) return t ~= nil and (t:sub(-#SCHLUSS) == SCHLUSS or t:sub(1, #KOPF) ~= KOPF and t:sub(-1) == "\n" and t:find("=", 1, true) ~= nil) end
+local function ganzDa(t) return t ~= nil and (t:sub(-#SCHLUSS) == SCHLUSS or t:sub(1, #KOPF) ~= KOPF and t:sub(-1) == "\n" and (t:find("^q_swWurf=") or t:find("\nq_swWurf=") or t:find("^n=") or t:find("\nn=")) ~= nil) end
 -- Inhalt einer Datei, sonst der ihrer vollständigen «.neu». Zweiter Wert true: gerade nicht lesbar; "leer": da, aber ohne Inhalt.
 -- Ob sie wirklich leer ist oder nur nichts herkam, zeigt erst ein zweiter Versuch.
 function M.hole(ziel)

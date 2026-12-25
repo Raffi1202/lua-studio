@@ -3,19 +3,24 @@ import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf
 import { equipmentQuestions, equipmentValue, withEquipment } from './catalog'
 import { colorsOf } from './colors'
 import { SIM_PHASES } from './simulate'
-import type { Area, FlightPhase, Language, LocalText, PhaseBar, Project, Screen, Span, ValueDef } from './types'
+import type { Area, FlightPhase, Language, LocalText, Page, PhaseBar, Project, Screen, Span, ValueDef } from './types'
 
 /*
  * Die Flugphasenleiste liegt im selben Raster wie die Kacheln, auf allen Seiten gleich. Ist an der gewünschten Stelle
  * kein Platz, werden Zeilen eingeschoben: Alles darüber rückt nach oben (negative Zeilen), nichts geht verloren.
  */
+/** Gehört die Seite allein der Flugliste, füllt sie den ganzen Platz */
+export function fillList(page: Page, screen: Screen): Page {
+  if (!isFlightPage(page)) return page
+  const t = page.tiles[0], a = listArea(screen); return t.x === a.x && t.y === a.y && t.h === a.h ? page : { ...page, tiles: [{ ...t, ...a }] }
+}
 const between = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)))
 /** Alles, was im Weg stehen kann. Die Flugliste hat ihre eigene Seite und passt sich den Leisten an. */
 const tilesOf = (p: Project) => p.pages.flatMap((s) => (isFlightPage(s) ? [] : s.tiles))
 function withScreen(p: Project, change: { readonly top?: number; readonly phase?: PhaseBar | null; readonly alarmSpan?: Span | null }): Project {
   const s = screenOf(p), top = change.top ?? s.top ?? 0, phase = change.phase === undefined ? s.phase : change.phase, alarm = change.alarmSpan === undefined ? s.alarmSpan : change.alarmSpan
   const screen: Screen = { size: s.size, ...(alarm && alarm.w < GRID.columns ? { alarmSpan: alarm } : {}), ...(phase ? { phase } : {}), ...(top ? { top } : {}) }
-  return { ...p, screen, pages: p.pages.map((x) => (isFlightPage(x) ? { ...x, tiles: [{ ...x.tiles[0], ...listArea(screen) }] } : x)) }
+  return { ...p, screen, pages: p.pages.map((x) => fillList(x, screen)) }
 }
 /** Zeilen einschieben (n > 0) oder entfernen (n < 0): alles oberhalb von r rückt mit */
 function shift(p: Project, r: number, n: number): Project {
@@ -31,7 +36,7 @@ export function closeRows(p: Project, was?: Area): Project {
     const old = r - closed, s = screenOf(p), empty = [...tilesOf(p), ...(s.phase ? [s.phase] : [])].every((a) => a.y > r || a.y + a.h <= r)
     if (empty && (s.top ?? 0) > 0 && (old < 0 || (was && old >= was.y && old < was.y + was.h))) { p = shift(p, r, -1); closed++ } else r--
   }
-  return p
+  const s = screenOf(p), pages = p.pages.map((x) => fillList(x, s)); return pages.some((x, i) => x !== p.pages[i]) ? { ...p, pages } : p
 }
 const freeFor = (p: Project, a: Area) => { const s = screenOf(p); return a.y >= firstRow(s) && a.y + a.h <= GRID.rows && !overlaps(a, barAreas(s)[0]) && !tilesOf(p).some((t) => overlaps(t, a)) }
 /** Leiste so nah wie möglich an dieser Höhe (Pixel) einschieben */

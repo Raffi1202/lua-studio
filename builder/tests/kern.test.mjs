@@ -721,3 +721,21 @@ test('Flugliste: immer eine eigene, volle Seite', () => {
   // Schmale Liste aus einem älteren Projekt bleibt beim Laden; auf die ganze Breite gezogen füllt sie die Seite
   const alt = K.readProject({ ...e, pages: [{ id: 's', name: '', tiles: [{ id: 'k', value: 'flights', view: 'list', x: 0, y: 0, w: 8, h: 4 }] }] }); assert.equal(alt.dropped, 0); assert.equal(alt.project.pages[0].tiles[0].w, 8); voll(K.placeTile(alt.project, 's', 'k', { x: 0, y: 0, w: 24, h: 4 }))
 })
+
+test('Keine Änderung macht eine Kachel so klein, dass sie beim nächsten Laden fehlt', () => {
+  const views = ['number', 'ring', 'bar', 'column', 'curve', 'battery', 'segments', 'button', 'tank', 'link', 'cells', 'status']
+  for (const size of ['normal', 'compact']) for (const v of K.VALUES) for (const from of K.viewsFor(v)) for (const to of K.viewsFor(v)) {
+    if (from === to || !views.includes(from) || !views.includes(to)) continue
+    // Dicht an dicht, damit nichts wachsen kann
+    let p = { ...K.newProject('x'), screen: { size } }; const s = p.pages[0].id, [w, h] = K.minSize({ value: v.id, view: from }, K.startCell(p))
+    for (let y = 0; y + h <= 12; y += h) for (let x = 0; x + w <= 24; x += w) p = K.withTile(p, s, { value: v.id, view: from, w, h }, { x, y, w, h }).project
+    const n = p.pages[0].tiles.length, q = K.setView(p, s, p.pages[0].tiles[0].id, to), r = K.readProject(JSON.parse(JSON.stringify(q)))
+    assert.equal(r.dropped, 0, `${v.id} ${from} -> ${to} ${size}`); assert.equal(r.project.pages.flatMap((x) => x.tiles).length, n)
+  }
+})
+test('Flugliste: allein auf der Seite füllt sie immer den ganzen Platz', () => {
+  const list = (h, y = 0) => ({ id: 'l', value: 'flights', view: 'list', x: 0, y, w: 24, h }), page = (tiles) => ({ ...K.newProject('x'), pages: [{ id: 's', name: '', tiles }] })
+  assert.equal(K.readProject(page([list(6)])).project.pages[0].tiles[0].h, 12)
+  const p = K.readProject(page([{ id: 'z', value: 'current', view: 'number', x: 0, y: 0, w: 6, h: 3 }, list(5, 3)])).project
+  assert.equal(p.pages[0].tiles[1].h, 5); const t = K.removeTile(p, 's', 'z').pages[0].tiles[0]; assert.deepEqual([t.x, t.y, t.w, t.h], [0, 0, 24, 12])
+})

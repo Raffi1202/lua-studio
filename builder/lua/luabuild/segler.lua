@@ -120,7 +120,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
     local l = w.rec and t.letzt                    -- weiterer Start in derselben Aufzeichnung: höchste Höhe und Phasen laufen weiter
     if l then f.hmax, f.ph = max(f.hmax, l.hmax), l.ph end
     if w.rec and t.hR then f.hmax = max(f.hmax, t.hR) end
-    t.f, t.letzt, t.th, t.kand, t.thT, t.tSich = f, f, nil, nil, 0, now - (laeuft and MOTOR_S or SICHERN_S) + 10
+    t.f, t.letzt, t.th, t.kand, t.thT, t.tSich = f, f, nil, nil, 0, now - (laeuft and MOTOR_S or SICHERN_S) + (fort and 1 or 10)   -- weitergeführt: gleich sichern, die Uhrzeit gilt für den nächsten Neustart
     t.kVor, t.mVor = kupplung, motor
     t.neu = not f.mitten                           -- nach einem Neustart im Flug beginnt nichts neu
     f.vor, f.vorM, f.sprit = t.vor, t.vorM, t.vor and w.gs and max(0, w.gs.flug - t.gsVor) or 0
