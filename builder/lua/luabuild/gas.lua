@@ -35,13 +35,15 @@ local function kraftstoff(w, t, now, dt, s, lauf)
       if zu > 0 and dz > 1 then for i = 1, #t.pt do if t.pt[i] > t.tImp then t.pv[i] = t.pv[i] + zu * min(1, (t.pt[i] - t.tImp) / dz) end end end
     end
     t.imp, t.tImp, t.vorl = imp, now, 0
-  elseif fs and dt <= 5 then
-    zu = fs * dt / 60
+  elseif fs and dt <= 5 and now - (t.tFs or now) <= 5 then
+    zu = fs * max(dt, now - (t.tFs or now)) / 60
     t.vorl = t.vorl + zu
-  elseif fs and lauf and t.liefVor and dt <= 1800 then   -- das Lua stand still, der Motor lief weiter
-    zu = (fs + (t.fsVor or fs)) / 2 * dt / 60
+  elseif fs and lauf and (t.fsLauf or t.liefVor) then    -- das Lua stand still oder der Empfang fehlte, der Motor lief weiter
+    zu = (fs + (t.fsVor or fs)) / 2 * min(max(dt, now - (t.tFs or now)), 1800) / 60
     t.vorl = t.vorl + zu
   end
+  if fs then t.tFs, t.fsLauf = now, lauf elseif imp then t.tFs = nil end
+  if zu and zu > 0 or not lauf then t.tZu = now end
   t.fsVor = fs or t.fsVor
   t.ml = t.ml or w.dauer.gasMl or 0
   -- Neustart: was seit dem letzten Sichern verbraucht wurde, aus dem Zähler oder dem Durchfluss nachholen
@@ -85,6 +87,10 @@ local function kraftstoff(w, t, now, dt, s, lauf)
   elseif d0.gasU and t.liefVor and not lauf then d0.gasU, w.dateiOffen = nil, true end
   t.tSich = t.tSich or now
   if not (t.tQ or t.ml > 0 and (w.cfg.impulse or w.cfg.fluss)) then rest = nil end   -- nie ein voller Tank ohne Sensor
+  -- Der Motor läuft, es kommt aber kein Verbrauch mehr: Geber abgesteckt oder Sensor tot. Ein Tank, der stehen bleibt, täuscht. Fehlen die
+  -- Daten, gilt das nach 8 s; steht der Zähler nur still, nach 60 s (im Leerlauf kommen die Impulse selten).
+  t.tot = lauf and w.tele and (w.cfg.impulse or w.cfg.fluss) and now - max(t.tZu or 0, t.seit or now) >= (da and 60 or 8) or nil
+  if t.tot then t.rest = nil return nil, nil, nil, nil end
   return rest, rest and rest / gr * 100 or nil, fs or (da and t.ring) or nil, t.tQ ~= nil and t.ml or nil
 end
 

@@ -1212,6 +1212,7 @@ function K.menue(w)
       w.suche, w.suchJob = "menue", nil
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then x.leerF = {} end end
     end,
+    tankVoll = function() if WERTE.zurueck(w, "tank") then dreckig(w) end end,
     auf0 = function()
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad and x.L then   -- eben ein anderes Layout gewählt: w.L fehlt kurz
         if x.mahHoch then x.dauer.mahNull = floor(x.mahHoch + 0.5) elseif x.frisch then x.nullWunsch = true end   -- ohne eigenen Sensor gilt der Nullpunkt der anderen

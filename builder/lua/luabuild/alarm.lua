@@ -179,7 +179,8 @@ local function ausfall(w, now)
     if w.unterwegs and now - w.tAus >= AUSFALL_S then art = "telemetrie_weg" end
   else
     w.tAus = nil
-    if t and t.dreht and now - (t.tDaten or now) >= AUSFALL_S then art = "ecu_weg" end
+    if t and t.dreht and now - (t.tDaten or now) >= AUSFALL_S then art = "ecu_weg"
+    elseif w.gs and w.gs.tot and (w.D.fuelPct or w.D.fuelMl or w.D.fuelUsed or w.D.timeLeft) then art = "kraftstoff_weg" end
   end
   local a = w.ausfall
   if art == nil then                               -- Wackelkontakt: erst nach 10 s am Stück mit Daten beginnt das Zählen neu
@@ -197,7 +198,7 @@ local function ausfall(w, now)
     if e.speech and einmal(w, art, WIEDER_S - 1) and not sage(w, art) and not e.sound then ton(true) end
     if e.vib and system.playHaptic and einmal(w, art .. "v", WIEDER_S - 1) then pcall(system.playHaptic, "- . -") end
   end
-  return { t = art == "ecu_weg" and (w.de and "Keine ECU-Daten" or "No ECU data") .. (t.stumm and " T" .. t.stumm or "") or w.de and "Keine Telemetrie" or "No telemetry", c = w.L.colors.alarm }
+  return { t = art == "kraftstoff_weg" and (w.de and "Kraftstoffsensor fehlt" or "No fuel sensor") or art == "ecu_weg" and (w.de and "Keine ECU-Daten" or "No ECU data") .. (t.stumm and " T" .. t.stumm or "") or w.de and "Keine Telemetrie" or "No telemetry", c = w.L.colors.alarm }
 end
 
 -- Ansagen des Wurfgleiters (aus DLG): Wechsel der Flugphase und Zielzeit beim Wurf. Sie bremsen keinen Alarm.
@@ -267,6 +268,9 @@ function M.alle(w, now, zeichnen)
   end
   if wahl and now - (w.tAnsage or -100) >= ABSTAND_S and melde(w, wahl, now) then w.tAnsage = now end
   if ab and (hoechst < 100 or floor(now / WECHSEL_S) % 2 == 0) then w.meldung = ab return end
+  if hoechst < 100 and w.tZahl and now - w.tZahl >= 3 and floor(now / WECHSEL_S) % (hoechst > 0 and 2 or 1) == 0 then   -- mehr Volt, als so viele volle Zellen haben
+    w.meldung = { t = w.de and "Zellenzahl prüfen" or "Check cell count", c = C.alarm } return
+  end
   if #gleiche == 0 then w.meldung = nil return end
   local m = gleiche[floor(now / WECHSEL_S) % #gleiche + 1]
   local r, v = L.rules[m.id], L.values[m.id]

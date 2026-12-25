@@ -103,7 +103,7 @@ local function alarme(w, a, t, frage)
     end)
   end })
 end
--- a: { fertig(Schlüssel nach grenzeSetzen, meldungSetzen, warteSetzen), grenzeVon, grenzeSetzen, meldungVon, meldungSetzen, warteSetzen, wahlVon, suchen, auf0, layout(id), hand(feld) }, liste: { { id, Name }, … }
+-- a: { fertig(Schlüssel nach grenzeSetzen, meldungSetzen, warteSetzen), grenzeVon, grenzeSetzen, meldungVon, meldungSetzen, warteSetzen, wahlVon, suchen, auf0, tankVoll, layout(id), hand(feld) }, liste: { { id, Name }, … }
 return function(w, F, liste, a)
   local c, de = w.cfg, w.de
   w.felder = w.L and loadfile("bedarf.lua")().felder(w) or {}
@@ -141,6 +141,11 @@ return function(w, F, liste, a)
     frage(t("Auf 0 setzen?", "Set to 0?"), w.dl and t("Verbrauch, Flugzeit, Min/Max, Starts\nund beste Wurfhöhe beginnen neu.", "Used capacity, flight time, min/max,\nlaunches and best launch height start over.")
       or t("Verbrauch, Flugzeit und Min/Max beginnen neu.", "Used capacity, flight time and min/max start over."), t("Auf 0", "To 0"), auf0)
   end })
+  if w.gs and w.felder.impulse then                -- Verbrenner: auch ohne die Kachel «Tank voll»
+    form.addButton(form.addLine("Tank"), nil, { text = t("Tank voll", "Tank full"), press = function()
+      frage(t("Tank voll?", "Tank full?"), t("Die Anzeige beginnt wieder bei vollem Tank.", "The display starts again with a full tank."), t("Voll", "Full"), function() if w.pfad == pfad then a.tankVoll() end end)
+    end })
+  end
 
   -- Schalterstellung (SF↑), nicht Quelle: bei einem ganzen Schalter wüsste niemand, welche Seite gilt. Umlegen am Sender wählt sie aus
   local function schalter(p, name, feld) form.addSwitchField(p and form.addLine(name, p) or form.addLine(name), nil, function() return c[feld] end, function(v) c[feld] = F.istQuelle(v) and v or nil a.fertig() end) end
