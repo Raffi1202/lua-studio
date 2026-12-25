@@ -80,16 +80,18 @@ local function quelleAus(s)
   return q
 end
 
--- Bis 0.3 liess sich ein ganzer Schalter wählen («SF»), es galt still die untere Stellung. Jetzt steht sie da: «SF↓», je Schalter drei Nummern
+-- Bis 0.3 liess sich ein ganzer Schalter wählen («SF»), es galt still die untere Stellung. Jetzt steht sie da: «SF↓», je Schalter drei Nummern; umgekehrt («-SF») die obere
 local function stellung(q)
   if q == nil or CATEGORY_SWITCH == nil or CATEGORY_SWITCH_POSITION == nil then return q end
   local ok, k = pcall(q.category, q)
   if not ok or k ~= CATEGORY_SWITCH then return q end
   local okm, m = pcall(q.member, q)
-  local oks, s = pcall(system.getSource, { category = CATEGORY_SWITCH_POSITION, member = (okm and ganz(m) or -1) * 3 + 2 })
+  local oko, o = pcall(q.options, q)
+  local um = ((oko and ganz(o) or 0) & 1) == 1
+  local oks, s = pcall(system.getSource, { category = CATEGORY_SWITCH_POSITION, member = (okm and ganz(m) or -1) * 3 + (um and 0 or 2) })
   if not (oks and istQuelle(s)) then return q end
   local a, n = select(2, pcall(q.name, q)), select(2, pcall(s.name, s))
-  return type(a) == "string" and a ~= "" and type(n) == "string" and n == a .. "↓" and s or q
+  return type(a) == "string" and a ~= "" and type(n) == "string" and n == a:gsub("^%-", "") .. (um and "↑" or "↓") and s or q
 end
 
 function M.pfad()

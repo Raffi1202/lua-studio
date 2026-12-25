@@ -104,7 +104,7 @@ local function grenzen(q)
   return -1024, 1024
 end
 local SCHALTERART = {}
-for _, k in ipairs({ "CATEGORY_SWITCH_POSITION", "CATEGORY_LOGIC_SWITCH", "CATEGORY_FUNCTION_SWITCH" }) do
+for _, k in ipairs({ "CATEGORY_SWITCH_POSITION", "CATEGORY_LOGIC_SWITCH", "CATEGORY_FUNCTION_SWITCH", "CATEGORY_ALWAYS_ON" }) do   -- «EIN»: state ist wahr, value aber 0
   if _ENV[k] ~= nil then SCHALTERART[_ENV[k]] = true end
 end
 -- Schalterstellung an? nil = keine Quelle
