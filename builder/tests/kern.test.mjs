@@ -764,6 +764,7 @@ test('Titel und Wert ausrichten', () => {
   assert.equal(K.alignOf(i('number'), 'titleAlign'), 'left'); assert.equal(K.alignOf(i('number'), 'valueAlign'), 'right'); assert.equal(K.alignOf(i('number', 'vario', { valueAlign: 'center' }), 'valueAlign'), 'center')
   assert.equal(K.alignOf(i('ring'), 'valueAlign'), null); assert.equal(K.alignOf(i('ring'), 'titleAlign'), 'center'); assert.equal(K.alignOf(i('number', 'vario', { hideTitle: true }), 'titleAlign'), null); assert.equal(K.alignOf(i('curve'), 'titleAlign'), null)
   assert.equal(K.alignOf(i('status', 'flightPhase', { x: 1 }), 'valueAlign'), 'center')
+  for (const [view, id, wie] of [['battery', 'batteryPct', 'right'], ['segments', 'batteryPct', 'right'], ['tank', 'fuelPct', 'left']]) assert.equal(K.alignOf(i(view, id, { x: 60 }), 'valueAlign'), wie, view)
   // Nichts ragt aus der Kachel, egal wie klein
   for (const v of K.VALUES) for (const view of K.viewsFor(v)) for (const [w, h] of [[330, 164], [122, 60], [200, 40]]) for (const a of K.ALIGNS) for (const t of K.drawTile({ ...i(view, v.id), w, h, x: v.sample, titleAlign: a, valueAlign: a })) if (t.t === 'text') {
     const usual = K.drawTile({ ...i(view, v.id), w, h, x: v.sample }).find((o) => o.t === 'text' && o.text === t.text); if (!usual || usual.x === t.x) continue

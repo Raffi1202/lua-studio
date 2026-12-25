@@ -170,7 +170,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
     if (H ? H.length > 1 : x !== null) out.push({ t: 'line', points: [...Array(n + 1).keys()].map((k) => [16 + ((w - 30) * k) / n, bottom - (bottom - top) * wave(k)] as const), stroke: color, width: 2 })
     out.push(textItem(F, w - 12, head + 8 - cap(valueSize) / 2, big, head * 1.15, color, 'end', Math.max(wide(F, big, valueSize), 1)))
   } else if (drawn) {
-    const g: GaugeInput = { F, w, h, top: label ? base : 0, part, full, color, ink: x === null ? C.label : readable(color, C.tile), C, language: i.language }, own = (y: number, r?: AlarmRule) => levelColor(y, r, C) ?? i.color ?? C.ok
+    const g: GaugeInput = { F, w, h, top: label ? base : 0, part, full, color, ink: x === null ? C.label : readable(color, C.tile), C, language: i.language, align: i.valueAlign }, own = (y: number, r?: AlarmRule) => levelColor(y, r, C) ?? i.color ?? C.ok
     if (i.view === 'battery' || i.view === 'segments') out.push(...drawBattery(g, i.view === 'segments'))
     else if (i.view === 'tank') {
       const ml = i.parts?.[0], m = ml && valueDef(ml.id), marks = !i.rule?.below ? [] : i.rule.warns.length ? i.rule.warns.map((s) => ({ at: s.at, color: s.color ?? C.warn })) : i.rule.alarm ? [{ at: i.rule.alarm.at, color: i.rule.alarm.color ?? C.alarm }] : []

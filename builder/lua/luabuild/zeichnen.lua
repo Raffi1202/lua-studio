@@ -324,6 +324,12 @@ local function rahmen(P, x, y, w, h, C, r)
   kasten(P, x + 2, y + 2, w - 4, h - 4, (r or 5) - 2, C.track)
 end
 
+-- Wo die Zahl in ihrem freien Platz von l bis r steht (1 links, 2 Mitte, 3 rechts); ohne Angabe wie üblich
+local function platz(g, ueblich, l, r)
+  local a = g.va or ueblich
+  if a == 1 then return l, 0 elseif a == 2 then return (l + r) / 2, 1 end
+  return r, 2
+end
 local function akku(P, F, g, segmente)
   local w, h, C, voll, ink = g.w, g.h, g.C, g.voll, g.ink
   local x, y = 14, g.top > 0 and g.top + 5 or 6
@@ -356,19 +362,23 @@ local function akku(P, F, g, segmente)
       local bh = max(4, H - pol - unten - 2)
       local b = min(W * 0.7, max(12, bh * 0.6))
       koerper(x + (W - b) / 2, y + pol, b, bh)
-      text(P, F, x + W / 2, y + H - unten * 0.4, voll, min(40, H * 0.26), ink, 1, W)
+      local vx, vs = platz(g, 2, x, x + W)
+      text(P, F, vx, y + H - unten * 0.4, voll, min(40, H * 0.26), ink, vs, W)
       return
     end
     koerper(x, y + pol, bw, H - pol)
-    text(P, F, x + bw + 10 + (W - bw - 10) / 2, y + H / 2, voll, will, ink, 1, W - bw - 14)
+    local vx, vs = platz(g, 2, x + bw + 10, x + W)
+    text(P, F, vx, y + H / 2, voll, will, ink, vs, W - bw - 14)
   elseif H < 56 then
     local bw = W * 0.46
     koerper(x, y, bw, H)
-    text(P, F, w - 12, y + H / 2, voll, min(56, H * 0.95), ink, 2, W - bw - pol - 10)
+    local vx, vs = platz(g, 3, x + bw + pol + 10, w - 12)
+    text(P, F, vx, y + H / 2, voll, min(56, H * 0.95), ink, vs, W - bw - pol - 10)
   else
     local bh = min(64, H * 0.5)
     koerper(x, y + H - bh, W - pol, bh)
-    text(P, F, w - 12, y + (H - bh - 4) / 2, voll, min(60, (H - bh - 6) / 0.8), ink, 2, W - 8)
+    local vx, vs = platz(g, 3, x, w - 12)
+    text(P, F, vx, y + (H - bh - 4) / 2, voll, min(60, (H - bh - 6) / 0.8), ink, vs, W - 8)
   end
 end
 
@@ -424,8 +434,9 @@ local function tank(P, F, g, marken, menge)
   local s2 = menge and fit(F, menge, will2, lw) or 0
   local beide = menge and F.b(menge, 1) <= lw and H > s + s2 + 6
   local mitte = y + H / 2 - (beide and s2 * 0.6 or 0)
-  text(P, F, lx, mitte, g.voll, will, g.ink, 0, lw)
-  if beide then text(P, F, lx, mitte + s * 0.36 + s2 * 0.9, menge, will2, C.text, 0, lw) end
+  local vx, vs = platz(g, 1, lx, lx + lw)
+  text(P, F, vx, mitte, g.voll, will, g.ink, vs, lw)
+  if beide then text(P, F, vx, mitte + s * 0.36 + s2 * 0.9, menge, will2, C.text, vs, lw) end
 end
 
 local function zylinder(P, F, g, liste, aus)
@@ -848,7 +859,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     end
     text(P, F, w - 12, kopfH + 8 - wertS * CAP / 2, gross, kopfH * 1.15, farbe, 2, max(wide(F, gross, wertS), 1))
   elseif gezeichnet then
-    local g = { w = w, h = h, top = titel > 0 and grund or 0, teil = teil, voll = voll, farbe = farbe, ink = x == nil and C.label or lesbar(farbe, C.tile), C = C, de = de }
+    local g = { w = w, h = h, top = titel > 0 and grund or 0, teil = teil, voll = voll, farbe = farbe, ink = x == nil and C.label or lesbar(farbe, C.tile), C = C, de = de, va = t.va }
     local function eigen(y, r) return lageFarbe(y, r, C) or t.color or C.ok end
     if art == "battery" or art == "segments" then akku(P, F, g, art == "segments")
     elseif art == "tank" then

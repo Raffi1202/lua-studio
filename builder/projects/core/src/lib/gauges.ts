@@ -1,9 +1,12 @@
 import type { DrawItem } from './draw'
 import { fit, textItem, textWidth, wide, type FontSet } from './fonts'
-import type { Language, Palette, TilePart } from './types'
+import type { Align, Language, Palette, TilePart } from './types'
 
+/** Wo die Zahl in ihrem freien Platz von l bis r steht; ohne Angabe wie üblich */
+const putIn = (g: GaugeInput, usual: Align, l: number, r: number): readonly [number, 'start' | 'middle' | 'end'] => { const a = g.align ?? usual; return a === 'left' ? [l, 'start'] : a === 'center' ? [(l + r) / 2, 'middle'] : [r, 'end'] }
 /** Gemeinsame Angaben für die gezeichneten Anzeigen (Akku, Zellen, Tank, Zylinder, Empfang) nach dem Muster der bestehenden Luas */
 export interface GaugeInput {
+  readonly align?: Align
   readonly F: FontSet
   readonly w: number
   readonly h: number
@@ -41,16 +44,17 @@ export function drawBattery(g: GaugeInput, segments: boolean): DrawItem[] {
     if (under > s || textWidth(F, full, 0) > W - bw - 14) {
       // Schmal und hoch: Zahl unter dem Akku
       const bh = Math.max(4, H - pole - under - 2), b = Math.min(W * 0.7, Math.max(12, bh * 0.6))
-      body(x + (W - b) / 2, y + pole, b, bh); out.push(textItem(F, x + W / 2, y + H - under * 0.4, full, Math.min(40, H * 0.26), ink, 'middle', W)); return out
+      body(x + (W - b) / 2, y + pole, b, bh); const [vx, va] = putIn(g, 'center', x, x + W); out.push(textItem(F, vx, y + H - under * 0.4, full, Math.min(40, H * 0.26), ink, va, W)); return out
     }
-    body(x, y + pole, bw, H - pole); out.push(textItem(F, x + bw + 10 + (W - bw - 10) / 2, y + H / 2, full, want, ink, 'middle', W - bw - 14))
+    const [vx, va] = putIn(g, 'center', x + bw + 10, x + W)
+    body(x, y + pole, bw, H - pole); out.push(textItem(F, vx, y + H / 2, full, want, ink, va, W - bw - 14))
   } else if (H < 56) {
     // Wenig Höhe: Akku links, Zahl rechts daneben
-    const bw = W * 0.46
-    body(x, y, bw, H); out.push(textItem(F, w - 12, y + H / 2, full, Math.min(56, H * 0.95), ink, 'end', W - bw - pole - 10))
+    const bw = W * 0.46, [vx, va] = putIn(g, 'right', x + bw + pole + 10, w - 12)
+    body(x, y, bw, H); out.push(textItem(F, vx, y + H / 2, full, Math.min(56, H * 0.95), ink, va, W - bw - pole - 10))
   } else {
-    const bh = Math.min(64, H * 0.5)
-    body(x, y + H - bh, W - pole, bh); out.push(textItem(F, w - 12, y + (H - bh - 4) / 2, full, Math.min(60, (H - bh - 6) / 0.8), ink, 'end', W - 8))
+    const bh = Math.min(64, H * 0.5), [vx, va] = putIn(g, 'right', x, w - 12)
+    body(x, y + H - bh, W - pole, bh); out.push(textItem(F, vx, y + (H - bh - 4) / 2, full, Math.min(60, (H - bh - 6) / 0.8), ink, va, W - 8))
   }
   return out
 }
@@ -79,8 +83,9 @@ export function drawTank(g: GaugeInput, reserves: readonly { readonly part: numb
   if (g.part > 0) out.push(rect(x + 4, y + 4 + ih * (1 - g.part), tw - 8, ih * g.part, g.color, 2))
   for (const { part, color } of reserves) if (part > 0 && part < 1) for (let k = x - 4; k < x + tw + 4; k += 7) out.push(rect(k, y + 4 + ih * (1 - part), Math.min(4, x + tw + 4 - k), 2, color))
   const lx = x + tw + 12, lw = w - lx - 10, want = Math.min(44, H * 0.4), s = fit(F, g.full, want, lw), want2 = Math.max(10, Math.min(18, s * 0.55)), s2 = amount ? fit(F, amount, want2, lw) : 0, both = !!amount && textWidth(F, amount, 0) <= lw && H > s + s2 + 6, mid = y + H / 2 - (both ? s2 * 0.6 : 0)
-  out.push(textItem(F, lx, mid, g.full, want, g.ink, 'start', lw))
-  if (both) out.push(textItem(F, lx, mid + s * 0.36 + s2 * 0.9, amount!, want2, C.text, 'start', lw))
+  const [vx, va] = putIn(g, 'left', lx, lx + lw)
+  out.push(textItem(F, vx, mid, g.full, want, g.ink, va, lw))
+  if (both) out.push(textItem(F, vx, mid + s * 0.36 + s2 * 0.9, amount!, want2, C.text, va, lw))
   return out
 }
 
