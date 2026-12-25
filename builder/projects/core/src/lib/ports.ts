@@ -27,6 +27,8 @@ export interface RadioDiagnosis {
   /** Textdateien des Luas: «fehler.txt» und je Modell die Einstellungen mit den zugewiesenen Sensoren */
   readonly texts: readonly { readonly name: string; readonly text: string }[]
 }
+/** Modell auf der Funke, das das Widget «Lua Builder» schon einmal offen hatte */
+export interface RadioModel { readonly name: string; readonly phases: readonly string[] }
 export interface RadioPort {
   /** Angeschlossene Funken; wird regelmässig gefragt und muss schnell antworten */
   find(): Promise<readonly RadioInfo[]>
@@ -38,6 +40,8 @@ export interface RadioPort {
   remove(radio: string, paths: readonly string[]): Promise<void>
   /** Nur lesend, für den Fehlerbericht; darf fehlen */
   diagnose?(radio: string): Promise<RadioDiagnosis>
+  /** Modelle mit den Namen ihrer Flugphasen, nur lesend; darf fehlen */
+  models?(radio: string): Promise<readonly RadioModel[]>
   /** Verbindung sauber lösen; false, wenn das nur von Hand geht */
   eject(radio: string): Promise<boolean>
 }

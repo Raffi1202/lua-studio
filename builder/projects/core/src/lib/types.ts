@@ -79,6 +79,8 @@ export interface Tile extends Area {
   readonly photo?: string
   /** Bild ganz zeigen statt die Kachel zu füllen */
   readonly whole?: boolean
+  /** Sichtbarer Ausschnitt des Bilds; ohne Angabe die Mitte, so gross wie möglich */
+  readonly crop?: Crop
   /** Hintergrundbild nicht abdunkeln */
   readonly clear?: boolean
   /** Empfangsanzeige: geänderte Zeilen, Schlüssel «main» oder die Kennung des Werts */
@@ -88,6 +90,8 @@ export interface Tile extends Area {
   /** Flugliste: gewählte Spalten; ohne Angabe die Vorgabe der Modellart */
   readonly cols?: readonly FlightCol[]
 }
+/** Ausschnitt eines Bilds: `zoom` 1 = so viel wie möglich, x und y = Bildpunkt in der Mitte der Kachel (0 bis 1) */
+export interface Crop { readonly zoom: number; readonly x: number; readonly y: number }
 export type FlightStat = 'last' | Stat
 /** Spalte der Flugliste: Wert am Ende des Flugs oder sein tiefster, höchster, mittlerer; dazu «date» und «clock» */
 export interface FlightCol { readonly value: string; readonly stat: FlightStat; /** Eigener Titel */ readonly name?: string; /** Name nach der Ausrüstung, etwa «BEC»; wird nicht gespeichert */ readonly shown?: LocalText }
@@ -120,7 +124,7 @@ export interface AlarmStep {
   readonly vibration: boolean
 }
 /** Grenzen eines Werts: mehrere Warnungen, die früheste zuerst, und ein Alarm. Jede meldet sich einzeln. */
-export interface AlarmRule { readonly value: string; readonly below: boolean; readonly warns: readonly AlarmStep[]; readonly alarm: AlarmStep | null }
+export interface AlarmRule { readonly value: string; readonly below: boolean; readonly warns: readonly AlarmStep[]; readonly alarm: AlarmStep | null; /** So viele Sekunden muss der Wert schlecht bleiben, bis er sich meldet; ohne Angabe die Vorgabe (alarmWait) */ readonly wait?: number }
 
 /** Fenster auf der Funke: Vollbild oder kompakt. Die Alarmleiste ist immer da, die Flugphasenleiste wahlweise. */
 export interface Screen { readonly size: 'normal' | 'compact'; readonly alarmSpan?: Span; readonly phase?: PhaseBar; /** Zusätzliche Rasterzeilen zwischen Alarmleiste und Zeile 0 */ readonly top?: number }
@@ -149,6 +153,10 @@ export interface Palette {
   readonly alarm: string
 }
 
+/** Woraus Akku % kommt: 1 automatisch, 2 Sensor, 3 Verbrauch in mAh, 4 Zellenspannung */
+export type PercentFrom = 1 | 2 | 3 | 4
+/** `curve`: eigene Tabelle [Volt je Zelle, %], aufsteigend; sie gilt nur für die Akkuart `type` */
+export interface PercentSetup { readonly from?: PercentFrom; readonly type?: number; readonly curve?: readonly (readonly [number, number])[] }
 /** Projektdatei des Lua Builders. Unabhängig von der Datei auf der Funke. */
 export interface LostAlarm { readonly sound: boolean; readonly speech: boolean; readonly vibration: boolean }
 export interface Project {
@@ -173,6 +181,8 @@ export interface Project {
   readonly colors?: Palette
   /** Meldung, wenn die Telemetrie im Flug abreisst oder die ECU verstummt; fehlt die Angabe: Ton und Ansage */
   readonly lost?: LostAlarm
+  /** Akku %; fehlt die Angabe: automatisch mit der Tabelle zur Akkuart */
+  readonly percent?: PercentSetup
   /** Kennzahl des Stands, den dieser PC zuletzt auf die Funke geladen oder von ihr geholt hat; nach einem Unterbruch zwei, durch einen Punkt getrennt */
   readonly synced?: string
   /** Zwischenstände, der neueste zuerst */

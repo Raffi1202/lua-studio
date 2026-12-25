@@ -4,7 +4,7 @@ import { ALIGNS } from './text'
 import { LIST_COLS, colLabel, colShort, colName, flightCols, flightsWide, sampleFlights } from './flights'
 import { FONT, fit, textItem, textWidth, wide, type FontSet } from './fonts'
 import { drawBattery, drawCells, drawCylinders, drawLink, drawTank, type GaugeInput, type LinkRow } from './gauges'
-import type { Align, AlarmRule, AlarmStep, FlightCol, FlightRow, Language, ModelType, Palette, Photo, Stat, Tile, ValueDef, ViewKind, TilePart } from './types'
+import type { Align, Area, AlarmRule, AlarmStep, FlightCol, FlightRow, Language, ModelType, Palette, Photo, Stat, Tile, ValueDef, ViewKind, TilePart } from './types'
 
 /** Zeichnung einer Kachel als reine Daten. Die Oberfläche setzt sie in SVG um, ohne HTML-Text einzufügen. */
 export type DrawItem =
@@ -12,7 +12,7 @@ export type DrawItem =
   /** Ringstück; Winkel im Bogenmass, 0 = rechts, im Uhrzeigersinn. `r` ist die Mitte des Strichs. */
   | { readonly t: 'arc'; readonly x: number; readonly y: number; readonly r: number; readonly from: number; readonly to: number; readonly stroke: string; readonly width: number }
   | { readonly t: 'line'; readonly points: readonly (readonly [number, number])[]; readonly stroke: string; readonly width: number }
-  | { readonly t: 'image'; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly data: string; readonly whole: boolean }
+  | { readonly t: 'image'; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly data: string; readonly whole: boolean; /** Lage des ganzen Bilds bei gewähltem Ausschnitt; gezeigt wird nur, was in x, y, w, h liegt */ readonly box?: Area }
   | { readonly t: 'text'; readonly x: number; readonly y: number; readonly text: string; readonly size: number; readonly fill: string; readonly anchor: 'start' | 'middle' | 'end'; readonly max: number; /** Stufe der Ethos-Schrift, 0 = FONT_XXS */ readonly font: number; /** Breite auf der Funke */ readonly width: number; /** Der Text musste gekürzt werden */ readonly cut?: true }
 
 /** Einheit in der Sprache der Oberfläche */

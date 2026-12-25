@@ -13,6 +13,19 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.4.0', resets: [],
+  changed: [
+    c('Wird Akku % aus der Spannung gerechnet, folgt der Wert ihr jetzt laufend: Bei Vollgas sinkt er, danach steigt er wieder.', 'If battery % is calculated from the voltage, the value now follows it all the time: it drops at full throttle and rises again afterwards.'),
+    c('Warnungen für Akku % und Akkuspannung kommen erst, wenn der Wert 10 Sekunden schlecht bleibt, statt nach 1 Sekunde. Es gilt, sobald du dein Layout neu lädst. Die Zeit änderst du bei den Alarmen.', 'Warnings for battery % and battery voltage come only if the value stays bad for 10 seconds instead of 1 second. It applies as soon as you load your layout again. You can change the time in the alarms.'),
+    c('Im Widget-Menü steht neu «Akku % aus»: automatisch, Sensor, Verbrauch (mAh) oder Zellenspannung.', 'The widget menu has the new row “Battery % from”: automatic, sensor, used mAh or cell voltage.'),
+    c('Das Lua notiert die Namen der Flugphasen, damit der Lua Builder sie übernehmen kann.', 'The Lua notes the names of the flight modes so that Lua Builder can take them over.'),
+  ],
+  fixed: [
+    c('Akku % ohne eigenen Sensor blieb manchmal auf einem viel zu tiefen Wert stehen, zum Beispiel 18 % bei vollem Akku.', 'Battery % without its own sensor sometimes got stuck at a value far too low, for example 18 % with a full battery.'),
+    c('Mit Stromsensor, aber ohne mAh, blieb Akku % im Flug auf dem Anfangswert stehen.', 'With a current sensor but no mAh, battery % stayed at its starting value in flight.'),
+    c('Bremst Ethos das Lua beim Speichern aus, geht kein Flug aus der Liste verloren.', 'If Ethos pauses the Lua while saving, no flight is lost from the list.'),
+  ],
+}, {
   version: '0.3.0', resets: [],
   changed: [
     c('Eine Landung höher als der Start gilt jetzt als Landung. Es können also mehr Flüge gezählt werden als bisher.', 'A landing higher than the start now counts as a landing. More flights may be counted than before.', 'glider', 'dlg'),

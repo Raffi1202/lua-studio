@@ -2,11 +2,12 @@ import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templa
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
-import { PHOTO_LIMIT, PHOTO_VALUE, readPhotos, tidyPhotos } from './photo'
+import { readPercent, withWait } from './battery'
+import { PHOTO_LIMIT, PHOTO_VALUE, readCrop, readPhotos, tidyPhotos } from './photo'
 import { closeRows, fillList, readPhases, replaceTiles } from './phase-bar'
 import { GRID, barAreas, firstRow, isFlightPage, listArea, overlaps, readScreen, screenLayout, screenOf } from './screen'
 import { ALIGNS, cutText } from './text'
-import type { AlarmRule, AlarmStep, Align, Area, FlightCol, LostAlarm, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, TilePart, ViewKind } from './types'
+import type { AlarmRule, AlarmStep, Align, Area, Crop, FlightCol, LostAlarm, ModelType, Page, Project, ProjectSave, ProjectState, RowLook, Screen, Stat, Tile, TilePart, ViewKind } from './types'
 
 export const MIN_SIZE: Readonly<Record<ViewKind, readonly [number, number]>> = {
   number: [4, 2], ring: [4, 4], bar: [5, 2], column: [4, 4], curve: [6, 3], status: [4, 2], cylinders: [7, 5], battery: [5, 2], segments: [5, 2], cells: [6, 4], tank: [5, 3], link: [6, 3], photo: [2, 2], button: [5, 3], list: [24, 4],
@@ -130,8 +131,11 @@ export function setWhole(project: Project, pageId: string, tileId: string, whole
 export function setTilePhoto(project: Project, pageId: string, tileId: string, photo: string | null): Project {
   // Ohne Bild ist eine Fotokachel leer
   if (photo !== null && !project.photos?.some((x) => x.id === photo)) return project
-  return decorate(project, pageId, tileId, photo === null ? { photo: undefined, whole: false, clear: false } : { photo })
+  return decorate(project, pageId, tileId, photo === null ? { photo: undefined, whole: false, clear: false, crop: undefined } : { photo, ...(tileOf(project, pageId, tileId)?.photo === photo ? {} : { crop: undefined }) })
 }
+const tileOf = (p: Project, pageId: string, tileId: string) => p.pages.find((s) => s.id === pageId)?.tiles.find((t) => t.id === tileId)
+/** Sichtbarer Ausschnitt des Bilds; ohne Angabe wieder die Mitte */
+export function setCrop(project: Project, pageId: string, tileId: string, crop: Crop | undefined): Project { return decorate(project, pageId, tileId, { crop }) }
 export function setClear(project: Project, pageId: string, tileId: string, clear: boolean): Project { return decorate(project, pageId, tileId, { clear }) }
 /** Farbiger Strich am Rand: für eine Kachel oder, mit setMarks, für alle */
 /** Titel oder Wert ausrichten; null = wie die Darstellung es vorsieht */
@@ -141,11 +145,11 @@ export function setMarks(project: Project, show: boolean): Project { const { hid
 export const TITLE_MAX = 24
 export function setTitleText(project: Project, pageId: string, tileId: string, title: string): Project { return decorate(project, pageId, tileId, { title: title.trim() ? cutText(title, TITLE_MAX) : undefined }) }
 /** Angaben ohne Einfluss auf die Grösse. Leere Angaben verschwinden, damit «aus und wieder ein» denselben Stand ergibt. */
-function decorate(project: Project, pageId: string, tileId: string, change: Partial<Pick<Tile, 'photo' | 'whole' | 'clear' | 'title' | 'hideMark' | 'titleAlign' | 'valueAlign'>> & { readonly color?: string | null }): Project {
+function decorate(project: Project, pageId: string, tileId: string, change: Partial<Pick<Tile, 'photo' | 'whole' | 'clear' | 'crop' | 'title' | 'hideMark' | 'titleAlign' | 'valueAlign'>> & { readonly color?: string | null }): Project {
   return withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.map((t) => {
     if (t.id !== tileId) return t
-    const { photo, whole, clear, title, hideMark, titleAlign, valueAlign, color, ...rest } = { ...t, ...change }
-    return { ...rest, ...(photo ? { photo } : {}), ...(whole ? { whole } : {}), ...(clear ? { clear } : {}), ...(title ? { title } : {}), ...(hideMark ? { hideMark } : {}), ...(titleAlign ? { titleAlign } : {}), ...(valueAlign ? { valueAlign } : {}), ...(color ? { color } : {}) }
+    const { photo, whole, clear, crop, title, hideMark, titleAlign, valueAlign, color, ...rest } = { ...t, ...change }
+    return { ...rest, ...(photo ? { photo } : {}), ...(whole ? { whole } : {}), ...(clear ? { clear } : {}), ...(crop ? { crop } : {}), ...(title ? { title } : {}), ...(hideMark ? { hideMark } : {}), ...(titleAlign ? { titleAlign } : {}), ...(valueAlign ? { valueAlign } : {}), ...(color ? { color } : {}) }
   }) }))
 }
 export const ROW_NAME = 12
@@ -306,7 +310,7 @@ export function readRule(data: unknown): AlarmRule {
     const s = x as Partial<AlarmStep> | null; if (!s || typeof s !== 'object' || !num(s.at)) return []
     return [{ at: s.at, show: s.show !== false, ...(typeof s.color === 'string' && /^#[0-9a-f]{6}$/.test(s.color) ? { color: s.color } : {}), sound: s.sound !== false, speech: s.speech !== false, vibration: !!s.vibration }]
   }
-  return { value: String(o['value']), below, warns: sorted((Array.isArray(o['warns']) ? o['warns'] : [o['warn']]).flatMap(step), below), alarm: step(o['alarm'])[0] ?? null }
+  return withWait({ value: String(o['value']), below, warns: sorted((Array.isArray(o['warns']) ? o['warns'] : [o['warn']]).flatMap(step), below), alarm: step(o['alarm'])[0] ?? null }, o['wait'])
 }
 
 export const MAX_SAVES = 20
@@ -387,7 +391,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
         if (typeof t.id !== 'string' || !fits(t, { view: 'photo' }, CELL_H, first) || !isFree(page, t, undefined, screenOf({ screen }))) { dropped++; continue }
         const known = photos.some((x) => x.id === t.photo)
         if (t.photo !== undefined && !known) dropped++ // die Kachel bleibt, leer
-        page = { ...page, tiles: [...page.tiles, { id: t.id, value: PHOTO_VALUE, view: 'photo', x: t.x, y: t.y, w: t.w, h: t.h, ...(known ? { photo: t.photo! } : {}), ...(t.whole === true ? { whole: true } : {}) }] }
+        page = { ...page, tiles: [...page.tiles, { id: t.id, value: PHOTO_VALUE, view: 'photo', x: t.x, y: t.y, w: t.w, h: t.h, ...(known ? { photo: t.photo! } : {}), ...(t.whole === true ? { whole: true } : {}), ...(known && readCrop(t.crop) ? { crop: readCrop(t.crop)! } : {}) }] }
         continue
       }
       const v = t && valueDef(t.value)
@@ -409,7 +413,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   const { link, ...answers } = equipment
   if (link === '24+900') answers['band'] ??= link
   if (link === 'two') answers['receivers'] ??= '2'
-  const colors = readColors(o.colors), phases = readPhases(o.phases), header = readHeader(o.header)
+  const colors = readColors(o.colors), phases = readPhases(o.phases), percent = readPercent(o.percent), header = readHeader(o.header)
   if (header) dropped += (o.header as readonly unknown[]).slice(0, header.length).filter((f, i) => f && !header[i]).length
   const saves: ProjectSave[] = []
   for (const s of Array.isArray(o.saves) ? o.saves.slice(0, MAX_SAVES) : []) {
@@ -417,7 +421,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
     if (r) { saves.push({ id: own(s.id, 'z'), at: s.at, state: { ...stateOf(r.project), id: o.id } }); dropped += r.dropped } else dropped++
   }
   return {
-    project: withDrive({ schema: 1, id: o.id, name: cutText(o.name, NAME_MAX), models: (Array.isArray(o.models) ? o.models : []).filter((m, i, l) => known.includes(m) && l.indexOf(m) === i), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(o.lost && typeof o.lost === 'object' ? { lost: { sound: o.lost.sound === true, speech: o.lost.speech === true, vibration: o.lost.vibration === true } } : {}), ...(phases ? { phases } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(typeof o.synced === 'string' && /^[0-9a-z.]{1,60}$/.test(o.synced) ? { synced: o.synced } : {}), ...(saves.length ? { saves } : {}) }),
+    project: withDrive({ schema: 1, id: o.id, name: cutText(o.name, NAME_MAX), models: (Array.isArray(o.models) ? o.models : []).filter((m, i, l) => known.includes(m) && l.indexOf(m) === i), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(o.lost && typeof o.lost === 'object' ? { lost: { sound: o.lost.sound === true, speech: o.lost.speech === true, vibration: o.lost.vibration === true } } : {}), ...(phases ? { phases } : {}), ...(percent ? { percent } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(typeof o.synced === 'string' && /^[0-9a-z.]{1,60}$/.test(o.synced) ? { synced: o.synced } : {}), ...(saves.length ? { saves } : {}) }),
     dropped,
   }
 }

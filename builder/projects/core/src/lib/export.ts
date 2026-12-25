@@ -1,3 +1,4 @@
+import { alarmWait, ownCurve, percentFrom } from './battery'
 import { colLabel, colName, colShort, flightCols } from './flights'
 import { rxPack, rxSupply, cellLimits, cellScale, cellType, isSailplane, savedAnswer, tankSize, isPlainButton, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
 import { colorNumber, colorsOf } from './colors'
@@ -43,7 +44,7 @@ function usedValues(p: Project): string[] {
 }
 type Data = string | number | boolean | null | undefined | readonly Data[] | { readonly [key: string]: Data }
 const rgb = (c: string) => ({ rgb: colorNumber(c) }) as unknown as Data
-const ruleData = (r: AlarmRule, types: ReturnType<typeof cellLimits>): Data => { const step = (s: AlarmStep): Data => ({ at: s.at, show: s.show || undefined, color: s.color && rgb(s.color), sound: s.sound || undefined, speech: s.speech || undefined, vib: s.vibration || undefined }); return { types: types ? types.map((x) => [...x]) : undefined, below: r.below || undefined, warns: r.warns.map(step), alarm: r.alarm ? step(r.alarm) : undefined } }
+const ruleData = (r: AlarmRule, types: ReturnType<typeof cellLimits>): Data => { const step = (s: AlarmStep): Data => ({ at: s.at, show: s.show || undefined, color: s.color && rgb(s.color), sound: s.sound || undefined, speech: s.speech || undefined, vib: s.vibration || undefined }); return { types: types ? types.map((x) => [...x]) : undefined, below: r.below || undefined, wait: alarmWait(r) === 1 ? undefined : alarmWait(r), warns: r.warns.map(step), alarm: r.alarm ? step(r.alarm) : undefined } }
 
 /** Bild, das der Export passend zuschneidet: Fläche der Kachel, ob ganz sichtbar und ob abgedunkelt */
 export interface PhotoJob { readonly file: string; readonly photo: string; readonly tile: Tile }
@@ -96,7 +97,7 @@ export function layoutData(p: Project): Data {
     colors: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, rgb(c)])),
     header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(f.source)) || undefined } : false)),
     phases: phasesOf(p, 'de').flatMap((x, i): Data[] => { const c = x.color ? rgb(x.color) : false, en = phasesOf(p, 'en')[i].name, voice = spoken && x.voice ? [x.voice] : []; return [[x.name, c, ...voice], ...(en === x.name ? [] : [[en, c, ...voice]])] }),
-    equipment: { type, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, batteries: answer('batteries'), type2: answer('battery2Type'), turbine, tank: tankSize(p) || undefined,
+    equipment: { type, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, percent: percentFrom(p) === 1 ? undefined : percentFrom(p), curve: ownCurve(p)?.flatMap((x) => [...x]), batteries: answer('batteries'), type2: answer('battery2Type'), turbine, tank: tankSize(p) || undefined,
       glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells, from: supply === 2 ? (isSailplane(p.equipment ?? {}) ? 1 : answer('batteries') === 2 ? 3 : 2) : undefined } : undefined,
       dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: WORKING_TIMES[(answer('task') ?? 1) - 1], poker: answer('pokerTarget'), phases: spoken || undefined } : undefined,
       electric: has('electric') || undefined, heli: has('heli') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined },

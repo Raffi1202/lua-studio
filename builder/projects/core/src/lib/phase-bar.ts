@@ -125,3 +125,10 @@ export function readPhases(data: unknown): FlightPhase[] | undefined {
   const list = (Array.isArray(data) ? data : []).filter((p) => p && typeof p.name === 'string').slice(0, PHASES_MAX).map((p): FlightPhase => ({ name: cutText(p.name, PHASE_NAME), ...(typeof p.color === 'string' && /^#[0-9a-f]{6}$/.test(p.color) ? { color: p.color } : {}), ...(Number.isInteger(p.voice) && p.voice > 0 && p.voice < PHASE_VOICES.length ? { voice: p.voice } : {}) }))
   return list.length ? list : undefined
 }
+
+/** Namen der Flugphasen eines Modells übernehmen. Farbe und Ansage bleiben bei jenen, die es hier schon gibt. */
+export function takePhases(project: Project, names: readonly string[], language: Language): Project {
+  const key = (s: string) => s.trim().toLowerCase(), old = new Map(phasesOf(project, language).map((p) => [key(p.name), p])), list: FlightPhase[] = []
+  for (const n of names) { const name = cutText(n.trim(), PHASE_NAME); if (name && list.length < PHASES_MAX && !list.some((x) => key(x.name) === key(name))) list.push({ ...old.get(key(name)), name }) }
+  return list.length ? setPhases(project, list) : project
+}

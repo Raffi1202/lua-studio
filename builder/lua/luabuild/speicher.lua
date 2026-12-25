@@ -209,6 +209,7 @@ function M.ausText(w, text, ohneSaetze)
   end
   for _, k in ipairs(M.KANAL) do c[k] = quelleAus(Z["q_" .. k] or "") end
   c.gasInv = Z.gasInv == "1"
+  w.phasen, w.modellN = Z.phasen, Z.modell       -- nur für den Builder, siehe phasenLesen in kern.lua
   c.uhrN = Z.uhrN ~= "" and Z.uhrN or nil        -- Name des Timers der Stoppuhr
   if w.layout == "" then w.layout = Z.layout or "" end
   w.turbDa = Z.turb == "1" or nil
@@ -248,6 +249,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   local c, z = w.cfg, { "# Lua Builder: Einstellungen dieses Modells", "layout=" .. (w.layout or ""):gsub("[\r\n]", "") }
   for _, f in ipairs(M.ZAHLEN) do z[#z + 1] = f[1] .. "=" .. string.format("%d", math.floor(c[f[1]] or f[2])) end
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
+  if w.phasen then z[#z + 1] = "modell=" .. (w.modellN or "") z[#z + 1] = "phasen=" .. w.phasen end
   if c.uhrN then z[#z + 1] = "uhrN=" .. c.uhrN:gsub("[\r\n]", " ") end
   z[#z + 1] = "such=" .. (w.autoOffen and "0" or "1")
   if w.turbDa then z[#z + 1] = "turb=1" end

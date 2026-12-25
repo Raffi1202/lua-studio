@@ -16,7 +16,7 @@ const UNDO_MAX = 50
 /** Stellen, an denen sich zwei Stände unterscheiden; null, wenn etwas dazukam oder wegfiel */
 function changedAt(a: unknown, b: unknown, path: string): string | null {
   if (a === b) return ''
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return path + ';'
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || path.endsWith('.crop')) return path + ';'
   if (Array.isArray(a) !== Array.isArray(b) || (Array.isArray(a) && a.length !== (b as unknown[]).length)) return null
   let out = ''
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const x = changedAt((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`); if (x === null) return null; out += x }

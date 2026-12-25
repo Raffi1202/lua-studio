@@ -120,6 +120,16 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
       const platz = await fs.statfs(f.ort).catch(() => null)
       return { settings: e && e.length > 8 ? [...e.subarray(5, 8)].join('.') : '', onCard: f.ort === f.sd, free: platz ? platz.bavail * platz.bsize : null, texts }
     }),
+    /** Je Modell sein Name und die Namen seiner Flugphasen, die das Lua dort notiert hat; nur lesend, sonst kommt nichts aus diesen Dateien */
+    models: (id) => mit(id, async (f) => {
+      const o = path.join(voll(f, 'luabuild'), 'daten'), namen = (await fs.readdir(o, { withFileTypes: true }).catch(async (e) => { if (e.code === 'ENOENT' && (await nochDa(id, f))) return []; throw e })).filter((n) => n.isFile() && /^[A-Za-z0-9_-]{1,120}\.txt$/.test(n.name) && !/-fluege\.txt$/.test(n.name)).map((n) => n.name).sort()
+      const alle = await Promise.all(namen.slice(0, 200).map(async (n) => {
+        const x = path.join(o, n), s = await fs.stat(x).catch(() => null); if (!s || s.size > 200000) return null
+        const t = await fs.readFile(x, 'utf8').catch(() => ''), zeile = (k) => new RegExp(`^${k}=([^\\r\\n]*)`, 'm').exec(t)?.[1] ?? '', phasen = zeile('phasen').split('\t').map((p) => p.trim()).filter(Boolean)
+        return phasen.length ? { name: (zeile('modell').trim() || n.slice(0, -4)).slice(0, 60), phases: phasen.slice(0, 20).map((p) => p.slice(0, 60)) } : null
+      }))
+      return alle.filter(Boolean)
+    }),
     /** Läuft gerade etwas, das nicht unterbrochen werden darf? */
     beschaeftigt: () => arbeit > 0, fertig: () => reihe,
     write: (id, dateien, stand) => nacheinander(async () => {

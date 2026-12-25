@@ -1,4 +1,4 @@
-import { PHOTO_LIMIT, boxOf, colorsOf, photoJobs, photoOf, photoSize, screenLayout, screenOf, type Photo, type Project, type RadioFile } from '@lua-builder/core'
+import { PHOTO_LIMIT, boxOf, cropBox, colorsOf, photoJobs, photoOf, photoSize, screenLayout, screenOf, type Photo, type Project, type RadioFile } from '@lua-builder/core'
 
 /** Bilddatei lesen, richtig drehen und auf Displaygrösse verkleinern. Mit Durchsicht als PNG, sonst als JPEG. */
 export async function loadPhoto(file: File): Promise<Omit<Photo, 'id'>> {
@@ -29,7 +29,8 @@ export async function radioPhotos(project: Project): Promise<readonly RadioFile[
     const f = (tile.whole ? Math.min : Math.max)(w / image.naturalWidth, h / image.naturalHeight), iw = image.naturalWidth * f, ih = image.naturalHeight * f
     g.save(); g.beginPath(); g.roundRect(0, 0, w, h, 6); g.clip()
     if (tile.view !== 'photo') { g.fillStyle = C.tile; g.fillRect(0, 0, w, h) }
-    g.drawImage(image, (w - iw) / 2, (h - ih) / 2, iw, ih)
+    const cut = tile.view === 'photo' && tile.crop && !tile.whole ? cropBox({ w: image.naturalWidth, h: image.naturalHeight }, w, h, tile.crop) : null
+    if (cut) g.drawImage(image, cut.x, cut.y, cut.w, cut.h); else g.drawImage(image, (w - iw) / 2, (h - ih) / 2, iw, ih)
     if (tile.view !== 'photo' && !tile.clear) { g.globalAlpha = 0.75; g.fillStyle = C.tile; g.fillRect(0, 0, w, h) }
     g.restore()
     const blob = await new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('PNG'))), 'image/png'))

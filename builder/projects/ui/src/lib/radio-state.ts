@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core'
-import { RADIO_FOLDER, installOnRadio, interruptedOnRadio, layoutId, luaChanges, luaOnRadio, projectFile, radioLayouts, radioProject, removeFromRadio, unknownOnRadio, updateLua, type Project, type RadioFault, type RadioFile, type RadioInfo, type RadioLayout, type RadioLua } from '@lua-builder/core'
+import { RADIO_FOLDER, installOnRadio, interruptedOnRadio, layoutId, luaChanges, luaOnRadio, projectFile, radioLayouts, radioProject, removeFromRadio, unknownOnRadio, updateLua, type Project, type RadioFault, type RadioFile, type RadioInfo, type RadioLayout, type RadioLua, type RadioModel } from '@lua-builder/core'
 import { LUA_BUILDER_RADIO, LUA_BUILDER_RUNTIME } from './providers'
 import { logError, logNote } from './report-log'
 
@@ -120,6 +120,9 @@ export class RadioState {
       if (lua?.state === 'old') this.changes.set(luaChanges(lua.version, lua.mine, typed ? [...new Set(all.flatMap((l) => l.project!.models))] : null))
     } catch (e) { if (round === this.round) { this.shown = null; const m = this.text(e); this.readFault.set(m === 'gone' || PLAIN.includes(m) ? (m as Shown) : 'other') } }
   }
+  readonly canModels = !!this.port?.models
+  /** Modelle auf der Funke mit ihren Flugphasen, nur lesend; null: keine Funke bereit oder nicht lesbar */
+  async models(): Promise<readonly RadioModel[] | null> { const r = this.radio(); return r && this.ready() ? this.port!.models!(r.id).catch((e: unknown) => { this.text(e); return null }) : null }
   private text(e: unknown): string { const m = e instanceof Error ? e.message : ''; if (m !== 'gone' && m !== 'cut' && !PLAIN.includes(m)) logError(e, 'Funke'); return m }
   private async run(work: Work, f: (id: string) => Promise<void>): Promise<boolean> {
     const r = this.radio(); if (!this.ready() || !r || this.busy()) return false

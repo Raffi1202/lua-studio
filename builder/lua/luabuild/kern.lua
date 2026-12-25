@@ -574,11 +574,35 @@ function K.neu()
   return w
 end
 
+-- Namen der Flugphasen für den Builder: je Phase eine Quelle «FP1 (Thermik)», danach «---» (gemessen Ethos 26.2.1, 25.12.2026). Die Kategorie liegt
+-- eins unter CATEGORY_FLIGHT und hat keinen eigenen Namen, darum gilt nur, was genau so aussieht. Je Aufruf vier Namen, alle 30 s von vorn.
+local PHASEN = 20
+local function phasenLesen(w, now)
+  if CATEGORY_FLIGHT == nil or w.pfad == nil or w.roh or LESEN[w.pfad] or now < (w.tPhasen or 0) and now >= (w.tPhasen or 0) - 60 then return end
+  local l = w.phasenL or {}
+  for _ = 1, 4 do
+    local ok, q = pcall(system.getSource, { category = CATEGORY_FLIGHT - 1, member = #l })
+    local okn, n
+    if ok and q then okn, n = pcall(q.name, q) end
+    local nr, name
+    if okn and type(n) == "string" then nr, name = n:match("^%a+(%d+) %((.*)%)$") end
+    if tonumber(nr) == #l and name ~= "" then l[#l + 1] = name:gsub("%c", " ") end
+    if tonumber(nr) ~= #l - 1 or #l >= PHASEN then
+      local t, m = table.concat(l, "\t"), select(2, pcall(model.name))
+      m = type(m) == "string" and m:gsub("%c", " ") or ""
+      if #l > 0 and (t ~= w.phasen or m ~= w.modellN) then w.phasen, w.modellN, w.dateiOffen = t, m, true end
+      w.phasenL, w.tPhasen = nil, now + 30
+      return
+    end
+  end
+  w.phasenL = l
+end
 local function rest(w, now)                        -- alle 2 s: Name, Uhr, Flugphase wechselt öfter und steht in lesen
   local ok, n = pcall(model.name)
   w.modell = ok and type(n) == "string" and n ~= "" and n or nil
   if TEST and TEST.modell then w.modell = TEST.modell end
   w.uhr = TEST and TEST.uhr or uhrzeit()
+  phasenLesen(w, now)
 end
 -- Die Modelldatei war nicht lesbar: nachholen. Einstellungen gelten wieder, seither Gezähltes kommt dazu. Rückgabe false: immer noch nicht
 -- In zwei Schritten: Ethos kann wakeup beim Lesen anhalten. Erst liest es eine eigene Tabelle, im nächsten wakeup bekommen sie alle Widgets auf einmal.
@@ -726,6 +750,7 @@ function K.wecke(w)
   if w.L == nil then
     if next(OFFEN) and now >= (w.tOffen or 0) or w.dateiOffen and now >= (w.tDatei or 0) then speichern(w, now) end   -- auch wenn dieses Modell kein Layout hat
     flReste(w, now)
+    phasenLesen(w, now)                            -- auch ohne Layout: der Builder kennt das Modell dann schon
     if now >= (w.tLade or 0) then
       w.tLade = now + 2
       local vor = w.leer
@@ -1251,6 +1276,7 @@ function einsetzen(w, n, F)
   w.pfad = nil                                     -- ohne Pfad sehen die anderen Widgets es nicht; er kommt als Letztes
   w.cfg, w.layout, w.rssiAuto, w.turbDa, w.leerF, w.saetze, w.nr, w.nrNeu, w.idVor = n.cfg, n.layout, n.rssiAuto, n.turbDa, n.leerF, n.saetze, nr, n.nrNeu, {}
   w.ids, w.ersatz, w.selbst, w.dauer, w.gelesen, w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = x.ids, x.ersatz, x.selbst, n.dauer, n.gelesen, offen, not n.da, 0, 0
+  w.phasen, w.modellN, w.phasenL, w.tPhasen = n.phasen, n.modellN, nil, nil
   w.pfad = pfad
   for p in pairs(STAND) do if p ~= pfad and not nachbar(w, p) then STAND[p], EREIGNIS[p] = nil, nil end end
   if w.fehler == "Datei schreiben" and not offen then w.fehler = nil end   -- gehörte zum vorigen Modell, ein anderes Widget hat es gesichert
