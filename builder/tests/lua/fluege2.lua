@@ -32,7 +32,7 @@ local function dran(w) w.cfg.strom, w.cfg.mah, w.qTele = strom, mah, { value = f
 local function lauf(ws, s, a, dMah)
   for _ = 1, math.floor(s / 0.2 + 0.5) do
     t, UHR = t + 0.2, UHR + 0.2 strom.x = a mah.x = mah.x + dMah / (s / 0.2)
-    for _, w in ipairs(ws) do W.lesen(w, t, 0.2) if w.fl then FL.lauf(w, t) if w.fl.offen then FL.sichern(w.fl, SP) end end end
+    for _, w in ipairs(ws) do W.lesen(w, t, 0.2) if w.fl then FL.lauf(w, t) if FL.offen(w.fl) then FL.sichern(w.fl, SP) end end end
   end
 end
 local function weg() collectgarbage() collectgarbage() end

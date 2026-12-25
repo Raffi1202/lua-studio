@@ -238,7 +238,7 @@ local function uebernehmen(w, L)
     FLUG = FLUG or f                               -- hielt Ethos beim Laden an, gilt das Modul des anderen Widgets: Es hält die offenen Listen
     FLUG.oeffne(w, SP())
   end
-  if altFl and altFl ~= w.fl and (altFl.offen or altFl.neu) then w.flRest = w.flRest or {} w.flRest[#w.flRest + 1] = altFl end
+  if altFl and altFl ~= w.fl and (FLUG.offen(altFl) or altFl.neu) then w.flRest = w.flRest or {} w.flRest[#w.flRest + 1] = altFl end
   w.zeiger, w.flOben, w.flWahl = nil, 0, nil
   w.seite = min(w.seite or 1, #L.pages)
   if #L.pages < 1 or not (L.screen and L.header and L.colors and L.colors.tile) then error("unvollständig", 0) end
@@ -799,7 +799,7 @@ function K.wecke(w)
   w.leseRunde = nil
   if w.dateiOffen and now >= (w.tDatei or 0) and not belegt(w.pfad) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
   if flReste(w, now) then return end
-  if w.fl and w.fl.offen and now >= (w.tFlug or 0) and not belegt(w.fl.pfad) then
+  if w.fl and FLUG.offen(w.fl) and now >= (w.tFlug or 0) and not belegt(w.fl.pfad) then
     local B = w.fl
     local gut = FLUG.sichern(B, SP())
     if w.fl ~= B then return end
@@ -1257,7 +1257,7 @@ function einsetzen(w, n, F)
   einsteigen(w)
   w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
   w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil
-  if w.fl and (w.fl.offen or w.fl.neu) and vor ~= w.pfad then w.flRest = w.flRest or {} w.flRest[#w.flRest + 1] = w.fl end   -- gesichert wird im wakeup
+  if w.fl and (FLUG.offen(w.fl) or w.fl.neu) and vor ~= w.pfad then w.flRest = w.flRest or {} w.flRest[#w.flRest + 1] = w.fl end   -- gesichert wird im wakeup
   if vor ~= w.pfad then
     w.fl, w.flHalt = nil, nil
     w.tu, w.anlegen, w.anJob, w.hinweis, w.suche, w.suchJob = nil, nil, nil, nil, nil, nil
@@ -1300,7 +1300,7 @@ function K.schreibe(w)
   -- Auch die Flugliste, wenn sie wartet oder ihr Schreiben gerade angehalten ist: Danach kann die Funke aus sein. Die Modelldatei
   -- kostet rund 1,6 Befehle je Zeichen. Reicht es zusammen nicht unter 16'000, macht die Liste der wakeup.
   local B = w.fl
-  if B and FLUG and not fremd and not B.unlesbar and (B.offen or B.neu) and (w.tOffen or 0) <= os.clock() + 1 then   -- 1 s: jemand schrieb gerade; länger: die Karte klemmt
+  if B and FLUG and not fremd and not B.unlesbar and (FLUG.offen(B) or B.neu) and (w.tOffen or 0) <= os.clock() + 1 then   -- 1 s: jemand schrieb gerade; länger: die Karte klemmt
     if w.lang * 1.6 + FLUG.aufwand(B) < 16000 then FLUG.sichern(B, SP(), true) end
   end
   if weg and weg > 0 and w.L then

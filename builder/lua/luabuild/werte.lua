@@ -121,8 +121,8 @@ local function aktiv(q)
   local lo, hi = grenzen(q)
   return v > (lo + hi) / 2
 end
-local function zelleProzent(u, typ)
-  local k = KENNLINIE[typ] or KENNLINIE[1]
+local function zelleProzent(u, k)                  -- k: Akkuart oder eigene Tabelle
+  k = type(k) == "table" and k or KENNLINIE[k] or KENNLINIE[1]
   if u <= k[1] then return 0 end
   for i = 3, #k, 2 do
     if u <= k[i] then return k[i - 1] + (k[i + 1] - k[i - 1]) * (u - k[i - 2]) / (k[i] - k[i - 2]) end
@@ -204,7 +204,7 @@ end
 function M.neu(w)
   for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.vorX, d.vorN, d.verlauf = {}, 0, 0, nil, nil, nil, d.verlauf and {} or nil end
   w.mahVor, w.flugW, w.flugAb, w.oeAus, w.ruheProz = nil, nil, nil, nil, nil
-  w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, nil, 0, nil, 0, nil
+  w.anker, w.ankerAlt, w.tRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, 0, nil, 0, nil
   w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start, w.geflogen = (w.neuS or 0) + 1, nil, nil, nil, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
   if w.gp then w.gp.trip, w.gp.vorT = 0, nil end
@@ -231,13 +231,13 @@ end
 -- Akku % nach «Auf 0»: vom bisherigen Stand weiter, bis die Ruhespannung neu gemessen ist (sonst stünden plötzlich 100 % da)
 function M.ankerMit(w)
   local p = w.prozJetzt
-  w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe = p and { p, 0 } or nil, p and true or nil, nil, p
+  w.anker, w.ankerAlt, w.tRuhe = p and { p, 0 } or nil, p and true or nil, nil
 end
 -- Neuer Flug mit demselben Akku: der mAh-Zähler läuft weiter, also auch Wh, Zellenzahl und der Startwert für Akku % samt seinem mAh-Stand
 local function gleicherAkku(w)
-  local wh, a, alt, t, p, z = w.wh, w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.zVoll
+  local wh, a, alt, t, z = w.wh, w.anker, w.ankerAlt, w.tRuhe, w.zVoll
   M.neu(w)
-  w.wh, w.anker, w.ankerAlt, w.tRuhe, w.prozRuhe, w.zVoll = wh, a, alt, t, p, z
+  w.wh, w.anker, w.ankerAlt, w.tRuhe, w.zVoll = wh, a, alt, t, z
 end
 -- Knopf einer Kachel: «mah» setzt den Verbrauch auf 0, «tank» meldet den Tank als voll. Flugzeit und die übrigen Min/Max bleiben.
 -- Rückgabe false = kein Sensor, nichts gemacht
@@ -274,7 +274,10 @@ end
 -- Ausrüstung: Angabe des Modells im Menü, sonst jene des Builders
 function M.ausruestung(w)
   local e, c, V = w.L and w.L.equipment or {}, w.cfg, w.L and w.L.values or {}
-  return { typ = (c.akkuart or 0) > 0 and c.akkuart or e.type or 1, zellen = (c.zellenzahl or 0) > 0 and c.zellenzahl or e.cells,
+  -- Eigene Tabelle Zellenspannung -> % aus dem Builder: sie gehört zu dessen Akkuart. prozArt: 1 automatisch, 2 Sensor, 3 Verbrauch, 4 Zellenspannung
+  local vom = e.type or 1
+  local typ, eigen = (c.akkuart or 0) > 0 and c.akkuart or vom, type(e.curve) == "table" and #e.curve >= 4 and e.curve or nil
+  return { typ = typ, kenn = typ == vom and eigen or typ, kenn2 = (e.type2 or typ) == vom and eigen or e.type2 or typ, prozArt = (c.prozArt or 0) > 0 and c.prozArt or e.percent or 1, zellen = (c.zellenzahl or 0) > 0 and c.zellenzahl or e.cells,
     typ2 = e.type2, zellen2 = e.cells2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 or e.rxPack and e.rxPack.from == 2 or V.cell2Voltage ~= nil or V.pack2Voltage ~= nil or V.battery2Pct ~= nil }
 end
 
@@ -464,7 +467,7 @@ local FLACH = { [3] = true, [5] = true }         -- LiFe, NiMH
 local function akkuStand(w, now, mittel)
   local z = w.A.kapaz > 0 and w.prozJetzt or nil
   if now - (w.tLauf or -99) < 5 then return z end
-  return max(z or 0, zelleProzent(mittel, w.A.typ))
+  return max(z or 0, zelleProzent(mittel, w.A.kenn))
 end
 local function akkuBlick(w, now, sensor, aus, mittel, strom, rpm, null)   -- null: die Spannung steht auf 0
   if sensor then
@@ -501,7 +504,7 @@ end
 local function neueSpannung(w)
   local alt = w.uB or w.uA
   if not (alt and alt[2] and w.uJetzt) then return false, false end
-  local p = zelleProzent(w.uJetzt, w.A.typ)
+  local p = zelleProzent(w.uJetzt, w.A.kenn)
   -- Ohne Rückfrage gilt nur ein fast voller Akku als neu: Ist die Kapazität zu klein eingestellt oder fehlt sie, sieht der alte nach der
   -- Erholung auch frischer aus. Unter Last steht ein voller tiefer.
   if p >= (w.A.kapaz <= 0 and 97 or w.tGas == w.tLauf and w.uRuhe == false and 85 or 95) and p >= alt[2] + 15 and w.uJetzt >= alt[1] + 0.05 then return true, false end   -- auch unter Last: die drückt nur nach unten
@@ -526,14 +529,14 @@ local function weiter(w, mah)
     mah = mah or w.mahHoch and max(0, w.mahHoch - (d.mahNull or 0))
     local b, m = h and h[1] or d.ankP and d.ankP / 10, h and h[2] or not h and d.ankM and d.ankM - (d.mahNull or 0)
     if b and m and mah and kap > 0 and w.uJetzt and w.uRuhe and (w.frisch or (w.mahWeg or 0) >= PAUSE_AKKU_S) then
-      local p = zelleProzent(w.uJetzt, w.A.typ)
+      local p = zelleProzent(w.uJetzt, w.A.kenn)
       if p < b - (mah - m) / kap * 100 - 15 then w.anker, w.ankerAlt, w.ankGelesen = { p, mah }, nil, true ankerMerken(w) end
     end
     return
   end
   w.wh = (w.wh or 0) + v.wh
   local a, k = v.anker, w.A.kapaz
-  if a and a[2] and k > 0 and mah and (w.uJetzt == nil or a[1] - (mah - a[2]) / k * 100 <= zelleProzent(w.uJetzt, w.A.typ)) then w.anker, w.ankerAlt = a, nil
+  if a and a[2] and k > 0 and mah and (w.uJetzt == nil or a[1] - (mah - a[2]) / k * 100 <= zelleProzent(w.uJetzt, w.A.kenn)) then w.anker, w.ankerAlt = a, nil
   elseif w.uJetzt then w.anker, w.ankerAlt, w.ankGelesen = nil, nil, true end   -- die Spannung zeigt weniger: neu messen
 end
 -- Nicht klar: bis zur Antwort läuft der Verbrauch weiter, so warnt es höchstens zu früh. false: ohne Rückfrage ein neuer Akku
@@ -626,7 +629,7 @@ function M.lesen(w, now, dt)
     if summe < 0.5 then nz2 = 0
     elseif A.eigen2 then
       zelle2, u2 = lo, summe
-      proz2 = zelleProzent(summe / (A.zellen2 or nz2), A.typ2 or A.typ)
+      proz2 = zelleProzent(summe / (A.zellen2 or nz2), A.kenn2)
     else
       for i = 1, nz2 do z[nz + i] = z2[i] end
       nz = nz + nz2
@@ -766,7 +769,7 @@ function M.lesen(w, now, dt)
             if rec ~= nil and w.sg then w.SEGL.beginnt(w) end
           else
             -- Fast voll, aber kaum mehr als vorher, oder der alte Stand fehlt. LiFe, NiMH und ohne Spannung zeigt es sich gar nicht
-            local p, v = w.uJetzt and zelleProzent(w.uJetzt, A.typ), alt and alt[2]
+            local p, v = w.uJetzt and zelleProzent(w.uJetzt, A.kenn), alt and alt[2]
             if not w.gibtGas and (p and (v and (p >= 95 and p >= v + 5 or p >= 80 and p >= v + 12) or not v and leer and p >= 95) or (FLACH[A.typ] or p == nil) and (leer or weg >= 20)) then fraglich(w, roh, true) end
             if w.vorPause or weg >= PAUSE_AKKU_S then weiter(w, max(0, roh - (d.mahNull or 0))) end
           end
@@ -795,12 +798,20 @@ function M.lesen(w, now, dt)
   local mah = roh and max(0, roh - (d.mahNull or 0)) or nil
   local kap = (mah and A.kapaz > 0) and mah / A.kapaz * 100 or nil
 
-  -- Akku %: Wert vom Regler, sonst Startwert aus der Ruhespannung und danach mit den mAh heruntergezählt
-  local proz
+  -- Akkuart, Zellenzahl oder Tabelle eben geändert: der Startwert von vorher gilt nicht mehr
+  local V = w.akkuVor
+  if V == nil then w.akkuVor = { A.typ, A.zellen, A.kenn }
+  elseif V[1] ~= A.typ or V[2] ~= A.zellen or V[3] ~= A.kenn then
+    V[1], V[2], V[3] = A.typ, A.zellen, A.kenn
+    neuerAnker(w)
+    w.anker, w.ankerAlt, w.tRuhe, w.ruheProz, w.uA, w.uB = nil, nil, nil, nil, nil, nil
+  end
+  -- Akku %: Wert vom Regler, sonst Startwert aus der Ruhespannung und danach mit den mAh heruntergezählt, sonst die Zellenspannung allein.
+  -- Diese gilt immer jetzt: ein festgehaltener Wert stünde nach einem vollen Akku noch da, solange der Motor läuft oder ein Sensor fehlt.
+  local proz, zaehlt
   local prozS3, mah3 = halte(w, "proz", prozS, now), halte(w, "mah", mah, now)
-  if prozS3 then proz = prozS
-  elseif aus.proz then proz = nil
-  elseif mittel and mittel > 0.5 then
+  local tabelle = mittel and mittel > 0.5 and zelleProzent(mittel, A.kenn) or nil
+  if tabelle then
     local ruhe = (strom3 == nil or strom3 < (w.tLast == nil and 3 or 2)) and   -- lief der Motor schon, ist die Spannung bei 2 bis 3 A noch eingebrochen
       (rpm3 == nil or rpm3 < 300) and (strom3 ~= nil or rpm3 ~= nil or not (aus.strom or aus.rpm) and now - (w.tLauf or -99) > 4)   -- ohne beide zeigt es der Verbrauch, alle 3 s
     if roh then ankerHolen(w, roh) end
@@ -810,22 +821,25 @@ function M.lesen(w, now, dt)
       ankerMerken(w)
     end
     -- Motor an, bevor die Ruhespannung 2 s lang stand: die höchste bis dahin gilt, nicht «voll»
-    if ruhe and w.anker == nil then w.ruheProz = max(w.ruheProz or 0, zelleProzent(mittel, A.typ))
+    if ruhe and w.anker == nil then w.ruheProz = max(w.ruheProz or 0, tabelle)
     elseif not ruhe and w.anker == nil and w.ruheProz then w.anker, w.ruheProz = { w.ruheProz, mah or 0 }, nil ankerMerken(w) end
+    ak = w.anker
     if not ruhe then w.tRuhe = nil
-    elseif w.anker == nil or w.ankerAlt then
+    -- noch fast nichts verbraucht und die Spannung zeigt mehr: der erste Wert war zu tief, etwa beim Einschalten des Reglers
+    elseif ak == nil or w.ankerAlt or mah and ak[2] and mah - ak[2] < max(10, A.kapaz * 0.005) and tabelle > ak[1] + 2 then
       w.tRuhe = w.tRuhe or now
-      if now - w.tRuhe >= 2 then w.anker, w.ankerAlt = { zelleProzent(mittel, A.typ), mah }, nil ankerMerken(w) end
+      if now - w.tRuhe >= 2 then w.anker, w.ankerAlt, w.tRuhe = { tabelle, mah }, nil, nil ankerMerken(w) end
+    else w.tRuhe = nil end
+    if A.kapaz > 0 and mah then
+      if w.anker then zaehlt = w.anker[1] - (mah - (w.anker[2] or mah)) / A.kapaz * 100
+      elseif not ruhe then zaehlt = 100 - mah / A.kapaz * 100 end
     end
-    if A.kapaz > 0 and mah3 then
-      if mah == nil then proz = nil
-      elseif w.anker then proz = w.anker[1] - (mah - (w.anker[2] or mah)) / A.kapaz * 100
-      elseif not ruhe then proz = 100 - mah / A.kapaz * 100 end
-    elseif not (A.kapaz > 0 and aus.mah) then
-      if ruhe or w.prozRuhe == nil then w.prozRuhe = zelleProzent(mittel, A.typ) end
-      proz = w.prozRuhe
-    end
-  end
+  elseif A.prozArt == 3 and kap then zaehlt = 100 - kap end   -- nur der Zähler ist da: vom vollen Akku an
+  local mitZaehler = A.kapaz > 0 and (mah3 or aus.mah)
+  if prozS3 then proz = prozS elseif not aus.proz then if mitZaehler then proz = zaehlt else proz = tabelle end end
+  local zeigt = proz
+  if A.prozArt == 2 then zeigt = prozS elseif A.prozArt == 3 then zeigt = zaehlt elseif A.prozArt == 4 then zeigt = tabelle end
+  zeigt = zeigt and klammer(zeigt, 0, 100)
   if proz then proz = klammer(proz, 0, 100) end
   if tele then w.prozJetzt = proz end
 
@@ -1058,7 +1072,7 @@ function M.lesen(w, now, dt)
     w.unterwegs = (w.motS or 0) >= 3 or not ruht and (hoch > 15 or segelt and (hoch < -15 or rec and (not gps or w.saust) or rec == nil and w.boden == false))
   end
   if w.gp then w.GPS.lesen(w, now, s, zahl, an, antrieb and true or (da2 and "aus" or nil), hoehe, gps, ab) end
-  setze(w, "batteryPct", proz) setze(w, "battery2Pct", proz2)
+  setze(w, "batteryPct", zeigt) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)
   setze(w, "packVoltage", uGes) setze(w, "pack2Voltage", u2)
   setze(w, "current", strom) setze(w, "power", leistung) setze(w, "energy", (leistung or (w.wh or 0) > 0) and w.wh or nil)

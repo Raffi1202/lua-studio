@@ -161,6 +161,8 @@ return function(w, F, liste, a)
   if akku then
   form.addChoiceField(form.addLine(t("Akkuart", "Battery type"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
     function() return c.akkuart or 0 end, function(v) c.akkuart = v a.fertig() end)
+  if D.batteryPct then form.addChoiceField(form.addLine(t("Akku % aus", "Battery % from"), p), nil, { { wie, 0 }, { t("automatisch", "automatic"), 1 }, { t("Sensor", "sensor"), 2 }, { t("Verbrauch (mAh)", "consumption (mAh)"), 3 }, { t("Zellenspannung", "cell voltage"), 4 } },
+    function() return c.prozArt or 0 end, function(v) c.prozArt = v a.fertig() end) end
   end
   local function nummer(name, feld, lo, hi, stufe, einheit, vorgabe)
     local f = form.addNumberField(form.addLine(name, p), nil, lo, hi, function() return c[feld] or vorgabe end, function(v) c[feld] = v a.fertig() end)

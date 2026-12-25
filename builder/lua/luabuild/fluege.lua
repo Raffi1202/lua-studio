@@ -191,6 +191,7 @@ function M.aufwand(B)
   end
   return x
 end
+function M.offen(B) return B.offen ~= nil and B.offen ~= B.fertig end   -- noch nicht auf der Karte
 function M.sichern(B, F, sofort)                    -- sofort: aus write
   if B.unlesbar then                               -- beim Öffnen war die Datei nicht lesbar: erst nachholen, nie überschreiben
     local text, fehler = F.hole(B.pfad)
@@ -210,13 +211,16 @@ function M.sichern(B, F, sofort)                    -- sofort: aus write
       end
     else B.unlesbar = nil end
   end
-  B.offen, B.neu = "läuft", nil                    -- bricht Ethos hier ab, bleibt es offen; was jetzt noch kommt, setzt true
+  -- Die Marke steht für genau diesen Stand. Quittiert wird sie am Schluss mit einer einzigen Zuweisung: Hält Ethos irgendwo dazwischen an
+  -- und ändert jemand die Liste, steht in B.offen etwas anderes, und sie bleibt offen.
+  local marke = {}
+  B.offen, B.neu = marke, nil
   local gut = F.datei(function()
     local z = {}
     for i, e in ipairs(B.liste) do z[i] = zeile(e) end
     return "# 2\n" .. table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n"
   end, B.pfad, sofort)   -- erste und letzte Zeile: siehe speicher.lua
-  if not gut then B.offen = true elseif B.offen == "läuft" then B.offen = nil end
+  if gut then B.fertig = marke else B.offen = true end   -- überholt oder misslungen: nochmals
   return gut
 end
 -- Einen Flug löschen: spätere Nummern rücken nach, der Zähler geht um eins zurück

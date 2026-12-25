@@ -1,4 +1,4 @@
--- Lua Builder: Alarme. Je Wert zählt nur die schwerste erreichte Grenze. Sie kommt nach 1 s und geht nach 3 s, damit sie
+-- Lua Builder: Alarme. Je Wert zählt nur die schwerste erreichte Grenze. Sie kommt nach 1 s (oder der Verzögerung aus dem Builder) und geht nach 3 s, damit sie
 -- an der Grenze nicht flattert. Ein kurzer Aussetzer (bis 3 s) ändert nichts. Der Motorschalter schaltet nie einen Alarm stumm.
 local M = {}
 local AN_S, AUS_S, LUECKE_S = 1.0, 3.0, 3.0
@@ -6,7 +6,7 @@ local ABSTAND_S = 3.0     -- s zwischen zwei Ansagen
 local AUSFALL_S = 2       -- s: kürzere Aussetzer melden sich nicht
 local WIEDER_S = 10       -- s: ein Alarm meldet sich so oft wieder; Warnungen einmal
 local WECHSEL_S = 3       -- s: mehrere gleich schwere Meldungen wechseln sich in der Alarmleiste ab
-local floor, min, max = math.floor, math.min, math.max
+local floor, max = math.floor, math.max
 
 -- Sprachdatei je Wert: { Datei, gilt nur bei «unter» (true) oder «über» (false), nil = beide }
 local WAV = { batteryPct = { "akku" }, battery2Pct = { "akku2" }, cellVoltage = { "zelle_tief", true }, cell2Voltage = { "zelle2_tief", true },
@@ -39,29 +39,33 @@ local function schritt(r, s) return r.warns[s] or r.alarm end
 function M.fuehre(m, r, x, now)
   if x == nil then
     m.fehlt = m.fehlt or now
-    if now - m.fehlt >= LUECKE_S then m.s, m.auf, m.ab, m.k, m.h = 0, nil, nil, nil, nil end
+    if now - m.fehlt >= LUECKE_S then m.s, m.seit, m.ab, m.h = 0, nil, nil, nil end
     return false
   end
   if m.fehlt then                                  -- die Lücke zählt nicht für die Entprellung
     local p = now - m.fehlt
-    if m.auf then m.auf = m.auf + p end
+    if m.seit then for i, t in pairs(m.seit) do m.seit[i] = t + p end end
     if m.ab then m.ab = m.ab + p end
     m.fehlt = nil
   end
   local ziel = stufe(r, x)
   m.x = x
+  -- seit wann ist jede Stufe ohne Unterbruch erreicht? So kommt auch der Alarm nach seiner Zeit, nicht erst nach jener der Warnung
+  local S, warte = m.seit, r.wait or AN_S
+  if S == nil then S = {} m.seit = S end
+  for i = 1, #r.warns + 1 do if i > ziel then S[i] = nil elseif S[i] == nil then S[i] = now end end
   if ziel > m.s then
     m.ab, m.h = nil, nil
-    m.auf, m.k = m.auf or now, min(m.k or ziel, ziel)
-    if now - m.auf >= AN_S then
-      m.s, m.auf, m.k, m.tAns = m.k, nil, nil, nil
-      return true
+    for i = ziel, m.s + 1, -1 do
+      if now - S[i] >= warte then
+        m.s, m.tAns = i, nil
+        return true
+      end
     end
   elseif ziel < m.s then
-    m.auf, m.k = nil, nil
     m.ab, m.h = m.ab or now, max(m.h or ziel, ziel)
     if now - m.ab >= AUS_S then m.s, m.ab, m.h = m.h, ziel < m.h and now or nil, ziel < m.h and ziel or nil end   -- noch weiter unten: gleich weiter, ohne Ansage
-  else m.auf, m.ab, m.k, m.h = nil, nil, nil, nil end
+  else m.ab, m.h = nil, nil end
   return false
 end
 
