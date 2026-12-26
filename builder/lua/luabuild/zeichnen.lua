@@ -94,8 +94,18 @@ local function clip(F, t, i, breite)
     t = t:gsub(" %S+$", "")
     if F.b(t, i) <= breite + 0.01 then return t end
   end
-  local g, r = t:match("^(%-?%d+)[%.,](%d)%d*$")   -- «12,4»: lieber gerundet 12 als «12..»
-  if g then return tonumber(r) < 5 and g or (g:find("^%-") and "-" or "") .. ((tonumber(g:match("%d+")) + 1) | 0) end
+  -- «12,4»: lieber gerundet 12 als «12..», «3,85» zuerst 3,9
+  local v, g, p, r, r2 = t:match("^(%-?)(%d+)([%.,])(%d)(%d?)%d*$")
+  if g then
+    if r2 ~= "" then
+      local x = tonumber(g) * 10 + tonumber(r) + (tonumber(r2) < 5 and 0 or 1)
+      local s = (x > 0 and v or "") .. (x // 10 | 0) .. p .. (x % 10 | 0)
+      if F.b(s, i) <= breite + 0.01 then return s end
+    end
+    local x = tonumber(g) + (tonumber(r) < 5 and 0 or 1)
+    t = (x > 0 and v or "") .. (x | 0)
+    if x < 1000 or F.b(t, i) <= breite + 0.01 then return t end
+  end
   -- Eine lange Zahl nie abschneiden, «18..» sähe aus wie 18: «1.8k», «112k»
   local m, z = t:match("^(%-?)(%d%d%d%d+)$")
   z = tonumber(z or "")

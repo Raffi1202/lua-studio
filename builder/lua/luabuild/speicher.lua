@@ -179,6 +179,11 @@ end
 -- Darum steht im Widget-Speicher, unter welchem Pfad das Modell zuletzt lief (mp). Stimmt er nicht mehr, gelten die Einstellungen des bisherigen Pfads.
 -- «herkunft=» in der neuen Datei heisst: schon übernommen. Ohne diese Zeile stammt sie von einem gelöschten Modell gleichen Namens.
 local ORTE = { "/models/", "RADIO:/models/", "SD:/models/", "NAND:/models/" }
+-- «Neu beginnen» (kern.lua) legt die früheren Dateien beiseite: Vielleicht liegt ihr Modell inzwischen in einem anderen Ordner und wurde dort
+-- noch nie geöffnet. Solange es sie gibt, steht vor dem Pfad im Widget-Speicher ein «/»: Dieses Modell lief erst danach hier, ihm gehören sie nicht.
+local FRUEHER = "-frueher"
+local function marke(p) return p and p:sub(1, 1) ~= "/" and da(dateiZu(p .. FRUEHER)) and "/" .. p or p end
+M.marke = marke
 local function verschoben(alt)                     -- true: das Modell liegt nicht mehr am alten Ort. Sonst, auch wenn es unklar ist: ein Klon
   local neu, hier = modellPfad(), false
   for _ = 1, 2 do for _, o in ipairs(ORTE) do     -- zweimal: ein einzelner Aussetzer der Karte zählt nicht
@@ -187,38 +192,62 @@ local function verschoben(alt)                     -- true: das Modell liegt nic
   end end
   return hier
 end
--- Inhalt für die Datei «pfad» eines Modells, das zuletzt unter «alt» lief. Rückgabe: Text, Fehler wie M.hole und, wenn übernommen wurde, «alt»
+-- Inhalt für die Datei «pfad» eines Modells, das zuletzt unter «alt» lief. Rückgabe: Text, Fehler wie M.hole und, wenn übernommen wurde, der
+-- bisherige Pfad und ob unter «pfad» noch die Datei eines anderen Modells liegt
 function M.quelle(pfad, alt, ersatz)
   local text, fehler = ersatz, nil
   if text == nil then text, fehler = M.hole(pfad) end
-  local von = alt and dateiZu(alt)
+  local rein = alt and alt:gsub("^/", "")
+  local von = alt and dateiZu(rein)
   if not von or von == pfad or fehler == true or text and ("\n" .. text):find("\nherkunft=" .. alt .. "\n", 1, true) then return text, fehler end
-  local t, f = M.hole(von)
+  local ort, weg = rein, false
+  if rein == alt and da(dateiZu(alt .. FRUEHER)) then ort, weg = alt .. FRUEHER, true end
+  local t, f = M.hole(dateiZu(ort))
   if t == nil then if f then return nil, f end return text, fehler end
   t = ("\n" .. t):gsub("\nherkunft=[^\n]*", "")
   -- Ein Klon ist ein neues Modell: Einstellungen ja, Zähler und Flugliste nicht
-  if not verschoben(alt) then t = t:gsub("\nd_[^\n]*", ""):gsub("\nlisteVon=[^\n]*", "") .. "listeVon=-\n"
-  elseif not t:find("\nlisteVon=") then t = t .. "listeVon=" .. alt .. "\n" end
-  return t .. "herkunft=" .. alt .. "\n", nil, alt
+  if not (weg or verschoben(rein)) then t = t:gsub("\nd_[^\n]*", ""):gsub("\nlisteVon=[^\n]*", "") .. "listeVon=-\n"
+  elseif not t:find("\nlisteVon=") then t = t .. "listeVon=" .. ort .. "\n" end
+  return t .. "herkunft=" .. alt .. "\n", nil, ort, text ~= nil and not weg
 end
 -- Fertig umgezogen: die Dateien am alten Ort weg, sonst erbt sie ein neues Modell mit demselben Namen («model01»). Nach einem Klon bleiben sie.
 function M.altWeg(w, alt)
-  if dateiZu(alt) == w.pfad or not da(w.pfad) or not verschoben(alt) then return end
   local p = dateiZu(alt)
+  if p == w.pfad or not da(w.pfad) or not (alt:sub(-#FRUEHER) == FRUEHER or verschoben(alt)) then return end
   for _, z in ipairs({ p, (p:gsub("%.txt$", "-fluege.txt")) }) do
     for _, e in ipairs({ ".sof", ".neu", "" }) do if da(z .. e) then pcall(os.remove, z .. e) end end
   end
+end
+local function listeZu(p) return (p:gsub("%.txt$", "-fluege.txt")) end
+local function umbenennen(a, b)                    -- os.rename überschreibt am X18RS nicht. Rückgabe true: a gibt es nicht mehr
+  for _, e in ipairs({ ".sof", ".neu", "" }) do if da(b .. e) then pcall(os.remove, b .. e) end end
+  if da(a) then pcall(os.rename, a, b) end
+  if da(a) then return false end
+  for _, e in ipairs(M.ZWISCHEN) do if da(a .. e) then pcall(os.remove, a .. e) end end
+  return true
+end
+-- Einstellungen und Flugliste dieses Pfads beiseitelegen. Rückgabe false: die Karte klemmt
+function M.beiseite(pfad)
+  local b = pfad:gsub("%.txt$", FRUEHER .. ".txt")
+  return umbenennen(listeZu(pfad), listeZu(b)) and umbenennen(pfad, b)
+end
+-- Umgezogen, aber kein Widget zeigt die Flugliste: Dann zieht nur die Datei um. Rückgabe wie oben
+function M.listeUm(pfad, von)
+  local a = listeZu(dateiZu(von))
+  if a == listeZu(pfad) or not verschoben(von) and von:sub(-#FRUEHER) ~= FRUEHER then return true end
+  return umbenennen(a, listeZu(pfad))
 end
 -- Flugliste: noch die des bisherigen Pfads, bis sie unter dem neuen geschrieben ist. false: ein Klon, sie beginnt leer
 function M.listenDatei(von) return von ~= "-" and dateiZu(von):gsub("%.txt$", "") .. "-fluege.txt" end
 
 -- Nur der Speicher von Ethos: Sensoren, eigenes Layout und Nummer. Mehr darf read nicht tun, Ethos bricht es nach 20'000 Befehlen ab.
 function M.ausSpeicher()
-  local r, eigen = { cfg = {}, da = false }, nil
+  local r, eigen = { cfg = {}, da = false }, nil   -- fmt: 0, wenn das Widget noch nie gespeichert hat
   local c = r.cfg
   if storage and storage.read then
     local function hol(n) local ok, v = pcall(storage.read, n) if ok then return v end end
     local fmt = hol("fmt") or 0
+    r.fmt = fmt
     local n, m = ANZAHL[fmt], nil
     if fmt == 3 or fmt == FORMAT then n, m = #M.SENS, { ganz(hol("m1")), ganz(hol("m2")) } end
     if fmt == FORMAT then eigen = hol("lay") end
@@ -253,9 +282,9 @@ function M.lies(w, neu, ersatz, roh, ohneSaetze)
   -- ersatz: Feld -> true, vertritt nur den gemerkten Sensor, der noch fehlt (suche.lua)
   -- selbst: Feld -> true, von der Suche zugewiesen, nicht von Hand
   w.saetze, w.nr = { { ids = {}, ersatz = {}, selbst = {} } }, nil
-  w.pfad, w.mp = M.pfad(), modellPfad()
+  w.pfad, w.mp = M.pfad(), marke(modellPfad())
   local text, fehler
-  text, fehler, w.geholt = M.quelle(w.pfad, roh.mp, ersatz)
+  text, fehler, w.geholt, w.fremd = M.quelle(w.pfad, roh.mp, ersatz)
   if text then da = M.ausText(w, text, ohneSaetze) or da end
   if roh.layout then w.layout, w.nr = roh.layout, roh.nr end
   if neu then w.rssiAuto, w.turbDa, da = 0, nil, false end   -- noch keine Sensoren: selbst suchen

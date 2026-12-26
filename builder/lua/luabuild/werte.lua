@@ -25,8 +25,9 @@ local KENNLINIE = {
 -- Bereich je Zelle: leer, voll, Säule von bis
 local ZELLE = { { 3.3, 4.2, 3, 4.2 }, { 3.3, 4.35, 3, 4.35 }, { 2.8, 3.6, 2.5, 3.6 }, { 2.8, 4.2, 2.5, 4.2 }, { 1, 1.4, 0.9, 1.45 } }
 -- Mehr hat eine Zelle nie, auch frisch geladen und bei ungenauem Sensor (LiPo bis LiHV): Dann stimmt die Zellenzahl oder die Akkuart nicht
-local HOECHST = { 4.42, 4.42, 3.72, 4.3, 1.55 }
-local function zuHoch(u, typ, kenn) return u ~= nil and u > max(HOECHST[typ] or 4.42, type(kenn) == "table" and (kenn[#kenn - 1] or 0) * 1.03 or 0) end
+-- 4 % über der vollen Zelle: So viel zeigen Regler und Spannungssensoren gelegentlich zu viel an
+local HOECHST = { 4.42, 4.54, 3.8, 4.4, 1.6 }
+local function zuHoch(u, typ, kenn) return u ~= nil and u > max(HOECHST[typ] or 4.42, type(kenn) == "table" and (kenn[#kenn - 1] or 0) * 1.045 or 0) end
 local function klammer(x, a, b) return max(a, min(b, x)) end
 local function gut(v)
   if type(v) ~= "number" or v ~= v or v > GROSS or v < -GROSS then return nil end
@@ -360,7 +361,9 @@ function M.meldungVon(w, lay, id, i)
   return meldung(s), r.wait or 1, w.L.vorher and w.L.vorher.wart[r] or r.wait or 1
 end
 -- Die Modelldatei war lange nicht lesbar: was seither im Menü gestellt wurde, geht dem Stand der Datei vor
-function M.grenzenDazu(alt, neu)
+function M.grenzenDazu(alt, neu, empf)
+  -- zuerst beide auf denselben Stand, sonst rückte das eben Gestellte nochmals nach
+  if empf and neu.grenzen and neu.grenzen.ab ~= "120" and alt.grenzen and alt.grenzen.ab == "120" then M.ruecken(alt, empf) end
   for lay, t in pairs(neu.grenzen or {}) do
     if type(t) == "table" and next(t) then
       alt.grenzen = alt.grenzen or { ab = neu.grenzen.ab }
@@ -556,22 +559,31 @@ end
 -- dBm-Empfänger (ELRS, Crossfire) melden negative Zahlen. Intern laufen sie um 140 höher: Die Vorgabe 45/40 dB von FrSky heisst dann -95/-100 dBm
 local DBM = 140
 -- Bis 0.4.0 waren es 120: auf der Funke gestellte Grenzen (cfg.grenzen, Marke «ab») rücken einmal nach, sonst warnte es 20 dB zu spät
-local EMPF = { signalDb = true, signal2Db = true, rssi24 = true, rssi900 = true }
-local function grenzenNach(w, an)
-  local g = w.cfg.grenzen
-  if g == nil or g.ab ~= "120" then return end
-  if an then
+function M.ruecken(c, empf)                        -- empf: { 2,4 GHz in dBm, 900 MHz in dBm }
+  local g, an = c.grenzen, { rssi24 = empf[1], rssi900 = empf[2], signalDb = empf[1] or empf[2], signal2Db = empf[1] or empf[2] }
+  if an.signalDb then
     local l = {}
     for lay in pairs(g) do if lay ~= "ab" then l[#l + 1] = lay end end
     for _, lay in ipairs(l) do
-      for k, x in pairs(eigeneGrenzen({ cfg = w.cfg, layout = lay }) or {}) do
+      for k, x in pairs(eigeneGrenzen({ cfg = c, layout = lay }) or {}) do
         local id, art = k:match("^(%w+):%w(%l)$")
-        if EMPF[id] and (art == "u" or art == "o") then x[2] = x[2] + DBM - 120 end
+        if an[id] and (art == "u" or art == "o") then x[2] = x[2] + DBM - 120 end
       end
     end
   end
   g.ab = "140"
-  w.dateiOffen, w.grNach = true, an or nil
+  return an.signalDb or nil
+end
+-- a, b: Rohwerte 2,4 und 900 MHz. Eine 0 sagt nichts über die Einheit; auf den zweiten Sensor wird 10 s gewartet
+local function grenzenNach(w, now, a, b)
+  local e, g = w.empf or {}, w.cfg.grenzen
+  w.empf = e
+  if a and a ~= 0 then e[1] = a < 0 end
+  if b and b ~= 0 then e[2] = b < 0 end
+  if e[1] == nil and e[2] == nil then w.empf = nil return end
+  e.t = e.t or now
+  if g == nil or g.ab ~= "120" or now - e.t < 10 and (e[1] == nil and w.cfg.rssi or e[2] == nil and w.cfg.rssi2) then return end
+  w.grNach, w.dateiOffen = M.ruecken(w.cfg, e), true
 end
 -- Anzeige und Ansage in dBm, wenn der Sensor dBm liefert (v.ab wird beim Schreiben der Zahl abgezogen)
 local function alsDbm(w, id, an)
@@ -921,6 +933,13 @@ function M.lesen(w, now, dt)
   -- bis die Angabe geändert oder umgesteckt ist: Unter Last sinkt die Spannung wieder in den Bereich, richtig wird sie davon nicht.
   local ohneProz, angabe = false, (A.typ or 1) * 100 + (nz > 0 and 0 or A.zellen or 0)
   if w.zFalsch and w.zFalsch ~= angabe then w.zFalsch = nil end
+  if w.zFalsch == nil then w.tUlos, w.tUda = nil, nil
+  elseif mittel == nil or mittel < 0.5 then w.tUlos, w.tUda = w.tUlos or now, nil
+  elseif w.tUlos then                              -- der Akku war ab. Passt der neue 2 s lang und läuft kein Motor, gilt die Angabe wieder
+    w.tUda = w.tUda or now
+    if now - w.tUlos < 2 or w.unterwegs or w.gibtGas or (strom3 or 0) >= 3 or (rpm3 or 0) >= 300 or zuHoch(mittel, A.typ, A.kenn) then w.tUlos = nil
+    elseif now - w.tUda >= 2 then w.zFalsch, w.tUlos = nil, nil end
+  end
   if zuHoch(mittel, A.typ, A.kenn) then
     w.tZahl, ohneProz = w.tZahl or now, true
     if now - w.tZahl >= 3 then w.zFalsch = angabe end
@@ -1140,7 +1159,8 @@ function M.lesen(w, now, dt)
     w.tOhneU = w.tOhneU or now
     if now - w.tOhneU >= 10 then zaehlt = 100 - kapP end
   end
-  if kapP and w.anker then zaehlt = w.anker[1] - (mahP - (w.anker[2] or mah)) / A.kapaz * 100 end   -- auch wenn die Spannung ausfällt
+  if w.zFalsch then zaehlt = nil                   -- auch der Startwert des vorigen Akkus sagt dann nichts
+  elseif kapP and w.anker then zaehlt = w.anker[1] - (mahP - (w.anker[2] or mah)) / A.kapaz * 100 end   -- auch wenn die Spannung ausfällt
   local mitZaehler = A.kapaz > 0 and (mah3 or aus.mah)
   if prozS3 then proz = prozS elseif not aus.proz then if mitZaehler then proz = zaehlt else proz = tabelle end end
   local zeigt = proz
@@ -1160,11 +1180,11 @@ function M.lesen(w, now, dt)
   -- Empfang: dBm (negativ, ELRS/Crossfire) läuft intern um DBM höher. Eine 0, bevor der Sensor je gesendet hat, zählt nicht, sobald ein
   -- anderer Empfangssensor schon Werte liefert.
   local e24, e900, v24, v900, rxv, lq = s("rssi"), s("rssi2"), s("vfr"), s("vfr2"), s("rxvfr"), s("lq")
+  grenzenNach(w, now, e24, e900)
   local dbm = e24 ~= nil and e24 < 0
   if dbm then e24 = e24 + DBM end
   local dbm9 = e900 ~= nil and e900 < 0
   if e900 == 0 then e900 = nil elseif dbm9 then e900 = e900 + DBM end
-  if e24 or e900 then grenzenNach(w, dbm or dbm9) end
   if e24 then alsDbm(w, "rssi24", dbm) end
   if e900 then alsDbm(w, "rssi900", dbm9) end
   if e24 or e900 then alsDbm(w, "signalDb", e24 and dbm and (e900 == nil or dbm9 or e24 >= e900) or e900 ~= nil and dbm9 and (e24 == nil or e900 > e24) or false) end
@@ -1381,7 +1401,8 @@ function M.lesen(w, now, dt)
     w.unterwegs = (w.motS or 0) >= 3 or not ruht and (hoch > 15 or segelt and (hoch < -15 or rec and (not gps or w.saust) or rec == nil and w.boden == false))
   end
   -- Alle Akkuwerte sind im Flug weg, der Empfang steht noch: Regler-Telemetrie ausgefallen (alarm.lua)
-  if tele and (w.unterwegs or w.tAkkuWeg) and (aus.uGes or aus1 or aus.mah or aus.strom or aus.proz) and uGes == nil and nz == 0 and strom == nil and sensor == nil and prozS == nil then w.tAkkuWeg = w.tAkkuWeg or now
+  if tele and (w.unterwegs or w.tAkkuWeg) and (aus.uGes or aus1 or aus.mah or aus.strom or aus.proz) and uGes == nil and nz == 0 and strom == nil and sensor == nil and prozS == nil
+    and not (not w.unterwegs and w.lage and now - w.lage[3] >= 20) then w.tAkkuWeg = w.tAkkuWeg or now
   else w.tAkkuWeg = nil end
   if w.gp then w.GPS.lesen(w, now, s, zahl, an, antrieb and true or (da2 and "aus" or nil), hoehe, gps, ab) end
   setze(w, "batteryPct", zeigt) setze(w, "battery2Pct", proz2)

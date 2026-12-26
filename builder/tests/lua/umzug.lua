@@ -85,6 +85,32 @@ for _, neu in ipairs({ true, false }) do
   if d then d.buttons[neu and 1 or 2].action() end W.lauf(12) pr("Kapazität", kap(), neu and 0 or 2200) pr("Flüge", nFl(), neu and 0 or 2) pr("Zähler", zaehler() or 0, neu and 0 or 2)
   d = nil W.schreibe() W.start() W.lauf(10) pr("nach Neustart", kap(), neu and 0 or 2200) pr("Flüge", nFl(), neu and 0 or 2) pr("fragt nur einmal", d and d.title == "Frühere Einstellungen?" or false, false) form.openDialog = nil
 end
+-- «Neu beginnen»: der Knopf selbst tut fast nichts (Ethos bricht auch ihn nach 20'000 Befehlen ab), auch mit drei Widgets
+for n = 1, 3 do
+  local d start(n) W.schreibe() form.openDialog = function(x) d = x return { close = function() end } end
+  local p = {} for i = 1, n do p[i] = { speicher = {} } end W.neuesModell("m", p) W.start("m") sens() q.m.x = 0 for i = 1, n do waehle(i, i % 2 + 1) end W.lauf(6)
+  local b = 0 debug.sethook(function() b = b + 100 end, "", 100) d.buttons[1].action() debug.sethook() pr("Befehle im Knopf klein", b < 2000, true)
+  W.lauf(15) for i = 1, n do pr("neu begonnen " .. i, kap(i), 0) pr("Flüge " .. i, nFl(i), 0) end form.openDialog = nil
+end
+-- Im Menü schon Gestelltes gehört zum neuen Modell
+do
+  local d start(1) W.schreibe() form.openDialog = function(x) d = x return { close = function() end } end
+  W.neuesModell("m", { { speicher = {} } }) W.start("m") sens() q.m.x = 0 waehle(1, 1) W.menue(1)(KAP).setze(3300) W.lauf(6) pr("Frage", d and d.title, "Frühere Einstellungen?")
+  d.buttons[1].action() W.lauf(12) pr("im Menü gestellt", kap(), 3300) pr("Flüge", nFl(), 0) W.schreibe() W.start() W.lauf(8) pr("Neustart", kap(), 3300) form.openDialog = nil
+end
+-- Das frühere Modell liegt ungeöffnet in einem anderen Ordner, unter seinem Namen beginnt ein neues: nichts geht verloren. Auch nicht, wenn das neue danach selbst umzieht
+do
+  local d start(1) W.schreibe() verschiebe("m", "Alt/m") form.openDialog = function(x) d = x return { close = function() end } end
+  W.neuesModell("m", { { speicher = {} } }) fs["/models/m.bin"] = "x" W.start("m") sens() q.m.x = 0 waehle(1, 1) W.lauf(6) d.buttons[1].action() W.lauf(12) W.menue(1)(KAP).setze(900) W.lauf(8) W.schreibe() W.lauf(3)
+  verschiebe("m", "Neu/m") W.wechsel("Neu/m") W.lauf(10) W.schreibe() W.lauf(6) pr("das neue zog um", kap(), 900) pr("Flüge", nFl(), 0)
+  W.wechsel("Alt/m") W.lauf(10) W.schreibe() W.lauf(12) pr("das frühere", kap(), 2200) pr("Flüge", nFl(), 2) pr("nichts bleibt liegen", fs["daten/m-frueher.txt"] or fs["daten/m-frueher-fluege.txt"], nil)
+  W.start() W.lauf(8) pr("Neustart", kap(), 2200) pr("Flüge", nFl(), 2) form.openDialog = nil
+end
+-- Platztausch: m -> Jet/m, Segler/m -> m, und m wird zuerst geöffnet
+start(1) W.schreibe() kopie("m", "Segler/m") W.wechsel("Segler/m") W.lauf(8) W.menue(1)(KAP).setze(900) W.lauf(8) W.schreibe() verschiebe("m", "Jet/m") verschiebe("Segler/m", "m")
+W.wechsel("m") W.lauf(10) W.schreibe() W.lauf(8) pr("Tausch m", kap(), 900) W.wechsel("Jet/m") W.lauf(10) pr("Tausch Jet/m", kap(), 2200) pr("Flüge", nFl(), 2)
+-- Karte beim ersten Öffnen nach dem Umzug schreibgeschützt: nach dem Neustart ist alles da
+start(1) W.schreibe() verschiebe("m", "S/m") W.op = function(a) if a == "auf" or a == "schreib" or a == "um" or a == "weg" then return "fehler" end end W.wechsel("S/m") W.lauf(6) W.schreibe() W.lauf(3) W.op = nil W.start() W.lauf(12) pr("schreibgeschützt", kap(), 2200) pr("Flüge", nFl(), 2)
 -- Karte beim Laden ganz weg (weder öffnen noch auflisten): nichts überschreiben
 for nur = 1, 8 do start(1) W.schreibe() local i = 0 W.op = function(a, p) if a == "liste" or a == "lies" or a == "auf" then i = i + 1 if i <= nur then return "fehler" end end end W.start() W.lauf(6) W.op = nil W.lauf(15) pr("Aussetzer " .. nur, kap(), 2200) pr("Flüge", nFl(), 2) end
 start(1) for p in pairs(fs) do if p:find("^daten/") then fs[p] = nil end end W.start() W.lauf(8) pr("Ordner wirklich weg", kap(), 0) W.menue(1)(KAP).setze(900) W.lauf(8) pr("wird angelegt", (fs["daten/m.txt"] or ""):find("kapaz=900") ~= nil, true)

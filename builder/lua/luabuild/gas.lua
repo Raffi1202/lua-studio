@@ -20,6 +20,13 @@ function M.voll(w)
   return true
 end
 
+-- Läuft der Motor vermutlich, wenn die Drehzahl fehlt? Mit Höhe nur, solange das Modell unterwegs ist: gelandet steht er. Ohne Höhe gilt er
+-- als abgestellt, wenn er zuletzt im Leerlauf drehte und der Kraftstoffsensor im selben Moment verstummte (Zündung aus, beide stromlos).
+local function vermutlich(w, t)
+  if t.vermut == false or w.hJetzt ~= nil and not w.unterwegs then return false end
+  if w.hJetzt == nil and t.tRpm and t.tQ and (w.aus.impulse or w.aus.fluss) and math.abs(t.tQ - t.tRpm) <= 2.5 and (t.rpmVor or 0) < max(2500, (t.rpmMax or 0) * 0.45) then return false end
+  return t.vermut
+end
 local function kraftstoff(w, t, now, dt, s, lauf, motorAus)
   local zu, imp, fs = nil, s("impulse"), s("fluss")
   local d0, erst = w.dauer, t.ml == nil
@@ -43,7 +50,7 @@ local function kraftstoff(w, t, now, dt, s, lauf, motorAus)
     t.vorl = t.vorl + zu
   end
   if fs then t.tFs, t.fsLauf = now, lauf elseif imp then t.tFs = nil end
-  local an = lauf or lauf == nil and t.vermut or nil   -- ohne Drehzahl gilt, was sie zuletzt zeigte
+  local an = lauf or lauf == nil and vermutlich(w, t) or nil   -- ohne Drehzahl gilt, was sie zuletzt zeigte
   if zu and zu > 0 or not an then t.tZu = now end
   t.fsVor = fs or t.fsVor
   t.ml = t.ml or w.dauer.gasMl or 0
@@ -93,7 +100,7 @@ local function kraftstoff(w, t, now, dt, s, lauf, motorAus)
   -- Der Motor läuft, es kommt aber kein Verbrauch mehr: Geber abgesteckt oder Sensor tot. Ein Tank, der stehen bleibt, täuscht. Fehlen die
   -- Daten, gilt das nach 8 s; steht der Zähler nur still, nach 60 s (im Leerlauf kommen die Impulse selten).
   -- Ohne Drehzahl und ohne Schalter weiss niemand, ob der Motor läuft: Dann gilt ein Sensor, der gesendet hat und jetzt fehlt, als ausgefallen.
-  local fehlt = lauf == nil and t.vermut ~= false and not motorAus and (w.aus.impulse or w.aus.fluss) and not da and now - (t.tQ or now) >= 8
+  local fehlt = lauf == nil and vermutlich(w, t) ~= false and not motorAus and (w.aus.impulse or w.aus.fluss) and not da and now - (t.tQ or now) >= 8
   t.tot = w.tele and (w.cfg.impulse or w.cfg.fluss) and (an and now - max(t.tZu or 0, t.seit or now) >= (da and 60 or 8) or fehlt) or nil
   if t.tot then t.rest = nil return nil, nil, nil, nil end
   return rest, rest and rest / gr * 100 or nil, fs or (da and t.ring) or nil, t.tQ ~= nil and t.ml or nil
@@ -109,6 +116,7 @@ function M.lesen(w, now, dt, rpm, motorAus, choke, s, setze)
     if lauf and t.steht then start = true end      -- wieder angelassen: neuer Flug
     t.steht = not lauf
     t.lauf, t.tRpm, t.vermut = lauf, now, nil
+    t.rpmVor, t.rpmMax = rpm, max(t.rpmMax or 0, rpm)
   elseif t.tRpm and now - t.tRpm < LUECKE_S then lauf = t.lauf
   elseif w.tele and w.cfg.rpm and t.tRpm then      -- der Drehzahlsensor ist ausgefallen: unbekannt, nicht «steht»
     if t.vermut == nil then t.vermut = t.lauf or false end
@@ -134,7 +142,7 @@ function M.lesen(w, now, dt, rpm, motorAus, choke, s, setze)
   setze("channelCurrentMax", kmax) setze("fuelPressure", s("druck"))
   if w.D.fuelPressure then                         -- steht der Motor, ist kein Druck da: kein Alarm
     local an, x, r = lauf, w.D.fuelPressure.x, w.L.rules.fuelPressure
-    if an == nil then an = t.vermut end
+    if an == nil then an = vermutlich(w, t) end
     if lauf == nil and motorAus ~= nil then an = not motorAus end
     local g = r and (r.warns[1] or r.alarm)
     -- Ohne Drehzahl erst scharf, wenn einmal Druck da war: Vorher steht der Motor

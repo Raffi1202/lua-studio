@@ -625,8 +625,9 @@ local HAND = {}                                    -- Pfad -> Feld -> true: im M
 local function nachlesen(w, F)
   local p, n = w.pfad, NACH[w.pfad]
   if n == nil then
-    local text, fehler = F.quelle(p, VON[p])
+    local text, fehler, _, fremd = F.quelle(p, VON[p])
     if fehler == true or fehler and LESEN[p] ~= 3 then LESEN[p] = fehler == true or (LESEN[p] == true and 1 or LESEN[p] + 1) return false end   -- dreimal leer: sie ist es
+    if fremd then for x in pairs(ALLE) do if x.pfad == p then x.fremd = true end end end
     if text == nil then LESEN[p], VON[p] = nil, nil return true end
     n = { cfg = {}, dauer = {}, layout = "", rssiAuto = 0, leerF = {}, saetze = { { ids = {}, ersatz = {}, selbst = {} } } }
     n.da = F.ausText(n, text)
@@ -636,7 +637,7 @@ local function nachlesen(w, F)
   local s, S, neu = stand(w), n.saetze, {}
   for k, v in pairs(n.dauer) do neu[k] = v end
   for _, k in ipairs(ZAEHLER) do if s[k] then neu[k] = (neu[k] or 0) + s[k] end end
-  WERTE.grenzenDazu(n.cfg, w.cfg)
+  WERTE.grenzenDazu(n.cfg, w.cfg, w.empf)
   for k in pairs(HAND[p] or {}) do n.cfg[k] = w.cfg[k] end
   for x in pairs(ALLE) do if x.pfad == p then
     for _, f in ipairs(F.ZAHLEN) do if n.cfg[f[1]] then x.cfg[f[1]] = n.cfg[f[1]] end end
@@ -678,6 +679,10 @@ local function speichern(w, now, sofort)            -- sofort: aus write
     return
   end
   local gut = ok
+  if gut and w.fremd then                          -- unter diesem Pfad lief bisher ein anderes Modell: Seine Dateien bleiben, vielleicht ist es nur umgezogen
+    gut = F.beiseite(pfad)
+    if gut then for x in pairs(ALLE) do if x.pfad == pfad then x.fremd, x.mp = nil, F.marke(x.mp) if model.dirty then pcall(model.dirty) end end end end
+  end
   if gut then
     gut = F.datei(function()
       if w.pfad ~= pfad then return nil end
@@ -692,6 +697,7 @@ local function speichern(w, now, sofort)            -- sofort: aus write
     local d = w.dauer
     w.mahDatei, w.volDatei, w.tMahDatei = (d.mahP or 0) + (d.mahR or 0), d.mahV, now
     if w.dateiOffen == "läuft" then w.dateiOffen = false end
+    if w.mpAlt then for x in pairs(ALLE) do if x.pfad == pfad and x.mpAlt then x.mpAlt = nil if model.dirty then pcall(model.dirty) end end end end
     if w.fehler == "Datei schreiben" then w.fehler = nil end
   else w.dateiOffen, w.fehler = true, "Datei schreiben" melde("Datei schreiben", w.pfad) end
   w.tDatei = now + (gut and 2 or 10)
@@ -752,31 +758,66 @@ local function akkuFrage(w, now)
 end
 -- Ein neues Modell mit dem Namen eines gelöschten fände dessen Kapazität und Flüge vor. Unterscheiden lässt sich das nicht von einem Widget,
 -- das im selben Modell neu eingesetzt wurde: also fragen. Ohne Antwort bleiben sie.
+-- Was seit dem Einlesen im Menü gestellt wurde (vor: der Stand davor), gehört schon zum neuen Modell
+local function selbstGestellt(w, vor)
+  local c, alt = w.cfg, vor.cfg
+  local n = { cfg = {}, dauer = {}, layout = w.layout, autoOffen = true, uhrN = nil }
+  for k, v in pairs(c) do if k ~= "grenzen" and k ~= "wahl" and v ~= alt[k] then n.cfg[k] = v end end
+  for id, k in pairs(c.wahl or {}) do if k ~= vor.wahl[id] then n.cfg.wahl = n.cfg.wahl or {} n.cfg.wahl[id] = k end end
+  for lay, g in pairs(c.grenzen or {}) do
+    if type(g) == "table" then
+      local s, l = ";" .. (type(vor.grenzen[lay]) == "string" and vor.grenzen[lay] or "") .. ";", {}
+      for k, x in pairs(g) do
+        local z = string.format(x[3] and ";%s=%.9g>%.9g>%.9g;" or ";%s=%.9g>%.9g;", k, x[1], x[2], x[3])
+        if not s:find(z, 1, true) then l[k] = x end
+      end
+      if next(l) then n.cfg.grenzen = n.cfg.grenzen or { ab = c.grenzen.ab } n.cfg.grenzen[lay] = l end
+    end
+  end
+  return n
+end
+-- Läuft im wakeup, nicht im Knopf: Ethos bricht auch den nach 20'000 Befehlen ab (gemessen 26.12.2026), und mit zwei Widgets reichten sie nicht
+local function neuBeginnen(w, a, F)
+  local pfad = w.pfad
+  local text = F.text(selbstGestellt(w, a.vor), {})
+  if not F.beiseite(pfad) then hinweis(w, "Karte nicht beschreibbar", "Card not writable") return false end
+  for x in pairs(ALLE) do if x.pfad == pfad and x.fl then FLUG.leeren(x) break end end   -- alle Widgets teilen sich die Liste
+  OFFEN[pfad], w.tOffen = text, 0
+  for x in pairs(ALLE) do if x.pfad == pfad then   -- neu einlesen wie nach read, die Sensoren bleiben
+    local r = { cfg = {}, da = false, layout = x.layout ~= "" and x.layout or nil, nr = x.nr, mp = x.mp }
+    for f, q in pairs(x.cfg) do if F.istTelemetrie(q) then r.cfg[f], r.da = q, true end end
+    x.roh, x.bereit, x.liest, x.pfad, x.dateiOffen, x.L, x.tLade = r, nil, nil, nil, false, nil, 0
+  end end
+  if model.dirty then pcall(model.dirty) end
+  return true
+end
 local function altFrage(w, now)
-  local a, de, pfad = w.altDa, w.de, w.pfad
+  local a, de, D, pfad = w.altDa, w.de, w.altDlg, w.pfad
+  if D and D.neu then                              -- mit «Neu beginnen» beantwortet
+    if now < D.neu then return end
+    if neuBeginnen(w, a, SP()) then w.altDa, w.altDlg = nil, nil else D.neu = now + 5 end
+    return
+  end
+  if D then
+    if now - D.t > 0.5 then w.altDa, w.altDlg = nil, nil   -- mit RTN geschlossen: sie bleiben
+    elseif WERTE.ruhig(w, now) == false then pcall(function() D.d:close() end) w.altDlg, a.t = nil, 0 end   -- im Flug weg damit, nach der Landung nochmals
+    return
+  end
   if not form.openDialog then w.altDa = nil return end
   if lcd.isVisible and not lcd.isVisible() or WERTE.ruhig(w, now) == false then a.t = 0 return end
   if a.t == 0 then a.t = now end
   if now - a.t < 1.5 then return end
-  w.altDa = nil
   local l = {}
   if a.mah > 0 then l[1] = string.format("%d mAh", a.mah) end
   if a.fl > 0 then l[#l + 1] = string.format(de and "%d Flüge" or "%d flights", a.fl) end
   local was = #l > 0 and " (" .. table.concat(l, ", ") .. ")" or ""
-  pcall(form.openDialog, { title = de and "Frühere Einstellungen?" or "Earlier settings?",
+  local dlg = { t = now + 1 }
+  local ok, d = pcall(form.openDialog, { title = de and "Frühere Einstellungen?" or "Earlier settings?",
     message = (de and "Zu diesem Modellnamen gibt es schon\nEinstellungen%s." or "This model name already has\nsettings%s."):format(was),
-    buttons = { { label = de and "Neu beginnen" or "Start new", action = function()
-      if w.pfad ~= pfad then return true end
-      if w.fl then FLUG.leeren(w) else for _, e in ipairs({ ".sof", ".neu", "" }) do pcall(os.remove, pfad:gsub("%.txt$", "-fluege.txt") .. e) end end
-      OFFEN[pfad] = "# 2\nlayout=" .. (w.layout or "") .. "\nende=1\n"
-      for x in pairs(ALLE) do if x.pfad == pfad then   -- neu einlesen wie nach read, die Sensoren bleiben
-        local r = { cfg = {}, da = false, layout = x.layout ~= "" and x.layout or nil, nr = x.nr, mp = x.mp }
-        for f, q in pairs(x.cfg) do if SP().istTelemetrie(q) then r.cfg[f], r.da = q, true end end
-        x.roh, x.bereit, x.liest, x.pfad, x.dateiOffen, x.L, x.tLade = r, nil, nil, nil, false, nil, 0
-      end end
-      if model.dirty then pcall(model.dirty) end
-      return true
-    end }, { label = de and "Behalten" or "Keep", action = function() return true end } } })
+    wakeup = function() dlg.t = w.zeitU or now end,
+    buttons = { { label = de and "Neu beginnen" or "Start new", action = function() if w.pfad == pfad then w.altDa, w.altDlg, dlg.neu = a, dlg, 0 end return true end },
+      { label = de and "Behalten" or "Keep", action = function() if w.altDlg == dlg then w.altDa, w.altDlg = nil, nil end return true end } } })
+  if ok and d then dlg.d, w.altDlg = d, dlg else w.altDa = nil end
 end
 local vorlesen, einsetzen                          -- stehen weiter unten
 -- Ein Schritt je wakeup. Kommt mittendrin ein neues read oder das Menü, gilt das Vorgelesene nicht mehr.
@@ -859,7 +900,8 @@ function K.wecke(w)
       OFFEN[w.pfad] = SP().text(w, stand(w))
     end
     geloeschtPruefen(w)
-    if w.frage or w.dlg then akkuFrage(w, w.zeitU) elseif w.altDa then altFrage(w, w.zeitU) end
+    if w.altDlg then altFrage(w, w.zeitU) elseif w.frage or w.dlg then akkuFrage(w, w.zeitU) elseif w.altDa then altFrage(w, w.zeitU) end
+    if w.L == nil then return end                  -- eben neu begonnen: zuerst einlesen
     if w.grNach then w.grNach = nil for x in pairs(ALLE) do if x.pfad == w.pfad then x.neuAn = true end end end   -- Grenzen in dBm nachgerückt
     if TEST and TEST.nach then TEST.nach(w, now) end
     -- Ethos findet Sensoren nacheinander: erst suchen, wenn 3 s lang keiner dazukam
@@ -881,6 +923,11 @@ function K.wecke(w)
   end
   w.leseRunde = nil
   if w.tGeschr and now >= w.tGeschr + 1 then markeWeg(w) end
+  if w.altWeg and w.listeVon and w.listeVon ~= "-" and not w.dateiOffen and not w.fl and not next(OFFEN) then
+    local frei = true                              -- zeigt ein Widget des Modells die Flugliste, zieht fluege.lua sie um
+    for x in pairs(ALLE) do if x.pfad == w.pfad and (x.fl or x.L == nil) then frei = false end end
+    if frei and SP().listeUm(w.pfad, w.listeVon) then for x in pairs(ALLE) do if x.pfad == w.pfad then x.listeVon, x.dateiOffen = nil, true end end return end
+  end
   if w.altWeg and not w.herkunft and not w.listeVon and not w.dateiOffen and not next(OFFEN) then SP().altWeg(w, w.altWeg) w.altWeg = nil return end
   if w.dateiOffen and now >= (w.tDatei or 0) and not belegt(w.pfad) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
   if flReste(w, now) then return end
@@ -1295,13 +1342,14 @@ end
 function K.lese(w)
   local F = SP()
   if w.pfad and w.dateiOffen and not w.roh and not LESEN[w.pfad] then OFFEN[w.pfad] = F.text(w, stand(w)) end   -- noch nicht Gesichertes: falls Ethos das Widget gleich verwirft
-  w.roh, w.bereit, w.liest = F.ausSpeicher(), nil, nil
+  w.letzte = F.ausSpeicher()                       -- einsetzen merkt daran, ob genau zwischen seinem Vergleich und dem Löschen ein read kam
+  w.roh, w.bereit, w.liest = w.letzte, nil, nil
   w.touch, w.L, w.tLade = nil, nil, 0
 end
 local function nachbar(w, pfad) for x in pairs(ALLE) do if x ~= w and x.pfad == pfad then return x end end end
 function vorlesen(w, neu, kurz)              -- kurz: im Menü zählt jeder Befehl, die Sätze hält schon ein anderes Widget
   collectgarbage()                                 -- eben gelöschte Widgets zählen nicht mehr mit
-  local F, n = SP(), {}
+  local F, n = SP(), { letzte = w.letzte }
   local ziel, roh = F.pfad(), w.roh
   n.da, n.fehler = F.lies(n, neu and roh == nil, OFFEN[ziel], roh, kurz and nachbar(w, ziel) ~= nil)
   n.roh, n.neu = roh, neu and roh == nil
@@ -1374,12 +1422,20 @@ function einsetzen(w, n, F)
   w.bereit, w.liest = nil, nil
   if n.geholt or F.pfadFehlt(n) then dreckig(w) end   -- damit Ethos den neuen Pfad gleich speichert, siehe K.schreibe
   w.altWeg = n.geholt
+  if mit then w.fremd = mit.fremd else w.fremd = n.fremd end
+  w.mpAlt = (n.geholt or mit and mit.mpAlt) and n.roh and n.roh.mp or nil   -- bis die neue Datei auf der Karte ist, behält Ethos den bisherigen Pfad
+  if w.altDlg then if w.altDlg.d then pcall(function() w.altDlg.d:close() end) end w.altDlg = nil end
   -- Frisch eingesetztes Widget, aber zu diesem Modellnamen gibt es schon Zahlen oder Flüge: gehören sie wirklich zu diesem Modell? (altFrage)
   local r, c = n.roh, n.cfg
-  if not mit and not n.geholt and (r == nil or r.layout == nil and not r.da) and ((c.kapaz or 0) > 0 or (c.zellenzahl or 0) > 0 or (c.tank or 0) > 0 or c.grenzen or (n.dauer.fluege or 0) > 0) then
-    w.altDa = { mah = c.kapaz or 0, fl = n.dauer.fluege or 0, t = 0 }
+  if not mit and not n.geholt and (r == nil or r.layout == nil and not r.da and (r.fmt or 0) == 0) and ((c.kapaz or 0) > 0 or (c.zellenzahl or 0) > 0 or (c.tank or 0) > 0 or c.grenzen or (n.dauer.fluege or 0) > 0) then
+    local v = { cfg = {}, grenzen = {}, wahl = {} }
+    for k, x in pairs(c) do v.cfg[k] = x end
+    for k, x in pairs(c.grenzen or {}) do v.grenzen[k] = x end
+    for k, x in pairs(c.wahl or {}) do v.wahl[k] = x end
+    w.altDa = { mah = c.kapaz or 0, fl = n.dauer.fluege or 0, t = 0, vor = v }
   else w.altDa = nil end
   if w.roh == n.roh then w.roh = nil end           -- sonst kam inzwischen ein neues read
+  if w.letzte ~= n.letzte then w.roh = w.letzte end
 end
 -- Alles auf einmal: für das Menü, das Ethos vor dem ersten wakeup öffnen kann. neu: ohne den Speicher von Ethos, ausser read hat ihn schon geholt
 function K.lies(w, neu, kurz)
@@ -1394,9 +1450,9 @@ function K.schreibe(w)
     if w.pfad and w.dateiOffen and not LESEN[w.pfad] then speichern(w, os.clock(), true) end   -- noch vom vorigen Modell
     return
   end
-  local weg = SP().schreibe(w, VON[w.pfad])                     -- zuerst der Speicher von Ethos: der geht nur hier, die Dateien auch später
+  local weg = SP().schreibe(w, VON[w.pfad] or w.mpAlt)                     -- zuerst der Speicher von Ethos: der geht nur hier, die Dateien auch später
   if LESEN[w.pfad] then return end                 -- Nachlesen ist zu viel für write, das macht der wakeup
-  if w.herkunft then w.tGeschr = os.clock() end
+  if w.herkunft and not w.mpAlt then w.tGeschr = os.clock() end
   local fremd = next(OFFEN)
   w.lang = 0
   for _ = 1, 2 do                                  -- zuerst kommt, was von einem verlassenen Modell noch offen ist; klemmt die Karte, übernimmt der wakeup

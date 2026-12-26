@@ -102,6 +102,25 @@ fall("Kopfdrehzahl von Hand auf denselben Sensor: die Drehzahl behält ihn", fun
   neu("heli") local r = H.q("RPM", 0x5100, 1, UNIT_RPM) r.x = 1500 H.liste = { r } local w = start("heli") w.autoOffen = true lauf(w, 40) gleich(w.cfg.rpm, r, "Suche")
   H.menue(w)("Kopfdrehzahl").setze(r) lauf(w, 10) w.suche = "menue" lauf(w, 20) gleich(w.cfg.rpm, r, "nach «Suchen»") gleich(w.cfg.kopf, r, "Kopfdrehzahl")
 end)
+fall("RSSI: eine 0 am Anfang entscheidet nichts", function()
+  neu("band") local q = H.q("RSSI", 0xF101, 24, UNIT_DB or 1) q.x = 0
+  H.dateien["daten/a.txt"] = "# 2\nlayout=band\ngr_band=signalDb:1u=45>35;signalDb:au=40>30\nsuch=1\nende=1\n"
+  local w = start("band", { rssi = q }) lauf(w, 3) q.x = -80 lauf(w, 6) gleich(H.menue(w)("Empfang (RSSI) Warnung <").hole(), -85, "Grenze im Menü")
+end)
+fall("Etwas zu hoher Spannungswert ist noch keine falsche Zellenzahl", function()
+  for typ, voll in ipairs({ 4.2, 4.35, 3.6, 4.2, 1.5 }) do
+    neu("zellen") local u = H.q("VFAS", 0x0210, 1, UNIT_VOLT) u.x = voll * 1.04 * 6 local w = start("zellen", { uGes = u, zellenzahl = 6, akkuart = typ }) lauf(w, 20) assert(w.D.batteryPct.x, "Akkuart " .. typ)
+  end
+end)
+fall("Falscher Akku, dann der richtige: Akku % kommt wieder", function()
+  for _, pause in ipairs({ 5, 20 }) do
+    local w, u, i, m = elektro(4, 4.2, { zellenzahl = 3 }) lauf(w, 12) gleich(w.D.batteryPct.x, nil, "4S am 3S-Modell") u.an, i.an, m.an = false, false, false lauf(w, pause) u.an, i.an, m.an, u.x = true, true, true, 12.6 lauf(w, 12) assert((w.D.batteryPct.x or 0) > 95, "Akku % " .. tostring(w.D.batteryPct.x))
+  end
+  local w, u, i, m = elektro(3, 4.2, { zellenzahl = 3 }) lauf(w, 10) i.x = 20 lauf(w, 10, function(t) m.x = t * 10 end) i.x = 0 lauf(w, 5) u.an = false lauf(w, 10) u.an, u.x = true, 14.4 lauf(w, 12) gleich(w.D.batteryPct.x, nil, "4S mit 3,6 V je Zelle: der Startwert gilt nicht mehr")
+end)
+fall("Zündung aus, ECU und Kraftstoffsensor stromlos: kein Alarm", function()
+  local w, r, s = motor() lauf(w, 30) r.x = 1800 lauf(w, 5) r.an, s.an = false, false r.x, s.x = 0, 0 lauf(w, 60) gleich(toene.kraftstoff_weg, nil, "Ansage")
+end)
 fall("Rest in Ah ist kein Akku %", function()
   neu("sechs") if not UNIT_AMPERE_HOUR then return end local q = H.q("Remaining", nil, 1, UNIT_AMPERE_HOUR) q.x = 1.5 H.liste = { q } local w = start("sechs") w.autoOffen = true lauf(w, 40) gleich(w.cfg.proz, nil, "Akku %")
 end)

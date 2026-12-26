@@ -28,7 +28,7 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
   ],
   fixed: [
     c('Zwei Widgets im selben Modell melden dieselbe Warnung nur noch einmal.', 'Two widgets in the same model now report the same warning only once.'),
-    c('Kraftstoffdruck warnt nur noch bei laufendem Motor.', 'Fuel pressure now warns only while the engine is running.', 'gas'),
+    c('Mit Drehzahlsensor oder Schalter «Motor aus» warnt der Kraftstoffdruck nur noch bei laufendem Motor.', 'With an RPM sensor or an “engine off” switch, fuel pressure now warns only while the engine is running.', 'gas'),
     c('Warnungen, deren Grenzen im Widget-Menü über Kreuz gestellt sind, melden sich jetzt alle.', 'Warnings whose limits were set crosswise in the widget menu now all report.'),
     c('Kraftstoffdruck, Empfängerakku, dritter Akku und zweiter Empfänger haben jetzt ihre eigene Ansage.', 'Fuel pressure, receiver battery, third battery and second receiver now have their own announcement.'),
     c('Misst ein zweiter Zellensensor den Empfängerakku, zählt er nicht mehr zum Antriebsakku. Akku % war so bei leerem Akku zu hoch.', 'If a second cell sensor measures the receiver battery, it no longer counts towards the flight battery. Battery % was too high with an empty battery.'),
@@ -52,6 +52,7 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
     c('Steht der Motor, zeigt die Kopfleiste «AUS» wie die Kachel, nicht mehr «KEINE DATEN».', 'With the engine stopped, the header shows “OFF” like the tile, no longer “NO DATA”.', 'gas'),
     c('Nach dem Löschen eines Flugs mit dem Drehrad steht der Rahmen nicht mehr auf einem falschen Knopf.', 'After deleting a flight with the rotary encoder, the frame no longer sits on the wrong button.'),
     c('Verschiebst du ein Modell in Ethos in einen anderen Ordner oder klonst du es, bleiben die Einstellungen erhalten. Beim Verschieben bleibt auch die Flugliste.', 'If you move a model to another folder in Ethos or clone it, the settings are kept. When moving, the flight list is kept too.'),
+    c('Ein Akku mit etwas zu hoher Sensorspannung löst «Zellenzahl prüfen» nicht mehr aus, und nach dem Umstecken auf den richtigen Akku verschwindet der Hinweis.', 'A battery whose sensor reads slightly too high no longer triggers the cell count note, and the note disappears once the right battery is connected.'),
     c('Auf kleinen Displays zeigt das Widget-Menü bei den Alarmen wieder Nummer und Zeichen.', 'On small displays the widget menu shows the number and sign of the alarms again.'),
   ],
 }, {

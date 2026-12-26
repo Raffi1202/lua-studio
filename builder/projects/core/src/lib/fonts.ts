@@ -35,8 +35,12 @@ export function clip(F: FontSet, text: string, level: number, width: number): st
   let t = plain(text); const fits = (s: string) => textWidth(F, s, level) <= width + 0.01; if (fits(t)) return t
   // Nur «Zahl Einheit»: Ein eigener Titel wie «2 Akku vorne links» wird gekürzt wie jeder Name
   if (/^-?[\d.,:']+ \S+$|^\d+° \S+$/.test(t)) { t = t.replace(/ \S+$/, ''); if (fits(t)) return t }
-  const [, sign, whole, tenth] = /^(-?)(\d+)[.,](\d)\d*$/.exec(t) ?? [] // «12,4»: lieber gerundet 12 als «12..»
-  if (whole) return `${sign}${Number(whole) + (Number(tenth) < 5 ? 0 : 1)}`
+  // «12,4»: lieber gerundet 12 als «12..», «3,85» zuerst 3,9
+  const [, sign, whole, point, tenth, next] = /^(-?)(\d+)([.,])(\d)(\d?)\d*$/.exec(t) ?? []
+  if (whole) {
+    if (next) { const x = Number(whole) * 10 + Number(tenth) + (Number(next) < 5 ? 0 : 1), s = `${x > 0 ? sign : ''}${Math.floor(x / 10)}${point}${x % 10}`; if (fits(s)) return s }
+    const x = Number(whole) + (Number(tenth) < 5 ? 0 : 1); t = `${x > 0 ? sign : ''}${x}`; if (x < 1000 || fits(t)) return t
+  }
   // Eine lange Zahl nie abschneiden, «18..» sähe aus wie 18: «1.8k», «112k»
   const [, minus, digits] = /^(-?)(\d{4,})$/.exec(t) ?? []
   if (digits) { const n = Number(digits), k = Math.floor(n / 100 + 0.5), s = `${minus}${Math.floor(k / 10)}.${k % 10}k`; return k < 100 || (k < 1000 && fits(s)) ? s : `${minus}${Math.floor(n / 1000 + 0.5)}k` }
