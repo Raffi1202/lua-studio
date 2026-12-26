@@ -29,7 +29,8 @@ return function(ordner)
   os.rename = function(a, b) if op("rename", a, b) == "fehler" then return nil, "x" end if fs[a] == nil or fs[b] ~= nil then return nil, "x" end fs[b], fs[a] = fs[a], nil op("renamed", a, b) return true end
   os.remove = function(a) if op("remove", a) == "fehler" then return nil, "x" end if fs[a] == nil then return nil, "x" end fs[a] = nil op("removed", a) return true end
   os.mkdir = function() end
-  system.listFiles = function(o) if op("liste", o) == "fehler" then return nil end local r = {} for p in pairs(fs) do local n = p:match("^" .. o .. "/([^/]+)$") if n then r[#r + 1] = n end end table.sort(r) return r end
+  system.listFiles = function(o) if op("liste", o) == "fehler" then return nil end if o == "." then local r = { "main.lua" } for p in pairs(fs) do local n = p:match("^([^/]+)/") if n and not r[n] then r[n], r[#r + 1] = true, n end end return r end   -- wie Ethos 26.2.1: fehlt der Ordner, kommt nil
+    local r = {} for p in pairs(fs) do local n = p:match("^" .. o .. "/([^/]+)$") if n then r[#r + 1] = n end end table.sort(r) return #r > 0 and r or nil end
   local lf = loadfile
   -- ===== Quellen =====
   local function M() return W.modelle[W.name] end

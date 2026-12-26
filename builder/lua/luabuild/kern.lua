@@ -395,6 +395,8 @@ local GELOESCHT = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "be
   "rxvfr", "zellen2", "bec2", "rxNr", "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",
   "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7",
   "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX", "kopf", "gps", "gpsSat", "gpsKurs", "trip" }
+-- Nummer des letzten Flugs: ändert sie sich, verschieben sich die Zeilen der Liste unter dem Rahmen
+local function letzterFlug(w) local l = w.fl and w.fl.liste return l and l[#l] and l[#l].n or 0 end
 local function dreckig(w)
   w.dateiOffen = true
   if model and model.dirty then pcall(model.dirty) end
@@ -748,6 +750,34 @@ local function akkuFrage(w, now)
     buttons = { { label = de and "Neu, auf 0" or "New, to 0", action = function() return fertig(true) end }, { label = de and "Derselbe" or "Same one", action = function() return fertig(false) end } } })
   if ok and d then dlg.d, w.dlg = d, dlg end
 end
+-- Ein neues Modell mit dem Namen eines gelöschten fände dessen Kapazität und Flüge vor. Unterscheiden lässt sich das nicht von einem Widget,
+-- das im selben Modell neu eingesetzt wurde: also fragen. Ohne Antwort bleiben sie.
+local function altFrage(w, now)
+  local a, de, pfad = w.altDa, w.de, w.pfad
+  if not form.openDialog then w.altDa = nil return end
+  if lcd.isVisible and not lcd.isVisible() or WERTE.ruhig(w, now) == false then a.t = 0 return end
+  if a.t == 0 then a.t = now end
+  if now - a.t < 1.5 then return end
+  w.altDa = nil
+  local l = {}
+  if a.mah > 0 then l[1] = string.format("%d mAh", a.mah) end
+  if a.fl > 0 then l[#l + 1] = string.format(de and "%d Flüge" or "%d flights", a.fl) end
+  local was = #l > 0 and " (" .. table.concat(l, ", ") .. ")" or ""
+  pcall(form.openDialog, { title = de and "Frühere Einstellungen?" or "Earlier settings?",
+    message = (de and "Zu diesem Modellnamen gibt es schon\nEinstellungen%s." or "This model name already has\nsettings%s."):format(was),
+    buttons = { { label = de and "Neu beginnen" or "Start new", action = function()
+      if w.pfad ~= pfad then return true end
+      if w.fl then FLUG.leeren(w) else for _, e in ipairs({ ".sof", ".neu", "" }) do pcall(os.remove, pfad:gsub("%.txt$", "-fluege.txt") .. e) end end
+      OFFEN[pfad] = "# 2\nlayout=" .. (w.layout or "") .. "\nende=1\n"
+      for x in pairs(ALLE) do if x.pfad == pfad then   -- neu einlesen wie nach read, die Sensoren bleiben
+        local r = { cfg = {}, da = false, layout = x.layout ~= "" and x.layout or nil, nr = x.nr, mp = x.mp }
+        for f, q in pairs(x.cfg) do if SP().istTelemetrie(q) then r.cfg[f], r.da = q, true end end
+        x.roh, x.bereit, x.liest, x.pfad, x.dateiOffen, x.L, x.tLade = r, nil, nil, nil, false, nil, 0
+      end end
+      if model.dirty then pcall(model.dirty) end
+      return true
+    end }, { label = de and "Behalten" or "Keep", action = function() return true end } } })
+end
 local vorlesen, einsetzen                          -- stehen weiter unten
 -- Ein Schritt je wakeup. Kommt mittendrin ein neues read oder das Menü, gilt das Vorgelesene nicht mehr.
 -- Alle Widgets haben den neuen Pfad des Modells gespeichert: Die Marke «herkunft» hat ausgedient. Schrieb eben eines noch den alten, bleibt sie.
@@ -829,7 +859,8 @@ function K.wecke(w)
       OFFEN[w.pfad] = SP().text(w, stand(w))
     end
     geloeschtPruefen(w)
-    if w.frage or w.dlg then akkuFrage(w, w.zeitU) end
+    if w.frage or w.dlg then akkuFrage(w, w.zeitU) elseif w.altDa then altFrage(w, w.zeitU) end
+    if w.grNach then w.grNach = nil for x in pairs(ALLE) do if x.pfad == w.pfad then x.neuAn = true end end end   -- Grenzen in dBm nachgerückt
     if TEST and TEST.nach then TEST.nach(w, now) end
     -- Ethos findet Sensoren nacheinander: erst suchen, wenn 3 s lang keiner dazukam
     if w.tele and w.suche == nil and next(w.ids) == nil and (w.autoOffen or w.tu and not w.turbDa) and now >= (w.tAuto or 0) then
@@ -850,6 +881,7 @@ function K.wecke(w)
   end
   w.leseRunde = nil
   if w.tGeschr and now >= w.tGeschr + 1 then markeWeg(w) end
+  if w.altWeg and not w.herkunft and not w.listeVon and not w.dateiOffen and not next(OFFEN) then SP().altWeg(w, w.altWeg) w.altWeg = nil return end
   if w.dateiOffen and now >= (w.tDatei or 0) and not belegt(w.pfad) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
   if flReste(w, now) then return end
   if w.fl and FLUG.offen(w.fl) and now >= (w.tFlug or 0) and not belegt(w.fl.pfad) then
@@ -914,7 +946,7 @@ function K.wecke(w)
     end
     return
   end
-  if w.zeiger and now > w.zeiger.bis then w.zeiger = nil lcd.invalidate() end
+  if w.zeiger and (now > w.zeiger.bis or w.zeiger.fl ~= letzterFlug(w)) then w.zeiger = nil lcd.invalidate() end
   if lcd.isVisible and not lcd.isVisible() then return end
   local W, H = lcd.getWindowSize()
   if type(W) ~= "number" or W < 1 or H < 1 then return end
@@ -1067,7 +1099,7 @@ local function rollen(w, k)
   return true
 end
 local function zeige(w, e, nr)
-  w.zeiger = e and { nr = nr, x = e.x, y = e.y, w = e.w, h = e.h, bis = os.clock() + 15 } or nil
+  w.zeiger = e and { nr = nr, fl = letzterFlug(w), x = e.x, y = e.y, w = e.w, h = e.h, bis = os.clock() + 15 } or nil
   lcd.invalidate()
 end
 
@@ -1079,6 +1111,7 @@ function K.ereignis(w, kat, wert, x, y)
   -- Neben einem leeren Bildschirm bekommt das Widget Tasten auch dann, wenn es nicht zu sehen ist
   if kat == EVT_KEY and lcd.isVisible and not lcd.isVisible() then return false end
   local E = elemente(w)
+  if w.zeiger and w.zeiger.fl ~= letzterFlug(w) then zeige(w, nil) end
   if kat == EVT_KEY and #E > 0 then
     local z = w.zeiger
     if wert == KEY_ENTER_FIRST then return true end
@@ -1162,7 +1195,7 @@ function K.ereignis(w, kat, wert, x, y)
     w.pageLang = nil
     if lang then return lang == "lua" end
     if w.seite < n then blaettern(1) return true end
-    w.seite, w.job = 1, nil   -- beim Zurückkommen wieder vorne beginnen
+    w.seite, w.job, w.zeiger, w.flOben, w.flWahl = 1, nil, nil, 0, nil   -- beim Zurückkommen wieder vorne beginnen
     return false
   end
   if kat ~= EVT_TOUCH or type(x) ~= "number" or type(y) ~= "number" then return false end
@@ -1339,7 +1372,13 @@ function einsetzen(w, n, F)
     WERTE.neu(w)
   end
   w.bereit, w.liest = nil, nil
-  if n.geholt then dreckig(w) end                  -- damit Ethos den neuen Pfad gleich speichert, siehe K.schreibe
+  if n.geholt or F.pfadFehlt(n) then dreckig(w) end   -- damit Ethos den neuen Pfad gleich speichert, siehe K.schreibe
+  w.altWeg = n.geholt
+  -- Frisch eingesetztes Widget, aber zu diesem Modellnamen gibt es schon Zahlen oder Flüge: gehören sie wirklich zu diesem Modell? (altFrage)
+  local r, c = n.roh, n.cfg
+  if not mit and not n.geholt and (r == nil or r.layout == nil and not r.da) and ((c.kapaz or 0) > 0 or (c.zellenzahl or 0) > 0 or (c.tank or 0) > 0 or c.grenzen or (n.dauer.fluege or 0) > 0) then
+    w.altDa = { mah = c.kapaz or 0, fl = n.dauer.fluege or 0, t = 0 }
+  else w.altDa = nil end
   if w.roh == n.roh then w.roh = nil end           -- sonst kam inzwischen ein neues read
 end
 -- Alles auf einmal: für das Menü, das Ethos vor dem ersten wakeup öffnen kann. neu: ohne den Speicher von Ethos, ausser read hat ihn schon geholt

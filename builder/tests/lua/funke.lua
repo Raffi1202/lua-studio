@@ -61,14 +61,15 @@ return function(ordner)
     return l
   end }
   system = { getLocale = function() return "de" end, playTone = leer, playFile = leer, playNumber = leer, playHaptic = leer, getSources = function() return { table.unpack(H.liste) } end,
-    listFiles = function() local r = {} for p in pairs(H.dateien) do if p:find("^layouts/") then r[#r + 1] = p:sub(9) end end return r end,
+    listFiles = function() local r = { ".." } for p in pairs(H.dateien) do if p:find("^layouts/") then r[#r + 1] = p:sub(9) end end return r end,
     getSource = function(s) if type(s) ~= "table" then return nil end return s.category == 4 and H.tele or s.category == 6 and H.phase or nil end }
   storage = { read = leer, write = leer }
   -- Speicher von Ethos je Widget: wird der Reihe nach gelesen
   function H.sichere(w) local l = {} storage.write = function(n, v) l[#l + 1] = { n, v } end H.K.schreibe(w) storage.write = leer return l end
   function H.lade(w, l) local i = 0 storage.read = function(n) i = i + 1 assert(l[i] and l[i][1] == n, "Reihenfolge " .. n) return l[i][2] end H.K.lies(w) storage.read = leer end
   -- Menü: merkt sich Knöpfe und Texte je Zeile
-  form = { openDialog = function(d) H.dialoge, H.dialog, H.offen = H.dialoge + 1, d, d.wakeup and d d.seit = H.t return { close = function() d.zu = true if H.offen == d then H.offen = nil end end } end }
+  form = { openDialog = function(d) if d.title == "Frühere Einstellungen?" then return { close = leer } end   -- H.start kennt den Speicher von Ethos nicht; geprüft in umzug.lua
+    H.dialoge, H.dialog, H.offen = H.dialoge + 1, d, d.wakeup and d d.seit = H.t return { close = function() d.zu = true if H.offen == d then H.offen = nil end end } end }
   function H.menue(w)
     H.zeilen = {}
     form.addLine = function(n) H.zeilen[#H.zeilen + 1] = { n = n } return H.zeilen[#H.zeilen] end

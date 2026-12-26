@@ -43,7 +43,7 @@ local function grenze(w, a, zeile, id, i, f, ab, alt, lo, hi)
   end)
 end
 local BREIT = 800                                  -- Breite der Anzeige, wird beim Öffnen gelesen
-local KURZ = { ["automatisch, sobald die ECU sendet"] = "wenn die ECU sendet", ["automatic once the ECU sends"] = "when the ECU sends", ["Battery and motor of this model"] = "Battery and motor", ["Poker target time (0 = Builder)"] = "Poker target (0 = Builder)" }
+local KURZ = { ["Battery and motor of this model"] = "Battery and motor", ["Akku und Motor dieses Modells"] = "Akku und Motor", ["Poker target time (0 = Builder)"] = "Poker target (0 = Builder)" }
 -- Grenzen der Alarme: je Warnung und Alarm des Layouts eine Zeile. Es gelten jene des Builders, bis hier jemand etwas ändert
 local function alarme(w, a, t, frage)
   local L, lay, pfad, k, mehr = w.L, w.layout, w.pfad, 0, false
@@ -146,7 +146,7 @@ return function(w, F, liste, a)
   if w.tu then
     local h, da = w.tu.rahmen or w.TURB.hersteller(w), next(w.tu.sensoren or {}) ~= nil or next(w.angelegt or {}) ~= nil
     form.addStaticText(form.addLine(t("Turbinen-Sensoren", "Turbine sensors")), nil, (h == 3 or h == 4) and t("Ethos: Sensoren suchen", "Ethos: discover sensors")
-      or da and t("angelegt", "created") or t("automatisch, sobald die ECU sendet", "automatic once the ECU sends"))
+      or da and t("angelegt", "created") or (BREIT < 800 and t("wenn die ECU sendet", "when the ECU sends") or t("automatisch, sobald die ECU sendet", "automatic once the ECU sends")))
   end
   form.addButton(form.addLine(t("Verbrauch, Flugzeit, Min/Max", "Used, flight time, min/max")), nil, { text = t("Auf 0", "To 0"), press = function()
     frage(t("Auf 0 setzen?", "Set to 0?"), w.dl and t("Verbrauch, Flugzeit, Min/Max, Starts\nund beste Wurfhöhe beginnen neu.", "Used capacity, flight time, min/max,\nlaunches and best launch height start over.")
@@ -198,7 +198,7 @@ return function(w, F, liste, a)
       a.fertig()
     end)
     local h = w.suchHinweis and w.suchHinweis[k]
-    if h then form.addStaticText(form.addLine("", p), nil, string.format(t("%s Sensoren passen, gewählt: %s", "%s sensors match, chosen: %s"), tostring(h[1]), tostring(h[2]))) end
+    if h then form.addStaticText(form.addLine("", p), nil, string.format(t("%s (von %s)", "%s (of %s)"), tostring(h[2]), tostring(h[1]))) end
     ::weiter::
   end
   local wie = t("wie im Builder", "as in Builder")

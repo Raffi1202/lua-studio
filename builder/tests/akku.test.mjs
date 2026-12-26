@@ -129,5 +129,5 @@ test('Modell in einen anderen Ordner verschoben oder geklont: Einstellungen und 
 test('Fehlersuche 26.12.: Zellensensoren, Kraftstoff, 900 MHz, Ah, derselbe Sensor zweimal', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
   const mk = (models, equipment, ...ids) => K.layoutLua(ids.reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project ?? q, { ...K.newProject('T'), models, equipment }))
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/jagd.lua', import.meta.url)), LUA, mk(['electric'], {}, 'batteryPct', 'cellVoltage', 'packVoltage'), mk(['electric'], { cells: '6' }, 'batteryPct', 'cellVoltage', 'packVoltage', 'usedMah'),
-    mk(['gas'], { gasTank: '500' }, 'fuelPct', 'fuelMl', 'rpm'), mk(['electric'], {}, 'rssi24', 'rssi900', 'vfr24', 'vfr900', 'signalPct'), mk(['heli', 'gas'], {}, 'rpm', 'headSpeed')], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
+    mk(['gas'], { gasTank: '500' }, 'fuelPct', 'fuelMl', 'rpm'), mk(['electric'], {}, 'rssi24', 'rssi900', 'vfr24', 'vfr900', 'signalPct', 'signalDb'), mk(['heli', 'gas'], {}, 'rpm', 'headSpeed')], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
 })

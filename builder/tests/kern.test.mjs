@@ -463,7 +463,7 @@ test('Alarmreihenfolge, ausgeblendete Hauptzeile und niedrige Kachel', () => {
 test('Schriften: wirkliche Breite, Kürzen, Zeichen ausserhalb der Ethos-Schrift, jeder Sender', () => {
   assert.equal(K.plain('Zelle – ½ «A»…'), 'Zelle - ? "A"..'); for (const n of ['X18RS', 'X20RS', 'X14', 'X18']) { const F = K.fontsOf(n); assert.equal(F.length, 7); for (const f of F) assert.equal(f.w.length, K.FONT_CHARS.length) }
   for (const F of ['X18RS', 'X18'].map(K.fontsOf)) for (const t of ['12,4 V', 'Motorstrom', '112000 U/min']) for (const max of [20, 60, 200]) { const l = K.levelFor(F, t, 40, max), c = K.clip(F, t, l, max); assert.ok(K.textWidth(F, c, l) <= max || /^\d/.test(c) || c.length < 4, `${t} ${max} ${c}`) }
-  assert.equal(K.clip(K.FONT, '12,4 V', 0, 26), '12,4')
+  assert.equal(K.clip(K.FONT, '12,4 V', 0, 26), '12'); assert.equal(K.clip(K.FONT, '-0,96 V', 0, 26), '-1'); assert.equal(K.clip(K.FONT, '12,4 V', 0, 32), '12,4'); assert.equal(K.clip(K.FONT, '112000', 0, 30), '112k'); assert.equal(K.clip(K.FONT, '1850', 0, 20), '1.9k'); assert.equal(K.clip(K.FONT, '130° SO', 0, 32), '130°')
 })
 test('Jede Kachel auf jedem Display: nichts liegt aufeinander, auch ohne Wert', () => {
   for (const d of K.DISPLAYS) for (const f of FENSTER) if (d[f.size]) { const s = K.screenOf(mitFenster(K.newProject('x'), f)), l = K.screenLayout(s, d[f.size], K.fontsOf(d.fonts)), basis = K.screenLayout(s).cell.h
@@ -867,7 +867,7 @@ test('Fehlersuche 26.12.: Vorlage mit zwei Akkus, unpassende Kacheln, Höchstwer
   let p = K.applyTemplate({ ...K.newProject('T'), models: ['electric'] }, 'electric-sport'); assert.equal(K.misfits(p).length, 0); p = K.toggleModel(K.toggleModel(p, 'electric'), 'jet'); assert.ok(K.misfits(p).length > 0)
   const q = K.removeMisfits(p); assert.equal(K.misfits(q).length, 0); assert.ok(q.pages.some((s) => s.tiles.some((t) => t.value === 'flights'))); assert.equal(K.misfits({ ...p, models: ['free'] }).length, 0)
   const tank = { ...K.newProject('T'), models: ['gas'], equipment: { jetTank: 50000 } }; assert.equal(K.tankSize(tank), K.equipmentValue(K.equipmentQuestions(tank).find((x) => x.id === 'gasTank'), 50000))
-  const F = K.fontsOf('X18RS'), w = 90; assert.equal(K.clip(F, '1240 U/min', 6, 60), '1240'); const t = K.clip(F, '2 Akku vorne links', 3, w); assert.ok(t.endsWith('..') && K.textWidth(F, t, 3) <= w, t)
+  const F = K.fontsOf('X18RS'), w = 90; assert.equal(K.clip(F, '1240 U/min', 6, 60), '1.2k'); const t = K.clip(F, '2 Akku vorne links', 3, w); assert.ok(t.endsWith('..') && K.textWidth(F, t, 3) <= w, t)
 })
 test('Fehlersuche Runde 2: Ausrüstung wechseln meldet unpassende Kacheln, Vorlagen passen immer zur Ausrüstung', () => {
   const neu = (m) => ({ ...K.newProject('T'), models: [m] }), ids = (p) => K.misfits(p).map((t) => t.value)

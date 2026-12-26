@@ -21,8 +21,9 @@ end
 -- Farbe, die auf der Kachel lesbar ist, Schritt für Schritt heller oder dunkler
 local LESBAR = {}
 local function lesbar(c, grund)
-  local s = c * 16777216 + grund
-  if LESBAR[s] then return LESBAR[s] end
+  local l = LESBAR[grund]                          -- je Grund eine Tabelle: beide Farben zusammen passen nicht in eine Zahl von Ethos (32 Bit)
+  if l == nil then l = {} LESBAR[grund] = l end
+  if l[c] then return l[c] end
   local ziel = hell(grund) > 0.18 and 0 or 255
   local e = ziel > 0 and 0xffffff or 0
   for k = 0, 10 do
@@ -30,7 +31,7 @@ local function lesbar(c, grund)
     local f = (m(c >> 16) << 16) | (m((c >> 8) & 255) << 8) | m(c & 255)
     if kontrast(f, grund) >= 3.5 then e = f break end
   end
-  LESBAR[s] = e
+  l[c] = e
   return e
 end
 local function schriftAuf(c) return kontrast(c, 0) >= kontrast(c, 0xffffff) and 0 or 0xffffff end
@@ -78,8 +79,8 @@ function Z.schriften()
 end
 local function stufe(F, text, size, breite)
   local i = 1
-  for k = 2, F.n do if F.cap[k] <= size * CAP * 1.06 + 0.4 then i = k end end
-  if breite then while i > 1 and F.b(text, i) > breite do i = i - 1 end end
+  for k = 2, F.n do if F.cap[k] <= size * CAP * 1.06 + 0.399 then i = k end end
+  if breite then while i > 1 and F.b(text, i) > breite + 0.01 do i = i - 1 end end
   return i
 end
 local function fit(F, text, size, breite) return F.em[stufe(F, text, size, breite)] end
@@ -88,8 +89,21 @@ local function ohneLetztes(t) return t:match("^(.*)[^\128-\191][\128-\191]*$") o
 local function ohneRand(t) return (t:gsub("%s+$", "")) end
 local function laenge(t) local _, n = t:gsub("[^\128-\191]", "") return n end
 local function clip(F, t, i, breite)
-  if F.b(t, i) <= breite then return t end
-  if t:find("^%-?[%d%.,:']+ %S+$") then return (t:gsub(" %S+$", "")) end   -- nur «Zahl Einheit», ein eigener Titel darf mit einer Ziffer beginnen
+  if F.b(t, i) <= breite + 0.01 then return t end
+  if t:find("^%-?[%d%.,:']+ %S+$") or t:find("^%d+° %S+$") then           -- nur «Zahl Einheit», ein eigener Titel darf mit einer Ziffer beginnen
+    t = t:gsub(" %S+$", "")
+    if F.b(t, i) <= breite + 0.01 then return t end
+  end
+  local g, r = t:match("^(%-?%d+)[%.,](%d)%d*$")   -- «12,4»: lieber gerundet 12 als «12..»
+  if g then return tonumber(r) < 5 and g or (g:find("^%-") and "-" or "") .. ((tonumber(g:match("%d+")) + 1) | 0) end
+  -- Eine lange Zahl nie abschneiden, «18..» sähe aus wie 18: «1.8k», «112k»
+  local m, z = t:match("^(%-?)(%d%d%d%d+)$")
+  z = tonumber(z or "")
+  if z then
+    local k = floor(z / 100 + 0.5)
+    local s = m .. (k // 10 | 0) .. "." .. (k % 10 | 0) .. "k"
+    return (k < 100 or k < 1000 and F.b(s, i) <= breite + 0.01) and s or m .. (floor(z / 1000 + 0.5) | 0) .. "k"
+  end
   -- Die Nummer am Ende bleibt: sie unterscheidet zwei gleiche Werte
   local name, nr = t:match("^(.*%D) (%d)$")
   if nr then
@@ -226,7 +240,7 @@ local function kopfTeil(f, L, S)
   local treffer, teil = lageFarbe(x, S.regel(f.s), C), anteil(v, x)
   local c = (x == nil or alt) and C.label or treffer or (v.tx and teil <= 0.25 and C.alarm) or (f.bar and C.ok) or C.text
   local t
-  if d and d.text and not alt and laenge(d.text) <= 14 and not d.text:find("|", 1, true) then t = d.text   -- dasselbe Wort wie in der Kachel (AUS, Name der Flugphase)
+  if d and d.text and not alt and (laenge(d.text) <= 14 or f.s == "flightPhase") and not d.text:find("|", 1, true) then t = d.text   -- dasselbe Wort wie in der Kachel (AUS, Name der Flugphase)
   elseif v.st then
     t = KEIN
     for _, s in ipairs(v.st) do if s[1] == x then t = de and s[2] or s[3] end end
@@ -451,7 +465,7 @@ local function tank(P, F, g, marken, menge)
   if beide then text(P, F, vx, mitte + s * 0.36 + s2 * 0.9, menge, will2, g.text, vs, lw) end
 end
 
-local function zylinder(P, F, g, liste, aus)
+local function zylinder(P, F, g, liste, aus, de)
   local w, h, C, n = g.w, g.h, g.C, #liste
   local y0 = g.top > 0 and g.top + 4 or 5
   local H = h - y0
@@ -481,14 +495,14 @@ local function zylinder(P, F, g, liste, aus)
   for i, c in ipairs(liste) do
     local cx = 9 + schritt * (i - 0.5)
     local l = cx - bw / 2
-    if name > 0 then text(P, F, cx, y0 + name * 0.4, "Z" .. i, name, C.label, 1, schritt) end
+    if name > 0 then text(P, F, cx, y0 + name * 0.4, (de and "Z" or "C") .. i, name, C.label, 1, schritt) end
     kasten(P, cx - 4 * k, by - deckel - kerze, 8 * k, kerze + 1, 0, C.label)
     kasten(P, cx - bw * 0.42, by - deckel, bw * 0.84, deckel - 1, 3 * k, C.label)
     for j = 1, 8 do kasten(P, l - ueber, by + bh * j / 9 - rippe / 2, bw + 2 * ueber, rippe, 0, C.label) end
     rahmen(P, l, by, bw, bh, C, 4)
     kasten(P, l + 3, by + 3 + (bh - 6) * (1 - c.teil), bw - 6, (bh - 6) * c.teil, 1, c.farbe)
     if c.max then kasten(P, l - 3 * k, by + 3 + (bh - 6) * (1 - c.max) - 1, bw + 6 * k, 2, 0, C.text) end
-    if size > 0 then text(P, F, cx, by + bh + 4 + size * 0.4, texte[i], size, c.ink, 1, schritt - 4) end
+    if size > 0 then text(P, F, cx, by + bh + 4 + size * 0.4, texte[i], size, c.ink, 1, schritt) end
   end
 end
 
@@ -894,7 +908,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
         local c = y == nil and C.label or eigen(y, d.regel)
         Q[i] = { x = y, teil = anteil(v, y), max = (zeigMax and top and x ~= nil) and anteil(v, top) or nil, farbe = c, ink = lesbar(c, C.tile) }
       end
-      zylinder(P, F, g, Q, aus)
+      zylinder(P, F, g, Q, aus, de)
     else
       local Q = {}
       for i, r in ipairs(t.rows or NICHTS) do

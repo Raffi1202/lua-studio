@@ -181,7 +181,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
       out.push(...drawCells({ ...g, stacked: slim, has }, each.map((y) => ({ u: y, part: Math.min(1, Math.max(0, (y - a) / (b - a))), color: own(y, pack ? i.parts?.[0]?.rule : i.rule) })), i.slots))
     } else if (i.view === 'cylinders') {
       const top = x === null ? null : i.measured ? i.measured.max ?? null : x * 1.06
-      out.push(...drawCylinders(g, (each.length ? each : [...Array(cylinders).keys()].map(() => null)).map((y, k) => { const c = y === null ? C.label : own(y, i.rule); return { x: y, part: share(y), max: stats.includes('max') && top !== null ? share(top - k * 4) : null, color: c, ink: readable(c, C.tile) } }), has))
+      out.push(...drawCylinders(g, (each.length ? each : [...Array(cylinders).keys()].map(() => null)).map((y, k) => { const c = y === null ? C.label : own(y, i.rule); return { x: y, part: share(y), max: stats.includes('max') && top !== null ? share(top - k * 4) : null, color: c, ink: readable(c, C.tile) } }), has, i.language === 'de' ? 'Z' : 'C'))
     } else {
       type Part = NonNullable<DrawInput['parts']>[number]
       const known: readonly Part[] = i.parts ?? LINK_PARTS, of = (id: string) => known.find((p) => p.id === id), or = (y: number | null | undefined, d: ValueDef) => (y === undefined ? d.sample : y)

@@ -5,7 +5,7 @@ local toene, zahl = {}, 0
 local function neu(n)
   H.aus() for k in pairs(H.dateien) do H.dateien[k] = nil end
   H.dateien["layouts/" .. n .. ".lua"] = LAY[n]:gsub('id="[^"]*"', 'id="' .. n .. '"', 1)
-  for _, s in ipairs({ "akku", "zelle_tief", "kraftstoff_weg", "kraftstoff", "zellendifferenz", "empfang" }) do H.dateien["audio/de/" .. s .. ".wav"] = "RIFF" end
+  for _, s in ipairs({ "akku", "zelle_tief", "kraftstoff_weg", "kraftstoff", "zellendifferenz", "empfang", "zellenzahl", "akkuart", "akkudaten_weg" }) do H.dateien["audio/de/" .. s .. ".wav"] = "RIFF" end
   toene = {} system.playFile = function(p) local x = p:match("([^/]+)%.wav$") toene[x] = (toene[x] or 0) + 1 end
   H.tele.an, H.tele.x, H.modell, H.liste = true, 1, "a", {}
 end
@@ -61,5 +61,48 @@ end)
 fall("Derselbe Sensor von Hand in zwei Feldern bleibt nach dem Neustart", function()
   neu("heli") local r = H.q("RPM", 0x0500, 1, UNIT_RPM) r.x = 1500 H.liste = { r } local w = start("heli", { rpm = r, kopf = r }) w.selbst = {} lauf(w, 20) H.menue(w)("Kopfdrehzahl").setze(r) lauf(w, 20)
   H.aus() w = start("heli") lauf(w, 40) gleich(w.cfg.rpm, r, "Drehzahl") gleich(w.cfg.kopf, r, "Kopfdrehzahl")
+end)
+-- ===== Runde 2, 26.12.2026 =====
+local function elektro(n, volt, cfg)                -- Spannung, Strom und mAh eines Akkus mit n Zellen
+  neu("sechs") local u, i, m = H.q("VFAS", 0x0210, 1, UNIT_VOLT), H.q("A", 0x0200, 1, UNIT_AMPERE), H.q("mAh", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR)
+  u.x, i.x, m.x = n * volt, 0, 0 cfg.uGes, cfg.strom, cfg.mah = u, i, m return start("sechs", cfg), u, i, m
+end
+fall("Falsche Zellenzahl: Ansage, und unter Last wird sie nicht plötzlich richtig", function()
+  local w, u, i = elektro(4, 4.2, { zellenzahl = 3 }) lauf(w, 40) gleich(toene.zellenzahl, 3, "Ansagen") gleich(w.D.batteryPct.x, nil, "Akku %")
+  u.x, i.x = 4 * 3.2, 40 lauf(w, 10) gleich(w.D.batteryPct.x, nil, "Akku % unter Last") assert(w.meldung.t:find("Zellenzahl"), w.meldung.t)
+  w, u = elektro(6, 3.75, { zellenzahl = 5 }) lauf(w, 20) gleich(w.D.batteryPct.x, nil, "6S mit 30 %, 5S gestellt")
+  w, u = elektro(6, 4.23, { zellenzahl = 6 }) lauf(w, 20) assert(w.D.batteryPct.x > 95 and not toene.zellenzahl, "voller Akku, richtig gestellt")
+end)
+fall("Falsche Akkuart mit Zellensensor", function()
+  neu("zellen") local w = start("zellen", { zellen = zellen(6, 4.1), akkuart = 3 }) lauf(w, 20) gleich(w.D.batteryPct.x, nil, "Akku %") assert(w.meldung.t:find("Akkuart"), w.meldung.t) nah(w.D.cellVoltage.x, 4.1, 0.001, "Zelle bleibt")
+end)
+fall("Empfängerakku am zweiten Zellensensor steckt zuerst", function()
+  neu("sechs") local a, r, i, m = zellen(6, 3.85), zellen(2, 4.15), H.q("A", 0x0200, 1, UNIT_AMPERE), H.q("mAh", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR) i.x, m.x, a.an = 0, 0, false
+  local w = start("sechs", { zellen = a, zellen2 = r, strom = i, mah = m, kapaz = 3000 }) lauf(w, 20) a.an = true lauf(w, 8) assert(w.D.batteryPct.x < 70, "Akku % " .. tostring(w.D.batteryPct.x))
+end)
+fall("Regler-Telemetrie fällt im Flug aus, der Empfang bleibt", function()
+  local w, u, i, m = elektro(6, 4.0, { zellenzahl = 6 }) lauf(w, 10) i.x = 30 lauf(w, 20, function(t) m.x = t * 8 end) gleich(toene.akkudaten_weg, nil, "vorher")
+  u.an, i.an, m.an = false, false, false lauf(w, 20) assert(toene.akkudaten_weg, "Ansage") assert(w.meldung.t:find("Akkudaten"), w.meldung.t)
+end)
+fall("Drehzahl und Kraftstoff fallen zusammen aus", function()
+  local w, r, s = motor() lauf(w, 30) r.an, s.an = false, false lauf(w, 20) assert(toene.kraftstoff_weg, "Ansage") gleich(w.D.fuelPct.x, nil, "Tank")
+  w, r, s = motor() lauf(w, 30) r.x, s.x = 0, 0 lauf(w, 10) r.an, s.an = false, false lauf(w, 30) gleich(toene.kraftstoff_weg, nil, "Motor abgestellt")
+end)
+fall("RSSI-Grenze in dBm aus 0.4.0 gilt nach dem Update gleich", function()
+  for _, dbm in ipairs({ true, false }) do
+    neu("band") local q = H.q("RSSI", 0xF101, 24, UNIT_DB or 1) q.x = dbm and -70 or 80
+    H.dateien["daten/a.txt"] = "# 2\nlayout=band\ngr_band=signalDb:1u=45>35;signalDb:au=40>30\nsuch=1\nende=1\n"
+    local w = start("band", { rssi = q }) lauf(w, 10)
+    for _ = 1, 2 do local z = H.menue(w)("Empfang (RSSI) Warnung <") gleich(z.hole(), dbm and -85 or 35, "Grenze im Menü") lauf(w, 5) end
+    if dbm then q.x = -84 lauf(w, 8) gleich(w.meld.signalDb and w.meld.signalDb.s or 0, 0, "-84 dBm") q.x = -87 lauf(w, 8) gleich(w.meld.signalDb.s, 1, "-87 dBm") end
+    assert(H.dateien["daten/a.txt"]:find("gr_ab=140"), "Marke in der Datei")
+  end
+end)
+fall("Kopfdrehzahl von Hand auf denselben Sensor: die Drehzahl behält ihn", function()
+  neu("heli") local r = H.q("RPM", 0x5100, 1, UNIT_RPM) r.x = 1500 H.liste = { r } local w = start("heli") w.autoOffen = true lauf(w, 40) gleich(w.cfg.rpm, r, "Suche")
+  H.menue(w)("Kopfdrehzahl").setze(r) lauf(w, 10) w.suche = "menue" lauf(w, 20) gleich(w.cfg.rpm, r, "nach «Suchen»") gleich(w.cfg.kopf, r, "Kopfdrehzahl")
+end)
+fall("Rest in Ah ist kein Akku %", function()
+  neu("sechs") if not UNIT_AMPERE_HOUR then return end local q = H.q("Remaining", nil, 1, UNIT_AMPERE_HOUR) q.x = 1.5 H.liste = { q } local w = start("sechs") w.autoOffen = true lauf(w, 40) gleich(w.cfg.proz, nil, "Akku %")
 end)
 io.write(schlecht == 0 and "gut " .. zahl .. "\n" or schlecht .. " falsch\n")

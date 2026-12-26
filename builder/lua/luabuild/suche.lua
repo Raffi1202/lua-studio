@@ -172,7 +172,8 @@ end
 local function fertig(w, J)
   local n, weg, felder = 0, {}, { "kopf" }          -- «kopf» auch ohne Governor-Kachel
   for _, f in ipairs(J.alle or {}) do if f ~= "kopf" then felder[#felder + 1] = f end end
-  for _, f in ipairs(felder) do if J.c[f] ~= nil then weg[w.kennung(J.c[f]) or J.c[f]] = true end end
+  -- Von Hand darf derselbe Sensor auch noch in ein zweites Feld: dem ersten nimmt ihn das nicht weg
+  for _, f in ipairs(felder) do if J.c[f] ~= nil and (J.c[f] ~= J.vor[f] or w.selbst[f]) then weg[w.kennung(J.c[f]) or J.c[f]] = true end end
   for _, f in ipairs(felder) do
     local alt, x = J.vor[f], J.c[f]
     if x == nil and J.war[f] and not weg[J.war[f]] then x = alt weg[J.war[f]] = true end
@@ -362,7 +363,7 @@ return function(w)
         if s then
           -- derselbe Sensor, nur ein neues Objekt: Höchst-/Tiefstwerte bleiben (kern.lua vergleicht mit w.qAlt)
           if w.qAlt and w.qAlt[feld] == q then w.qAlt[feld] = s.q end
-          c[feld], s.vergeben = s.q, true
+          c[feld], s.vergeben, s.hand = s.q, true, s.hand or not w.selbst[feld]
         elseif J.modus ~= "fehlt" and not eigen(w, q) then
           c[feld] = nil
         end
@@ -374,7 +375,7 @@ return function(w)
       ken = ken and ist[ken] and ken
       for _, s in ipairs(ken and J.S or {}) do
         -- von Hand darf derselbe Sensor in zwei Feldern stehen (Drehzahl und Kopfdrehzahl beim Verbrenner-Heli)
-        if ken == s.ken and (not s.vergeben or not w.selbst[feld]) then
+        if ken == s.ken and (not s.vergeben or s.hand or not w.selbst[feld]) then
           c[feld], s.vergeben, s.turb, J.nachId[feld], J.n = s.q, true, feld:find("^t%u") ~= nil, true, J.n + 1
           if feld == "rssi" then J.auto = (J.auto or 0) | 1 elseif feld == "rssi2" then J.auto = (J.auto or 0) | 2 end
           break
@@ -541,7 +542,7 @@ return function(w)
       local bis = math.min(#J.S, J.pos + JE_REGEL)
       for k = J.pos + 1, bis do
         local s = J.S[k]
-        if not s.key and not s.vergeben and not hat(s.name, r.ohne)
+        if not s.key and not s.vergeben and not hat(s.name, r.ohne) and not (r.feld == "proz" and mah(s.einheit))
           and ((nachName and hat(s.name, r.teile)) or ((not nachName) and s.einheit == r.einheit and not hat(s.name, r.ohneE or {}))) then
           setze(J, c, r.feld, s)
           fertig = true

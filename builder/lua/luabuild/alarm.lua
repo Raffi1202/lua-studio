@@ -180,7 +180,8 @@ local function ausfall(w, now)
   else
     w.tAus = nil
     if t and t.dreht and now - (t.tDaten or now) >= AUSFALL_S then art = "ecu_weg"
-    elseif w.gs and w.gs.tot and (w.D.fuelPct or w.D.fuelMl or w.D.fuelUsed or w.D.timeLeft) then art = "kraftstoff_weg" end
+    elseif w.gs and w.gs.tot and (w.D.fuelPct or w.D.fuelMl or w.D.fuelUsed or w.D.timeLeft) then art = "kraftstoff_weg"
+    elseif w.tAkkuWeg and now - w.tAkkuWeg >= 5 then art = "akkudaten_weg" end
   end
   local a = w.ausfall
   if art == nil then                               -- Wackelkontakt: erst nach 10 s am Stück mit Daten beginnt das Zählen neu
@@ -198,7 +199,7 @@ local function ausfall(w, now)
     if e.speech and einmal(w, art, WIEDER_S - 1) and not sage(w, art) and not e.sound then ton(true) end
     if e.vib and system.playHaptic and einmal(w, art .. "v", WIEDER_S - 1) then pcall(system.playHaptic, "- . -") end
   end
-  return { t = art == "kraftstoff_weg" and (w.de and "Kraftstoffsensor fehlt" or "No fuel sensor") or art == "ecu_weg" and (w.de and "Keine ECU-Daten" or "No ECU data") .. (t.stumm and " T" .. t.stumm or "") or w.de and "Keine Telemetrie" or "No telemetry", c = w.L.colors.alarm }
+  return { t = art == "akkudaten_weg" and (w.de and "Akkudaten fehlen" or "No battery data") or art == "kraftstoff_weg" and (w.de and "Kraftstoffsensor fehlt" or "No fuel sensor") or art == "ecu_weg" and (w.de and "Keine ECU-Daten" or "No ECU data") .. (t.stumm and " T" .. t.stumm or "") or w.de and "Keine Telemetrie" or "No telemetry", c = w.L.colors.alarm }
 end
 
 -- Ansagen des Wurfgleiters (aus DLG): Wechsel der Flugphase und Zielzeit beim Wurf. Sie bremsen keinen Alarm.
@@ -268,8 +269,18 @@ function M.alle(w, now, zeichnen)
   end
   if wahl and now - (w.tAnsage or -100) >= ABSTAND_S and melde(w, wahl, now) then w.tAnsage = now end
   if ab and (hoechst < 100 or floor(now / WECHSEL_S) % 2 == 0) then w.meldung = ab return end
-  if hoechst < 100 and w.tZahl and now - w.tZahl >= 3 and floor(now / WECHSEL_S) % (hoechst > 0 and 2 or 1) == 0 then   -- mehr Volt, als so viele volle Zellen haben
-    w.meldung = { t = w.de and "Zellenzahl prüfen" or "Check cell count", c = C.alarm } return
+  -- Zellenzahl oder Akkuart falsch: dreimal ansagen, danach nur noch in der Leiste
+  local e = L.lost
+  if w.tZahl == nil or w.tele == false then w.zAns = nil
+  elseif e and wahl == nil and now - w.tZahl >= 3 and (w.zAns == nil or w.zAns[1] < 3 and now - w.zAns[2] >= WIEDER_S) and now - (w.tAnsage or -100) >= ABSTAND_S and (e.sound or e.speech or e.vib) then
+    w.zAns, w.tAnsage = { (w.zAns and w.zAns[1] or 0) + 1, now }, now
+    local was = w.zText == 2 and "akkuart" or "zellenzahl"
+    if e.sound and einmal(w, was .. "t", WIEDER_S - 1) then ton(true) end
+    if e.speech and einmal(w, was, WIEDER_S - 1) and not sage(w, was) and not e.sound then ton(true) end
+    if e.vib and system.playHaptic and einmal(w, was .. "v", WIEDER_S - 1) then pcall(system.playHaptic, "- . -") end
+  end
+  if hoechst < 100 and w.tZahl and w.tele ~= false and now - w.tZahl >= 3 and floor(now / WECHSEL_S) % (hoechst > 0 and 2 or 1) == 0 then   -- mehr Volt, als so viele volle Zellen haben
+    w.meldung = { t = w.zText == 2 and (w.de and "Akkuart prüfen" or "Check battery type") or w.de and "Zellenzahl prüfen" or "Check cell count", c = C.alarm } return
   end
   if #gleiche == 0 then w.meldung = nil return end
   local m = gleiche[floor(now / WECHSEL_S) % #gleiche + 1]

@@ -90,6 +90,7 @@ end
 function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   local t, e = w.sg, w.L.equipment.glider or {}
   local quelle, laeuft, ende = e.release or 1, motor == true, nil
+  if quelle == 2 and kupplung == nil then quelle = 1 end   -- Schleppkupplung, aber kein Schalter gewählt: automatisch
   local echt = min(dt, 1800)                       -- stand das Lua still, läuft die Motorzeit trotzdem
   dt = min(dt, 1)
   if h and not t.bGelesen then t.null, t.bGelesen = t.null or (w.dauer.sgB or 0) > 0 and w.dauer.sgB or nil, true end   -- Funke am Boden neu gestartet

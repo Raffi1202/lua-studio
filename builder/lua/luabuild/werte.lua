@@ -24,6 +24,9 @@ local KENNLINIE = {
 }
 -- Bereich je Zelle: leer, voll, Säule von bis
 local ZELLE = { { 3.3, 4.2, 3, 4.2 }, { 3.3, 4.35, 3, 4.35 }, { 2.8, 3.6, 2.5, 3.6 }, { 2.8, 4.2, 2.5, 4.2 }, { 1, 1.4, 0.9, 1.45 } }
+-- Mehr hat eine Zelle nie, auch frisch geladen und bei ungenauem Sensor (LiPo bis LiHV): Dann stimmt die Zellenzahl oder die Akkuart nicht
+local HOECHST = { 4.42, 4.42, 3.72, 4.3, 1.55 }
+local function zuHoch(u, typ, kenn) return u ~= nil and u > max(HOECHST[typ] or 4.42, type(kenn) == "table" and (kenn[#kenn - 1] or 0) * 1.03 or 0) end
 local function klammer(x, a, b) return max(a, min(b, x)) end
 local function gut(v)
   if type(v) ~= "number" or v ~= v or v > GROSS or v < -GROSS then return nil end
@@ -215,7 +218,7 @@ function M.neu(w)
   for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.vorX, d.vorN, d.verlauf = {}, 0, 0, nil, nil, nil, d.verlauf and {} or nil d.rest, d.rest1, d.restL, d.restL1 = nil, nil, nil, nil end
   w.mahStill, w.mahFalte = 0, 0
   w.mahVor, w.flugW, w.flugAb, w.oeAus, w.ruheProz = nil, nil, nil, nil, nil
-  w.anker, w.ankerAlt, w.tRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt = nil, nil, nil, 0, nil, 0, nil
+  w.anker, w.ankerAlt, w.tRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt, w.zFalsch = nil, nil, nil, 0, nil, 0, nil, nil
   w.neuA = (w.neuA or 0) + 1                        -- neuer Akku (alarm.lua), neuS zählt auch die Flüge
   w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start, w.geflogen = (w.neuS or 0) + 1, nil, nil, nil, nil, nil
   if w.gs then w.gs.flug, w.gs.lz = 0, 0 end
@@ -333,7 +336,7 @@ local function eigeneGrenzen(w)
   return l
 end
 local function speicher(w, lay)
-  local g = w.cfg.grenzen or {}
+  local g = w.cfg.grenzen or { ab = "140" }
   w.cfg.grenzen = g
   local t = eigeneGrenzen(w) or {}
   g[lay] = t
@@ -360,7 +363,7 @@ end
 function M.grenzenDazu(alt, neu)
   for lay, t in pairs(neu.grenzen or {}) do
     if type(t) == "table" and next(t) then
-      alt.grenzen = alt.grenzen or {}
+      alt.grenzen = alt.grenzen or { ab = neu.grenzen.ab }
       local z = eigeneGrenzen({ cfg = alt, layout = lay }) or {}
       alt.grenzen[lay] = z
       for k, x in pairs(t) do z[k] = x end
@@ -552,6 +555,24 @@ end
 
 -- dBm-Empfänger (ELRS, Crossfire) melden negative Zahlen. Intern laufen sie um 140 höher: Die Vorgabe 45/40 dB von FrSky heisst dann -95/-100 dBm
 local DBM = 140
+-- Bis 0.4.0 waren es 120: auf der Funke gestellte Grenzen (cfg.grenzen, Marke «ab») rücken einmal nach, sonst warnte es 20 dB zu spät
+local EMPF = { signalDb = true, signal2Db = true, rssi24 = true, rssi900 = true }
+local function grenzenNach(w, an)
+  local g = w.cfg.grenzen
+  if g == nil or g.ab ~= "120" then return end
+  if an then
+    local l = {}
+    for lay in pairs(g) do if lay ~= "ab" then l[#l + 1] = lay end end
+    for _, lay in ipairs(l) do
+      for k, x in pairs(eigeneGrenzen({ cfg = w.cfg, layout = lay }) or {}) do
+        local id, art = k:match("^(%w+):%w(%l)$")
+        if EMPF[id] and (art == "u" or art == "o") then x[2] = x[2] + DBM - 120 end
+      end
+    end
+  end
+  g.ab = "140"
+  w.dateiOffen, w.grNach = true, an or nil
+end
 -- Anzeige und Ansage in dBm, wenn der Sensor dBm liefert (v.ab wird beim Schreiben der Zahl abgezogen)
 local function alsDbm(w, id, an)
   local d = w.D[id]
@@ -840,12 +861,13 @@ function M.lesen(w, now, dt)
   local zelle2, u2, proz2
   -- Ein Antriebsakku, zwei Zellensensoren: Hängen sie in einer Reihe (2 × 6S = 12S), oder misst einer den Empfängerakku? In einer Reihe nur,
   -- wenn beide zusammen in die Zellenzahl passen oder gleich viele haben. Sonst zählt der mit mehr Zellen, der andere gar nicht.
-  local reihe = false
+  local reihe, quelle = false, 1                   -- quelle: welcher Sensor den Antriebsakku misst
   if not A.eigen2 and c.zellen and c.zellen2 then
     local h = w.zHoch
     if h == nil or h[3] ~= c.zellen or h[4] ~= c.zellen2 then h = { 0, 0, c.zellen, c.zellen2 } w.zHoch = h end
     h[1], h[2] = max(h[1], nz), max(h[2], nz2)
     local a, b = h[1], h[2]
+    if a == 0 and b > 0 then quelle = 2 end
     if a == 0 or b == 0 then reihe = true
     elseif a == b then reihe = a >= 3 or A.zellen == nil or a + b <= A.zellen
     elseif A.zellen then reihe = a + b <= A.zellen
@@ -853,7 +875,7 @@ function M.lesen(w, now, dt)
     if not reihe then
       if b > a then
         for i = max(nz, nz2), 1, -1 do z[i] = z2[i] end
-        nz, aus1 = nz2, aus2
+        nz, aus1, quelle = nz2, aus2, 2
       end
       nz2, aus2 = 0, false
     end
@@ -863,7 +885,8 @@ function M.lesen(w, now, dt)
     if summe < 0.5 then nz2 = 0
     elseif A.eigen2 then
       zelle2, u2 = lo, summe
-      proz2 = zelleProzent(summe / (A.zellen2 or nz2), A.kenn2)
+      local u = summe / nz2                        -- gemessene Zellen gelten vor der Angabe
+      proz2 = not zuHoch(u, A.typ2 or A.typ, A.kenn2) and zelleProzent(u, A.kenn2) or nil
     else
       for i = 1, nz2 do z[nz + i] = z2[i] end
       nz = nz + nz2
@@ -894,12 +917,16 @@ function M.lesen(w, now, dt)
     zelle = uGes / n
     mittel = zelle
   end
-  -- Mehr, als eine volle Zelle haben kann: Die Zellenzahl stimmt nicht. Dann lieber keine Angabe als «100 %» bei leerem Akku
-  local voll = type(A.kenn) == "table" and A.kenn[#A.kenn - 1] or (ZELLE[A.typ] or ZELLE[1])[2]
-  if mittel and not (nz > 0) and mittel > max(voll, A.typ == 1 and 4.35 or 0) * 1.05 then
-    w.tZahl = w.tZahl or now
-    zelle, mittel, zelleA, zDiff = nil, nil, nil, nil
-  else w.tZahl = nil end
+  -- Mehr, als eine volle Zelle haben kann: Zellenzahl oder Akkuart stimmt nicht. Dann lieber keine Angabe als «100 %» bei leerem Akku, und zwar
+  -- bis die Angabe geändert oder umgesteckt ist: Unter Last sinkt die Spannung wieder in den Bereich, richtig wird sie davon nicht.
+  local ohneProz, angabe = false, (A.typ or 1) * 100 + (nz > 0 and 0 or A.zellen or 0)
+  if w.zFalsch and w.zFalsch ~= angabe then w.zFalsch = nil end
+  if zuHoch(mittel, A.typ, A.kenn) then
+    w.tZahl, ohneProz = w.tZahl or now, true
+    if now - w.tZahl >= 3 then w.zFalsch = angabe end
+  elseif w.zFalsch then w.tZahl, ohneProz = w.tZahl or now, true else w.tZahl = nil end
+  w.zText = ohneProz and nz > 0 and 2 or 1         -- bei gemessenen Zellen liegt es an der Akkuart
+  if ohneProz and nz == 0 then zelle, mittel, zelleA, zDiff = nil, nil, nil, nil end
   if uGes and uGes < 1 and not zAus and not (nz > 0 and mittel and mittel * nz >= 1) then zelle, mittel, zDiff = nil, nil, nil end
   zelleA = zelleA or zelle
 
@@ -1048,6 +1075,11 @@ function M.lesen(w, now, dt)
     -- Bei laufendem Motor lässt sich nicht neu messen: bis zur nächsten Ruhe zählt der alte Startwert weiter, nie wieder von 100 % an
     w.ankerAlt, w.tRuhe, w.ruheProz, w.uA, w.uB = w.anker and true or nil, nil, nil, nil, nil
   end
+  -- Der Startwert kam vom Empfängerakku, der zuerst angesteckt war
+  if w.ankerQ and w.ankerQ ~= quelle then
+    if w.anker then w.anker = nil neuerAnker(w) end
+    w.ankerQ, w.ruheProz, w.tRuhe = nil, nil, nil
+  end
   -- Akku %: Wert vom Regler, sonst Startwert aus der Ruhespannung und danach mit den mAh heruntergezählt, sonst die Zellenspannung allein.
   -- Diese gilt immer jetzt: ein festgehaltener Wert stünde nach einem vollen Akku noch da, solange der Motor läuft oder ein Sensor fehlt.
   local proz, zaehlt
@@ -1071,11 +1103,11 @@ function M.lesen(w, now, dt)
   end
   local mahP = mah and mah + (w.mahStill or 0) or nil
   local kapP = (mahP and A.kapaz > 0) and mahP / A.kapaz * 100 or nil
-  local function anker(p) w.anker, w.mahStill, w.mahFalte = { p, mah }, 0, 0 end
+  local function anker(p) w.anker, w.mahStill, w.mahFalte, w.ankerQ = { p, mah }, 0, 0, quelle end
   -- auch ohne Spannung: der Startwert steht in der Modelldatei
   if roh then ankerHolen(w, roh, strom3 and strom3 >= (w.stromNull or 0) + 3) end
   local prozS3, mah3 = halte(w, "proz", prozS, now), halte(w, "mah", mah, now)
-  local tabelle = mittel and mittel > 0.5 and zelleProzent(mittel, A.kenn) or nil
+  local tabelle = not ohneProz and mittel and mittel > 0.5 and zelleProzent(mittel, A.kenn) or nil
   if tabelle then
     local ruhe = (strom3 == nil or strom3 < (w.tLast == nil and 3 or 2)) and   -- lief der Motor schon, ist die Spannung bei 2 bis 3 A noch eingebrochen
       (rpm3 == nil or rpm3 < 300) and (strom3 ~= nil or rpm3 ~= nil or not (aus.strom or aus.rpm) and now - (w.tLauf or -99) > 4)   -- ohne beide zeigt es der Verbrauch, alle 3 s
@@ -1085,7 +1117,7 @@ function M.lesen(w, now, dt)
       ankerMerken(w)
     end
     -- Motor an, bevor die Ruhespannung 2 s lang stand: die höchste bis dahin gilt, nicht «voll»
-    if ruhe and w.anker == nil then w.ruheProz = max(w.ruheProz or 0, tabelle)
+    if ruhe and w.anker == nil then w.ruheProz, w.ankerQ = max(w.ruheProz or 0, tabelle), quelle
     elseif not ruhe and w.anker == nil and w.ruheProz then w.anker, w.ruheProz = { w.ruheProz, mah or 0 }, nil ankerMerken(w) end
     ak = w.anker
     if not ruhe then w.tRuhe = nil
@@ -1132,6 +1164,7 @@ function M.lesen(w, now, dt)
   if dbm then e24 = e24 + DBM end
   local dbm9 = e900 ~= nil and e900 < 0
   if e900 == 0 then e900 = nil elseif dbm9 then e900 = e900 + DBM end
+  if e24 or e900 then grenzenNach(w, dbm or dbm9) end
   if e24 then alsDbm(w, "rssi24", dbm) end
   if e900 then alsDbm(w, "rssi900", dbm9) end
   if e24 or e900 then alsDbm(w, "signalDb", e24 and dbm and (e900 == nil or dbm9 or e24 >= e900) or e900 ~= nil and dbm9 and (e24 == nil or e900 > e24) or false) end
@@ -1347,6 +1380,9 @@ function M.lesen(w, now, dt)
     -- am Hang auch unter dem Start. Mit Schalter für die Aufzeichnung sagt er, ob geflogen wird; die GPS-Höhe schwankt dafür zu sehr
     w.unterwegs = (w.motS or 0) >= 3 or not ruht and (hoch > 15 or segelt and (hoch < -15 or rec and (not gps or w.saust) or rec == nil and w.boden == false))
   end
+  -- Alle Akkuwerte sind im Flug weg, der Empfang steht noch: Regler-Telemetrie ausgefallen (alarm.lua)
+  if tele and (w.unterwegs or w.tAkkuWeg) and (aus.uGes or aus1 or aus.mah or aus.strom or aus.proz) and uGes == nil and nz == 0 and strom == nil and sensor == nil and prozS == nil then w.tAkkuWeg = w.tAkkuWeg or now
+  else w.tAkkuWeg = nil end
   if w.gp then w.GPS.lesen(w, now, s, zahl, an, antrieb and true or (da2 and "aus" or nil), hoehe, gps, ab) end
   setze(w, "batteryPct", zeigt) setze(w, "battery2Pct", proz2)
   setze(w, "cellVoltage", zelle) setze(w, "cell2Voltage", zelle2) setze(w, "cellDifference", zDiff)
@@ -1386,7 +1422,7 @@ function M.lesen(w, now, dt)
     if rp and rp.from == 3 and summe then uRx = summe / n3 end
   end
   if w.D.rxBatteryPct then
-    setze(w, "rxBatteryPct", uRx and klammer(zelleProzent(uRx, rp.type), 0, 100) or nil)
+    setze(w, "rxBatteryPct", uRx and not zuHoch(uRx, type(rp.type) == "number" and rp.type or nil, rp.type) and klammer(zelleProzent(uRx, rp.type), 0, 100) or nil)
   end
   -- Empfänger 2: eigener Sensor, sonst das zweite Band. Welcher zählt, hängt an den Feldern, nicht am Aussetzer
   local rx2 = s("rx2")

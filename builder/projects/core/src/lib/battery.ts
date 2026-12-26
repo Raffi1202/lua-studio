@@ -59,7 +59,7 @@ export function readPercent(data: unknown): PercentSetup | null {
 /** Längste Verzögerung in Sekunden */
 export const WAIT_MAX = 60
 /** Bei Vollgas bricht die Spannung kurz ein: solche Werte melden sich erst, wenn sie so lange schlecht bleiben */
-const SAGS: readonly string[] = ['batteryPct', 'battery2Pct', 'cellVoltage', 'cell2Voltage', 'packVoltage', 'pack2Voltage']
+const SAGS: readonly string[] = ['batteryPct', 'battery2Pct', 'cellVoltage', 'cell2Voltage', 'cell3Voltage', 'packVoltage', 'pack2Voltage', 'pack3Voltage']
 /** Vorgabe der Verzögerung in Sekunden */
 export function waitPreset(value: string): number { return SAGS.includes(value) ? 10 : 1 }
 export function alarmWait(rule: Pick<AlarmRule, 'value' | 'wait'>): number { return rule.wait ?? waitPreset(rule.value) }

@@ -90,7 +90,7 @@ export function drawTank(g: GaugeInput, reserves: readonly { readonly part: numb
 }
 
 /** Zylinder mit Zündkerze, Deckel und Kühlrippen; Füllung in der Farbe der Temperatur, weisse Marke beim Höchstwert */
-export function drawCylinders(g: GaugeInput, list: readonly { readonly x: number | null; readonly part: number; readonly max: number | null; readonly color: string; readonly ink: string }[], has: (p: TilePart) => boolean): DrawItem[] {
+export function drawCylinders(g: GaugeInput, list: readonly { readonly x: number | null; readonly part: number; readonly max: number | null; readonly color: string; readonly ink: string }[], has: (p: TilePart) => boolean, letter = 'Z'): DrawItem[] {
   const { F, w, h, C } = g, n = list.length, y0 = g.top ? g.top + 4 : 5, H = h - y0, step = (w - 16) / n, k = Math.min(1.1, Math.max(0.4, H / 260)), out: DrawItem[] = []
   const name = has('names') && H > 84 ? fit(F, 'Z8', Math.min(15, H * 0.075), step) : 0, wides = list.map((c) => (c.x === null ? '--' : `${Math.round(c.x)} °C`)), degree = wides.map((t) => t.replace(' °C', '°')), short = degree.some((t) => textWidth(F, t, 0) > step - 4) ? wides.map((t) => t.replace(' °C', '')) : degree
   // Mit Einheit nur, wenn sie die Zahl nicht kleiner macht; ganz schmal auch ohne Grad, damit sich die Zahlen nicht berühren. Reicht das nicht, fallen sie weg: der Balken bleibt
@@ -98,12 +98,12 @@ export function drawCylinders(g: GaugeInput, list: readonly { readonly x: number
   const plug = 9 * k, lid = 8 * k, by = y0 + name + (name ? 3 : 0) + plug + lid, bh = h - size - 8 - by, bw = Math.min(62 * k * 1.1, step * 0.52), over = Math.min(9 * k, (step - bw) / 2 - 1), fin = Math.max(1, 3 * k)
   list.forEach((c, i) => {
     const cx = 9 + step * (i + 0.5), l = cx - bw / 2
-    if (name) out.push(textItem(F, cx, y0 + name * 0.4, `Z${i + 1}`, name, C.label, 'middle', step))
+    if (name) out.push(textItem(F, cx, y0 + name * 0.4, `${letter}${i + 1}`, name, C.label, 'middle', step))
     out.push(rect(cx - 4 * k, by - lid - plug, 8 * k, plug + 1, C.label), rect(cx - bw * 0.42, by - lid, bw * 0.84, lid - 1, C.label, 3 * k))
     for (let j = 1; j <= 8; j++) out.push(rect(l - over, by + (bh * j) / 9 - fin / 2, bw + 2 * over, fin, C.label))
     out.push(...frame(l, by, bw, bh, C, 4), rect(l + 3, by + 3 + (bh - 6) * (1 - c.part), bw - 6, (bh - 6) * c.part, c.color, 1))
     if (c.max !== null) out.push(rect(l - 3 * k, by + 3 + (bh - 6) * (1 - c.max) - 1, bw + 6 * k, 2, C.text))
-    if (size) out.push(textItem(F, cx, by + bh + 4 + size * 0.4, texts[i], size, c.ink, 'middle', step - 4))
+    if (size) out.push(textItem(F, cx, by + bh + 4 + size * 0.4, texts[i], size, c.ink, 'middle', step))
   })
   return out
 }

@@ -115,8 +115,18 @@ local function da(p)
   pcall(f.close, f)
   return true
 end
+-- Einen fehlenden Ordner meldet Ethos als nil, genau wie eine Karte, die gerade klemmt (gemessen 26.12.2026). Nur wenn der Skriptordner sich
+-- auflisten lässt und den Ordner nicht enthält, gibt es ihn wirklich nicht. Sonst gilt jede Datei als «da, aber nicht lesbar».
+local UNKLAR = setmetatable({}, { __index = function() return true end })
 local function imOrdner(ordner)                     -- Name -> true
-  local okl, l = pcall(system and system.listFiles, ordner)
+  if type(system and system.listFiles) ~= "function" then return {} end
+  local okl, l = pcall(system.listFiles, ordner)
+  if not (okl and type(l) == "table" and #l > 0) then
+    local oko, o = pcall(system.listFiles, ".")
+    if not (oko and type(o) == "table" and #o > 0) then return UNKLAR end
+    for _, n in ipairs(o) do if n == ordner then return UNKLAR end end
+    return {}
+  end
   local drin = {}
   for _, n in ipairs(okl and type(l) == "table" and l or {}) do drin[n] = true end
   return drin
@@ -191,6 +201,14 @@ function M.quelle(pfad, alt, ersatz)
   elseif not t:find("\nlisteVon=") then t = t .. "listeVon=" .. alt .. "\n" end
   return t .. "herkunft=" .. alt .. "\n", nil, alt
 end
+-- Fertig umgezogen: die Dateien am alten Ort weg, sonst erbt sie ein neues Modell mit demselben Namen («model01»). Nach einem Klon bleiben sie.
+function M.altWeg(w, alt)
+  if dateiZu(alt) == w.pfad or not da(w.pfad) or not verschoben(alt) then return end
+  local p = dateiZu(alt)
+  for _, z in ipairs({ p, (p:gsub("%.txt$", "-fluege.txt")) }) do
+    for _, e in ipairs({ ".sof", ".neu", "" }) do if da(z .. e) then pcall(os.remove, z .. e) end end
+  end
+end
 -- Flugliste: noch die des bisherigen Pfads, bis sie unter dem neuen geschrieben ist. false: ein Klon, sie beginnt leer
 function M.listenDatei(von) return von ~= "-" and dateiZu(von):gsub("%.txt$", "") .. "-fluege.txt" end
 
@@ -243,6 +261,8 @@ function M.lies(w, neu, ersatz, roh, ohneSaetze)
   if neu then w.rssiAuto, w.turbDa, da = 0, nil, false end   -- noch keine Sensoren: selbst suchen
   return da, fehler
 end
+-- Steht der Pfad des Modells noch nicht im Speicher von Ethos (nach einem Update), gingen beim Verschieben die Einstellungen verloren
+function M.pfadFehlt(n) return n.mp ~= nil and #n.mp <= LANG and n.roh ~= nil and n.roh.mp ~= n.mp end
 -- Inhalt der Modelldatei übernehmen; Rückgabe wie M.lies
 function M.ausText(w, text, ohneSaetze)
   local c, da = w.cfg, false
@@ -268,6 +288,7 @@ function M.ausText(w, text, ohneSaetze)
   w.phasen, w.modellN = Z.phasen, Z.modell       -- nur für den Builder, siehe phasenLesen in kern.lua
   -- Grenzen der Alarme, auf der Funke geändert: je Layout eine Zeile, zerlegt wird sie erst bei Gebrauch (werte.lua)
   for lay, s in text:gmatch("\ngr_([%w%-]+)=([^\r\n]+)") do c.grenzen = c.grenzen or {} c.grenzen[lay] = s end
+  if c.grenzen and not c.grenzen.ab then c.grenzen.ab = "120" end   -- «gr_ab»: um so viel liefen dBm intern höher, als diese Grenzen entstanden (werte.lua)
   for id, k in text:gmatch("\nwa_(%w+)=([%w:%.]+)") do c.wahl = c.wahl or {} c.wahl[id] = k end   -- Fragen des Builders, im Menü anders beantwortet
   c.uhrN = Z.uhrN ~= "" and Z.uhrN or nil        -- Name des Timers der Stoppuhr
   if w.layout == "" then w.layout = Z.layout or "" end
@@ -313,6 +334,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
   for _, k in ipairs({ "herkunft", "listeVon" }) do if w[k] then z[#z + 1] = k .. "=" .. w[k] end end
   if w.phasen then z[#z + 1] = "modell=" .. (w.modellN or "") z[#z + 1] = "phasen=" .. w.phasen end
+  local ab = false
   for lay, g in pairs(c.grenzen or {}) do
     if type(g) == "table" then
       local l = {}
@@ -320,8 +342,9 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
       table.sort(l)
       g = table.concat(l, ";")
     end
-    if g ~= "" then z[#z + 1] = "gr_" .. lay .. "=" .. g end
+    if g ~= "" and lay ~= "ab" then z[#z + 1], ab = "gr_" .. lay .. "=" .. g, true end
   end
+  if ab then z[#z + 1] = "gr_ab=" .. (c.grenzen.ab or "140") end
   for id, k in pairs(c.wahl or {}) do if k ~= "" then z[#z + 1] = "wa_" .. id .. "=" .. k end end
   if c.uhrN then z[#z + 1] = "uhrN=" .. c.uhrN:gsub("[\r\n]", " ") end
   z[#z + 1] = "such=" .. (w.autoOffen and "0" or "1")

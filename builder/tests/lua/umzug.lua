@@ -71,5 +71,22 @@ for _, klon in ipairs({ false, true }) do for k = 0, 80, 4 do
   W.wechsel("z/m") W.lauf(k * 0.05) W.start() W.lauf(6)
   if kap() ~= 2200 or nFl(2) ~= (klon and 0 or 2) then fehl = fehl + 1 out("FALSCH", tostring(klon), k, tostring(kap()), tostring(nFl())) end
 end end
+-- Nach einem Update fehlt der Pfad im Speicher von Ethos: er kommt von selbst hinein, ohne dass jemand etwas ändert
+start(1) W.schreibe() W.modelle.m.plaetze[1].speicher.lay = "=lb-1" W.start() W.lauf(4) verschiebe("m", "Segler/m") W.wechsel("Segler/m") W.lauf(8) pr("Update, dann verschoben", kap(), 2200) pr("Flüge", nFl(), 2)
+-- Fertig umgezogen: am alten Ort bleibt nichts liegen, ein Klon lässt das Original stehen
+start(1) W.schreibe() verschiebe("m", "Segler/m") W.wechsel("Segler/m") W.lauf(6) W.schreibe() W.lauf(12) pr("alte Datei weg", fs["daten/m.txt"], nil) pr("alte Liste weg", fs["daten/m-fluege.txt"], nil) pr("Kapazität", kap(), 2200) pr("Flüge", nFl(), 2) W.start() W.lauf(8) pr("Neustart", kap(), 2200) pr("Flüge", nFl(), 2)
+start(1) W.schreibe() kopie("m", "m1") W.wechsel("m1") W.lauf(6) W.schreibe() W.lauf(12) pr("Original bleibt", (fs["daten/m.txt"] or ""):find("kapaz=2200") ~= nil, true) pr("seine Liste", (fs["daten/m-fluege.txt"] or ""):find("n=2;") ~= nil, true)
+-- Klon vom Klon: jeder nimmt den Stand seines Vorgängers mit
+start(1) W.schreibe() kopie("m", "k1") W.wechsel("k1") W.lauf(8) W.menue(1)(KAP).setze(1111) W.lauf(3) W.schreibe() kopie("k1", "k2") W.wechsel("k2") W.lauf(8) pr("Klon vom Klon", kap(), 1111) W.menue(1)(KAP).setze(1222) W.lauf(3) W.schreibe() kopie("k2", "k3") W.wechsel("k3") W.lauf(8) pr("dritter", kap(), 1222) W.wechsel("m") W.lauf(6) pr("Original", kap(), 2200)
+-- Neues Modell mit dem Namen eines gelöschten: fragen
+for _, neu in ipairs({ true, false }) do
+  local d start(1) W.schreibe() form.openDialog = function(x) d = x return { close = function() end } end
+  W.neuesModell("m", { { speicher = {} } }) W.start("m") sens() q.m.x = 0 W.lauf(6) pr("Frage", d and d.title, "Frühere Einstellungen?") pr("was", d and d.message:find("2200 mAh, 2 Flüge", 1, true) ~= nil, true)
+  if d then d.buttons[neu and 1 or 2].action() end W.lauf(12) pr("Kapazität", kap(), neu and 0 or 2200) pr("Flüge", nFl(), neu and 0 or 2) pr("Zähler", zaehler() or 0, neu and 0 or 2)
+  d = nil W.schreibe() W.start() W.lauf(10) pr("nach Neustart", kap(), neu and 0 or 2200) pr("Flüge", nFl(), neu and 0 or 2) pr("fragt nur einmal", d and d.title == "Frühere Einstellungen?" or false, false) form.openDialog = nil
+end
+-- Karte beim Laden ganz weg (weder öffnen noch auflisten): nichts überschreiben
+for nur = 1, 8 do start(1) W.schreibe() local i = 0 W.op = function(a, p) if a == "liste" or a == "lies" or a == "auf" then i = i + 1 if i <= nur then return "fehler" end end end W.start() W.lauf(6) W.op = nil W.lauf(15) pr("Aussetzer " .. nur, kap(), 2200) pr("Flüge", nFl(), 2) end
+start(1) for p in pairs(fs) do if p:find("^daten/") then fs[p] = nil end end W.start() W.lauf(8) pr("Ordner wirklich weg", kap(), 0) W.menue(1)(KAP).setze(900) W.lauf(8) pr("wird angelegt", (fs["daten/m.txt"] or ""):find("kapaz=900") ~= nil, true)
 for _, f in ipairs(W.fehler()) do fehl = fehl + 1 out("  Meldung:", f:sub(1, 250)) end
 if fehl == 0 then out("gut") end

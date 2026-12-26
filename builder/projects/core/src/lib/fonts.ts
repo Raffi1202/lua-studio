@@ -22,8 +22,8 @@ const airy = (text: string, level: number) => (level >= 4 ? text.replace(/ /g, '
 export function textWidth(F: FontSet, text: string, level: number): number { let n = 0; for (const c of airy(plain(text), level)) n += F[level].w[AT.get(c)!]; return n }
 /** Grösste Schrift, die nicht höher als verlangt ist und in die Breite passt; sonst die kleinste */
 export function levelFor(F: FontSet, text: string, size: number, width = Infinity): number {
-  let i = 0; for (let k = 1; k < F.length; k++) if (F[k].cap <= size * CAP * 1.06 + 0.4) i = k
-  while (i > 0 && textWidth(F, text, i) > width) i--
+  let i = 0; for (let k = 1; k < F.length; k++) if (F[k].cap <= size * CAP * 1.06 + 0.399) i = k
+  while (i > 0 && textWidth(F, text, i) > width + 0.01) i--
   return i
 }
 /** Wirkliche Schriftgrösse dieses Texts */
@@ -32,9 +32,14 @@ export function fit(F: FontSet, text: string, size: number, width?: number): num
 export function wide(F: FontSet, text: string, size: number): number { return textWidth(F, text, levelFor(F, text, size)) }
 /** Kürzen, wenn selbst die kleinste Schrift nicht passt: bei Zahlen fällt die Einheit weg, Namen enden mit zwei Punkten */
 export function clip(F: FontSet, text: string, level: number, width: number): string {
-  let t = plain(text); if (textWidth(F, t, level) <= width) return t
+  let t = plain(text); const fits = (s: string) => textWidth(F, s, level) <= width + 0.01; if (fits(t)) return t
   // Nur «Zahl Einheit»: Ein eigener Titel wie «2 Akku vorne links» wird gekürzt wie jeder Name
-  if (/^-?[\d.,:']+ \S+$/.test(t)) return t.replace(/ \S+$/, '')
+  if (/^-?[\d.,:']+ \S+$|^\d+° \S+$/.test(t)) { t = t.replace(/ \S+$/, ''); if (fits(t)) return t }
+  const [, sign, whole, tenth] = /^(-?)(\d+)[.,](\d)\d*$/.exec(t) ?? [] // «12,4»: lieber gerundet 12 als «12..»
+  if (whole) return `${sign}${Number(whole) + (Number(tenth) < 5 ? 0 : 1)}`
+  // Eine lange Zahl nie abschneiden, «18..» sähe aus wie 18: «1.8k», «112k»
+  const [, minus, digits] = /^(-?)(\d{4,})$/.exec(t) ?? []
+  if (digits) { const n = Number(digits), k = Math.floor(n / 100 + 0.5), s = `${minus}${Math.floor(k / 10)}.${k % 10}k`; return k < 100 || (k < 1000 && fits(s)) ? s : `${minus}${Math.floor(n / 1000 + 0.5)}k` }
   // «Receiver battery 2» wird «Receiver b.. 2»: die Nummer am Ende unterscheidet zwei gleiche Werte
   const [, name, nr] = /^(.*\D) (\d)$/.exec(t) ?? []
   if (nr) { let s = name.trimEnd(); while (s.length > 1 && textWidth(F, `${s}.. ${nr}`, level) > width) s = s.slice(0, -1).trimEnd(); if (textWidth(F, `${s}.. ${nr}`, level) <= width) return `${s}.. ${nr}` }
