@@ -109,7 +109,7 @@ test('Turbinen-Sensoren entstehen von selbst, fehlende Sensoren werden laufend g
 const alleWerte = (m) => K.VALUES.filter((v) => v.models.includes(m)).map((v) => v.id).concat(m === 'heli' ? [] : ['flights'])
 for (const [fall, m, ausr] of [['segler', 'glider', {}], ['esegler', 'glider', { gliderKind: '2' }], ['dlg', 'dlg', { task: '2' }], ['gas', 'gas', { gasTank: 1000 }], ['heli', 'heli', {}]])
   test(`Ganze Flüge auf der Funke: ${fall}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('modelle', funkeLayout([m], alleWerte(m), ausr), fall), 'gut') })
-for (const [m, ausr] of [['electric', { batteries: '2' }], ['heli', {}], ['jet', {}], ['glider', { gliderKind: '2' }], ['dlg', {}], ['gas', { gasTank: 1000, cylinders: '5' }]])
+for (const [m, ausr] of [['electric', { batteries: '2', capacity: 5000 }], ['heli', {}], ['jet', {}], ['glider', { gliderKind: '2' }], ['dlg', {}], ['gas', { gasTank: 1000, cylinders: '5' }]])
   test(`Jede fertige Kachel bekommt auf der Funke einen Wert: ${m}`, { skip: !LUA && 'Lua 5.4 fehlt' }, () => { assert.equal(funke('modelle', funkeLayout([m], alleWerte(m), ausr), 'alles'), 'gut') })
 for (const [fall, models, values, ausr] of [
   ['elektro', ['electric'], ['flightTime', 'flights', 'current', 'usedMah', 'packVoltage'], { capacity: 2000, cells: '6' }],

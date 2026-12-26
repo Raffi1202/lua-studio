@@ -153,9 +153,11 @@ export function templatesFor(models: readonly ModelType[]): PageTemplate[] {
 }
 /** Kacheln einer Vorlage; ohne externes Modul steht statt «Empfang 2» der aktive Empfänger, bei 900 MHz der Wert dieses Bands */
 export function templateTiles(template: PageTemplate, equipment: Project['equipment'] = {}): readonly TemplateTile[] {
-  const other = equipment['band'] === '900', still = isSailplane(equipment)
+  const bands = String(equipmentValue(RECEIVER_EQUIPMENT.find((q) => q.id === 'band')!, equipment['band'])).split('+'), still = isSailplane(equipment)
+  // Zeigt die Vorlage beide Bänder und es gibt nur eines, steht an der Stelle des anderen die Empfangsstärke
+  const otherBand = (t: TemplateTile): TemplateTile => { const value = t.value.endsWith('24') ? t.value.replace('24', '900') : t.value.replace('900', '24'); return { ...t, value: template.tiles.some((x) => x.value === value) ? 'signalDb' : value } }
   // Ein Segler ohne Motor hat keine Motorlaufzeit: dort steht die Flugphase
-  return template.tiles.map((t) => (template.model === 'glider' && still && t.value === 'engineTime' && !needsMotor(template) ? { ...t, value: 'flightPhase', view: 'status' } : BATTERY.includes(t.value) && t.view === 'bar' ? { ...t, view: 'battery' } : SECOND_LINK.includes(t.value) && equipment['externalModule'] !== 'yes' ? { ...t, value: 'activeReceiver', view: 'status' } : other && BAND[t.value] === '24' ? { ...t, value: t.value.replace('24', '900') } : t))
+  return template.tiles.map((t) => (template.model === 'glider' && still && t.value === 'engineTime' && !needsMotor(template) ? { ...t, value: 'flightPhase', view: 'status' } : BATTERY.includes(t.value) && t.view === 'bar' ? { ...t, view: 'battery' } : SECOND_LINK.includes(t.value) && equipment['externalModule'] !== 'yes' ? { ...t, value: 'activeReceiver', view: 'status' } : BAND[t.value] && !bands.includes(BAND[t.value]) ? otherBand(t) : t))
 }
 /** Segler ohne Motor? */
 export function isSailplane(equipment: Project['equipment']): boolean { return String(equipmentValue(EQUIPMENT.glider.find((q) => q.id === 'gliderKind')!, equipment['gliderKind'])) === '1' }
@@ -179,6 +181,10 @@ export function becTwice(project: Fitted): boolean { return !!project?.models?.i
 const MOTOR_ONLY: readonly string[] = ['batteryPct', 'packVoltage', 'current', 'usedMah', 'motorState', 'engineTime']
 /** Werte eines Verbrenners, die nur ein Steuergerät liefert */
 const ECU_ONLY: readonly string[] = ['ecuBattery', 'fuelPressure']
+/** Kommt der Wert mit dieser Modellart und Ausrüstung vor? */
+export function available(id: string, project: Pick<Project, 'models' | 'equipment'>): boolean {
+  return libraryGroups(project.models, project.equipment).some((g) => (g.id === 'receiver' || project.models.includes(g.id as ModelType)) && g.values.some((v) => v.id === id))
+}
 /** Kachel-Bibliothek: je Modellart eine Gruppe, die eigenen zuerst; Empfangswerte stehen in der Gruppe Receiver */
 export function libraryGroups(models: readonly ModelType[], equipment: Project['equipment'] = {}): LibraryGroup[] {
   const answer = (id: string) => String(equipmentValue(RECEIVER_EQUIPMENT.find((q) => q.id === id)!, equipment[id]))

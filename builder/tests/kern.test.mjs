@@ -125,7 +125,7 @@ test('Ausrüstung: nach Modellart gruppiert, Zielzeit nur beim Poker, ungültige
   const dlg = (e) => K.equipmentQuestions({ models: ['dlg'], equipment: e }).some((q) => q.id === 'pokerTarget')
   assert.deepEqual(['1', '6', '7', '8', '9'].map((task) => dlg({ task })), [false, false, true, true, false]); assert.equal(dlg({}), false)
   const q = K.equipmentQuestions({ models: ['electric', 'jet'], equipment: {} }), f = (id) => q.find((x) => x.id === id)
-  assert.equal(K.equipmentValue(f('cells'), 2.5), 3); assert.equal(K.equipmentValue(f('jetTank'), -5), 0); assert.equal(K.equipmentValue(f('turbine'), 'quatsch'), 'maker:0'); assert.equal(K.equipmentValue(f('capacity'), ''), 4500)
+  assert.equal(K.equipmentValue(f('cells'), 2.5), 3); assert.equal(K.equipmentValue(f('jetTank'), -5), 0); assert.equal(K.equipmentValue(f('turbine'), 'quatsch'), 'maker:0'); assert.equal(K.equipmentValue(f('capacity'), ''), 0) // nie eine erfundene Kapazität: Akku % wäre zu hoch
 })
 test('Kurve: Titel und Wert überlappen nie', () => {
   for (const v of K.VALUES) if (K.viewsFor(v).includes('curve')) for (const language of ['de', 'en']) {
@@ -868,4 +868,16 @@ test('Fehlersuche 26.12.: Vorlage mit zwei Akkus, unpassende Kacheln, Höchstwer
   const q = K.removeMisfits(p); assert.equal(K.misfits(q).length, 0); assert.ok(q.pages.some((s) => s.tiles.some((t) => t.value === 'flights'))); assert.equal(K.misfits({ ...p, models: ['free'] }).length, 0)
   const tank = { ...K.newProject('T'), models: ['gas'], equipment: { jetTank: 50000 } }; assert.equal(K.tankSize(tank), K.equipmentValue(K.equipmentQuestions(tank).find((x) => x.id === 'gasTank'), 50000))
   const F = K.fontsOf('X18RS'), w = 90; assert.equal(K.clip(F, '1240 U/min', 6, 60), '1240'); const t = K.clip(F, '2 Akku vorne links', 3, w); assert.ok(t.endsWith('..') && K.textWidth(F, t, 3) <= w, t)
+})
+test('Fehlersuche Runde 2: Ausrüstung wechseln meldet unpassende Kacheln, Vorlagen passen immer zur Ausrüstung', () => {
+  const neu = (m) => ({ ...K.newProject('T'), models: [m] }), ids = (p) => K.misfits(p).map((t) => t.value)
+  const zwei = K.applyTemplate(neu('electric'), K.TEMPLATES.find((t) => t.tiles.some((x) => x.value === 'battery2Pct')).id); assert.deepEqual(ids(zwei), [])
+  const eins = K.setEquipment(zwei, 'batteries', '1'); assert.ok(ids(eins).includes('battery2Pct')); assert.deepEqual(ids(K.removeMisfits(eins)), [])
+  for (const t of K.TEMPLATES) for (const q of K.equipmentQuestions(neu(t.model))) for (const o of q.options ?? []) {
+    const p = K.applyTemplate(K.setEquipment(neu(t.model), q.id, o.value), t.id); assert.deepEqual(ids(p), [], `${t.id} ${q.id}=${o.value}`)
+    const k = p.pages[0].tiles.map((x) => x.value + x.view); assert.equal(new Set(k).size, k.length, `doppelt: ${t.id} ${q.id}=${o.value}`)
+  }
+  // Nur der Ton ist umgestellt: Die Grenze folgt auch der Vorlage, die den Motor einschaltet
+  let s = K.addPreset(neu('glider'), neu('glider').pages[0].id, 'cellVoltage').project ?? neu('glider'); const r = K.alarmRule(s, 'cellVoltage'); s = K.setAlarm(s, { ...r, alarm: { ...r.alarm, sound: false } })
+  const e = K.applyTemplate(s, K.TEMPLATES.find((t) => t.model === 'glider' && K.needsMotor(t)).id); assert.equal(K.alarmRule(e, 'cellVoltage').alarm.at, K.alarmRule({ ...e, alarms: [] }, 'cellVoltage').alarm.at)
 })

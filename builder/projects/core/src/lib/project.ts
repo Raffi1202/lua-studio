@@ -1,4 +1,4 @@
-import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEquipment, isSailplane, needsMotor, withAnswer, SECOND_BATTERY } from './catalog'
+import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEquipment, isSailplane, needsMotor, withAnswer, SECOND_BATTERY, available } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
@@ -227,8 +227,8 @@ function restyle(project: Project, pageId: string, tileId: string, change: { rea
 export function removeTile(project: Project, pageId: string, tileId: string): Project {
   return closeRows(withPage(project, pageId, (s) => ({ ...s, tiles: s.tiles.filter((t) => t.id !== tileId) })))
 }
-/** Kacheln, die zu keiner gewählten Modellart gehören, etwa nach einem Wechsel der Modellart. Empfang, Flugliste und Bilder passen immer. */
-const misfit = (p: Project, t: Tile): boolean => { const v = valueDef(t.value); return !!v && !v.receiver && !['flights', 'flightTime'].includes(v.id) && v.models.length > 0 && !p.models.some((m) => v.models.includes(m)) }
+/** Kacheln, die nicht zu Modellart und Ausrüstung passen, etwa nach einem Wechsel. Empfang, Flugliste und Bilder passen immer. */
+const misfit = (p: Project, t: Tile): boolean => { const v = valueDef(t.value); return !!v && !['flights', 'flightTime'].includes(v.id) && (v.receiver || v.models.length > 0) && !available(v.id, p) }
 export function misfits(project: Project): Tile[] { return !project.models.length || project.models.includes('free') ? [] : project.pages.flatMap((s) => s.tiles.filter((t) => misfit(project, t))) }
 export function removeMisfits(project: Project): Project { return project.pages.reduce((p, s) => s.tiles.reduce((q, t) => (misfit(project, t) ? removeTile(q, s.id, t.id) : q), p), project) }
 export function addPage(project: Project): { project: Project; pageId: string } {
@@ -289,13 +289,13 @@ export function applyTemplate(project: Project, id: string | null): Project {
   if (id !== null && !template) return project
   const tiles: Tile[] = (template ? templateTiles(template, project.equipment) : []).map((t) => ({ id: newId('k'), value: t.value, view: t.view as ViewKind, x: t.x, y: t.y, w: t.w, h: t.h }))
   // Eine Vorlage mit «Aktiver Empfänger» setzt mehrere Empfänger voraus
-  const several = tiles.some((t) => t.value === 'activeReceiver') && String(project.equipment['receivers'] ?? '1') === '1'
+  const several = tiles.some((t) => ['activeReceiver', 'rxBattery2'].includes(t.value)) && String(project.equipment['receivers'] ?? '1') === '1'
   // Eine Vorlage für den E-Segler setzt einen Motor voraus
   const motor = !!template && needsMotor(template) && isSailplane(project.equipment)
   // Eine Vorlage mit den Werten des zweiten Antriebsakkus setzt zwei Akkus voraus
   const twin = project.models.includes('electric') && String(project.equipment['batteries'] ?? '1') === '1' && tiles.some((t) => SECOND_BATTERY.includes(t.value))
   const next = replaceTiles(project, (p) => ({ ...p, pages: p.pages.map((s, i) => (i === 0 ? { ...s, tiles } : s)) }))
-  return { ...(template ? withFlightPage(next) : next), ...(several || motor || twin ? { equipment: { ...project.equipment, ...(several ? { receivers: '2' } : {}), ...(motor ? { gliderKind: '2' } : {}), ...(twin ? { batteries: '2' } : {}) } } : {}), template: id }
+  return carryAlarms(project, { ...(template ? withFlightPage(next) : next), ...(several || motor || twin ? { equipment: { ...project.equipment, ...(several ? { receivers: '2' } : {}), ...(motor ? { gliderKind: '2' } : {}), ...(twin ? { batteries: '2' } : {}) } } : {}), template: id })
 }
 
 /** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */

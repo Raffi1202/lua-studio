@@ -3279,11 +3279,15 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
     "electric": "kapaz"
    },
    "kind": "number",
-   "initial": 4500,
+   "initial": 0,
    "min": 0,
    "max": 50000,
    "step": 100,
-   "unit": "mAh"
+   "unit": "mAh",
+   "hint": {
+    "de": "Bei 0 kommt Akku % aus der Zellenspannung. Für Verbraucht % die Kapazität deines Akkus eintragen.",
+    "en": "With 0, battery % comes from the cell voltage. For used %, enter the capacity of your battery."
+   }
   },
   {
    "id": "batteries",

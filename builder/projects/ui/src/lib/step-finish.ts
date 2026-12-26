@@ -17,6 +17,10 @@ import { CARD_STYLES } from './styles'
 interface Line { readonly alarm: boolean; readonly i: number; readonly step: AlarmStep | null }
 const TABLE = `table { width: 100%; border-collapse: collapse; background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); font-size: 14px; } th { text-align: left; font-weight: 600; padding: 10px 12px; background: var(--fs-table-header-bg, #fafafa); } td { padding: 6px 12px; border-top: 1px solid var(--fs-border-subtle, #f0f0f0); } td .nr { width: 92px; box-sizing: border-box; } td select { width: auto; min-width: 74px; margin-top: 3px; padding: 4px 6px; font: inherit; font-size: 13px; } .unit { color: var(--fs-text-secondary, #5A7292); } .bad { color: var(--fs-error-fg, #DC2626); font-size: 13px; } .after { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; color: var(--fs-text-secondary, #5A7292); } .after input { width: 58px; box-sizing: border-box; padding: 4px 6px; font-size: 13px; } .wrap { overflow-x: auto; } .nowrap { white-space: nowrap; } .name { vertical-align: top; padding-top: 14px; } .sub td { border-top-color: transparent; } td input[type=color] { width: 34px; height: 26px; padding: 2px; vertical-align: middle; } td input[type=color]:disabled { opacity: .3; } .x, .more { border: 0; background: none; font: inherit; font-size: 13px; cursor: pointer; color: var(--fs-brand, #2563EB); padding: 3px 5px; } .x { font-size: 16px; color: var(--fs-text-secondary, #5A7292); } .x:focus-visible, .more:focus-visible { outline: 3px solid var(--fs-brand-hover, #5FA0F8); }`
 
+/** Unsinnige Grenzen sind Tippfehler: Prozent nur 0 bis 100, eine Zelle höchstens 5 V, Spannung nie unter 0 */
+const highest = (v: ValueDef): number => (v.unit === '%' ? 100 : /^cell/.test(v.id) && v.unit === 'V' ? 5 : 1e6)
+const lowest = (v: ValueDef): number => (v.unit === '%' || v.unit === 'V' ? 0 : -1e6)
+
 @Component({
   selector: 'lb-step-alarms', imports: [TranslatePipe, MatCheckboxModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: [CARD_STYLES, TABLE],
   template: `<h2>{{ 'LuaBuilder.Alarms.Title' | translate }}</h2>
@@ -82,7 +86,7 @@ export class StepAlarms {
   protected limit(rule: AlarmRule, l: Line, e: Event): void {
     const el = e.target as HTMLInputElement, v = valueDef(rule.value)!, at = this.read(v, el), p = this.state.project()!
     // Unlesbares löscht nichts, nur ein leeres Feld
-    if (el.validity.badInput || Math.abs(at) > 1e6 || (v.time && el.value.trim() && !Number.isFinite(at))) { el.value = this.shown(v, l.step); return }
+    if (el.validity.badInput || Math.abs(at) > 1e6 || at < lowest(v) || at > highest(v) || (v.time && el.value.trim() && !Number.isFinite(at))) { el.value = this.shown(v, l.step); return }
     // Zweimal dieselbe Zahl wäre eine Warnung weniger: Eingabe zurücknehmen
     if (!l.alarm && rule.warns.some((s, i) => i !== l.i && s.at === at)) { el.value = this.shown(v, l.step); return }
     if (!l.alarm) this.extra.set(null)

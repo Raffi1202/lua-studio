@@ -8,6 +8,9 @@ import { PercentPanel } from './percent-panel'
 import { logError } from './report-log'
 import { CARD_STYLES } from './styles'
 
+/** Namen der Kacheln, die nicht zu Modellart und Ausrüstung passen */
+const wrongTiles = (state: BuilderState): string => { const p = state.project(); return p ? [...new Set(misfits(p).map((t) => state.text(valueDef(t.value)!.name)))].join(', ') : '' }
+
 @Component({
   selector: 'lb-step-model', imports: [TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
   template: `<h2>{{ 'LuaBuilder.Model.Title' | translate }}</h2><p class="hint">{{ 'LuaBuilder.Model.Hint' | translate }}</p>
@@ -19,7 +22,7 @@ import { CARD_STYLES } from './styles'
 })
 export class StepModel {
   protected readonly state = inject(BuilderState)
-  protected readonly wrong = computed(() => { const p = this.state.project(); return p ? [...new Set(misfits(p).map((t) => this.state.text(valueDef(t.value)!.name)))].join(', ') : '' })
+  protected readonly wrong = computed(() => wrongTiles(this.state))
   protected readonly drop = removeMisfits
   protected readonly types = MODEL_TYPES
   protected has(m: ModelType): boolean { return this.state.project()?.models.includes(m) ?? false }
@@ -27,7 +30,7 @@ export class StepModel {
 }
 
 @Component({
-  selector: 'lb-step-equipment', imports: [PercentPanel, TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
+  selector: 'lb-step-equipment', imports: [PercentPanel, TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
   template: `<h2 class="gap">{{ 'LuaBuilder.Equipment.Title' | translate }}</h2>
   @for (g of groups(); track g.id) { @if (groups().length > 1) { <h3>{{ state.text(g.name) }}</h3> } <div class="group">@for (q of g.questions; track q.id) {
     <fieldset [attr.data-help]="'eq:' + q.id" [class.compact]="q.compact"><legend>{{ state.text(q.name) }}</legend>
@@ -37,10 +40,13 @@ export class StepModel {
       @if (q.hint) { <p class="hint">{{ state.text(q.hint) }}</p> }
     </fieldset>
   }</div> }
+  @if (wrong(); as l) { <div class="note" role="status"><span>{{ 'LuaBuilder.Model.Misfit' | translate }} {{ l }}</span><button mat-flat-button type="button" data-help="model:misfit" (click)="state.change(drop)">{{ 'LuaBuilder.Model.MisfitDrop' | translate }}</button></div> }
   <lb-percent />`,
 })
 export class StepEquipment {
   protected readonly state = inject(BuilderState)
+  protected readonly wrong = computed(() => wrongTiles(this.state))
+  protected readonly drop = removeMisfits
   protected readonly groups = computed(() => { const p = this.state.project(); return p ? equipmentGroups(p) : [] })
   protected value(q: EquipmentQuestion): string { return String(equipmentValue(q, savedAnswer(this.state.project()?.equipment ?? {}, q.id))) }
   protected set(q: EquipmentQuestion, v: string | number): void { this.state.change((p) => setEquipment(p, q.id, v)) }

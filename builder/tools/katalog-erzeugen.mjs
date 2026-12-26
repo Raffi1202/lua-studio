@@ -151,7 +151,7 @@ const wahl = (id, lua, s, o = {}) => {
   const e = L[lua].einstellungen.find((x) => x.s === s); if (!e) throw new Error(`${lua}: Einstellung ${s} fehlt`)
   const q = { id, name: o.name || e.name, legacy: { [lua]: s } }
   if (e.auswahl) return { ...q, kind: 'choice', initial: String(e.werk), options: e.auswahl.map((a) => ({ value: String(a.wert), name: a.name })), ...(o.when ? { when: o.when } : {}) }
-  return { ...q, kind: 'number', initial: e.werk, min: e.min, max: e.max, step: o.step || 1, unit: e.einheit || '', ...(o.when ? { when: o.when } : {}) }
+  return { ...q, kind: 'number', initial: o.initial ?? e.werk, min: e.min, max: e.max, step: o.step || 1, unit: e.einheit || '', ...(o.when ? { when: o.when } : {}), ...(o.hint ? { hint: o.hint } : {}) }
 }
 const t = (de, en) => ({ de, en })
 const opt = (l) => l.map(([value, de, en]) => ({ value, name: t(de, en || de) }))
@@ -163,7 +163,7 @@ const turbinen = [
   ...HERST.filter((h) => /von Hand/.test(h.name.de)).map((h) => ({ value: 'maker:' + h.wert, name: h.name })),
 ]
 const equipment = {
-  electric: [wahl('batteryType', 'electric', 'akkuart'), wahl('cells', 'electric', 'zellenzahl'), wahl('capacity', 'electric', 'kapaz', { step: 100 }),
+  electric: [wahl('batteryType', 'electric', 'akkuart'), wahl('cells', 'electric', 'zellenzahl'), wahl('capacity', 'electric', 'kapaz', { step: 100, initial: 0, hint: t('Bei 0 kommt Akku % aus der Zellenspannung. Für Verbraucht % die Kapazität deines Akkus eintragen.', 'With 0, battery % comes from the cell voltage. For used %, enter the capacity of your battery.') }),
     { id: 'batteries', name: t('Antriebsakkus', 'Flight batteries'), kind: 'choice', initial: '1', options: opt([['1', '1'], ['2', '2']]), legacy: { electric: 'z2modus' } },
     wahl('battery2Type', 'electric', 'akkuart2', { when: ['batteries', '2'] }), wahl('cells2', 'electric', 'zellenzahl2', { when: ['batteries', '2'] })],
   heli: [wahl('heliBatteryType', 'heli', 'akkutyp'), wahl('heliCells', 'heli', 'zellen'), wahl('heliCapacity', 'heli', 'kapaz', { step: 100, name: t('Kapazität', 'Capacity') })],
