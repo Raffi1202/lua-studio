@@ -47,7 +47,7 @@ const W = {
   rx2SignalPct: { s: 94, r: 1, q: gas('rx2_rssi') },
   bec: { s: 8.1, r: 1, q: { electric: 'bec', heli: 'bec' } },
   rxBattery: { de: 'Empfängerakku', en: 'Receiver battery', s: 7.9, r: 1, q: { jet: 'rx_akku', glider: 'empf_u', dlg: 'rx_battery', ...gas('rx_batt') } },
-  rxBattery2: { de: 'Empfängerakku 2', en: 'Receiver battery 2', s: 7.8, r: 1, q: { jet: 'rx_akku_2', electric: 'bec_2' } },
+  rxBattery2: { de: 'Empfängerakku 2', en: 'Receiver batt. 2', s: 7.8, r: 1, q: { jet: 'rx_akku_2', electric: 'bec_2' } },
   rxBatteryPct: { s: 82, r: 1, q: { glider: 'empf_proz' } },
   governor: { s: 5, q: { heli: 'governor' } },
   armed: { s: 1, q: { heli: 'scharf' } },

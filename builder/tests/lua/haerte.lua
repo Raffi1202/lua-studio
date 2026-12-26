@@ -80,6 +80,27 @@ elseif fall == "kreist" then                        -- DLG kreist 60 s lang auf 
 elseif fall == "hang" then                         -- Segler 30 m unter dem Start, das GPS meldet Fahrt: nicht gelandet
   local v = q("GPS speed", 0x0830, 4, UNIT_KILOMETER_PER_HOUR, 0) H.liste = { hoehe, vario, v } local w = H.start() H.lauf({ w }, 20) v.x = 40
   auf(w, 40, 10) auf(w, -30, 30) H.lauf({ w }, 60) local zeit = w.zeit assert(zeit > 90, "fliegt weiter") v.x = 0 H.lauf({ w }, 60) nah(w.zeit, zeit, 5, "gelandet") gleich(w.dauer.fluege, 1, "ein Flug")
+elseif fall == "seglernull" then                   -- «Auf 0» am Boden und in der Luft: Motorzeit und höchste Höhe beginnen neu
+  local i = q("Current", 0x0200, 1, UNIT_AMPERE, 0) H.liste = { hoehe, vario, i } local w = H.start({ hoehe = hoehe, vario = vario, strom = i }, true) H.lauf({ w }, 12)
+  local function null() H.menue(w)("Verbrauch, Flugzeit, Min/Max").knopf.press() for _, b in ipairs(H.dialog.buttons) do if b.label == "Auf 0" then b.action() end end H.lauf({ w }, 2) end
+  i.x = 30 auf(w, 200, 20) i.x = 0 auf(w, 0, 40) H.lauf({ w }, 60) nah(w.D.engineTime.x, 20, 1, "Motorzeit") null() gleich(w.D.engineTime.x, 0, "Motorzeit am Boden") gleich(w.D.altitudeMax.x, nil, "höchste Höhe")
+  i.x = 30 auf(w, 200, 20) i.x = 0 auf(w, 150, 20) null() auf(w, 0, 40) H.lauf({ w }, 60) gleich(w.D.engineTime.x, 0, "Motorzeit in der Luft") nah(w.zeit, 42, 4, "Flugzeit seither")
+elseif fall == "fussweg" then                      -- Empfang weg, gelandet, nach 10 Minuten beim Modell: der Fussweg ist keine Flugzeit. Fliegt es weiter, zählt die Lücke
+  for _, weiter in ipairs({ false, true }) do
+    H.dateien["daten/a.txt"], hoehe.x = nil, 0 H.liste = { hoehe, vario } local w = H.start({ hoehe = hoehe, vario = vario }, true) H.lauf({ w }, 20) auf(w, 160, 20) auf(w, 20, 140)
+    H.tele.an, H.tele.x, hoehe.an, vario.an = false, 0, false, false H.lauf({ w }, 600) H.tele.an, H.tele.x, hoehe.an, vario.an = true, 1, true, true hoehe.x = weiter and 60 or -5
+    if weiter then auf(w, 0, 60) end H.lauf({ w }, 60) nah(w.zeit, weiter and 819 or 159, 6, weiter and "fliegt weiter" or "ohne Fussweg") gleich(w.dauer.fluege, 1, "ein Flug") w = nil H.aus()
+  end
+elseif fall == "quelle" then                       -- Höhe im Menü von Vario auf GPS und zurück: am Boden kein Flug, in der Luft bleibt die Höhe
+  local g = q("GPS alt", 0x0820, 1, UNIT_METER, 450) H.liste = { hoehe, vario, g } local w = H.start({ hoehe = hoehe, vario = vario }, true) H.lauf({ w }, 20)
+  H.menue(w)("Höhe").setze(g) H.lauf({ w }, 100) nah(w.D.altitude.x, 0, 0.5, "am Boden") gleich(w.zeit or 0, 0, "kein Flug") gleich(w.dauer.fluege or 0, 0, "nicht gezählt")
+  H.menue(w)("Höhe").setze(hoehe) H.lauf({ w }, 10) auf(w, 100, 20) g.x = 550 H.menue(w)("Höhe").setze(g) H.lauf({ w }, 5) nah(w.D.altitude.x, 100, 1, "in der Luft") gleich(w.unterwegs, true, "unterwegs")
+elseif fall == "boe" then                          -- gelandet, das Vario zuckt im Wind: die Flugzeit steht trotzdem
+  H.liste = { hoehe, vario } local w = H.start({ hoehe = hoehe, vario = vario }, true) H.lauf({ w }, 20) auf(w, 150, 20) auf(w, 0, 100)
+  H.lauf({ w }, 200, function(t, n) if n % 4 == 0 then hoehe.x, vario.x = 0.3 * math.sin(t * 7), t % 8 < 0.4 and 0.6 or 0.1 end end) nah(w.zeit, 119, 4, "Flugzeit")
+elseif fall == "duene" then                        -- 5 Minuten weiche Bögen 15 m unter dem Start: kein Flugende
+  H.liste = { hoehe, vario } local w = H.start({ hoehe = hoehe, vario = vario }, true) H.lauf({ w }, 20) auf(w, 20, 10) auf(w, -15, 20) local k = 2 * math.pi / 45
+  H.lauf({ w }, 300, function(t, n) if n % 4 == 0 then hoehe.x, vario.x = -15 + 5 * math.sin(t * k), 5 * k * math.cos(t * k) end end) nah(w.zeit, 329, 5, "fliegt") vario.x = 0 H.lauf({ w }, 60) nah(w.zeit, 329, 8, "gelandet")
 elseif fall == "handstart" then                    -- Segler mit GPS-Höhe, ohne Fahrt: auf 12 m geworfen, dann langsam gestiegen. Die Zeit unter 20 m zählt mit
   hoehe = q("GPS alt", 0x0820, 1, UNIT_METER, 440) H.liste = { hoehe } local w = H.start({ hoehe = hoehe }, true) H.lauf({ w }, 60) auf(w, 452, 4) auf(w, 470, 60) auf(w, 440, 60) H.lauf({ w }, 60) nah(w.zeit, 124, 15, "Flugzeit") gleich(w.dauer.fluege, 1, "ein Flug")
   -- 14 m hochgetragen und 5 Minuten gewartet: das Warten ist keine Flugzeit
@@ -105,6 +126,9 @@ elseif fall == "kuehlt" then                        -- der Anlasser kühlt die T
   for _ = 1, 6 do r.x = 0 H.lauf({ w }, 20) r.x = 3500 H.lauf({ w }, 8) gleich(w.tu.g, 1, "Kühlstoss") end nah(w.D.engineTime.x, 60, 2, "Laufzeit nach den Stössen") gleich(w.dauer.fluege, 1, "ein Flug")
   r.x = 0 H.lauf({ w }, 20) r.x = 90000 H.lauf({ w }, 40) nah(w.D.engineTime.x, 40, 2, "bald neu gestartet") gleich(w.D.turbineRuns.x, 2, "zweiter Lauf") gleich(w.dauer.fluege, 2, "zweiter Flug")
   r.x = 0 H.lauf({ w }, 130) r.x = 5000 H.lauf({ w }, 5) gleich(w.tu.g, 2, "Start nach langem Stillstand")
+  -- «Auf 0» bei laufender Turbine: derselbe Lauf zählt nicht nochmals
+  r.x = 90000 H.lauf({ w }, 45) gleich(w.D.turbineRuns.x, 3, "dritter Lauf") H.menue(w)("Verbrauch, Flugzeit, Min/Max").knopf.press() for _, b in ipairs(H.dialog.buttons) do if b.label == "Auf 0" then b.action() end end
+  H.lauf({ w }, 45) nah(w.D.engineTime.x, 45, 2, "Laufzeit ab 0") gleich(w.D.turbineRuns.x, 3, "nach «Auf 0» noch derselbe Lauf")
 elseif fall == "impulse" then                       -- Neustart im Flug: der Verbrauch seit dem letzten Sichern fehlt nicht
   local r, z = q("RPM", 0x0500, 4, UNIT_RPM, 4000), q("Pulse", 0x5102, 4, 0, 0) H.liste = { r, z } local w = H.start({ rpm = r, impulse = z }, true) H.lauf({ w }, 5) H.lauf({ w }, 100, function() z.x = z.x + 1 end) local v = w.D.fuelUsed.x assert(v > 1, "zählt: " .. tostring(v))
   w = nil H.aus() z.x = z.x + 100 H.uhr = H.uhr + 10 w = H.start({ rpm = r, impulse = z }, true) H.lauf({ w }, 5) nah(w.D.fuelUsed.x, v + 10, 1, "Verbrauch")
@@ -228,5 +252,31 @@ elseif fall == "altesneu" then                      -- beim alten Lua fiel beim 
   H.liste = { hoehe } local w = H.start({ hoehe = hoehe }, true) H.lauf({ w }, 5) w.dauer.fluege, w.dateiOffen = 87, true H.lauf({ w }, 30) w = nil H.aus()
   local p = "daten/a.txt" local t = assert(H.dateien[p], "gesichert"):gsub("^# 2\n", ""):gsub("ende=1\n$", "") H.dateien[p], H.dateien[p .. ".neu"] = nil, t w = H.start() H.lauf({ w }, 5) gleich(w.dauer.fluege, 87, "Flüge")
   w = nil H.aus() H.dateien[p], H.dateien[p .. ".neu"] = nil, t:sub(1, #t - 3) w = H.start() H.lauf({ w }, 5) gleich(w.dauer.fluege or 0, 0, "halbe Datei gilt nicht")
+elseif fall == "vspitze" then                      -- DLG: eine Vario-Spitze am Boden ist kein Wurf
+  H.liste = { hoehe, vario } local w = H.start() H.lauf({ w }, 20) auf(w, 45, 3) auf(w, 0, 40) H.lauf({ w }, 20)
+  gleich(w.dauer.starts, 1, "Starts") local zeit = w.zeit vario.x = 6 H.lauf({ w }, 0.2) vario.x = 0 H.lauf({ w }, 10)
+  gleich(w.dauer.starts, 1, "Starts nach der Spitze") gleich(w.zeit, zeit, "Flugzeit bleibt") nah(w.D.launchHeight.x, 45, 1, "Wurfhöhe bleibt")
+  auf(w, 30, 3) auf(w, 0, 30) H.lauf({ w }, 20) gleich(w.dauer.starts, 2, "zweiter Wurf")
+elseif fall == "wurfluecke" then                   -- DLG: der Wurf fällt in eine Empfangslücke
+  H.liste = { hoehe, vario } local w = H.start() H.lauf({ w }, 20) H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 5) hoehe.x, H.tele.an, H.tele.x = 54, true, 1
+  auf(w, 30, 20) gleich(w.dauer.starts, 1, "Starts") nah(w.zeit, 20, 4, "Flugzeit") H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 5) H.tele.an, H.tele.x = true, 1 auf(w, 0, 20) H.lauf({ w }, 20) gleich(w.dauer.starts, 1, "Lücke im Gleiten") nah(w.zeit, 45, 6, "Flugzeit am Schluss")
+elseif fall == "gaspause" then                     -- E-Segler: kurze Gaspause beim Start; ein einzelner Ausreisser der Höhe
+  local sw = q("SA", nil, nil, nil, 1024, 5) H.liste = { hoehe, vario } local w = H.start({ hoehe = hoehe, vario = vario, swMotor = sw }, true) H.lauf({ w }, 10) if w.anVor then sw.x = -1024 H.lauf({ w }, 5) end
+  sw.x = -sw.x auf(w, 12, 3) sw.x = -sw.x H.lauf({ w }, 1) sw.x = -sw.x auf(w, 160, 20) sw.x = -sw.x H.lauf({ w }, 5) nah(w.D.releaseHeight.x, 160, 3, "Ausklinkhöhe")
+  hoehe.x = 900 H.lauf({ w }, 0.2) hoehe.x = 160 H.lauf({ w }, 20) nah(w.D.altitudeMax.x, 160, 3, "höchste Höhe ohne Ausreisser")
+  sw.x = -sw.x auf(w, 200, 10) sw.x = -sw.x H.lauf({ w }, 5) nah(w.D.releaseHeight.x, 160, 3, "späterer Motorlauf ändert nichts") nah(w.D.altitudeMax.x, 200, 3, "höchste Höhe danach")
+elseif fall == "ortslandung" then                  -- Segler: Höhensensor fällt im Flug aus, das GPS zeigt den Stillstand
+  local gps = q("GPS", 0x0800, 14, 55, 0) gps.geo = { 47.1, 8.2 }
+  function gps:value(o) return o and o.options == OPTION_LATITUDE and self.geo[1] or o and o.options == OPTION_LONGITUDE and self.geo[2] or self.x end
+  H.liste = { hoehe, vario, gps, q("GPS Satellites", 0x0860, 14, 0, 12) } local w = H.start() H.lauf({ w }, 30) auf(w, 100, 20) H.lauf({ w }, 20) hoehe.weg, vario.weg = true, true hoehe.x, vario.x = nil, nil
+  local zeit = w.zeit H.lauf({ w }, 60, function(s) gps.geo = { 47.1 + s * 0.0001, 8.2 } end) nah(w.zeit, zeit + 60, 3, "fliegt weiter") H.lauf({ w }, 90) nah(w.zeit, zeit + 60, 5, "am Boden gelandet") gleich(w.boden, true, "am Boden")
+elseif fall == "gleiten" then                      -- Elektromodell: Funke im Gleiten kurz aus, derselbe Flug
+  local i, u = q("Current", 0x0B50, 2, UNIT_AMPERE, 0), q("VFAS", 0x0210, 2, UNIT_VOLT, 24) H.liste = { hoehe, i, u } local c = { hoehe = hoehe, strom = i, uGes = u } local w = H.start(c, true)
+  H.lauf({ w }, 10) i.x = 20 auf(w, 80, 40) vario.x = 0 i.x = 0 H.lauf({ w }, 20) local zeit, wh = w.zeit, w.wh nah(zeit, 40, 25, "Flugzeit")
+  H.K.schreibe(w) w = nil H.aus() H.uhr = H.uhr + 5 w = H.start(c, true) H.lauf({ w }, 10) i.x = 20 H.lauf({ w }, 30) nah(w.zeit, zeit + 30, 12, "derselbe Flug") gleich(w.dauer.fluege, 1, "ein Flug") assert(w.wh > wh, "Wh zählen weiter: " .. tostring(w.wh) .. " statt über " .. tostring(wh))
+  i.x = 0 auf(w, 0, 20) H.lauf({ w }, 60) H.K.schreibe(w) w = nil H.aus() H.uhr = H.uhr + 60 w = H.start(c, true) H.lauf({ w }, 10) i.x = 20 H.lauf({ w }, 20) nah(w.zeit, 20, 5, "nach der Landung ein neuer Flug")
+elseif fall == "fes" then                          -- FES mit Turbine, ECU beim Einrichten stromlos: der Flugakku gehört nicht der ECU
+  local fas, strom = q("VFAS", 0x0210, 2, UNIT_VOLT, 24), q("Current", 0x0200, 2, UNIT_AMPERE, 20) H.liste = { fas, strom } local w = H.start() H.lauf({ w }, 30)
+  gleich(w.cfg.uGes, fas, "Flugakku") gleich(w.cfg.tEcu, nil, "ECU-Akku noch leer") nah(w.D.power.x, 480, 1, "Leistung")
 else error("Fall " .. tostring(fall)) end
 io.write("gut\n")

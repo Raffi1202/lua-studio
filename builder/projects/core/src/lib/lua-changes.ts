@@ -13,6 +13,25 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.4.3',
+  resets: [],
+  changed: [
+    c('Zwei gleiche Akkus parallel: Entspricht die eingetragene Zellenzahl einem einzelnen Akku, gilt die einfache Spannung statt der doppelten. Sind sie in Reihe, trage die Zellen beider Akkus zusammen ein.', 'Two equal batteries in parallel: if the entered cell count matches a single battery, the single voltage applies instead of the double one. If they are in series, enter the cells of both batteries together.'),
+    c('Alarme «unter» für Drehzahl, Kopfdrehzahl und Speed gelten erst im Flug und nicht mehr endlos am Boden.', 'Alarms “below” for RPM, head speed and speed now apply only in flight and no longer endlessly on the ground.'),
+  ],
+  fixed: [
+    c('Schaltest du die Funke im Gleiten kurz aus und wieder ein, bleiben Flugzeit und Wh erhalten.', 'If you switch the radio off and on again while gliding, flight time and Wh are kept.', 'electric'),
+    c('Eine kurze Gaspause beim Start und ein einzelner falscher Höhenwert verfälschen Ausklinkhöhe und höchste Höhe nicht mehr.', 'A short throttle pause during launch and a single wrong altitude value no longer spoil the release height and the highest altitude.', 'glider'),
+    c('Landungen werden auch bei zuckendem Vario und ohne Höhensensor (mit GPS) erkannt. Am Hang unter dem Start endet der Flug nicht mehr zu früh.', 'Landings are detected even with a twitching vario and without an altitude sensor (with GPS). On a slope below the launch point the flight no longer ends too early.', 'glider'),
+    c('Nach einer Aussenlandung ohne Empfang zählt der Fussweg zum Modell nicht mehr als Flugzeit.', 'After an outlanding without reception, the walk to the model no longer counts as flight time.', 'glider'),
+    c('Eine kurze Vario-Spitze am Boden zählt nicht mehr als Wurf, und ein Wurf während einer Empfangslücke wird mitgezählt.', 'A short vario peak on the ground no longer counts as a throw, and a throw during a reception gap is counted.', 'dlg'),
+    c('Der Mittelwert (Ø) in der Flugliste gilt auch nach einem Neustart der Funke im Flug für den ganzen Flug.', 'The average (Ø) in the flight list covers the whole flight even after the radio restarts in flight.'),
+    c('Zwei Widgets mit verschiedenen Layouts: Die Flugliste bekommt die Werte beider Layouts, und Warnungen mit verschiedenen Grenzen melden sich beide.', 'Two widgets with different layouts: the flight list gets the values of both layouts, and warnings with different limits both report.'),
+    c('Kurze mAh-Ausreisser bleiben nicht mehr im Verbrauch, und bei LiFe und NiMH zeigt Akku % einen fast leeren Akku.', 'Short mAh spikes no longer stay in the consumption, and with LiFe and NiMH battery % shows a nearly empty battery.'),
+    c('Zahlen in niedrigen Ringen werden nicht mehr abgeschnitten.', 'Numbers in low rings are no longer cut off.'),
+    c('Segler mit FES und Turbine: Der ECU-Akku zeigt nicht mehr den Flugakku.', 'Glider with FES and turbine: the ECU battery no longer shows the flight battery.', 'jet'),
+  ],
+}, {
   version: '0.4.2',
   resets: [],
   changed: [

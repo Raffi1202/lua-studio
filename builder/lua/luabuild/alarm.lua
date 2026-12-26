@@ -143,7 +143,8 @@ local function melde(w, m, now)
   if BLEIBT[m.id] then m.oft = not m.neu and x == m.xAns and (m.oft or 1) + 1 or 1 m.xAns = x end
   m.tAns, m.neu = now, false
   local heiss = m.id == "cylinderMax" and w.gs and w.gs.heiss   -- «Zylinder max» ist einer der Zylinder: zeigt ein anderes Widget diesen einzeln, bleibt es eine Meldung
-  local was = "a" .. (heiss and "cylinder" .. heiss or m.id) .. (schwer and "a" or st)
+  -- Warnungen kommen nur einmal: gesperrt ist darum nur dieselbe Grenze eines anderen Widgets, nicht dieselbe Nummer
+  local was = "a" .. (heiss and "cylinder" .. heiss or m.id) .. (schwer and "a" or (r.below and "u" or "o") .. string.format("%.2f", s.at))
   local ton_, sagt, vib = s.sound and meine(w, was .. "t"), s.speech and meine(w, was .. "s"), s.vib and meine(w, was .. "v")
   if not (ton_ or sagt or vib) then return false end
   local a = wav(w, m.id, schwer)

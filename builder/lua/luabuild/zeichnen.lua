@@ -338,9 +338,9 @@ local function kopf(P, F, L, l, S)
   for j = 1, 4 do if T[j] then kopfMalen(P, F, C, H, T[j], x[j], b[j], lb, ls, bw, j >= 3) end end
 end
 
--- Kleinbuchstaben, um Namen von Flugphasen zu vergleichen: string.lower kennt nur a bis z, der Builder auch Ä, Ö, Ü, É
+-- Kleinbuchstaben ohne Leerzeichen am Rand, um Namen von Flugphasen zu vergleichen: string.lower kennt nur a bis z, der Builder auch Ä, Ö, Ü, É
 function Z.klein(s)
-  return (s:lower():gsub("\195[\128-\158]", function(z) return "\195" .. string.char(z:byte(2) + 32) end))
+  return (s:lower():match("^%s*(.-)%s*$"):gsub("\195[\128-\158]", function(z) return "\195" .. string.char(z:byte(2) + 32) end))
 end
 
 -- Kopf-, Alarm- und Flugphasenleiste. S.meldung = { t, c }, S.phase = Name
@@ -838,14 +838,16 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     if not t.noMark then P.rect(10, 3, w - 20, 4, 2, rand) end
     if titel > 0 then titelMalen(true) end
     -- Mini-Ring, in den auch die kleinste Schrift nicht passt: nur die Zahl. Entschieden am Messbereich, damit nichts springt
-    if max(F.b(zahl, 1), F.b((wert(v, v.lo, de)), 1), F.b((wert(v, v.hi, de)), 1)) > r * 1.8 + 2 then
+    if max(F.b(zahl, 1), F.b((wert(v, v.lo, de)), 1), F.b((wert(v, v.hi, de)), 1)) > r * 1.7 then
       text(P, F, w / 2, (titel + 10 + h) / 2, gross, min(28, (h - titel - 14) * 0.6), x == nil and C.label or farbe, 1, w - 20)
       return
     end
     P.bogen(w / 2, cy, r, a0, a1, C.track, r * 0.2)
     if teil > 0.01 then P.bogen(w / 2, cy, r, a0, a0 + (a1 - a0) * teil, farbe, r * 0.2) end
-    local s = fit(F, zahl, r * 0.62, r * 1.45)
-    text(P, F, w / 2, cy, zahl, r * 0.62, blass and C.label or C.text, 1, r * 1.45)
+    -- Passt die kleinste Schrift nicht in die übliche Breite, darf sie bis nahe an den Bogen: nie abgeschnitten
+    local platz = F.b(zahl, 1) > r * 1.45 and r * 1.7 or r * 1.45
+    local s = fit(F, zahl, r * 0.62, platz)
+    text(P, F, w / 2, cy, zahl, r * 0.62, blass and C.label or C.text, 1, platz)
     if einh ~= "" then
       local us = fit(F, einh, max(10, r * 0.2)) * CAP
       if s * (zahl:find(",", 1, true) and 0.55 or 0.4) < r * 0.72 - us - 1.5 and F.b(einh, 1) <= r then

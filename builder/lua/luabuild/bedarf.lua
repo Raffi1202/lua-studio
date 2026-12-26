@@ -36,6 +36,7 @@ function M.felder(w, leer)
   local ja = {}
   for id, d in pairs(w.D) do
     if not leer or d.x == nil or id == "trip" and w.cfg.trip == nil then   -- den Trip rechnet das Lua auch ohne Sensor
+      if id == "batteryPct" and w.A and w.A.prozArt == 3 then ja.mah, ja.strom = true, true end   -- «Akku % aus: Verbrauch»: ohne Zähler gibt es keinen Wert
       local rx = id == "rxBatteryPct" and w.L.equipment.rxPack
       for f in ((rx and RX[rx.from] or id == "headSpeed" and not w.gs and "rpm" or w.gs and not w.tu and GBRAUCHT[id] or BRAUCHT[id] or "") .. " " .. (not leer and DAZU[id] or "")):gmatch("%w+") do ja[f] = true end
     end

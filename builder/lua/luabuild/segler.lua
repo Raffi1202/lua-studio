@@ -9,8 +9,13 @@ local RUHIG_S = 10               -- s: so lange ruhig am Boden
 local SINK_S = 3                 -- s: so lange gesunken, dann war der höchste Punkt die Ausklinkhöhe (Hand, Winde)
 local LUECKE_S = 3               -- s: kurzer Aussetzer, alles bleibt stehen
 local SICHERN_S, MOTOR_S, FORT_S = 60, 30, 180   -- s: so oft kommt der laufende Flug in die Modelldatei; so lange geht er nach einem Neustart weiter
+local SPRUNG_M, SPRUNG_S = 100, 2 -- m, s: mehr auf einmal ist ein Ausreisser der Höhe, bis er so lange bestätigt ist
+local PAUSE_S = 5                -- s: läuft der Motor so bald wieder, war es nur eine Gaspause
 local OHNE_S = 5                 -- s: so lange fehlt die Höhe, dann gilt das Modell als ohne Höhensensor
+local TIEF_M, TIEF_S = 7, 30     -- m, s: so tief unter dem Start (Hang, Düne) muss er länger ruhig sein
+local BAND_M, BAND_S = 1.2, 30   -- m, s: so lange so gleich hoch am Boden ist es gelandet, auch wenn das Vario im Wind zuckt
 local LIEGT_S, LIEGT_M, LIEGT_H = 60, 2, 50     -- s, m: so lange gleich hoch und ohne Motor ist es gelandet, auch hoch über dem Start (Hang, Drift des Höhenmessers)
+local ORT_M = 10                 -- m: so weit wandert das GPS am Boden
 local STILL_S, STILL_M, STILL_SINK, STILL_AB = 20, 5, 15, 45   -- Kupplung nur am Boden bewegt: so wird trotzdem der höchste Punkt genommen
 local TH_AB, TH_S, TH_AUS, TH_DELLE = 1.0, 3, 10, 2            -- Thermik: ab m/s, so viele s; Ende nach s unter der halben Schwelle; Delle
 local TH_NACH = 5                -- s: so lange nach dem Motor ist das Steigen noch Schwung, ausser es fällt vorher unter die halbe Schwelle
@@ -24,6 +29,17 @@ function M.beginnt(w)
   t.f, t.letzt, t.th, t.kand, t.thT, t.thU, t.vor, t.vorM, t.motR, t.hR, t.boden, t.mAus = nil, nil, nil, nil, 0, 0, nil, nil, 0, nil, true, nil
   if d.reH then d.reH, w.dateiOffen = nil, true end
   if (d.ak or 0) > 0 or d.sgU then d.ak, d.sgT, d.sgU, d.sgH, d.sgM, d.sgL, d.sgA, d.sgN, d.sgW, w.dateiOffen = 0, nil, nil, nil, nil, nil, nil, nil, nil, true end
+end
+
+-- «Auf 0» ohne Schalter: die Motorzeit beginnt neu, am Boden auch höchste Höhe und Thermik des letzten Flugs. Ein laufender Flug bleibt offen
+function M.null(w)
+  local t, d = w.sg, w.dauer
+  local f = t.f
+  if t.vor then t.vor = 0 end
+  if d.sgM then d.sgM, w.dateiOffen = 0, true end
+  if f then f.mot = 0 end
+  if f and f.unten then f.hmax = max(0, w.hBoden or 0) elseif f == nil then t.letzt = nil end
+  if f == nil or f.unten then t.th, t.kand, t.thT = nil, nil, 0 end
 end
 
 -- Ausklinkhöhe; art: 1 Schleppkupplung, 2 Motor aus, 3 höchster Punkt. In der Datei als Höhe + 1, damit sie einen Neustart im Flug
@@ -101,6 +117,11 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   if quelle == 2 and kupplung == nil then quelle = 1 end   -- Schleppkupplung, aber kein Schalter gewählt: automatisch
   local echt = min(dt, 1800)                       -- stand das Lua still, läuft die Motorzeit trotzdem
   dt = min(dt, 1)
+  if h and w.tele then
+    if t.hGut and abs(h - t.hGut) > SPRUNG_M and now - t.tGut < LUECKE_S and now - (t.tSprung or now) < SPRUNG_S then
+      t.tSprung, h = t.tSprung or now, t.hGut
+    else t.hGut, t.tGut, t.tSprung = h, now, nil end
+  end
   if h and not t.bGelesen then t.null, t.bGelesen = t.null or (w.dauer.sgB or 0) > 0 and w.dauer.sgB or nil, true end   -- Funke am Boden neu gestartet
   if t.null and h then t.null = max(0, min(t.null, h)) if t.null == 0 then t.null, w.dauer.sgB, w.dateiOffen = nil, nil, true end end   -- hinuntergetragen: der Boden geht mit, höchstens bis zum Start
   local null = t.null or 0                         -- Boden der letzten Landung über dem Start
@@ -174,7 +195,9 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
       if h > f.hmax then f.hmax = h end
       if kupplung and t.kVor == false and quelle <= 2 and f.art ~= 1 then ausgeklinkt(w, f, h, 1, true) end
       -- t.hAn: letzte Höhe mit laufendem Motor. Stellte er in einer Lücke ab, gilt die grössere der beiden Höhen davor und danach
-      if (t.mVor or t.hAn) and motor == false and (quelle == 1 or quelle == 3) and not f.fest then ausgeklinkt(w, f, t.mVor and h or max(h, t.hAn), 2, not w.motU) end
+      if laeuft and f.pause and now - f.pause < PAUSE_S then f.fest = false end   -- nur eine Gaspause: das nächste Abstellen zählt
+      if laeuft then f.pause = nil end
+      if (t.mVor or t.hAn) and motor == false and (quelle == 1 or quelle == 3) and not f.fest then ausgeklinkt(w, f, t.mVor and h or max(h, t.hAn), 2, not w.motU) f.pause = now end
       local hoch = not f.mitten and f.hmax > null + START_H and ((quelle == 4 and not f.fest) or (quelle == 1 and not f.lief and (f.art == 0 or f.still)))
       if hoch then
         if h > f.peak then f.peak, f.unterT, f.sinkS, f.peakT = h, 0, 0, f.t else f.unterT = f.unterT + dt end
@@ -192,23 +215,34 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
       local still = (vs == nil or abs(vs) < 0.5) and not laeuft
       if w.saust and f.ruhig > 4 then f.ruhig = 0 end   -- GPS hinkt bis 3 s nach: länger ruhig, aber mit Fahrt über Grund, ist keine Landung
       if h < null + END_H and still then
-        if f.ruhig == 0 then f.zeitB = zeit end
-        f.ruhig = f.ruhig + dt
+        if f.ruhig > 0 and not w.gpsH and max(h, f.rHi or h) - min(h, f.rLo or h) > LIEGT_M then f.ruhig = 0 end   -- weiche Bögen am Hang
+        if f.ruhig == 0 then f.zeitB, f.rHi, f.rLo = zeit, h, h end
+        f.ruhig, f.rHi, f.rLo = f.ruhig + dt, max(h, f.rHi or h), min(h, f.rLo or h)
       else f.ruhig = 0 end
+      if h >= null + END_H or laeuft or w.saust or w.gpsH or f.bT == nil or max(h, f.bHi) - min(h, f.bLo) > BAND_M then f.bT, f.bHi, f.bLo, f.bZ = 0, h, h, zeit
+      else f.bT, f.bHi, f.bLo = f.bT + dt, max(h, f.bHi), min(h, f.bLo) end
+      if f.bT >= BAND_S then f.ruhig, f.zeitB = TIEF_S, f.bZ end
       f.unten = h < null + END_H and not laeuft
       -- höher gelandet
       if not still or w.saust and (f.lT or 0) > 4 or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ, f.auf0 = 0, h, h, zeit, nil
       else f.lT, f.lHi, f.lLo = f.lT + dt, max(h, f.lHi), min(h, f.lLo) end
       if f.auf0 and f.lT >= (h > null + 15 and 20 or 6) then f.lT = LIEGT_S end   -- im Liegen «Auf 0» gedrückt: nicht die ganze Minute abwarten
-      if f.lT >= LIEGT_S and h >= null + END_H and h <= null + END_H + LIEGT_H then f.ruhig, f.zeitB, f.unten, t.null = RUHIG_S, f.lZ, true, h w.dauer.sgB = max(0, floor(h)) end
-      if f.ruhig >= RUHIG_S then
-        ende = f.zeitB
-        t.f, t.bewegt = nil, nil
-        if w.rec then w.dauer.reH = max(0, floor(f.hmax)) end
-        w.dauer.ak, w.dateiOffen = 0, true
-        w.dauer.sgT, w.dauer.sgU, w.dauer.sgH, w.dauer.sgM, w.dauer.sgL, w.dauer.sgA, w.dauer.sgN, w.dauer.sgW = nil, nil, nil, nil, nil, nil, nil, nil
-        if t.th then t.th.an = false end
-      end
+      if f.lT >= LIEGT_S and h >= null + END_H and h <= null + END_H + LIEGT_H then f.ruhig, f.zeitB, f.unten, t.null = TIEF_S, f.lZ, true, h w.dauer.sgB = max(0, floor(h)) end
+    end
+    -- Höhensensor im Flug ausgefallen: eine Minute lang am selben Ort heisst gelandet
+    local p = h == nil and w.tele and (t.ohneH or 0) > OHNE_S and not laeuft and w.gp and w.gp.jetzt
+    if p then
+      if f.ort == nil or w.GPS.abstand(f.ort, p) > ORT_M then f.ort, f.ortT, f.ortZ = { p[1], p[2] }, now, zeit
+      elseif now - f.ortT >= LIEGT_S then f.ruhig, f.zeitB = TIEF_S, f.ortZ end
+    else f.ort = nil end
+    if f.ruhig >= (h and h < null - TIEF_M and not f.auf0 and TIEF_S or RUHIG_S) and (h or p) and not luecke then
+      ende = f.zeitB
+      if f.lueV and ende <= f.lueN + 3 then ende = min(ende, f.lueV) end   -- nach einer langen Empfangslücke stand er schon da: der Fussweg ist keine Flugzeit
+      t.f, t.bewegt = nil, nil
+      if w.rec then w.dauer.reH = max(0, floor(f.hmax)) end
+      w.dauer.ak, w.dateiOffen = 0, true
+      w.dauer.sgT, w.dauer.sgU, w.dauer.sgH, w.dauer.sgM, w.dauer.sgL, w.dauer.sgA, w.dauer.sgN, w.dauer.sgW = nil, nil, nil, nil, nil, nil, nil, nil
+      if t.th then t.th.an = false end
     end
   end
   if f and h == nil and w.cfg.hoehe == nil then f.unten = not laeuft end   -- ohne Höhensensor: steht der Motor, kann er gelandet sein

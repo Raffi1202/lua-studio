@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -280,6 +280,15 @@ const L = (p) => K.screenLayout(K.screenOf(p))
 const heil = (p) => { const s = K.screenOf(p), b = K.barAreas(s); assert.ok(b.every((x) => x.y >= K.firstRow(s) && x.y + x.h <= 12)); if (b[1]) assert.ok(!K.overlaps(b[0], b[1]))
   for (const page of p.pages) page.tiles.forEach((t, i) => { assert.ok(t.y >= K.firstRow(s) && t.y + t.h <= 12, 'im Raster'); for (const o of [...b, ...page.tiles.slice(i + 1)]) assert.ok(!K.overlaps(t, o), 'überdeckt') })
   assert.deepEqual(K.readProject(JSON.parse(JSON.stringify(p))), { project: p, dropped: 0 }) }
+test('Ring: die Zahl ist nie abgeschnitten, sonst steht sie ohne Ring gross da', () => {
+  let ringe = 0
+  for (const d of K.DISPLAYS) for (const [id, xs] of [['batteryPct', [5, 99, 100]], ['speed', [187]], ['flightTime', [599, 600]], ['engineTime', [7200]]]) for (let w = 60; w < 320; w += 17) for (let h = 40; h < 180; h += 3) for (const x of xs) {
+    const items = K.drawTile({ value: K.valueDef(id), view: 'ring', w, h, x, models: [], rule: undefined, language: 'de', stats: [], fonts: K.fontsOf(d.fonts) }), texte = items.filter((i) => i.t === 'text').map((i) => i.text)
+    const soll = K.formatValue(K.valueDef(id), x, 'de'); ringe += items.some((i) => i.t === 'arc') ? 1 : 0
+    if (w >= 120) assert.ok(texte.some((t) => t === soll || t.startsWith(soll + ' ')), `${d.id} ${id} ${w}x${h}: ${texte}`)
+  }
+  assert.ok(ringe > 1000)
+})
 test('Alarm- und Flugphasenleiste: Breite, Lage, gemeinsame Zeile', () => {
   let p = K.showPhase(K.newProject('x'), true); const voll = L(p)
   assert.equal(K.setBarSpan(p, 'alarm', { x: 0, w: 24 }), p); assert.deepEqual([voll.alarm.x, voll.alarm.w, voll.alarm.h, Math.round(voll.phase.h)], [6, 788, 26, 51])
@@ -891,4 +900,64 @@ test('Fehlersuche Runde 2: Ausrüstung wechseln meldet unpassende Kacheln, Vorla
   // Nur der Ton ist umgestellt: Die Grenze folgt auch der Vorlage, die den Motor einschaltet
   let s = K.addPreset(neu('glider'), neu('glider').pages[0].id, 'cellVoltage').project ?? neu('glider'); const r = K.alarmRule(s, 'cellVoltage'); s = K.setAlarm(s, { ...r, alarm: { ...r.alarm, sound: false } })
   const e = K.applyTemplate(s, K.TEMPLATES.find((t) => t.model === 'glider' && K.needsMotor(t)).id); assert.equal(K.alarmRule(e, 'cellVoltage').alarm.at, K.alarmRule({ ...e, alarms: [] }, 'cellVoltage').alarm.at)
+})
+/** Kleiner Nachbau von IndexedDB und localStorage: `zu` = Öffnen scheitert so oft, `sperre` = Schreiben scheitert, `platz` = Zeichen im localStorage */
+const ablageWelt = async (welt) => {
+  const { LocalStore } = await import('../projects/app/src/local-store.ts')
+  const spaeter = (o, f) => { queueMicrotask(f); return o }
+  const speicher = welt.speicher
+  Object.assign(globalThis, {
+    IDBKeyRange: { bound: (a, b) => (k) => k >= a && k <= b },
+    indexedDB: { open: () => { const r = {}; return spaeter(r, () => { if (welt.zu-- > 0) return r.onerror(); r.result = { transaction: (_, art) => { const t = {}, neu = new Map(welt.fest), q = (result) => ({ result }); t.objectStore = () => ({ get: (k) => q(neu.get(k)), getAllKeys: () => q([...neu.keys()]), getAll: (f) => q([...neu].filter(([k]) => f(k)).map(([, v]) => v)), put: (v, k) => q(neu.set(k, v)), delete: (k) => q(neu.delete(k)) }); setTimeout(() => { if (art === 'readwrite' && welt.sperre) { t.error = new Error('voll'); return t.onabort() } if (art === 'readwrite') welt.fest = neu; t.oncomplete() }); return t } }; r.onsuccess() }) } },
+    localStorage: new Proxy({ getItem: (k) => speicher.get(k) ?? null, removeItem: (k) => { speicher.delete(k) }, setItem: (k, v) => { if (v.length > welt.platz) throw new Error('voll'); speicher.set(k, v) } }, { ownKeys: () => [...speicher.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }),
+  })
+  return new LocalStore()
+}
+test('Ablage: Datenbank beim Start zu = Fehler statt leer, voller Speicher behält die letzte gesicherte Fassung', async () => {
+  const welt = { fest: new Map(), speicher: new Map(), zu: 0, sperre: false, platz: 1e6 }, neu = () => ablageWelt(welt)
+  let a = await neu(); await a.saveTemplates('["A","B"]'); await a.save('p1', 'Alt'); assert.deepEqual([await a.loadTemplates(), (await a.list())[0].text, welt.speicher.size], ['["A","B"]', 'Alt', 0])
+  welt.zu = 2; a = await neu(); assert.equal(await a.loadTemplates(), '["A","B"]', 'ein kurzer Aussetzer schadet nicht')
+  welt.zu = 99; a = await neu(); await assert.rejects(a.list()); await assert.rejects(a.loadTiles()); await assert.rejects(a.loadTemplates()); await a.save('p2', 'Neues')
+  welt.zu = 0; a = await neu(); assert.deepEqual((await a.list()).map((x) => x.text).sort(), ['Alt', 'Neues']); assert.equal(await a.loadTemplates(), '["A","B"]')
+  // Datenbank lehnt ab: «Neu 1» passt noch in den localStorage, «Neu 2 …» nicht mehr
+  welt.sperre = true; await assert.rejects(a.save('p1', 'Neu 1')); welt.platz = 10; await assert.rejects(a.save('p1', 'Neu 2 mit laengerem Namen'))
+  welt.sperre = false; a = await neu(); assert.equal((await a.list()).find((x) => x.id === 'p1').text, 'Neu 1'); assert.equal(welt.speicher.size, 0)
+  // Nur der localStorage ist voll: der neue Stand gilt, die ältere Kopie geht danach weg
+  welt.sperre = true; welt.platz = 1e6; await assert.rejects(a.save('p1', 'Neu 3')); welt.sperre = false; welt.platz = 10; await a.save('p1', 'Neu 4 mit laengerem Namen'); assert.equal((await a.list()).find((x) => x.id === 'p1').text, 'Neu 4 mit laengerem Namen'); assert.equal(welt.speicher.size, 0)
+})
+test('Vorlage «Grosser Jet»: auch englisch passt jeder Titel, wo er deutsch passt', () => {
+  const p = K.applyTemplate({ ...K.newProject('x'), models: ['jet'] }, K.TEMPLATES.find((t) => t.model === 'jet' && t.tiles.some((x) => x.value === 'rxBattery2')).id); let n = 0
+  for (const d of K.DISPLAYS) for (const size of ['normal', 'compact']) { if (!d[size]) continue; const L = K.screenLayout({ ...K.screenOf(p), size }, d[size], K.fontsOf(d.fonts))
+    for (const x of p.pages[0].tiles.filter((t) => t.value === 'rxBattery2')) { const v = K.forProject(K.valueDef(x.value), p), b = K.placeOf(L, x), cut = (language) => K.drawTile({ fonts: L.fonts, value: v, view: x.view, w: b.w, h: b.h, x: 7.8, models: p.models, language, parts: [] }).filter((i) => i.cut).map((i) => i.text); n++; if (!cut('de').length) assert.deepEqual(cut('en'), [], `${d.id} ${size}`) } }
+  assert.ok(n > 4)
+})
+test('Elektro und Segler ohne Motor: der erste Sensor gehört dem Antriebsakku', () => {
+  const von = (models, e) => K.rxSensor({ models, equipment: { rxSupply: '2', ...e } })
+  assert.deepEqual([von(['glider']), von(['electric', 'glider']), von(['heli', 'glider']), von(['electric', 'glider'], { batteries: '2' }), von(['glider'], { gliderKind: '2' }), von(['electric'])], [1, 2, 2, 3, 2, 0])
+})
+test('Funkband gewechselt: die eigene Kopfleiste zieht mit', () => {
+  const q = (p) => K.headerOf(p).map((f) => f?.source ?? null); let p = K.setHeader(K.toggleModel(K.newProject('x'), 'electric'), 1, { source: 'clock' })
+  p = K.setEquipment(p, 'band', '900'); assert.deepEqual(q(p), ['name', 'clock', null, 'vfr900']); p = K.setEquipment(p, 'band', '24'); assert.deepEqual(q(p), ['name', 'clock', null, 'vfr24'])
+  p = K.setHeader(K.setEquipment(p, 'band', '24+900'), 2, { source: 'vfr900', title: 'Weit' }); assert.deepEqual(q(p), ['name', 'clock', 'vfr900', 'vfr24']); assert.deepEqual(q(K.setEquipment(p, 'band', '900')), ['name', 'clock', 'vfr900', 'signalDb'])
+  assert.equal(K.setEquipment(K.newProject('x'), 'band', '900').header, undefined)
+})
+test('«Alles frei» und keine Modellart: die Funke erkennt den Flug nach der Vorlage', () => {
+  const e = (models, id) => K.layoutData(K.applyTemplate({ ...K.newProject('x'), models }, id)).equipment
+  for (const m of [['free'], []]) {
+    assert.ok(e(m, 'gas-single').gas && e(m, 'gas-multi').gas); assert.equal(e(m, 'glider-thermal').glider.kind, 1); assert.equal(e(m, 'glider-electric').glider.kind, 2); assert.equal(e(m, 'glider-thermal').rxPack, undefined)
+    assert.deepEqual({ ...e(m, 'dlg-training').dlg, phases: null }, { ...e(['dlg'], 'dlg-training').dlg, phases: null }, 'Phasenansagen gibt es nur mit der Modellart'); const x = e(m, 'electric-sport'); assert.ok(!x.gas && !x.glider && !x.dlg)
+  }
+  assert.equal(e(['glider'], 'glider-thermal').glider.free, undefined); assert.equal(e(['electric'], 'glider-thermal').glider, undefined)
+  if (!existsSync('/opt/homebrew/opt/lua@5.4/bin/lua')) return
+  const d = mkdtempSync(join(tmpdir(), 'lb-frei-')), hier = import.meta.dirname
+  try {
+    writeFileSync(join(d, 'l.lua'), `local H = dofile(arg[1] .. "/tests/lua/funke.lua")(arg[1] .. "/lua/luabuild") H.dateien["layouts/lb-1.lua"] = arg[2] H.tele.an, H.tele.x = true, 1
+local alt, vfr, rxb = H.q("Altitude", 0x0100, 2, UNIT_METER, 0), H.q("VFR", 0xF010, 24, UNIT_PERCENT, 98), H.q("RxBatt", 0xF104, 24, UNIT_VOLT, 7.9)
+local u, c1, fl = H.q("RPM", 0x0D20, 3, UNIT_RPM, 0), H.q("CHT 1", 0x0D00, 3, UNIT_CELSIUS, 20), H.q("Fuel flow", 0x0D50, 3, UNIT_MILLILITER_PER_MINUTE, 0)
+H.liste = arg[3] == "gas" and { alt, vfr, rxb, u, c1, fl } or { alt, vfr, rxb } local w = H.start({}) H.lauf({ w }, 40)
+u.x, fl.x, c1.x = 5000, 60, 140 for i = 1, 30 do alt.x = i * 4 H.lauf({ w }, 1) end H.lauf({ w }, 90) for i = 29, 0, -1 do alt.x = i * 4 H.lauf({ w }, 1) end u.x, fl.x = 0, 0 H.lauf({ w }, 60)
+local D = w.D io.write(tostring((D.flightTime or {}).x or 0), " ", tostring((D.flights or {}).x or 0), " ", tostring((D.engineTime or {}).x or 0), " ", tostring((D.rxBattery or {}).x or 0))`)
+    const lauf = (models, id, art) => execFileSync('/opt/homebrew/opt/lua@5.4/bin/lua', [join(d, 'l.lua'), join(hier, '..'), K.layoutLua(K.applyTemplate({ ...K.newProject('x'), models }, id)), art], { encoding: 'utf8' }).split(' ').map(Number)
+    for (const [id, art] of [['gas-single', 'gas'], ['gas-multi', 'gas'], ['glider-thermal', 'glider'], ['glider-contest', 'glider'], ['glider-electric', 'glider'], ['dlg-training', 'dlg']]) { const soll = lauf([art], id, art), ist = lauf(['free'], id, art); assert.ok(Math.max(soll[0], soll[2]) > 60 && soll[1] === 1, `${id} ${soll}`); assert.deepEqual(ist.slice(0, 3), [soll[0] || soll[2], soll[1], soll[2]], `${id}: ${ist} statt ${soll}`) /* das Layout der Modellart Gas führt keine Flugzeit, dort gilt die Motorlaufzeit */; if (id !== 'glider-electric') assert.equal(ist[3], soll[3], `${id} Empfängerakku`) /* dessen freie Flugliste hat keinen */ }
+  } finally { rmSync(d, { recursive: true, force: true }) }
 })

@@ -38,7 +38,8 @@ export function rxPack(project: Fitted): readonly [number, number] { const [type
 /** Zellensensor am Empfängerakku vor dem BEC: 1 beim Segler ohne Motor, sonst der nächste nach den Antriebsakkus; 0 = keiner */
 export function rxSensor(project: Fitted): 0 | 1 | 2 | 3 {
   const models = project?.models ?? [], equipment = project?.equipment ?? {}; if (!models.includes('glider') || rxSupply(project) !== 2) return 0
-  const two = equipmentQuestions({ models, equipment }).find((q) => q.id === 'batteries'); return isSailplane(equipment) ? 1 : two && equipmentValue(two, equipment['batteries']) === '2' ? 3 : 2
+  // Mit einem Antriebsakku (auch Elektro oder Heli neben dem Segler ohne Motor) gehört der erste Sensor diesem
+  const ask = equipmentQuestions({ models, equipment }), two = ask.find((q) => q.id === 'batteries'); return isSailplane(equipment) && !ask.some((q) => DRIVE_TYPE.includes(q.id)) ? 1 : two && equipmentValue(two, equipment['batteries']) === '2' ? 3 : 2
 }
 const DRIVE_TYPE: readonly string[] = ['batteryType', 'gasBatteryType', 'heliBatteryType', 'gliderBatteryType']
 /** Gehört der Zellenwert zum Empfängerakku? Der Segler ohne Motor hat nur diesen, ausser eine weitere Modellart bringt einen Antriebsakku mit */

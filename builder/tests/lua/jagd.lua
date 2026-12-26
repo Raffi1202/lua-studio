@@ -139,4 +139,31 @@ end)
 fall("Rest in Ah ist kein Akku %", function()
   neu("sechs") if not UNIT_AMPERE_HOUR then return end local q = H.q("Remaining", nil, 1, UNIT_AMPERE_HOUR) q.x = 1.5 H.liste = { q } local w = start("sechs") w.autoOffen = true lauf(w, 40) gleich(w.cfg.proz, nil, "Akku %")
 end)
+-- ===== Runde 3, 26.12.2026: Akku =====
+fall("Zwei Sensoren mit je der angegebenen Zellenzahl: parallel, nicht in Reihe", function()
+  neu("sechs") local w = start("sechs", { zellen = zellen(6, 3.9), zellen2 = zellen(6, 3.8) }) lauf(w, 10) nah(w.D.packVoltage.x, 23.1, 0.01, "Gesamtspannung") nah(w.D.cellVoltage.x, 3.8, 0.001, "tiefste Zelle")
+end)
+fall("Nur der Empfängerakku steckt: kein Alarm, seine Werte bleiben nicht in Min", function()
+  for _, lay in ipairs({ "sechs", "zellen" }) do
+    neu(lay) local a, r = zellen(6, 4.1), zellen(2, 3.3) a.an = false local w = start(lay, { zellen = a, zellen2 = r }) lauf(w, 20) if lay == "sechs" then gleich(toene.zelle_tief, nil, "Ansage") end
+    a.an = true lauf(w, 10) nah(w.D.cellVoltage.m.min, 4.1, 0.001, "Min Zelle") nah(w.D.packVoltage.m.min, 24.6, 0.01, "Min Gesamtspannung")
+  end
+end)
+fall("«Akku % aus: Verbrauch»: ein später mAh-Sensor wird noch zugewiesen", function()
+  neu("zellen") local u, i, m = H.q("VFAS", 0x0210, 1, UNIT_VOLT), H.q("Current", 0x0200, 1, UNIT_AMPERE), H.q("ESC Cons", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR) function m:subId() return 1 end u.x, i.x, m.x = 24.6, 0, 0 H.liste = { u, i }
+  local w = start("zellen", { uGes = u, strom = i, zellenzahl = 6, prozArt = 3, kapaz = 2000 }) w.autoOffen = true lauf(w, 20) gleich(w.D.batteryPct.x, nil, "ohne Zähler") H.liste = { u, i, m } lauf(w, 60) gleich(w.cfg.mah, m, "mAh") assert(w.D.batteryPct.x, "Akku %")
+end)
+fall("mAh: ein kurzer Ausreisser bleibt nicht im Verbrauch, ein Neustart des Reglers schon", function()
+  local w, u, i, m = elektro(6, 4.0, { zellenzahl = 6, kapaz = 5000 }) lauf(w, 10) i.x = 40 lauf(w, 30, function(t) m.x = math.floor(t * 11) end)
+  m.x = m.x + 150 lauf(w, 0.5) m.x = m.x - 150 lauf(w, 5) nah(w.D.usedMah.x, 330, 1, "nach dem Ausreisser") m.x = 0 lauf(w, 5, function(t) m.x = math.floor(t * 11) end) nah(w.D.usedMah.x, 385, 12, "nach dem Neustart")
+end)
+fall("Zähler, der nie auf 0 geht: 600 Ah sind noch ein Wert", function()
+  local w, u, i, m = elektro(6, 4.0, { zellenzahl = 6 }) m.x = 600000 lauf(w, 10) nah(w.D.usedMah.x, 600000, 1, "Verbraucht")
+end)
+fall("LiFe und NiMH: fast leere Ruhespannung gilt auch am Boden, nach der Erholung höchstens der gezählte Stand", function()
+  for _, x in ipairs({ { 3, 3.35, 3.05, 3.32 }, { 5, 1.36, 1.10, 1.30 } }) do
+    local w, u, i, m = elektro(6, x[2], { zellenzahl = 6, akkuart = x[1], kapaz = 3000 }) lauf(w, 10) i.x = 40 lauf(w, 100, function(t) m.x = math.floor(t * 15) end) local vor = w.D.batteryPct.x
+    i.x, u.x = 0, x[3] * 6 lauf(w, 30) assert(w.D.batteryPct.x < 15, "am Boden " .. tostring(w.D.batteryPct.x)) u.x = x[4] * 6 lauf(w, 20) assert(w.D.batteryPct.x <= vor + 0.5, "erholt " .. tostring(w.D.batteryPct.x))
+  end
+end)
 io.write(schlecht == 0 and "gut " .. zahl .. "\n" or schlecht .. " falsch\n")

@@ -37,6 +37,8 @@ export class BuilderState {
   /** Welche Flugphase der Editor in der Leiste zeigt: die zuletzt bearbeitete */
   readonly phaseShown = signal(1)
   readonly saveError = signal(false)
+  /** Die Ablage liess sich beim Start nicht lesen: Die Projekte sind noch da, werden aber nicht gezeigt */
+  readonly storeError = signal(false)
   /** Text und Projekt im Fehlerbericht: bleiben, auch wenn die Hilfe zwischendurch zu ist */
   readonly reportSaid = signal('')
   readonly reportProject = signal<string | null>(null)
@@ -74,7 +76,7 @@ export class BuilderState {
   constructor() {
     effect(() => {
       const id = this.openId(), place = { step: this.step(), page: this.pageId() }
-      if (!this.ready()) return
+      if (!this.ready() || this.storeError()) return // sonst ginge verloren, wo zuletzt gearbeitet wurde
       if (id) this.places = { ...this.places, [id]: place }
       const known = new Set(this.projects().map((p) => p.id)), text = JSON.stringify({ project: id, places: Object.fromEntries(Object.entries(this.places).filter(([k]) => known.has(k))) })
       if (text !== this.session) this.store.saveSession?.((this.session = text)).catch(() => undefined)
@@ -93,7 +95,7 @@ export class BuilderState {
       this.dropped.set(dropped)
       this.unreadable.set(list.length - projects.length)
       for (const e of list) if (!projects.some((p) => p.id === e.id)) this.unread.set(e.id, e.text)
-    } catch (e) { logError(e, 'Ablage, Liste'); this.saveError.set(true) }
+    } catch (e) { logError(e, 'Ablage, Liste'); this.storeError.set(true) }
     if (this.projects().length || this.unreadable()) logNote(`Start: ${this.projects().length} Projekte, ${this.unreadable()} unlesbar`)
     if (this.store.loadTiles && this.store.saveTiles) {
       // Unlesbar: Gruppe «Meine» bleibt zu, damit nichts überschrieben wird

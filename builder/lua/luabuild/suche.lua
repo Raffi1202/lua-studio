@@ -68,7 +68,7 @@ local GNAMEN = { { "druck", { "druck", "press" }, { "baro", "luft", "air" } } }
 local HRPM = { "rpm", "esc_rpm" }          -- Heli: zuerst die Kopfdrehzahl, dann jene des Reglers
 local HNAMEN = { { "rpm", { "headspeed", "head speed", "hspd" }, {} }, { "pid", { "pid prof", "pid_prof", "pidprof" }, {} }, { "rate", { "rate prof", "rate_prof", "rateprof", "rates prof" }, {} } }
 -- allgemeiner Schlüssel -> Werte des Layouts, die ihn sonst brauchen; true = nie von einer anderen Physical ID
-local KONKURRENZ = { rpm = { "rpm", "headSpeed" }, temp1 = { "escTemp" }, temp2 = true, strom = true, akku_u = { "packVoltage", "cellVoltage", "batteryPct" },
+local KONKURRENZ = { rpm = { "rpm", "headSpeed" }, temp1 = { "escTemp" }, temp2 = true, strom = true, akku_u = { "packVoltage", "cellVoltage", "batteryPct", "power", "energy" },
   adc3 = {}, adc4 = {}, kraftstoff_proz = { "batteryPct", "usedMah" }, kraftstoff_ml = { "batteryPct", "usedMah" } }
 local TNAMEN = { { "tEgt", { "egt" } }, { "tEcu", { "ecu" } }, { "tPumpe", { "pump" } }, { "tMl", { "fuel ml", "tank ml", "restfuel" } },
   { "tProz", { "fuel", "tank", "kraftstoff" } }, { "tWelle", { "shaft", "welle" } } }
@@ -123,7 +123,7 @@ end
 local function akkuDirekt(w)
   local e = w.L.equipment
   if not (w.D.rxBattery or w.D.rxBatteryPct) then return false end
-  if e.glider then return e.rxPack ~= nil and not e.rxPack.from end
+  if e.glider and not e.glider.free then return e.rxPack ~= nil and not e.rxPack.from end
   return not w.D.bec
 end
 
@@ -499,6 +499,7 @@ return function(w)
         local k = KONKURRENZ[key]
         if k == nil or s.phys == PHYS_TURBINE then return true end
         if k == true or key == "akku_u" and (J.nach.jc_ecu or J.nach.xc_ecu) then return false end   -- die ECU meldet ihren Akku selbst
+        if key == "akku_u" and #J.nach.akku_u > 1 and s.phys ~= nil and c.tRpm ~= nil and rufe(c.tRpm, "physId") == s.phys then return true end   -- gleiches Gerät wie die Turbinendrehzahl
         for _, id in ipairs(k) do if w.L.values[id] then return false end end
         return not s.vergeben
       end

@@ -158,7 +158,9 @@ return function(w, F, liste, a)
   end })
   if w.gs and w.felder.impulse then                -- Verbrenner: auch ohne die Kachel «Tank voll»
     form.addButton(form.addLine("Tank"), nil, { text = t("Tank voll", "Tank full"), press = function()
-      frage(t("Tank voll?", "Tank full?"), t("Die Anzeige beginnt wieder bei vollem Tank.", "The display starts again with a full tank."), t("Voll", "Full"), function() if w.pfad == pfad then a.tankVoll() end end)
+      local ohne = w.L and (w.cfg.tank or 0) <= 0 and (w.L.equipment.tank or 0) <= 0   -- ohne Tankgrösse zählt nur der Verbrauch
+      frage(t("Tank voll?", "Tank full?"), ohne and t("Der Verbrauch beginnt wieder bei 0.\nFür Rest und % die Tankgrösse eingeben.", "The fuel used starts again from 0.\nFor remaining fuel and % enter the tank size.")
+        or t("Die Anzeige beginnt wieder bei vollem Tank.", "The display starts again with a full tank."), t("Voll", "Full"), function() if w.pfad == pfad then a.tankVoll() end end)
     end })
   end
 

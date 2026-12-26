@@ -65,7 +65,7 @@ function M.oeffne(w, F)
     if von then q = F.listenDatei(von) end
     if q then text, fehler = F.hole(q) end
     if q and q ~= pfad and text == nil and fehler == nil and F.da(w.pfad) then text, fehler = F.hole(pfad) end   -- schon umbenannt (listeUm), dann ging die Funke aus
-    B = { pfad = pfad, modell = w.pfad, von = von, offen = von and true or nil, unlesbar = fehler, rev = 0, felder = {}, dbm = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
+    B = { pfad = pfad, modell = w.pfad, von = von, offen = von and true or nil, unlesbar = fehler, rev = 0, felder = {}, dbm = {}, bezug = setmetatable({}, { __mode = "k" }), herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
     B.liste, B.alt = eintraege(text)
     -- war der letzte Flug beim Ausschalten noch offen, kann er nach einem kurzen Neustart weitergehen
     local z = B.liste[#B.liste]
@@ -90,6 +90,11 @@ local function merke(w, e)
   ZEILE[e] = nil
 end
 local function zu(e) e.t, e.z, e.w, e.b, e.m, e.v, e.j, e.k, e.g = nil, nil, nil, nil, nil, nil, nil, nil, nil ZEILE[e] = nil end   -- Motor aus oder Flug abgeschlossen
+-- Ø über Neustart und Layoutwechsel: der bisherige Teil des Flugs zählt mit seiner Flugzeit mit (setze in werte.lua)
+local function schnittAb(w, d, e, x)
+  d.flug, d.n, d.summe = e, 0, 0
+  d.m.avg, d.m.vorO, d.m.vorZ = x, x, math.max(1, w.zeit or 0)
+end
 local function weiter(w, f, s)
   if f.w then w.wh, w.whAlt, w.whDa = math.max(0, (w.wh or 0) - (w.whDa or 0)), nil, nil end   -- f.w enthält die Wh der Flüge davor schon
   local wh = (w.wh or 0) + (f.w or 0) + ((f.z or 0) >= 10 and math.max(0, (f.w or 0) - (f.b or 0)) / f.z * s or 0)
@@ -99,7 +104,7 @@ local function weiter(w, f, s)
   for k, c in pairs(w.fl and w.fl.felder or {}) do
     local d, x = w.D[c[1]], f[k]
     if d and type(x) == "number" and c[1] ~= "fuelUsed" then
-      if c[2] == "min" and d.m.max then d.m.min = math.min(d.m.min, x) elseif c[2] == "min" then d.vorN = x elseif c[2] == "max" then if d.m.min then d.m.max = math.max(d.m.max or x, x) else d.vorX = x end end   -- ohne Messwert vorgemerkt
+      if c[2] == "min" and d.m.max then d.m.min = math.min(d.m.min, x) elseif c[2] == "min" then d.vorN = x elseif c[2] == "max" then if d.m.min then d.m.max = math.max(d.m.max or x, x) else d.vorX = x end elseif c[2] == "avg" then schnittAb(w, d, f, x) end   -- ohne Messwert vorgemerkt
     end
   end
   if w.gs then w.gs.flug = (f["fuelUsed.last"] or 0) + (f.g and w.gs.ml and w.gs.ml - f.g or w.gs.nach or 0) end   -- g: Stand beim Sichern des Eintrags, er ist jünger als die Modelldatei
@@ -110,8 +115,21 @@ local function datum(f)
   local ok, t = pcall(os.date, f)
   return ok and type(t) == "string" and t:gsub("[;=]", "") or "--"
 end
+-- Die anderen Widgets des Modells, die Werte zu diesem Flug beitragen können: { Widget, ob es seit dem vorigen Eintrag neu begonnen hat }.
+-- Wer mitten im Flug neu beginnt, ist vielleicht schon beim nächsten und fehlt.
+local AKKU = { usedMah = true, usedPct = true, energy = true, batteryPct = true }   -- zählen je Akku, nicht je Flug
+local function helfer(w, e)
+  local B, l = w.fl, {}
+  for x in pairs(B.alle) do
+    local b = B.bezug[x]                           -- { Flug, neuS }
+    if b == nil or b[1] ~= e and b[2] ~= x.neuS then b = { e, x.neuS } B.bezug[x] = b end
+    if x ~= w and x.fl == B and x.pfad == B.modell and b[2] == x.neuS and not x.vorstart and not x.tFall then l[#l + 1] = { x, b[1] == e } end
+  end
+  return l
+end
 -- Werte des laufenden Flugs nachführen; Rückgabe true, wenn sich etwas geändert hat
-local function fuellen(w, e, now)
+local function fuellen(haupt, e, now)
+  local w = haupt
   if w.vorstart then return false end              -- der Antrieb läuft schon für den nächsten Flug (werte.lua)
   -- Segler: Nach der erkannten Landung bleibt der Eintrag stehen, der nächste Start gehört nicht mehr dazu
   if w.sg and w.L.equipment.glider and w.rec == nil then
@@ -123,16 +141,26 @@ local function fuellen(w, e, now)
   end
   -- Turbine steht seit einer Minute: ab dann wird am Boden getankt und Akku gewechselt, der Eintrag bleibt stehen
   if w.tu and not w.L.equipment.glider and w.rec == nil and w.boden and w.tFlieg and now - w.tFlieg > 60 then return false end
-  local neu = false
+  local neu, andere = false, helfer(w, e)
   if w.anVor then w.fl.spaet = nil end
-  for k, f in pairs(w.fl.felder) do
+  for k, f in pairs(haupt.fl.felder) do
+    local frisch = true
+    w = haupt
+    if w.D[f[1]] == nil then                       -- sein Layout kennt den Wert nicht: von einem anderen Widget
+      for _, y in ipairs(andere) do
+        if y[1].D[f[1]] and (y[2] or AKKU[f[1]] and f[2] == "last") then w, frisch = y[1], y[2] break end
+      end
+    end
     local d = w.D[f[1]]
     if d then
       local x
+      if f[2] == "avg" and d.flug ~= e then        -- die Kachel ist neu, der Flug nicht: Layoutwechsel oder ein anderes Widget schreibt weiter
+        if e[k] then schnittAb(w, d, e, e[k]) else d.flug = e end
+      end
       if f[2] == "last" then x = d.l elseif not w.fl.spaet then x = d.m[f[2]] end
       if f[1] == "fuelUsed" and w.gs and x and f[2] ~= "min" then if w.rec == false then x = e[k] else x = w.gs.flug end end   -- je Flug, nicht seit dem Tanken
       -- vor «Auf 0» im selben Flug
-      if x and w.mahVor and (f[2] == "last" or f[2] == "max") then
+      if x and w.mahVor and frisch and (f[2] == "last" or f[2] == "max") then
         if f[1] == "usedMah" then x = x + w.mahVor
         elseif f[1] == "usedPct" and w.A.kapaz > 0 then x = x + w.mahVor / w.A.kapaz * 100 end
       end
@@ -187,10 +215,14 @@ function M.lauf(w, now)
   elseif f and w.tele then
     B.tFort = B.tFort or now
     local t = uhr()
-    if w.anVor then
+    local gleitet = f.k == 3                       -- der Motor war im Gleiten aus: die Pause zählt nicht zur Flugzeit
+    if w.anVor or gleitet and w.hochAn then
       B.fort = nil
       if t and t >= f.t and t - f.t <= 180 and not (f.m and w.mahHoch and w.mahHoch < f.m - 5) then
-        for x in pairs(B.alle) do if x.pfad == B.modell then weiter(x, f, t - f.t) end end
+        for x in pairs(B.alle) do if x.pfad == B.modell then
+          weiter(x, f, gleitet and 0 or t - f.t)
+          if x.hochAn then x.hStart, x.gleitet = 0, not w.anVor end
+        end end
         B.akt, B.ruht, B.t, B.tS, B.neuS, B.rev = f, false, now, now, w.neuS, B.rev + 1
         B.merk = true                              -- gleich sichern: die Uhrzeit für den nächsten Neustart
         return                                     -- erst in der nächsten Leserunde: jetzt stehen Flugzeit und Wh in den Werten noch auf 0
@@ -230,7 +262,11 @@ function M.lauf(w, now)
   B.merk = nil
   -- Motor im Flug wieder an: nach 3 s sichern, sonst wäre der Flug bei einem Neustart in der nächsten Minute ein neuer
   if w.anVor and w.tele and e.t == nil then B.neu, B.tS = true, math.min(B.tS, now - SICHERN_S + 3) end
-  if w.anVor and w.tele then merke(w, e) elseif w.tele and e.t then zu(e) B.neu, B.ruht = true, false end
+  if w.anVor and w.tele then
+    if e.k == 3 then e.k, B.neu, B.tS = nil, true, math.min(B.tS, now - SICHERN_S + 30) end
+    merke(w, e)
+  elseif w.tele and e.t and w.gleitet then e.k, B.neu = nil, true merke(w, e) e.k = 3   -- gleitet: der Flug geht nach einem Neustart weiter
+  elseif w.tele and e.t then zu(e) B.neu, B.ruht = true, false end
   -- sichern, sobald der Motor aus ist oder die Telemetrie weg, sonst jede Minute
   local ruht = not w.anVor or not w.tele
   if B.neu and ((ruht and not B.ruht) or now - B.tS >= (ruht and not B.nach and RUHE_S or SICHERN_S)) then

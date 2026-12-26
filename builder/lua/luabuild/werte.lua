@@ -11,7 +11,7 @@ local PAUSE_S = 1800      -- s: stand das Lua im Flug so lange still (Menü), z�
 local SPRUNG_MAH = 200    -- mAh: mehr auf einmal ist ein Ausreisser oder eine lange Lücke
 local AKKU_WEG_S = 30    -- s: so lange ohne Telemetrie gilt als Akkuwechsel
 local GROSS = 1e7
-local BEREICH = { uGes = { 0, 200 }, strom = { -20, 2000 }, mah = { 0, 500000 }, proz = { 0, 100 }, rpm = { 0, 500000 },
+local BEREICH = { uGes = { 0, 200 }, strom = { -20, 2000 }, mah = { 0, 5e6 }, proz = { 0, 100 }, rpm = { 0, 500000 },
   temp = { -60, 300 }, bec = { 0, 30 }, bec2 = { 0, 30 }, hoehe = { -1000, 20000 }, vario = { -200, 200 }, speed = { 0, 1500 },
   tEgt = { -60, 1300 }, rssi = { -150, 150 }, rssi2 = { -150, 150 }, lq = { 0, 100 }, vfr = { 0, 100 }, vfr2 = { 0, 100 }, rxvfr = { 0, 100 } }
 -- Kennlinie Ruhespannung je Zelle -> Akku % je Akkuart (LiPo, LiHV, LiFe, Li-Ion, NiMH)
@@ -270,6 +270,7 @@ function M.flugNull(w)
     local f = t.f
     if f then
       f.zeitB, f.lZ, f.tRuhe, f.landT, f.auf0, t.merk = 0, 0, 0, f.landT and 0, true, true
+      f.bZ, f.lueV = 0, nil
       if f.ruhig > 0 then f.ruhig = 10 end         -- reicht für RUHIG_S in segler.lua und dlg.lua
     end
   end
@@ -308,6 +309,7 @@ function einzeln(w, was)
   if was == "starts" then
     w.dauer.starts, w.dauer.wurfBest = 0, 0
     if w.dl then w.dl.wurf = nil end
+    for _, id in ipairs({ "launches", "launchBest", "launchHeight" }) do local d = w.D[id] if d then d.m, d.n, d.summe, d.l, d.rest, d.rest1 = {}, 0, 0, nil, nil, nil end end
     return true
   end
   if w.tSprung and w.mahRoh then w.mahHoch, w.tSprung = w.mahRoh, nil end   -- ein Sprung wird eben geprüft: der Knopf meint den neuen Stand
@@ -617,6 +619,10 @@ local function setze(w, id, x, nurJetzt)          -- nurJetzt: anzeigen, aber ni
   if not (w.oeAus and d.n > 0) then                -- Ø ohne die Zeit am Boden nach dem Flug
     d.n, d.summe = d.n + 1, d.summe + x
     m.avg = d.summe / d.n
+    if m.vorO then                                 -- der Teil vor Neustart oder Layoutwechsel (fluege.lua), gewichtet mit der Flugzeit
+      local z = max(0, (w.zeit or 0) - m.vorZ)
+      m.avg = (m.avg * z + m.vorO * m.vorZ) / (z + m.vorZ)
+    end
   end
   local v = w.sg and w.sg.vorM                     -- Segler, Motor läuft schon am Boden: gehört zum nächsten Flug
   if v then
@@ -755,21 +761,28 @@ local function flugMerken(w, now, tele, an)
     local u = d.flU and sekunden()
     local seit = u and (u - d.flU) % 1000000
     if d.flU == nil or w.gezaehlt or seit == nil or seit > LUFT_S or now - w.tFort > 8 then w.fortDa = true if d.flU and not w.gezaehlt then d.flU, w.dateiOffen = nil, true end
-    elseif an then
+    elseif an or d.flA == 3 and w.hochAn then      -- flA 3: der Motor war im Gleiten aus, die Pause zählt nicht
+      if d.flA == 3 then seit = 0 end
+      if w.hochAn then w.hStart, w.gleitet = 0, not an end
       if d.flW then w.wh, w.whAlt, w.whDa = max(0, (w.wh or 0) - (w.whDa or 0)), nil, nil end   -- flW enthält die Wh der Flüge davor schon
       w.fortDa, w.geflogen, w.zeit, w.wh, w.gezaehlt, w.tFlug0 = true, true, (w.zeit or 0) + (d.flT or 0) + seit, (w.wh or 0) + M.whNach((d.flW or 0) / 100, d.flT, seit, (d.flB or 0) / 100), true, nil
       w.whAb = (d.flB or 0) / 100
-      M.laufWeiter(w, d.flL or w.tu and w.zeit - seit or nil, d.flA, seit)
+      M.laufWeiter(w, d.flL or w.tu and w.zeit - seit or nil, d.flA ~= 3 and d.flA or nil, seit)
     end
   end
   if not w.gezaehlt then return end
   if an and tele then
     local lz, la = M.laufStand(w)
-    if w.tFlug0 == nil or now - w.tFlug0 >= 60 or la and la ~= d.flA then   -- auch sobald Turbine oder Verbrenner an- oder abstellt
-      if la then d.flL, d.flA = floor(lz), la end
+    if w.tFlug0 == nil or now - w.tFlug0 >= 60 or la and la ~= d.flA or d.flA == 3 then   -- auch sobald Turbine oder Verbrenner an- oder abstellt
+      if la then d.flL, d.flA = floor(lz), la elseif d.flA == 3 then d.flA = nil end
       d.flT, d.flU, d.flW, d.flB, w.tFlug0, w.dateiOffen = floor(w.zeit or 0), sekunden(), floor((w.wh or 0) * 100), floor((w.whAb or 0) * 100), now, true
     end
-  elseif tele and d.flU then d.flU, w.tFlug0, w.dateiOffen = nil, nil, true end   -- Motor aus: abgeschlossen
+  elseif tele and d.flU and not w.anVor then       -- Motor aus: abgeschlossen, ausser er gleitet; w.gleitet steht erst nach der ersten Runde
+    if not w.gleitet then d.flU, w.tFlug0, w.dateiOffen = nil, nil, true
+    elseif d.flA ~= 3 or w.tFlug0 == nil or now - w.tFlug0 >= 60 then
+      d.flL, d.flA, d.flT, d.flU, d.flW, d.flB, w.tFlug0, w.dateiOffen = nil, 3, floor(w.zeit or 0), sekunden(), floor((w.wh or 0) * 100), floor((w.whAb or 0) * 100), now, true
+    end
+  end
 end
 local VFR_F = { vfr = true, vfr2 = true, rxvfr = true, rssi = false, rssi2 = false, rssiX = false }
 local function D_st(w, id) local v = w.L.values[id] return v and v.st end
@@ -873,8 +886,13 @@ local function weiter(w, mah, aus)                 -- aus: die Funke war aus, de
   end
   w.wh, w.whAb = (w.wh or 0) + v.wh, (w.whAb or 0) + v.wh
   local a, k = v.anker, w.A.kapaz
-  if a and a[2] and k > 0 and mah and (w.uJetzt == nil or a[1] - (mah - a[2]) / k * 100 <= zelleProzent(w.uJetzt, w.A.kenn)) then w.anker, w.ankerAlt, w.mahStill, w.mahFalte = a, nil, v.still, v.falte
-  elseif w.uJetzt and w.uRuhe and w.zeitU - (w.tLauf or -99) > 4 then w.anker, w.ankerAlt, w.ankGelesen = nil, nil, true   -- die Spannung zeigt weniger: neu messen
+  local flach = w.uJetzt == nil and w.uFlach and zelleProzent(w.uFlach, w.A.kenn) or 100
+  if a and a[2] and k > 0 and mah and (w.uJetzt == nil and (flach >= 30 or a[1] - (mah - a[2]) / k * 100 <= flach + 8) or w.uJetzt and a[1] - (mah - a[2]) / k * 100 <= zelleProzent(w.uJetzt, w.A.kenn)) then w.anker, w.ankerAlt, w.mahStill, w.mahFalte = a, nil, v.still, v.falte
+  elseif w.uJetzt == nil and not (a and a[2] and k > 0 and mah) then return
+  elseif w.uJetzt == nil then                      -- LiFe und NiMH fast leer: in Ruhe gilt die Spannung, nach der Erholung höchstens der gezählte Stand
+    if w.uRuhe and not w.uUnklar and w.zeitU - (w.tLauf or -99) > 4 then w.anker, w.ankerAlt, w.ankGelesen, w.mahStill, w.mahFalte = { flach, mah, klammer(a[1] - (mah - a[2]) / k * 100, 0, 100) }, nil, true, 0, 0 ankerMerken(w)
+    else w.anker, w.ankerAlt, w.mahStill, w.mahFalte = a, nil, v.still, v.falte end
+  elseif w.uRuhe and w.zeitU - (w.tLauf or -99) > 4 then w.anker, w.ankerAlt, w.ankGelesen = nil, nil, true   -- die Spannung zeigt weniger: neu messen
   elseif w.uJetzt and a and a[2] then w.anker, w.ankerAlt, w.mahStill, w.mahFalte = a, true, v.still, v.falte end   -- unter Last sagt sie nichts: bis zur nächsten Ruhe zählt der alte Startwert
 end
 -- Nicht klar: bis zur Antwort läuft der Verbrauch weiter, so warnt es höchstens zu früh. false: ohne Rückfrage ein neuer Akku
@@ -930,6 +948,33 @@ local function gleicherAkkuNoch(w)                 -- läuft der Motor schon wie
   if alt or not w.uRuhe and weg < LUFT_S or weg < PAUSE_AKKU_S then return true end
   return fraglich(w, w.mahHoch) and nil                -- nil: das Lua fragt nach
 end
+-- Drehzahl und Speed mit einer Grenze «unter»: Vor dem Start und nach der Landung stehen sie auf 0, das ist kein Alarm. Er gilt, sobald die
+-- Grenze einmal überschritten war oder das Modell nachweislich fliegt, und endet erst, wenn es 5 s lang am Boden steht
+local function nurImFlug(w, id, now)
+  local e, r = w.D[id], w.L.rules[id]
+  if not (e and r and r.below) then return end
+  -- ob: ab hier gilt er. Drehzahl: die höchste Grenze, sonst warnt es beim Hochlaufen. Speed: die tiefste, sonst schwiege er bei Reiseflug unter der Warnung
+  local dreh, x, f, ob = id ~= "speed", e.x, w.imFlug or {}, r.alarm and not r.alarm.aus and r.alarm.at or nil
+  w.imFlug = f
+  if x == nil then
+    if w.tTeleWeg and now - w.tTeleWeg >= AKKU_WEG_S then f[id] = nil end   -- vielleicht umgesteckt
+    e.alarm = nil
+    return
+  end
+  for _, s in ipairs(r.warns) do if not s.aus then ob = (dreh and max or min)(ob or s.at, s.at) end end
+  if ob == nil then return end
+  local g = f[id] or {}                            -- da: der Alarm gilt, t: seit wann steht es
+  f[id] = g
+  local l, h = w.lage, w.hBoden or 0
+  local liegt = not w.unterwegs or l and now - l[3] >= 6 and math.abs(h) < 15
+  if x >= ob then g.da, g.t = true, nil
+  elseif not liegt then g.t = nil if l and h > 15 or (dreh or x >= 10) and (w.motS or 0) >= 30 then g.da = true end
+  elseif x < min(dreh and 300 or 10, ob / 2) then
+    g.t = g.t or now
+    if now - g.t >= 5 then g.da = nil end
+  else g.t = nil end
+  if g.da then e.alarm = nil else e.alarm = false end
+end
 function M.lesen(w, now, dt)
   local c, d, A = w.cfg, w.dauer, w.A
   local rec = aufzeichnung(w)
@@ -980,17 +1025,27 @@ function M.lesen(w, now, dt)
   local zelle2, u2, proz2, zDiff2
   -- Ein Antriebsakku, zwei Zellensensoren: Hängen sie in einer Reihe (2 × 6S = 12S), oder misst einer den Empfängerakku? In einer Reihe nur,
   -- wenn beide zusammen in die Zellenzahl passen oder gleich viele haben. Sonst zählt der mit mehr Zellen, der andere gar nicht.
-  local reihe, quelle = false, 1                   -- quelle: welcher Sensor den Antriebsakku misst
+  local reihe, quelle, parallel, fremd = false, 1, false, false   -- fremd: nur der Empfängerakku misst; quelle: welcher Sensor den Antriebsakku misst
   if not A.eigen2 and c.zellen and c.zellen2 then
     local h = w.zHoch
     if h == nil or h[3] ~= c.zellen or h[4] ~= c.zellen2 then h = { 0, 0, c.zellen, c.zellen2 } w.zHoch = h end
     h[1], h[2] = max(h[1], nz), max(h[2], nz2)
     local a, b = h[1], h[2]
     if a == 0 and b > 0 then quelle = 2 end
-    if a == 0 or b == 0 then reihe = true
+    if a == 0 or b == 0 then
+      reihe = true
+      -- Der andere Sensor sendete noch nie, der Motor lief nie, und die Zellen passen nicht zur Angabe: Der Antriebsakku fehlt noch
+      fremd = A.zellen ~= nil and a + b > 0 and a + b < A.zellen and (a + b) * 2 ~= A.zellen and w.tLauf == nil
     elseif a == b then reihe = a >= 3 or A.zellen == nil or a + b <= A.zellen
     elseif A.zellen then reihe = a + b <= A.zellen
     else reihe = min(a, b) >= 4 end
+    parallel = a == b and a >= 3 and a == A.zellen -- jeder misst schon die ganze angegebene Zellenzahl: zwei Akkus parallel
+    local misst = not reihe and b > a and 2 or quelle
+    -- Zuerst war nur der Empfängerakku angesteckt: seine Werte gehören nicht in Min, Max und Ø
+    if w.quelleVor and w.quelleVor ~= misst and not w.gezaehlt then
+      for _, id in ipairs({ "batteryPct", "cellVoltage", "cellDifference", "packVoltage" }) do local e = w.D[id] if e then e.m, e.n, e.summe, e.l, e.warte = {}, 0, 0, nil, nil end end
+    end
+    w.quelleVor = misst
     if not reihe then
       if b > a then
         for i = max(nz, nz2), 1, -1 do z[i] = z2[i] end
@@ -1054,13 +1109,14 @@ function M.lesen(w, now, dt)
     n = n or w.zVoll
     if n and w.zGes and w.zGes > n * 1.25 then n = w.zGes end   -- zwei Akkus in Reihe: uGes misst mehr Zellen als angegeben
     mittel = (uGes and uGes >= 1 and n) and uGes / n or nil
+    if fremd then lo = nil end
     zelleA = mittel and lo and min(lo, mittel) or mittel or lo
   elseif luecke then
     for i = #z, 1, -1 do z[i] = nil end
   elseif nz > 0 then
     local lo, hi, summe = spanne(z)
     w.zVoll = nz
-    uGes = uGes or summe
+    uGes = uGes or (parallel and nz2 > 0 and summe / 2 or summe)
     zelle, zDiff, mittel = lo, hi - lo, summe / nz
     if uGes >= 1 and mittel >= 0.5 then w.zGes = (w.zGes or uGes / mittel) * 0.98 + uGes / mittel * 0.02 end   -- so viele Zellen misst uGes
   elseif uGes and n then
@@ -1120,7 +1176,8 @@ function M.lesen(w, now, dt)
     -- ob es derselbe Akku ist. Der Verbrauch läuft bei demselben Akku weiter, wie ein Timer, der das Ausschalten übersteht.
     local s = w.stand(w)
     d.mahP, d.mahR, d.mahV = s.mahP, s.mahR, s.mahV
-    if (d.mahP or 0) + (d.mahR or 0) > 2e5 then d.mahP, d.mahR = nil, nil end   -- beschädigte Datei
+    -- beschädigte Datei. Ein Zähler, der nie auf 0 geht, darf hoch stehen: Es zählt, was seit dem Nullpunkt dazukam
+    if (d.mahP or 0) - max(0, s.mahNull or 0) > 2e5 or (d.mahP or 0) > 5e6 or (d.mahR or 0) > 5e6 then d.mahP, d.mahR = nil, nil end
     local r, u = d.mahR, sekunden()
     w.mahDatei, w.volDatei = (d.mahP or 0) + (r or 0), d.mahV
     d.whP = s.whP
@@ -1158,7 +1215,7 @@ function M.lesen(w, now, dt)
   if sensor then w.mahSens = sensor end
   -- Der geglaubte Sprung war ein falscher Messwert: Der Zähler steht wieder dort, wo er vorher war, und zählt von dort weiter
   local sp = w.mahSpr
-  if sp and (not tele or now - sp.t > 120 or sp.null ~= (d.mahNull or 0)) then w.mahSpr = nil
+  if sp and (not tele or now - sp.t > (sp.klein and 10 or 120) or sp.null ~= (d.mahNull or 0)) then w.mahSpr = nil
   elseif sp and roh and roh >= sp.alt - 1 and roh < (sp.alt + sp.neu) / 2 then
     w.mahHoch, w.mahSpr = roh, nil
     falte(w, -(w.mahFalte or 0))
@@ -1172,7 +1229,14 @@ function M.lesen(w, now, dt)
       w.mahSpr = { alt = w.mahHoch, neu = roh, t = now, null = d.mahNull or 0 }
       for _, id in ipairs({ "usedMah", "usedPct", "batteryPct" }) do local e = w.D[id] if e then w.mahSpr[id] = { e.m.min, e.m.max } end end
     end
-  elseif roh then w.tSprung = nil end
+  elseif roh then
+    w.tSprung = nil
+    -- Auch ein kleiner Sprung kann ein falscher Messwert sein. Er gilt sofort, fällt der Zähler aber gleich zurück, war es kein Neustart des Reglers
+    if w.mahHoch and w.mahSpr == nil and sensor >= 30 and roh > w.mahHoch + 20 and roh - w.mahHoch < sensor then
+      w.mahSpr = { alt = w.mahHoch, neu = roh, t = now, null = d.mahNull or 0, klein = true }
+      for _, id in ipairs({ "usedMah", "usedPct", "batteryPct" }) do local e = w.D[id] if e then w.mahSpr[id] = { e.m.min, e.m.max } end end
+    end
+  end
   if roh then
     if w.mahHoch == nil and w.stand then           -- erster Wert: Nullpunkt und Startwert des Modells, vielleicht hat sie ein anderes Widget gesetzt
       local s = w.stand(w)
@@ -1332,7 +1396,7 @@ function M.lesen(w, now, dt)
   local mahL = mah or aus.mah and w.mahDa or nil
   local mahP = mahL and mahL + (w.mahStill or 0) or nil
   local kapP = (mahP and A.kapaz > 0) and mahP / A.kapaz * 100 or nil
-  local function anker(p) w.anker, w.mahStill, w.mahFalte, w.ankerQ = { p, mahL }, 0, 0, quelle end
+  local function anker(p) local d3 = w.anker and w.anker[3] w.anker, w.mahStill, w.mahFalte, w.ankerQ = { d3 and min(p, d3) or p, mahL, d3 }, 0, 0, quelle end
   -- auch ohne Spannung: der Startwert steht in der Modelldatei
   if roh then ankerHolen(w, roh, strom3 and strom3 >= (w.stromNull or 0) + 3) end
   local tabelle = not ohneProz and mittel and mittel > 0.5 and zelleProzent(mittel, A.kenn) or nil
@@ -1353,16 +1417,19 @@ function M.lesen(w, now, dt)
     ak = w.anker
     if not ruhe then w.tRuhe = nil
     -- noch fast nichts verbraucht und die Spannung zeigt mehr: der erste Wert war zu tief, etwa beim Einschalten des Reglers
-    elseif ak == nil or w.ankerAlt or mahL and ak[2] and mahL - ak[2] < max(10, A.kapaz * 0.005) and tabelle > ak[1] + 2 then
+    elseif ak == nil or w.ankerAlt or mahL and ak[2] and mahL - ak[2] < max(10, A.kapaz * 0.005) and min(tabelle, ak[3] or 100) > ak[1] + 2 then
       w.tRuhe = w.tRuhe or now
       if now - w.tRuhe >= 2 then anker(tabelle) w.ankerAlt, w.tRuhe = nil, nil ankerMerken(w) end
     else w.tRuhe = nil end
     -- Am Boden zeigt die Spannung klar weniger als gezählt: Kapazität zu gross eingestellt oder ein angebrauchter Akku. Dann gilt sie,
     -- und solange der Motor steht, folgt der Startwert ihr weiter (sie erholt sich noch)
     -- In der ersten Minute nach dem Motorlauf ist sie noch eingebrochen und zeigt leicht 20 % zu wenig: bis dahin zählt erst ein grosser Unterschied
-    if ruhe and kapP and ak and ak[2] and not w.ankerAlt and not FLACH[A.typ] and ak[1] - (mahP - ak[2]) / A.kapaz * 100 > tabelle + (now - (w.tLauf or -99) < 60 and 30 or 15) then
+    if ruhe and kapP and ak and ak[2] and not w.ankerAlt and (not FLACH[A.typ] or tabelle < 30 and not w.uUnklar) and ak[1] - (mahP - ak[2]) / A.kapaz * 100 > tabelle + (now - (w.tLauf or -99) < 60 and 30 or 15) then
       w.tTiefer = w.tTiefer or now
-      if now - w.tTiefer >= 10 then w.ankerAlt, w.tTiefer = true, nil end
+      if now - w.tTiefer >= 10 then
+        if FLACH[A.typ] then ak[3] = klammer(ak[1] - (mahP - ak[2]) / A.kapaz * 100, 0, 100) end   -- erholt sie sich, gilt höchstens der gezählte Stand: halbvoll sieht dort wie voll aus
+        w.ankerAlt, w.tTiefer = true, nil
+      end
     else w.tTiefer = nil end
     w.tOhneU = nil
     -- Ohne Ruhewert (Strom steht am Boden, Funke erst im Lauf eingeschaltet) gilt nicht «voll»: Unter Last zeigt die Spannung höchstens zu
@@ -1474,6 +1541,14 @@ function M.lesen(w, now, dt)
     if hoehe == 0 and math.abs(w.hGps or 1e9) > 20 then hoehe = nil else w.hGps = hoehe end
   end
   w.gpsH = gps or nil
+  -- Andere Höhenquelle (GPS statt Vario oder umgekehrt): die Höhe über dem Start bleibt, der Nullpunkt gilt neu
+  if hoehe and tele then
+    if w.hArt ~= nil and w.hArt ~= gps and w.hStart then
+      local hoch = w.hBoden or 0
+      w.hStart, w.hFort, w.hFrag, w.lage, w.hFolgt = hoehe - hoch, gps and hoch > 15 or nil, true, nil, nil
+    end
+    w.hArt = gps
+  end
   if gps and hoehe and tele and w.hStart == nil then
     if w.sg and not w.hFrag then w.hStart = w.SEGL.startHoehe(w) end   -- nur gleich nach dem Einschalten
     local u = not w.hFrag and w.hStart == nil and d.hsN and d.hsU and sekunden()
@@ -1565,7 +1640,11 @@ function M.lesen(w, now, dt)
   if w.dl then
     local fliegt, ende, neu, fort, vor = w.DLG.lesen(w, now, dt, hS, vario, { start = aktiv(c.swStart), land = aktiv(c.swLand), wurf = aktiv(c.swWurf) }, w.zeit or 0, ab)
     if eq.dlg then
-      if neu then neuerFlug(w, ende) if (vor or 0) > 0 then w.zeit = vor end elseif ende then w.zeit = ende if w.fl then w.fl.t = -1e9 end   -- gleich in die Flugliste, der nächste Wurf kommt oft sofort
+      if neu then
+        neuerFlug(w, ende) if (vor or 0) > 0 then w.zeit = vor end
+        local m, v = w.D.vario and w.D.vario.m, w.dl.vMax   -- das stärkste Steigen fällt oft in die ersten Werte des Wurfs
+        if m and v then m.max = max(m.max or v, v) end
+      elseif ende then w.zeit = ende if w.fl then w.fl.t = -1e9 end   -- gleich in die Flugliste, der nächste Wurf kommt oft sofort
       elseif fort then                             -- mit Flugliste setzt sie den Flug fort
         if not (w.fl and w.fl.fort) then w.zeit, w.gezaehlt = fort, true end
         if not gps then w.hStart = 0 end           -- der Boden, nicht die Höhe beim Einschalten: sonst fehlte der Alarm bei Telemetrieausfall
@@ -1580,6 +1659,8 @@ function M.lesen(w, now, dt)
   -- Lief der Motor vor und gleich nach einer Empfangslücke, zählt die Lücke zur Flugzeit
   if tele and w.anWeg and w.tTeleDa and w.tZaehl then
     if an and (w.zeit or 0) > 0 and now - w.tTeleDa < 3 then
+      local f = treibt == "segler" and w.sg.f
+      if f and now - w.tZaehl > 60 then f.lueV, f.lueN = w.zeit, w.zeit + now - w.tZaehl end   -- steht er gleich danach am Boden, zählt die Lücke nicht (segler.lua)
       w.zeit = (w.zeit or 0) + max(0, now - w.tZaehl - dt)
     end
     if an or now - w.tTeleDa >= 3 then w.anWeg = nil end
@@ -1609,6 +1690,8 @@ function M.lesen(w, now, dt)
     w.tFlieg, w.oeAus = now, nil
     if not w.flugAb then w.flugAb = true for _, x in pairs(w.D) do x.n, x.summe = 0, 0 end end   -- Ø ab hier: ohne die Zeit am Boden davor
   elseif w.flugAb and w.boden ~= false and now - (w.tFlieg or now) > 5 then w.oeAus = true end
+  -- Elektromodell nach dem Einschalten schon in der Luft? Der Höhensensor lief weiter und zählt vom Boden an
+  w.hochAn = hoehe and not gps and hoehe > 15 and rec == nil and treibt ~= "segler" and treibt ~= "dlg" and M.laufStand(w) == nil
   if not w.fl and treibt ~= "segler" and treibt ~= "dlg" then flugMerken(w, now, tele, an) end
   w.anVor = an
 
@@ -1622,6 +1705,7 @@ function M.lesen(w, now, dt)
   if tele then
     if hoehe and w.hStart == nil and not gps then w.hStart = hoehe end
     local f = treibt == "segler" and w.sg.f or treibt == "dlg" and w.dl.f or nil
+    w.gleitet = nil                                -- Elektromodell mit Motor aus in der Luft
     if rec ~= nil then w.boden = not rec
     elseif treibt == "segler" or treibt == "dlg" then w.boden = f == nil or f.unten == true
     else
@@ -1629,6 +1713,7 @@ function M.lesen(w, now, dt)
       -- höher gelandet: eine halbe Minute ohne Motor gleich hoch ist nicht geflogen
       if not hoch or laeuft or math.abs(hoehe - (w.liegtH or 1e9)) > 2 then w.liegtH, w.tLiegt = hoch and hoehe or nil, now end
       w.boden = not (laeuft or hoch and now - w.tLiegt < 30)
+      w.gleitet = not laeuft and not w.boden and M.laufStand(w) == nil
     end
     -- Höhe vom GPS: der Boden kommt im Flug in die Modelldatei, damit er einen Neustart der Funke in der Luft übersteht (Segler: segler.lua)
     if gps and hoehe and w.hStart and treibt ~= "segler" then
@@ -1772,8 +1857,17 @@ function M.lesen(w, now, dt)
   if D.packVoltage then D.packVoltage.alarm = uGes and uGes >= 1 and uGes or false end   -- Akku noch nicht angesteckt
   if D.pack2Voltage then D.pack2Voltage.alarm = u2 and u2 >= 1 and u2 or false end
   -- Nach einer Pause ist noch offen, ob ein neuer Akku drin ist: Bis dahin meldet sich der Stand des alten nicht, ausser der Motor läuft
-  local offen = sensor and not w.gibtGas and (w.tMahDa and w.mahWeg >= PAUSE_AKKU_S or not w.unterwegs and (w.frage or w.akkuFr and os.clock() - w.akkuFr.u < 1))
+  -- Der Sensor misst am Boden 0 V, vorher war Spannung da: Der Flugakku ist abgesteckt, der Sensor hängt am Empfängerakku
+  local ab0 = w.tLeer and now - w.tLeer >= 3 and mittel == nil and w.uDa == c.uGes and not w.unterwegs and (strom3 or rpm3) and (strom3 or 0) < 3 and dreh3 < 300
+  local offen = sensor and not w.gibtGas and (ab0 or w.tMahDa and w.mahWeg >= PAUSE_AKKU_S or not w.unterwegs and (w.frage or w.akkuFr and os.clock() - w.akkuFr.u < 1))
   for _, id in ipairs({ "batteryPct", "usedMah", "usedPct" }) do if D[id] then if offen then D[id].alarm = false else D[id].alarm = nil end end end
+  -- Der mAh-Zähler steht, obwohl Strom fliesst: Die Alarme rechnen wie Akku % mit dem Strom weiter
+  local fehlt = mah and not offen and (w.mahFalte or 0) >= max(50, A.kapaz * 0.05) and w.mahFalte + (w.mahStill or 0) or nil
+  if fehlt then
+    if D.usedMah then D.usedMah.alarm = mah + fehlt end
+    if D.usedPct and kap then D.usedPct.alarm = kap + fehlt / A.kapaz * 100 end
+  end
+  nurImFlug(w, "rpm", now) nurImFlug(w, "headSpeed", now) nurImFlug(w, "speed", now)
   -- Flugzeit und Energie bleiben nach der Landung stehen; ohne Telemetrie meldet sich dann nichts mehr
   for _, id in ipairs({ "flightTime", "energy", "fuelMl", "fuelPct", "fuelUsed", "timeLeft" }) do if D[id] then D[id].alarm = tele and D[id].x or false end end
   -- Wurfgleiter gefangen oder gelandet: Bis die Landung feststeht, läuft die Anzeige weiter. Der Alarm rechnet schon mit der Zeit beim Aufsetzen

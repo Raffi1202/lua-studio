@@ -101,6 +101,21 @@ do
 end
 weg()
 
+-- Ø über den Neustart im Flug und über einen Layoutwechsel, im Flug und nach der Landung: der bisherige Teil zählt mit seiner Flugzeit mit
+do
+  local cols = { { id = "flightTime", s = "last" }, { id = "current", s = "avg" } }
+  local function anders(w) for id, d in pairs(w.D) do w.D[id] = { m = {}, n = 0, summe = 0, v = d.v } end FL.oeffne(w, SP) end   -- wie uebernehmen in kern.lua
+  mah.x = 0 local w = dran(neu("daten/schnitt.txt", FLUG, cols)) lauf({ w }, 5, 0, 0) lauf({ w }, 300, 30, 1000) local dauer = w.dauer w = nil weg() t, UHR = 0, UHR + 10
+  w = dran(neu("daten/schnitt.txt", FLUG, cols)) w.dauer = dauer lauf({ w }, 60, 10, 100) local e = w.fl.liste[1]
+  gleich(#w.fl.liste, 1, "ein Flug") nah(e["current.avg"], 26.8, 0.5, "Ø über den Neustart") nah(w.D.current.m.avg, e["current.avg"], 0.1, "Kachel")
+  anders(w) lauf({ w }, 180, 10, 100) nah(e["current.avg"], 21.3, 0.6, "Ø über den Layoutwechsel")
+  lauf({ w }, 10, 0, 0) local x = e["current.avg"] anders(w) lauf({ w }, 60, 0, 0) nah(e["current.avg"], x, 0.01, "nach der Landung bleibt er") nah(w.D.current.m.avg, x, 0.01, "Kachel nach der Landung")
+  an = false lauf({ w }, 60, 0, 0) an = true mah.x = 0 lauf({ w }, 5, 0, 0) lauf({ w }, 60, 20, 200) gleich(#w.fl.liste, 2, "nächster Flug") nah(w.fl.liste[2]["current.avg"], 20, 0.5, "beginnt von vorn") nah(e["current.avg"], x, 0.01, "der alte bleibt")
+  -- zwei Widgets: schliesst das schreibende, rechnet das andere richtig weiter
+  mah.x = 0 local a, b = dran(neu("daten/schnitt2.txt", FLUG, cols)), dran(neu("daten/schnitt2.txt", FLUG, cols)) lauf({ a, b }, 100, 30, 300) a.fl = nil a = nil weg() lauf({ b }, 100, 10, 100) nah(b.fl.liste[1]["current.avg"], 20, 0.5, "zweites Widget")
+end
+weg()
+
 -- Neustart nach der Landung ohne mAh-Sensor: immer ein neuer Flug, auch nach kurzer Pause; gelöschter Flug sperrt den nächsten nicht
 do
   local function ohne() local w = dran(neu("daten/pause.txt", FLUG, COLS)) w.cfg.mah = nil return w end

@@ -1,6 +1,6 @@
 import { footStats, limitAt, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEquipment, isSailplane, needsMotor, withAnswer, templateAnswers, SECOND_BATTERY, available } from './catalog'
 import { readColors } from './colors'
-import { readHeader } from './header'
+import { bandHeader, readHeader } from './header'
 import { flightCols, readCols } from './flights'
 import { readPercent, withWait } from './battery'
 import { PHOTO_LIMIT, PHOTO_VALUE, readCrop, readPhotos, tidyPhotos } from './photo'
@@ -248,7 +248,7 @@ export function toggleModel(project: Project, model: ModelType): Project {
   return carryAlarms(project, withDrive({ ...project, models }))
 }
 /** Antwort zur Ausrüstung eintragen */
-export function setEquipment(project: Project, id: string, value: string | number): Project { return carryAlarms(project, { ...project, equipment: withAnswer(project.equipment, id, value) }) }
+export function setEquipment(project: Project, id: string, value: string | number): Project { const header = id === 'band' ? bandHeader(project.header, String(value)) : project.header; return carryAlarms(project, { ...project, ...(header ? { header } : {}), equipment: withAnswer(project.equipment, id, value) }) }
 /** Grenzen der Vorgabe zu einem Wert: Zahlen der Warnungen, dann der Alarm */
 const factory = (p: Project, id: string): AlarmRule | undefined => alarmRule({ ...p, alarms: [] }, id)
 /** Wer bei einem Alarm nur Ton, Farbe oder Vibration umstellt, hat die Zahl nicht gewählt: Sie folgt weiter der Akkuart und der Zellenzahl. */

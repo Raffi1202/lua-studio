@@ -124,11 +124,12 @@ export function drawTile(i: DrawInput): DrawItem[] {
     if (!i.hideMark) out.push({ t: 'rect', x: 10, y: 3, w: w - 20, h: 4, r: 2, fill: mark })
     if (label) out.push(title('center'))
     // Mini-Ring, in den auch die kleinste Schrift nicht passt: nur die Zahl. Entschieden am Messbereich, damit nichts springt
-    if (Math.max(...[number, formatValue(v, low0, i.language), formatValue(v, high0, i.language)].map((t) => textWidth(F, t, 0))) > r * 1.8 + 2) { out.push(textItem(F, w / 2, (label + 10 + h) / 2, big, Math.min(28, (h - label - 14) * 0.6), color, 'middle', w - 20)); return out }
+    if (Math.max(...[number, formatValue(v, low0, i.language), formatValue(v, high0, i.language)].map((t) => textWidth(F, t, 0))) > r * 1.7) { out.push(textItem(F, w / 2, (label + 10 + h) / 2, big, Math.min(28, (h - label - 14) * 0.6), color, 'middle', w - 20)); return out }
     out.push({ t: 'arc', x: w / 2, y: cy, r, from: a0, to: a1, stroke: C.track, width: r * 0.2 })
     if (part > 0.01) out.push({ t: 'arc', x: w / 2, y: cy, r, from: a0, to: a0 + (a1 - a0) * part, stroke: color, width: r * 0.2 })
-    const s = fit(F, number, r * 0.62, r * 1.45)
-    out.push(textItem(F, w / 2, cy, number, r * 0.62, x === null ? C.label : C.text, 'middle', r * 1.45))
+    // Passt die kleinste Schrift nicht in die übliche Breite, darf sie bis nahe an den Bogen: nie abgeschnitten
+    const room = textWidth(F, number, 0) > r * 1.45 ? r * 1.7 : r * 1.45, s = fit(F, number, r * 0.62, room)
+    out.push(textItem(F, w / 2, cy, number, r * 0.62, x === null ? C.label : C.text, 'middle', room))
     // Im kleinen Ring stünde die Einheit in der Zahl: dann bleibt sie weg
     const us = unit ? cap(fit(F, unit, Math.max(10, r * 0.2))) : 0; if (unit && s * (number.includes(',') ? 0.55 : 0.4) < r * 0.72 - us - 1.5 && textWidth(F, unit, 0) <= r) out.push(textItem(F, w / 2, cy + r * 0.72 - us / 2, unit, Math.max(10, r * 0.2), C.label, 'middle', r))
     return out

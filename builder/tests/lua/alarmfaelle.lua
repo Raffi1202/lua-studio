@@ -1,13 +1,14 @@
 -- Alarme in Sonderfällen: was meldet sich, wie oft und in welcher Reihenfolge? Aufruf: lua alarmfaelle.lua <luabuild> <Layouts …>
 local H = dofile((arg[0]:gsub("[^/]*$", "")) .. "funke.lua")(arg[1])
 UNIT_DB, UNIT_DBM, UNIT_BAR = UNIT_DB or 201, UNIT_DBM or 202, UNIT_BAR or 203
-local LAY = { druck = arg[2], zelle = arg[3], mah = arg[4], jet = arg[5], zeit = arg[6], dbm = arg[7], dlg = arg[8], dbm2 = arg[9] }
+local LAY = { druck = arg[2], zelle = arg[3], mah = arg[4], jet = arg[5], zeit = arg[6], dbm = arg[7], dlg = arg[8], dbm2 = arg[9],
+  h120 = arg[10], h150 = arg[11], h2 = arg[12], steht = arg[13], kopf = arg[14], speed = arg[15], speed2 = arg[16] }
 local log, wer = {}, 0
 local function q(x) return H.q("q", 0x100, 1, nil, x) end
 local function neu(...)
   H.aus() for k in pairs(H.dateien) do H.dateien[k] = nil end
   for _, n in ipairs({ ... }) do H.dateien["layouts/" .. n .. ".lua"] = LAY[n]:gsub('id="[^"]*"', 'id="' .. n .. '"', 1) end
-  for _, s in ipairs({ "akku", "zelle_tief", "verbraucht", "flammabriss", "kraftstoff_leer", "stoerung", "flugzeit", "empfang", "rx_akku", "kraftstoffdruck" }) do H.dateien["audio/de/" .. s .. ".wav"] = "RIFF" end
+  for _, s in ipairs({ "akku", "zelle_tief", "verbraucht", "flammabriss", "kraftstoff_leer", "stoerung", "flugzeit", "empfang", "rx_akku", "kraftstoffdruck", "hoehe", "kapazitaet", "akkudaten_weg" }) do H.dateien["audio/de/" .. s .. ".wav"] = "RIFF" end
   system.playFile = function(p) log[#log + 1] = { t = H.t, w = wer, p = p:match("([^/]+)%.wav$") } end
   system.playTone, system.playNumber, system.playHaptic = function() log[#log + 1] = { t = H.t, w = wer, p = "ton" } end, function(n) log[#log + 1] = { t = H.t, w = wer, p = "zahl", x = n } end, function() end
   H.tele.an, H.tele.x, H.modell, H.liste, log = true, 1, "a", {}, {}
@@ -63,5 +64,32 @@ fall("Empfang in dBm: Vorgabe heisst -95/-100, eigene Grenzen mit Minus", functi
 end)
 fall("Wurfgleiter: ein neuer Wurf setzt die Verzögerung nicht zurück", function()
   neu("dlg") local b = q(3) local w = start("dlg", { bec = b }) lauf({ w }, 3) w.neuS = 1 log = {} b.x = 1.5 for _ = 1, 4 do lauf({ w }, 4) w.neuS = w.neuS + 1 end assert(n("rx_akku") >= 1, "gemeldet")
+end)
+fall("zwei Widgets mit verschiedenen Warnungen: jede Grenze einmal", function()
+  neu("h120", "h150") local h = q(0) local a, b = start("h120", { hoehe = h }), start("h150", { hoehe = h }) lauf({ a, b }, 5) while h.x < 200 do h.x = h.x + 1 lauf({ a, b }, 0.2) end lauf({ a, b }, 5) gleich(n("hoehe"), 2, "120 und 150 m")
+  neu("h2", "h150") h = q(0) a, b = start("h2", { hoehe = h }), start("h150", { hoehe = h }) lauf({ a, b }, 5) h.x = 130 lauf({ a, b }, 15) log = {} h.x = 160 lauf({ a, b }, 15) gleich(n("hoehe"), 1, "gleiche Grenze, andere Nummer")
+end)
+local function akku() neu("steht") local u, i, m = q(24), q(0), q(0) local w = start("steht", { uGes = u, strom = i, mah = m }) w.cfg.kapaz = 1000 lauf({ w }, 20) return w, u, i, m end
+fall("mAh-Zähler bleibt im Flug stehen: die Warnungen kommen trotzdem", function()
+  local w, _, i, m = akku() i.x = 24 while m.x < 360 do m.x = m.x + 20 lauf({ w }, 3) end gleich(n("verbraucht"), 0, "bei 360") lauf({ w }, 65)
+  gleich(n("verbraucht"), 1, "600 mAh") assert(n("kapazitaet") >= 1, "70 %") gleich(w.D.usedMah.x, 360, "Anzeige bleibt beim Messwert")
+end)
+fall("Sensor am Empfänger, Flugakku abgesteckt: kein Akkualarm, im Flug bei 0 V schon", function()
+  for _, flug in ipairs({ false, true }) do
+    local w, u, i, m = akku() i.x = 24 while m.x < 900 do m.x = m.x + 20 lauf({ w }, 3) end if not flug then i.x = 0 lauf({ w }, 10) end
+    assert(w.meldung, "leer") u.x = 0 lauf({ w }, 8) log = {} lauf({ w }, 40) if flug then assert(#log > 0, "im Flug") else gleich(#log, 0, "abgesteckt") end
+  end
+end)
+fall("Kopfdrehzahl und Speed «unter»: Ruhe am Boden, Alarm im Flug", function()
+  for _, x in ipairs({ { "kopf", "kopf", 1800, 1300 }, { "speed", "speed", 80, 30 } }) do
+    neu(x[1]) local s, i = q(0), q(0) local w = start(x[1], { [x[2]] = s, strom = i }) lauf({ w }, 60) gleich(#log, 0, x[1] .. " vor dem Start")
+    i.x = 30 lauf({ w }, 4) gleich(#log, 0, x[1] .. " beim Hochlaufen") s.x = x[3] lauf({ w }, 40) gleich(#log, 0, x[1] .. " im Flug")
+    s.x = x[4] lauf({ w }, 3) assert(n("ton") >= 1, x[1] .. " Einbruch") i.x = 0 log = {} lauf({ w }, 25) assert(n("ton") >= 2, x[1] .. " Motor aus, noch in der Luft")
+    s.x = 0 lauf({ w }, 12) log = {} lauf({ w }, 120) gleich(#log, 0, x[1] .. " nach der Landung") gleich(w.meldung, nil, x[1] .. " Leiste")
+    i.x, s.x = 30, x[3] lauf({ w }, 20) s.x = x[4] lauf({ w }, 3) assert(n("ton") >= 1, x[1] .. " zweiter Flug")
+  end
+  neu("kopf") local w = start("kopf", { kopf = q(1300), strom = q(30) }) lauf({ w }, 45) assert(n("ton") >= 1, "Sollzahl nie erreicht")
+  neu("speed2") local s, i = q(0), q(0) w = start("speed2", { speed = s, strom = i }) lauf({ w }, 20) i.x, s.x = 30, 50 lauf({ w }, 15) s.x = 35 log = {} lauf({ w }, 3) assert(n("ton") >= 1, "Reiseflug unter der Warnung")
+  neu("speed") s, i = q(0), q(0) w = start("speed", { speed = s, strom = i }) lauf({ w }, 20) i.x, s.x = 30, 35 lauf({ w }, 40) assert(n("ton") >= 1, "Speed nie über der Grenze")
 end)
 io.write("gut ", zahl, "\n")

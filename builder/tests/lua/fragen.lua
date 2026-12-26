@@ -28,7 +28,7 @@ elseif fall == "phasen" then
   phase("Speed", 3) if arg[4] == "aus" then phase("Landung", 4) hoere("", "abgewählt") io.write("gut") return end
   hoere("phase_speed", "nach dem Namen") phase("Reise", 4) hoere("phase_strecke", "anderes Wort")
   phase("Butterfly", 5) hoere("flugphase 5", "unbekannter Name: Nummer wie in Ethos") phase("Grund", 0) hoere("phase_normal", "erste Phase")
-  phase("landung", 1) hoere("phase_zoom", "eigene Wahl") phase("Start", 2) hoere("", "eigene Wahl: aus") H.lauf({ w }, 20) hoere("", "ohne Wechsel still")
+  phase("landung ", 1) hoere("phase_zoom", "eigene Wahl, Leerzeichen am Rand") phase("Start", 2) hoere("", "eigene Wahl: aus") H.lauf({ w }, 20) hoere("", "ohne Wechsel still")
   local zwei = H.start() H.lauf({ w, zwei }, 25) gesagt = {} H.phase.text = "Speed" H.lauf({ w, zwei }, 2) hoere("phase_speed", "zwei Widgets, eine Ansage") fehlerlos()
 elseif fall == "poker" then
   -- Wettbewerb: weder Höhe noch Vario an Bord, Start und Landung mit Schaltern

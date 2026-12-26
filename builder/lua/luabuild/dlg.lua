@@ -3,6 +3,8 @@
 local M = {}
 local floor, max, abs, min = math.floor, math.max, math.abs, math.min
 local WURF_V = 4.0               -- m/s: ab diesem Steigen gilt es als Wurf
+local WURF_S, WURF_M = 0.3, 1   -- s, m: so lange oder so viel muss es steigen, eine einzelne Vario-Spitze am Boden ist kein Wurf
+local LUECKE_M = 10              -- m: so viel höher nach einer Empfangslücke war ein Wurf
 local END_H = 2                  -- m: darunter und ruhig ist es gelandet
 local RUHIG_S, NEU_RUHE_S = 5, 1.5   -- s: gelandet; ab dann darf ein neuer Wurf den alten Flug abschliessen
 local WEG_M, NEU_S = 1, 2        -- so viele m über END_H bleiben so viele s für den neuen Wurf, sonst war es ein Tiefflug
@@ -10,7 +12,7 @@ local WURF_MAX_S = { 6, 15, 15 } -- s: spätestens dann ist der Wurf zu Ende (vo
 local NULL_M = 20                -- m: von so hoch fällt es nicht in einem Schritt auf genau 0
 local LIEGT_S, LIEGT_M, LIEGT_H = 20, 1, 10   -- s, m: so lange gleich hoch ist es gelandet, auch über dem Start
 local LUECKE_S, OHNE_S = 3, 60
-local HAND_M, STEIG_M, STEIG_S = 2, 15, 3   -- m, m, s: 1,5 s so gleich hoch und dann so viel in so kurzer Zeit gestiegen: neuer Wurf, das schafft kein langsamer Gleitflug
+local HAND_M, WIEDER_M, STEIG_S = 2, 15, 3   -- m, m, s: 1,5 s so gleich hoch und dann so viel in so kurzer Zeit gestiegen: neuer Wurf, das schafft kein langsamer Gleitflug
 local STEIG_M, STEIG_V = 20, 50  -- m, m/s: mehr auf einmal schafft kein Wurf, das ist ein Ausreisser
 local ABLAUF_S = 4               -- s: so lange und die Verzögerung gilt die abgelaufene Arbeitszeit noch für den Alarm
 local FORT_S = 900               -- s: so lange nach dem Wurf geht der Flug nach einem Neustart der Funke in der Luft weiter
@@ -80,7 +82,7 @@ local function wiederwurf(f, h, vs, zeit, dt, grenze)
   if h == nil then f.kand, f.hand = nil, nil return end
   if k then
     k.t = k.t + dt
-    if h - k.h >= STEIG_M then return k end
+    if h - k.h >= WIEDER_M then return k end
     if k.t > STEIG_S or h <= k.h then f.kand = nil end
   end
   if a and max(h, a.hi) - min(h, a.lo) <= HAND_M then
@@ -130,20 +132,31 @@ function M.lesen(w, now, dt, h, vs, sw, zeit, setze)
       elseif h == nil and w.tele and (f.ohneH or 0) >= LUECKE_S then f.landT = nil end
     end
   end
+  -- Wurf in einer Empfangslücke: danach ist es viel höher als davor. Bis 3 s danach, so lange kann noch der alte Wert dastehen
+  local g = t.vorL
+  if not w.tele then if t.hL and g ~= t.hL then t.vorL, t.daL = t.hL, nil end
+  elseif g then t.daL = t.daL or now if now - t.daL > 3 then t.vorL = nil end end
+  local inL = g and w.tele and h and h - g[1] >= LUECKE_M and h - g[1] >= WURF_V * (now - g[2])
+  if w.tele and h then t.hL = { h, now } end
   local los, landS = false, e.land == 2 and sw.land ~= nil   -- Schalter gewählt, aber auf der Funke keiner gesetzt: automatisch
   if f == nil or (not landS and f.landT) then
     if e.start == 2 and sw.start ~= nil then los = sw.start and t.sVor == false and now - (w.tTeleWeg or now) < LUECKE_S   -- Modell aus: kein Start
-    else los = w.tele and vw ~= nil and vw >= (vs and WURF_V or WURF_V + 1) end
-  end
+    elseif w.tele and vw ~= nil and vw >= (vs and WURF_V or WURF_V + 1) then
+      local s = t.steigt or { t = -sch, h0 = h }   -- so lange steigt es schon, gehört zum Flug
+      s.t, s.h, s.v = s.t + sch, h and max(h, s.h or h) or s.h, max(s.v or vw, vw)
+      los, t.steigt = inL or s.t >= WURF_S - 0.01 or h ~= nil and s.h0 ~= nil and h - s.h0 >= WURF_M, s
+    else los, t.steigt = inL, nil end
+  else t.steigt = nil end
   t.sVor = sw.start
   -- mit Motor (F5K) steigt er auch ohne Wurf so schnell
   local kand = not los and f and not f.w and w.tele and e.start ~= 2 and e.land ~= 2 and not w.L.equipment.electric and wiederwurf(f, h, vs, zeit, sch, unten + LIEGT_H) or nil
   if f and not w.tele then f.kand, f.hand = nil, nil end   -- nach einem Aussetzer springt die Höhe, das ist kein Wurf
-  local vor = kand and kand.t or 0
+  local st = los and t.steigt
+  local vor = kand and kand.t or st and st.t or 0
   if los or kand then
     if f then if f.w then wurfEnde(w, f) end ende = kand and kand.ende or f.landT gelandet(w, f, ende) end
-    f, neu, sch = { t = vor, w = { peak = h, t = vor, h = h, tH = 0 }, ruhig = 0 }, true, 0
-    t.f = f
+    f, neu, sch = { t = vor, w = { peak = st and st.h or h, t = vor, h = h, tH = vor }, ruhig = 0 }, true, 0
+    t.f, t.vMax, t.steigt, t.vorL = f, st and vs and st.v or nil, nil, nil
     local lh = w.D.launchHeight                    -- nach dem Akkuwechsel steht der letzte Wurf des alten Akkus noch da
     if lh then lh.m, lh.n, lh.summe, lh.l = {}, 0, 0, nil end
     w.zaehle(w, "starts")

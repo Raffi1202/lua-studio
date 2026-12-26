@@ -13,6 +13,12 @@ export const HEADER_EXTRAS: readonly { readonly id: string; readonly name: Local
 export const HEADER: readonly (HeaderField | null)[] = [{ source: 'name' }, null, null, { source: 'vfr24' }]
 const HEADER_900: readonly (HeaderField | null)[] = [{ source: 'name' }, null, null, { source: 'vfr900' }]
 export function headerOf(p: Partial<Pick<Project, 'header' | 'equipment'>> | null | undefined): readonly (HeaderField | null)[] { return p?.header ?? (p?.equipment?.['band'] === '900' ? HEADER_900 : HEADER) }
+/** Neues Funkband: Empfang des anderen Bands in der eigenen Kopfleiste zieht mit, wie bei den Vorlagen. Steht das neue Band schon dort, wird daraus die Empfangsstärke. */
+export function bandHeader(header: Project['header'], band: string): Project['header'] {
+  const other = band === '900' ? '24' : band === '24' ? '900' : null; if (!header || !other) return header
+  const to = (s: string) => (/^(vfr|rssi)/.test(s) && s.endsWith(other) ? s.slice(0, -other.length) + band : s)
+  return header.map((f) => { if (!f) return f; const source = to(f.source); return source === f.source ? f : { ...f, source: header.some((x) => x?.source === source) ? 'signalDb' : source } })
+}
 /** Kurze Titel, wenn der Platz knapp wird (wie in den heutigen Luas) */
 export const HEADER_SHORT: Readonly<Record<string, string>> = { vfr24: 'VFR', vfr900: 'VFR', rxVfr: 'VFR', rssi24: 'RSSI', rssi900: 'RSSI', signalDb: 'RSSI', linkQuality: 'LQ', rxBattery: 'RX', rxBattery2: 'RX2', radioVoltage: 'TX', batteryPct: 'AKKU', packVoltage: 'AKKU' }
 const isExtra = (id: string) => HEADER_EXTRAS.some((e) => e.id === id)

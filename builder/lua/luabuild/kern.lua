@@ -1166,7 +1166,8 @@ local function tun(w, e)
     frage(w, de and "Tank voll?" or "Tank full?", p and (de and "Die ECU steht noch auf " .. p .. " %.\nIst sie bei 0, zeigt auch die Anzeige 0.\nBesser zuerst die ECU zurücksetzen." or "The ECU still reads " .. p .. " %.\nWhen it reaches 0, the display shows 0 too.\nBetter reset the ECU first.")
       or de and "Die Anzeige beginnt wieder bei vollem Tank." or "The display starts again with a full tank.", de and "Voll" or "Full", function()
       local ok, grund = WERTE.zurueck(w, "tank")
-      if ok then dreckig(w) hinweis(w, "Tank voll", "Tank full", true)
+      if ok then dreckig(w) end
+      if ok and not grund then hinweis(w, "Tank voll", "Tank full", true)
       elseif grund == "ecu" then hinweis(w, "Zuerst die ECU zurücksetzen", "Reset the ECU first")
       elseif grund == "marke" then hinweis(w, "Hersteller im Widget-Menü wählen", "Choose the brand in the widget menu")
       elseif grund == "art" then hinweis(w, "«Kraftstoff ml ist» im Widget-Menü wählen", "Set “Fuel ml is” in the widget menu")
@@ -1394,7 +1395,7 @@ function K.menue(w)
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then for _, id in ipairs(werte) do
         local d = x.D[id]
         if d then
-          for _, k in ipairs({ "min", "max", "avg" }) do d.m[k] = d.m[k] and d.m[k] * mal end
+          for _, k in ipairs({ "min", "max", "avg", "vorO" }) do d.m[k] = d.m[k] and d.m[k] * mal end
           for _, k in ipairs({ "summe", "l", "rest", "rest1" }) do d[k] = d[k] and d[k] * mal end
         end
       end end end
@@ -1414,7 +1415,7 @@ function K.menue(w)
         x.whAlt, x.whDa, x.dauer.whP = nil, nil, nil
         WERTE.ankerMit(x)
         WERTE.flugNull(x)
-        if x.rec ~= nil and x.sg then x.SEGL.beginnt(x) end
+        if x.rec ~= nil and x.sg then x.SEGL.beginnt(x) elseif x.sg and x.L.equipment.glider and not x.L.equipment.dlg then x.SEGL.null(x) end
         if x.dl then WERTE.zurueck(x, "starts") end
         dreckig(x)
       end end
@@ -1526,10 +1527,10 @@ function einsetzen(w, n, F)
     w.z2N, w.z2T, w.falsch2, w.weg2, w.tWeg2, w.tZahl2 = nil, nil, nil, nil, nil, nil
     w.unterwegs, w.tMot, w.motS, w.lage, w.tAus, w.ausfall, w.regWeg, w.sicher = nil, nil, nil, nil, nil
     w.tGas, w.mahTakt, w.vorPause, w.pruefU, w.nullWunsch, w.mahDatei, w.volDatei, w.tMahDatei, w.liefVor, w.frH, w.frLauf, w.tLeer, w.stromlos = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
-    w.tUweg, w.tUneu = nil, nil
+    w.tUweg, w.tUneu, w.imFlug = nil, nil, nil
     w.whAlt, w.whDa = nil, nil
     if w.dlg then pcall(function() w.dlg.d:close() end) w.dlg = nil end
-    w.hGps, w.gpsH, w.hFort, w.hFrag, w.liegtH, w.neuWunsch = nil, nil, nil, nil, nil, nil
+    w.hGps, w.gpsH, w.hFort, w.hFrag, w.liegtH, w.neuWunsch, w.hArt = nil, nil, nil, nil, nil, nil, nil
     w.sg, w.dl, w.he, w.gs, w.gp, w.anVor = nil, nil, nil, nil, nil, nil
     WERTE.neu(w)
   end

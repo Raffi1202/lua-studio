@@ -1,6 +1,6 @@
 import { alarmWait, hasFlightBattery, ownCurve, percentFrom } from './battery'
 import { colLabel, colName, colShort, flightCols } from './flights'
-import { workingTimeOf, ecuPack, rxPack, rxSensor, rxSupply, cellLimits, cellScale, cellType, isSailplane, savedAnswer, tankSize, isPlainButton, limitAt, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
+import { workingTimeOf, ecuPack, rxPack, rxSensor, rxSupply, cellLimits, cellScale, cellType, isSailplane, savedAnswer, tankSize, isPlainButton, limitAt, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, templateById, tileName, valueDef } from './catalog'
 import { colorNumber, colorsOf } from './colors'
 import { plain } from './fonts'
 import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
@@ -60,6 +60,11 @@ export function layoutId(project: Pick<Project, 'id'>): string {
 const equipmentValueById = (p: Project, id: string) => { const q = equipmentQuestions(p).find((x) => x.id === id); return q && equipmentValue(q, savedAnswer(p.equipment, id)) }
 function equipmentValueOf(p: Project, id: string): string | number | undefined { const q = p.models.includes('jet') ? equipmentQuestions(p).find((x) => x.id === id) : undefined; return q && equipmentValue(q, savedAnswer(p.equipment, id)) }
 
+/** «Alles frei» und keine Modellart: Verbrenner, Segler und Wurfgleiter erkennen den Flug auf eigene Art. Welche gilt, sagt dann die eingesetzte Vorlage. */
+function freeKind(p: Project): 'gas' | 'glider' | 'dlg' | undefined {
+  const m = !p.models.length || p.models.includes('free') ? templateById(p.template ?? '')?.model : undefined
+  return m === 'gas' || m === 'glider' || m === 'dlg' ? m : undefined
+}
 type Fields = { readonly [key: string]: Data }
 /** Ausrüstung fürs Lua, so wie sie im Projekt steht */
 function equipmentData(p: Project, used: readonly string[]): Fields {
@@ -73,10 +78,13 @@ function equipmentData(p: Project, used: readonly string[]): Fields {
   // Der Segler ohne Motor hat nur seinen Empfängerakku
   const type = packType ?? (has('glider') && isSailplane(p.equipment ?? {}) ? rxType : undefined), cell = cellType(p, 'cellVoltage'), cell2 = cellType(p, 'cell2Voltage')
   // onePack: der Segler ohne Motor hat nur einen Akku, gefragt wird nach dem Empfängerakku. Das Widget-Menü fragt dann nicht auch noch nach der Akkuart.
+  // Unter «Alles frei» sind die Fragen der Modellart nicht gestellt: es gelten ihre Vorgaben. Der Empfängerakku bleibt, wie ihn die Funke ohne Angabe behandelt.
+  const free = freeKind(p), q: Project = free ? { ...p, models: [free] } : p, more = free ? equipmentQuestions(q) : ask
+  const own = (id: string) => { const x = more.find((y) => y.id === id); return x ? Number(equipmentValue(x, savedAnswer(p.equipment, id))) : undefined }
   return { type, onePack: (packType === undefined && type !== undefined) || undefined, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, lipo2: cell2 !== 1 && used.includes('cell2Voltage') ? [...rangeOf(valueDef('cell2Voltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, percent: flight && percentFrom(p) !== 1 ? percentFrom(p) : undefined, curve: flight ? ownCurve(p)?.flatMap((x) => [...x]) : undefined, batteries: answer('batteries'), type2: answer('battery2Type') ?? (rxSensor(p) === 2 ? rxType : undefined), turbine, tank: tankSize(p) || undefined,
-      glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells, from: rxSensor(p) || undefined } : undefined,
-      dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: workingTimeOf(p), poker: answer('pokerTarget'), phases: spoken || undefined } : undefined,
-      electric: has('electric') || undefined, heli: has('heli') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined }
+      glider: has('glider') || free === 'glider' ? { kind: own('gliderKind'), release: own('gliderKind') === 1 && own('releaseSource') === 3 ? 1 : own('releaseSource'), free: free ? true : undefined } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells, from: rxSensor(p) || undefined } : undefined,
+      dlg: has('dlg') || free === 'dlg' ? { start: own('launchDetection'), land: own('landingDetection'), throwEnd: own('launchEnd'), work: workingTimeOf(q), poker: own('pokerTarget'), phases: spoken || undefined } : undefined,
+      electric: has('electric') || undefined, heli: has('heli') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : free === 'gas' ? { cylinders: 5 } : undefined }
 }
 
 /** Fragen, die das Widget-Menü auf der Funke auch stellt, und die Werte, die sie dafür braucht. Welche gilt, regeln die Bedingungen der Ausrüstung. */

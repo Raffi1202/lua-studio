@@ -101,7 +101,9 @@ test('Alarme in Sonderfällen: Motor steht, zwei Widgets, Grenzen über Kreuz, d
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/alarmfaelle.lua', import.meta.url)), LUA,
     mk(['gas'], { gasTank: '500', cylinders: '2' }, ['fuelPressure', 'rpm']), mk(['electric'], { cells: '2' }, ['cellVoltage', 'packVoltage'], ['packVoltage', true, 1, [], null]),
     mk(['electric'], { cells: '6' }, ['usedMah', 'cellVoltage'], ['usedMah', false, 1, [400, 600, 750], 5000]), mk(['jet'], {}, ['egt']),
-    mk(['electric'], {}, ['flightTime', 'current'], ['flightTime', false, 1, [30], 60]), mk(['electric'], {}, ['signalDb']), mk(['dlg'], {}, ['rxBattery'], ['rxBattery', true, 10, [], 2]), mk(['electric'], {}, ['signalDb'], ['signalDb', true, 1, [-90], -100])], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
+    mk(['electric'], {}, ['flightTime', 'current'], ['flightTime', false, 1, [30], 60]), mk(['electric'], {}, ['signalDb']), mk(['dlg'], {}, ['rxBattery'], ['rxBattery', true, 10, [], 2]), mk(['electric'], {}, ['signalDb'], ['signalDb', true, 1, [-90], -100]),
+    mk(['electric'], {}, ['altitude'], ['altitude', false, 1, [120], null]), mk(['electric'], {}, ['altitude'], ['altitude', false, 1, [150], null]), mk(['electric'], {}, ['altitude'], ['altitude', false, 1, [120, 150], null]),
+    mk(['electric'], { cells: '6', capacity: '1000' }, ['usedMah', 'usedPct', 'batteryPct', 'current'], ['usedMah', false, 1, [600], 5000]), mk(['heli', 'electric'], {}, ['headSpeed', 'current'], ['headSpeed', true, 1, [1500], 1400]), mk(['electric'], {}, ['speed', 'current'], ['speed', true, 1, [], 40]), mk(['electric'], {}, ['speed', 'current'], ['speed', true, 1, [60], 40])], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
 })
 test('Widget-Menü: jede Wahl wirkt wie dieselbe Angabe im Builder', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
   const mk = (models, equipment, ...v) => v.reduce((q, x) => K.addPreset(q, q.pages.at(-1).id, x).project ?? q, { ...K.newProject('T'), models, equipment }), faelle = [], text = (s) => JSON.stringify(s).replace(/\\u([0-9a-f]{4})/g, '\\u{$1}')

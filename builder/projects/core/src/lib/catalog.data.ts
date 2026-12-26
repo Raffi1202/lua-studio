@@ -1559,7 +1559,7 @@ export const VALUES: readonly ValueDef[] = [
   "id": "rxBattery2",
   "name": {
    "de": "Empfängerakku 2",
-   "en": "Receiver battery 2"
+   "en": "Receiver batt. 2"
   },
   "unit": "V",
   "decimals": 1,

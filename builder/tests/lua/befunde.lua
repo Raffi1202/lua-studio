@@ -56,6 +56,9 @@ elseif fall == "weiter" then                       -- Neustart im Flug und lange
   H.lauf({ w }, 5) neustart() H.lauf({ w }, 5) flug(10, 50) flug(40, -10) gleich(x("flights"), 2, "nächster Flug") nah(x("altitudeMax"), 50, 2, "beginnt neu")
 elseif fall == "wurf" then
   H.liste = { vfr, alt, vs } w = H.start() boden(25) flug(3, 60) flug(20, -60) boden(8) flug(3, 40) flug(10, -30) nah(w.D.launchHeight.m.max, 40, 1, "Max nur dieser Wurf")
+  -- «Starts auf 0», auch bei ausgeschaltetem Modell: keine alte Wurfhöhe, weder als Max noch grau
+  boden(20) H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 5) assert(w.D.launchHeight.rest, "grauer Wert") assert(loadfile("werte.lua")().zurueck(w, "starts"), "Knopf") H.lauf({ w }, 5)
+  for _, id in ipairs({ "launchHeight", "launches" }) do gleich(w.D[id].rest, nil, id .. " grau") end gleich(w.D.launchHeight.m.max, nil, "Max") gleich(w.D.launchHeight.x, nil, "Wert")
 elseif fall == "mix" then                          -- Segler mit Verbrenner: in der Luft wieder angelassen ist kein neuer Flug
   local rpm = H.q("RPM", 0x0500, 4, UNIT_RPM, 0) H.liste = { vfr, alt, vs, rpm } w = H.start() boden(25) rpm.x = 5000 flug(40, 150) rpm.x = 0 flug(30, -20) rpm.x = 5000 flug(20, 20)
   nah(x("flightTime"), 90, 3, "Flugzeit") gleich(x("flights"), 1, "ein Flug") nah(x("engineTime"), 60, 2, "Motorlaufzeit")
