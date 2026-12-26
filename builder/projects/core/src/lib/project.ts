@@ -2,7 +2,7 @@ import { footStats, limitAt, limitsOf, linkRows, partsOf, rowHidden, templateByI
 import { readColors } from './colors'
 import { bandHeader, readHeader } from './header'
 import { flightCols, readCols } from './flights'
-import { readPercent, withWait } from './battery'
+import { readPercent, withPrio, withWait } from './battery'
 import { PHOTO_LIMIT, PHOTO_VALUE, readCrop, readPhotos, tidyPhotos } from './photo'
 import { closeRows, fillList, readPhases, replaceTiles } from './phase-bar'
 import { GRID, barAreas, firstRow, isFlightPage, listArea, overlaps, readScreen, screenLayout, screenOf } from './screen'
@@ -354,7 +354,7 @@ export function readRule(data: unknown): AlarmRule {
     const s = x as Partial<AlarmStep> | null; if (!s || typeof s !== 'object' || !num(s.at)) return []
     return [{ at: s.at, show: s.show !== false, ...(typeof s.color === 'string' && /^#[0-9a-f]{6}$/.test(s.color) ? { color: s.color } : {}), sound: s.sound !== false, speech: s.speech !== false, vibration: !!s.vibration, ...(s.own === true ? { own: true } : {}) }]
   }
-  return withWait({ value: String(o['value']), below, warns: ordered((Array.isArray(o['warns']) ? o['warns'] : [o['warn']]).flatMap(step), below, String(o['value'])), alarm: step(o['alarm'])[0] ?? null }, o['wait'])
+  return withPrio(withWait({ value: String(o['value']), below, warns: ordered((Array.isArray(o['warns']) ? o['warns'] : [o['warn']]).flatMap(step), below, String(o['value'])), alarm: step(o['alarm'])[0] ?? null }, o['wait']), o['prio'])
 }
 
 export const MAX_SAVES = 20

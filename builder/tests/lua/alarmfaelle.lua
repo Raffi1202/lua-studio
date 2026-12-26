@@ -2,13 +2,13 @@
 local H = dofile((arg[0]:gsub("[^/]*$", "")) .. "funke.lua")(arg[1])
 UNIT_DB, UNIT_DBM, UNIT_BAR = UNIT_DB or 201, UNIT_DBM or 202, UNIT_BAR or 203
 local LAY = { druck = arg[2], zelle = arg[3], mah = arg[4], jet = arg[5], zeit = arg[6], dbm = arg[7], dlg = arg[8], dbm2 = arg[9],
-  h120 = arg[10], h150 = arg[11], h2 = arg[12], steht = arg[13], kopf = arg[14], speed = arg[15], speed2 = arg[16] }
+  h120 = arg[10], h150 = arg[11], h2 = arg[12], steht = arg[13], kopf = arg[14], speed = arg[15], speed2 = arg[16], viel = arg[17], viel2 = arg[18], viel3 = arg[19] }
 local log, wer = {}, 0
 local function q(x) return H.q("q", 0x100, 1, nil, x) end
 local function neu(...)
   H.aus() for k in pairs(H.dateien) do H.dateien[k] = nil end
   for _, n in ipairs({ ... }) do H.dateien["layouts/" .. n .. ".lua"] = LAY[n]:gsub('id="[^"]*"', 'id="' .. n .. '"', 1) end
-  for _, s in ipairs({ "akku", "zelle_tief", "verbraucht", "flammabriss", "kraftstoff_leer", "stoerung", "flugzeit", "empfang", "rx_akku", "kraftstoffdruck", "hoehe", "kapazitaet", "akkudaten_weg" }) do H.dateien["audio/de/" .. s .. ".wav"] = "RIFF" end
+  for _, s in ipairs({ "akku", "zelle_tief", "verbraucht", "flammabriss", "kraftstoff_leer", "stoerung", "flugzeit", "empfang", "rx_akku", "kraftstoffdruck", "hoehe", "kapazitaet", "akkudaten_weg", "regler_heiss" }) do H.dateien["audio/de/" .. s .. ".wav"] = "RIFF" end
   system.playFile = function(p) log[#log + 1] = { t = H.t, w = wer, p = p:match("([^/]+)%.wav$") } end
   system.playTone, system.playNumber, system.playHaptic = function() log[#log + 1] = { t = H.t, w = wer, p = "ton" } end, function(n) log[#log + 1] = { t = H.t, w = wer, p = "zahl", x = n } end, function() end
   H.tele.an, H.tele.x, H.modell, H.liste, log = true, 1, "a", {}, {}
@@ -91,5 +91,48 @@ fall("Kopfdrehzahl und Speed «unter»: Ruhe am Boden, Alarm im Flug", function(
   neu("kopf") local w = start("kopf", { kopf = q(1300), strom = q(30) }) lauf({ w }, 45) assert(n("ton") >= 1, "Sollzahl nie erreicht")
   neu("speed2") local s, i = q(0), q(0) w = start("speed2", { speed = s, strom = i }) lauf({ w }, 20) i.x, s.x = 30, 50 lauf({ w }, 15) s.x = 35 log = {} lauf({ w }, 3) assert(n("ton") >= 1, "Reiseflug unter der Warnung")
   neu("speed") s, i = q(0), q(0) w = start("speed", { speed = s, strom = i }) lauf({ w }, 20) i.x, s.x = 30, 35 lauf({ w }, 40) assert(n("ton") >= 1, "Speed nie über der Grenze")
+end)
+-- Zelle und Höhe sind wichtig, der Regler weniger, die Flugzeit am wenigsten
+fall("Vorrang: Akku und Höhe zuerst, dann Regler, zuletzt Flugzeit", function()
+  neu("viel") local u, h, r, i = q(24), q(0), q(40), q(0) local w = start("viel", { uGes = u, hoehe = h, temp = r, strom = i }) w.cfg.zellenzahl = 6 lauf({ w }, 10)
+  i.x = 20 lauf({ w }, 40) log = {} u.x, h.x, r.x = 18, 200, 120 local t0 = H.t
+  while w.D.flightTime.x < 58 do lauf({ w }, 1) end
+  local folge, erst = {}, {} for _, l in ipairs(log) do if l.p ~= "ton" and l.p ~= "zahl" and not erst[l.p] then erst[l.p] = l.t - t0 folge[#folge + 1] = l.p end end
+  gleich(folge[3], "regler_heiss", "dritte Ansage: " .. table.concat(folge, " ")) assert(erst.zelle_tief and erst.hoehe and erst.zelle_tief < 6 and erst.hoehe < 6, "Akku und Höhe in den ersten 6 s")
+  log = {} local z = { n = 0 } lauf({ w }, 120, function() local k = w.meldung and w.meldung.t:match("^%a+") z.n = z.n + 1 if k then z[k] = (z[k] or 0) + 1 end end)
+  assert(n("flugzeit") >= 3 and n("regler_heiss") >= 3, "Unwichtiges kommt noch dran") assert(n("zelle_tief") >= 9 and n("hoehe") >= 9, "Wichtiges alle 10 bis 13 s: " .. n("zelle_tief") .. " " .. n("hoehe"))
+  local wichtig = (z.Zelle or 0) + (z["H"] or 0) assert(math.abs(wichtig / z.n - 6 / 9) < 0.08, "Leiste: " .. wichtig / z.n) assert(z.Zelle > z.Reglertemp and z.Reglertemp > z.Flugzeit, "Anteile")
+end)
+fall("Vorrang: die Akkuwarnung bleibt neben dem Alarm der Flugzeit in der Leiste", function()
+  neu("viel2") local u, i = q(24), q(20) local w = start("viel2", { uGes = u, strom = i }) w.cfg.zellenzahl = 6 lauf({ w }, 10) u.x = 20.7 lauf({ w }, 70)
+  local da = {} lauf({ w }, 20, function() if w.meldung then da[w.meldung.t:match("^%a+")] = true end end) assert(da.Zelle and da.Flugzeit, "beide")
+end)
+fall("Priorität selbst gewählt: Flugzeit hoch, Zelle niedrig", function()
+  neu("viel3") local u, r, i = q(24), q(40), q(20) local w = start("viel3", { uGes = u, temp = r, strom = i }) w.cfg.zellenzahl = 6 lauf({ w }, 30) log = {} u.x, r.x = 18, 120
+  while w.D.flightTime.x < 39 do lauf({ w }, 0.1) end lauf({ w }, 10) local z = { n = 0 } lauf({ w }, 120, function() local k = w.meldung.t:match("^%a+") z.n, z[k] = z.n + 1, (z[k] or 0) + 1 end)
+  assert(math.abs(z.Flugzeit / z.n - 0.5) < 0.06, "Leiste: " .. z.Flugzeit / z.n) assert(z.Reglertemp > z.Zelle and n("zelle_tief") >= 2, "das Übrige bleibt")
+  gleich(w.L.rules.flightTime.prio, 1, "Flugzeit") gleich(w.L.rules.cellVoltage.prio, 3, "Zelle") gleich(w.L.rules.escTemp.prio, 2, "Vorgabe")
+end)
+fall("Hohe Alarme lösen dauernd neu aus: der heisse Regler wird trotzdem angesagt", function()
+  neu("viel") local A, Z = loadfile("alarm.lua")(), { einheit = function() return "" end, wert = tostring }
+  local L = { alarms = { "escTemp", "signalDb", "altitude" }, rules = {}, values = {}, colors = { alarm = 1, warn = 2 } } local w = { L = L, D = {}, meld = {}, de = true, pfad = "vorrang", tele = true }
+  for _, id in ipairs(L.alarms) do L.rules[id], L.values[id], w.D[id] = { warns = {}, alarm = { at = 50, speech = true } }, { de = id, en = id }, { x = 0 } end A.raenge(L)
+  for k = 1, 600 do H.t = H.t + 0.1 local hoch = k * 0.1 % 6 < 2.5 and 100 or 0 w.D.signalDb.x, w.D.altitude.x, w.D.escTemp.x = hoch, hoch, k > 100 and 100 or 0 A.alle(w, H.t, Z) end
+  assert(n("regler_heiss") >= 1 and n("empfang") >= 2 and n("hoehe") >= 2, n("regler_heiss") .. " " .. n("empfang") .. " " .. n("hoehe"))
+end)
+fall("Unter 30 mAh: LiFe und NiMH", function()
+  for _, x in ipairs({ { 3, 19.8 }, { 5, 7.5 } }) do
+    neu("mah") local u, m, i = q(x[2]), q(0), q(0) local w = start("mah", { uGes = u, mah = m, strom = i, akkuart = x[1], zellenzahl = 6 }) lauf({ w }, 20) gleich(w.A.typ, x[1], "Akkuart")
+    i.x = 5 for k = 1, 20 do m.x = k lauf({ w }, 0.5) end i.x = 0 lauf({ w }, 20)
+    u.an, m.an, i.an, H.tele.an, H.tele.x = false, false, false, false, 0 lauf({ w }, 40) u.an, m.an, i.an, H.tele.an, H.tele.x = true, true, true, true, 1 m.x = 0 lauf({ w }, 20) gleich(w.D.usedMah.x, 20, "Akkuart " .. x[1])
+  end
+end)
+fall("Unter 30 mAh: derselbe Akku zählt ohne Frage weiter, ein voller beginnt bei 0", function()
+  for _, x in ipairs({ { 23.0, 20 }, { 25.2, 0 } }) do
+    neu("mah") local u, m, i = q(23), q(0), q(0) local w = start("mah", { uGes = u, mah = m, strom = i }) w.cfg.zellenzahl = 6 lauf({ w }, 20)
+    i.x = 5 for k = 1, 20 do m.x = k lauf({ w }, 0.5) end i.x = 0 lauf({ w }, 20) gleich(w.D.usedMah.x, 20, "vorher")
+    u.an, m.an, i.an, H.tele.an, H.tele.x = false, false, false, false, 0 lauf({ w }, 40) u.an, m.an, i.an, H.tele.an, H.tele.x = true, true, true, true, 1 u.x, m.x = x[1], 0
+    local d = H.dialoge lauf({ w }, 20) gleich(w.D.usedMah.x, x[2], "bei " .. x[1] .. " V") gleich(H.dialoge, d, "keine Frage")
+  end
 end)
 io.write("gut ", zahl, "\n")

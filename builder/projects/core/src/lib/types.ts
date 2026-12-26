@@ -126,7 +126,9 @@ export interface AlarmStep {
   readonly own?: boolean
 }
 /** Grenzen eines Werts: mehrere Warnungen, die früheste zuerst, und ein Alarm. Jede meldet sich einzeln. */
-export interface AlarmRule { readonly value: string; readonly below: boolean; readonly warns: readonly AlarmStep[]; readonly alarm: AlarmStep | null; /** So viele Sekunden muss der Wert schlecht bleiben, bis er sich meldet; ohne Angabe die Vorgabe (alarmWait) */ readonly wait?: number }
+export interface AlarmRule { readonly value: string; readonly below: boolean; readonly warns: readonly AlarmStep[]; readonly alarm: AlarmStep | null; /** So viele Sekunden muss der Wert schlecht bleiben, bis er sich meldet; ohne Angabe die Vorgabe (alarmWait) */ readonly wait?: number; /** Was bei mehreren Meldungen zuerst kommt; ohne Angabe die Vorgabe (alarmPrio) */ readonly prio?: AlarmPrio }
+/** 1 hoch, 2 normal, 3 niedrig */
+export type AlarmPrio = 1 | 2 | 3
 
 /** Fenster auf der Funke: Vollbild oder kompakt. Die Alarmleiste ist immer da, die Flugphasenleiste wahlweise. */
 export interface Screen { readonly size: 'normal' | 'compact'; readonly alarmSpan?: Span; readonly phase?: PhaseBar; /** Zusätzliche Rasterzeilen zwischen Alarmleiste und Zeile 0 */ readonly top?: number }

@@ -146,6 +146,13 @@ fall("Melden: Zeilen zeigen den gewählten Schritt, jede ändert nur ihn", G, fu
   w = neustart() s2 = w.L.rules.usedMah.warns[2] assert(not s2.sound and s2.speech and s2.vib, "nach Neustart") H.gleich(w.L.rules.usedMah.wait, 20, "nach Neustart")
   z = waehle(w, "Verbraucht Warnung 2 >") feld(z, "Ton").setze(true) feld(z, "Ansage").setze(false) feld(z, "Vibration").setze(false) feld(z, WARTE).setze(1) H.lauf({ w }, 5) assert(not H.dateien["daten/a.txt"]:find("gr_", 1, true), "wie im Builder: nichts gespeichert")
 end)
+fall("Priorität im Menü: gilt, bleibt nach dem Neustart, der Builder geht vor", A, function()
+  local P = "Priorität (ganzer Wert)" local w = start() local z = waehle(w, WARN) H.gleich(feld(z, P).hole(), 1, "Vorgabe") feld(z, P).setze(3) H.gleich(w.L.rules.packVoltage.prio, 3, "gilt") H.lauf({ w }, 5)
+  assert(H.dateien["daten/a.txt"]:find("packVoltage:pz=1>3", 1, true), "Datei") w = neustart() z = waehle(w, WARN) H.gleich(feld(z, P).hole(), 3, "nach Neustart")
+  H.dateien["layouts/lb-1.lua"] = A:gsub("packVoltage={below=true,", "packVoltage={prio=2,below=true,") w = neustart() H.gleich(w.L.rules.packVoltage.prio, 2, "Builder umgestellt")
+  H.dateien["layouts/lb-1.lua"] = A w = neustart() z = waehle(w, WARN) feld(z, P).setze(2) H.lauf({ w }, 5) feld(z, P).setze(1) H.lauf({ w }, 5) assert(not H.dateien["daten/a.txt"]:find("packVoltage:p", 1, true), "wie im Builder: nichts gespeichert")
+  feld(z, P).setze(3) zeile(w, "Alle Alarme").knopf.press() H.dialog.buttons[1].action() H.gleich(w.L.rules.packVoltage.prio, 1, "zurückgesetzt")
+end)
 fall("ausgeschaltet: keine Meldung, keine Farbe, die übrigen gelten; der Knopf holt alles zurück", A, function()
   local w = start() local Z = loadfile("zeichnen.lua")() local C = w.L.colors local toene, r = 0, w.L.rules.packVoltage system.playTone = function() toene = toene + 1 end
   zeile(w, WARN).setze(125) zeile(w, ALARM).setze(100) H.lauf({ w }, 14) assert(w.meldung and toene > 0, "Warnung kommt")
@@ -219,9 +226,9 @@ for nr, V in ipairs({ V, arg[8] }) do fall("schwerster Fall " .. nr .. ": Menü,
   local F = loadfile("speicher.lua")() for i, f in ipairs(F.FELDER) do w.cfg[f] = H.q("Sensor " .. i, 0x5000 + i, 3, 0, 1) end
   w.layout, w.L, w.tLade = "lb-1", nil, 0 H.lauf({ w }, 10)
   -- jede Warnung auch anders gemeldet, jede Verzögerung geändert, Akku 2 gesetzt
-  -- mehr als die 40 Zeilen lassen sich auf der Funke nicht ändern
+  -- mehr als die 38 Zeilen lassen sich auf der Funke nicht ändern
   local W, c, letzte = loadfile("werte.lua")(), 0, nil
-  for _, id in ipairs(w.L.alarms) do for _, i in ipairs({ 1, 2, 3, 4, 5, "a" }) do if c < (nr == 1 and 40 or 30) then c = c + 1 letzte = id W.meldungSetzen(w, "lb-1", id, i, 4, not w.L.rules[id].alarm.vib) W.grenzeSetzen(w, "lb-1", id, i, 7) W.warteSetzen(w, "lb-1", id, 1, 33) end end end
+  for _, id in ipairs(w.L.alarms) do for _, i in ipairs({ 1, 2, 3, 4, 5, "a" }) do if c < (nr == 1 and 38 or 28) then c = c + 1 letzte = id W.meldungSetzen(w, "lb-1", id, i, 4, not w.L.rules[id].alarm.vib) W.grenzeSetzen(w, "lb-1", id, i, 7) W.warteSetzen(w, "lb-1", id, 1, 33) W.prioSetzen(w, "lb-1", id, 1, w.L.rules[id].prio % 3 + 1) end end end
   w.cfg.akkuart2, w.cfg.zellenzahl2, w.cfg.akkuart, w.cfg.zellenzahl, w.cfg.tank, w.cfg.kapaz = 3, 6, 4, 6, 900, 5000
   local an = zahl(W.anpassen, w) H.gleich(w.L.rules[letzte].wait, 33, "angewendet")
   H.feld = feld local m = zahl(H.menue, w) local k, z = 0, H.zeilen
@@ -229,6 +236,6 @@ for nr, V in ipairs({ V, arg[8] }) do fall("schwerster Fall " .. nr .. ": Menü,
   local e = 0 for _, x in ipairs(z) do if x.n and x.n:find(" [<>]$") and x.setze then k = k + 1 e = math.max(e, zahl(x.setze, x.hole() + 1)) end end
   local m2 = zahl(H.menue, w) local wr = zahl(H.K.schreibe, w) H.feld = nil
   if os.getenv("ZAHLEN") then io.stderr:write(k, " Zeilen, Menü ", m, "/", m2, ", ändern ", e, ", sichern ", wr, ", anpassen ", an, "\n") end
-  assert(k == (nr == 1 and 40 or 30) and H.zeilen and math.max(m, m2) < 17500 and e < 5000 and wr < 16000 and an < 17500, k .. " Zeilen, Menü " .. m .. "/" .. m2 .. ", ändern " .. e .. ", sichern " .. wr .. ", anpassen " .. an)
+  assert(k == (nr == 1 and 38 or 28) and H.zeilen and math.max(m, m2) < 17500 and e < 5000 and wr < 16000 and an < 17500, k .. " Zeilen, Menü " .. m .. "/" .. m2 .. ", ändern " .. e .. ", sichern " .. wr .. ", anpassen " .. an)
 end) end
 io.write(falsch == 0 and "gut " .. n .. "\n" or falsch .. " falsch\n")

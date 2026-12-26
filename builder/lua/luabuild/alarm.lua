@@ -7,7 +7,7 @@ local RUHE_S = 60         -- s: so lange Lücke, dann beginnt die Verzögerung v
 local GUT_S = 1           -- s: so lange muss ein Wert wieder gut sein, damit eine längere Verzögerung von vorn beginnt
 local AUSFALL_S = 2       -- s: kürzere Aussetzer melden sich nicht
 local WIEDER_S = 10       -- s: ein Alarm meldet sich so oft wieder; Warnungen einmal
-local WECHSEL_S = 3       -- s: mehrere gleich schwere Meldungen wechseln sich in der Alarmleiste ab
+local WECHSEL_S = 3       -- s: mehrere Meldungen wechseln sich in der Alarmleiste ab
 local floor, max, min = math.floor, math.max, math.min
 
 -- Sprachdatei je Wert: { Datei, gilt nur bei «unter» (true) oder «über» (false), nil = beide }
@@ -25,6 +25,11 @@ local function wav(w, id, schwer)
   if i then return { "zyl" .. i .. (schwer and "_alarm" or "_heiss"), false } end
   return WAV[id]
 end
+-- Vorgabe der Priorität: 1 hoch = Strom, Kraftstoff, Empfang und Höhe, 3 niedrig = Zeiten, Strecken und Zähler, alles andere 2. Wie im Builder (battery.ts)
+local RANG = {}
+for id in ("batteryPct battery2Pct cellVoltage cell2Voltage cell3Voltage packVoltage pack2Voltage pack3Voltage usedMah usedPct bec rxBattery rxBattery2 rxBatteryPct ecuBattery fuelPct fuelMl fuelUsed fuelPressure timeLeft altitude signalDb signal2Db signalPct linkQuality rssi24 rssi900 vfr24 vfr900 rxVfr rx1SignalPct rx2SignalPct"):gmatch("%w+") do RANG[id] = 1 end
+for id in ("flightTime stopwatch engineTime phaseTime thermalTime workingTime distance trip course satellites flights launches turbineRuns altitudeMax releaseHeight launchHeight launchBest thermalGain climbAverage"):gmatch("%w+") do RANG[id] = 3 end
+function M.raenge(L) for id, r in pairs(L.rules) do r.prio = r.prio or RANG[id] or 2 end end   -- nach dem Laden des Layouts
 local EINHEIT = { V = "UNIT_VOLT", A = "UNIT_AMPERE", W = "UNIT_WATT", mAh = "UNIT_MILLIAMPERE_HOUR", ["%"] = "UNIT_PERCENT", ["°C"] = "UNIT_CELSIUS",
   m = "UNIT_METER", km = "UNIT_KILOMETER", ml = "UNIT_MILLILITER", ["ml/min"] = "UNIT_MILLILITER_PER_MINUTE", ["m/s"] = "UNIT_METER_PER_SECOND", ["km/h"] = "UNIT_KILOMETER_PER_HOUR", dB = "UNIT_DB", dBm = "UNIT_DBM", ["U/min"] = "UNIT_RPM", bar = "UNIT_BAR", min = "UNIT_MINUTE" }
 
@@ -252,7 +257,7 @@ end
 -- alle Regeln prüfen, höchstens eine Ansage, Text für die Alarmleiste in w.meldung = { t, c }
 function M.alle(w, now, zeichnen)
   local L, C = w.L, w.L.colors
-  local hoechst, gleiche, wahl = 0, {}, nil
+  local hoechst, vorn, rest, wahl = 0, {}, {}, nil   -- vorn: was für den Flug zählt
   -- Auch nach einer Abschaltung: Ohne Telemetrie zeigt die Leiste den Ausfall, er ist neuer
   local aus = ausfall(w, now)
   -- Mit zwei Turbinen kann eine stumm sein und die andere abstellen: dann wechseln sich beide Meldungen ab
@@ -273,15 +278,23 @@ function M.alle(w, now, zeichnen)
     m.vorbei = m.neu and (m.ab ~= nil or m.s < m.sNeu) and m.xNeu ~= nil and now - m.tNeu < WIEDER_S and stufe(r, m.xNeu) >= m.sNeu
     if m.s > 0 then
       local schwer = m.s > #r.warns
-      local rang = schwer and 100 or 1             -- Warnungen verschiedener Werte sind gleich wichtig, ihre Nummer sagt nur, die wievielte es ist
-      if rang > hoechst then hoechst, gleiche = rang, {} end
-      if rang == hoechst then gleiche[#gleiche + 1] = m end
+      local stand = schwer and 100 or 1            -- die Nummer einer Warnung sagt nur, die wievielte es ist
+      if stand > hoechst then hoechst, rest = stand, {} end
+      if r.prio == 1 then                        -- eine wichtige Warnung bleibt auch neben einem unwichtigeren Alarm sichtbar
+        if #vorn == 0 or stand > vorn.stand then vorn = { stand = stand } end
+        if stand == vorn.stand then vorn[#vorn + 1] = m end
+      elseif stand == hoechst then rest[#rest + 1] = m end
     elseif not m.vorbei or m.fehlt and now - m.fehlt >= LUECKE_S then m.neu = false end
     local schwer = (m.vorbei and m.sNeu or m.s) > #r.warns
     if m.fehlt == nil and (m.vorbei or m.s > 0 and m.ab == nil and (m.neu or (schwer and now - (m.tAns or -100) >= WIEDER_S and not (m.x == m.xAns and (m.oft or 0) >= 3)))) then
-      -- Reihenfolge der Ansagen: neuer Alarm, dann eine Warnung, die schon lange wartet, dann Wiederholungen. Sonst kämen Warnungen neben vier Alarmen nie dran.
+      -- Reihenfolge der Ansagen: ein Alarm, der schon 10 s wartet, neuer Alarm, dann eine Warnung, die schon lange wartet, dann neue Warnungen für den Flug, dann Wiederholungen.
+      -- Innerhalb davon das Wichtigste zuerst. Weniger Wichtiges wiederholt sich neben vielen Alarmen seltener, nach 30 s aber vor den übrigen Wiederholungen.
+      local wert = r.prio or 2
       local r2 = schwer and 100 or 1
-      if m.neu and schwer then r2 = 300 elseif m.neu and now - (m.tNeu or now) >= WIEDER_S then r2 = 200 end
+      if m.neu and schwer then r2 = now - (m.tNeu or now) >= WIEDER_S and 400 or 300 elseif m.neu and now - (m.tNeu or now) >= WIEDER_S then r2 = 200
+      elseif m.neu and wert == 1 then r2 = 150
+      elseif not m.neu and now - (m.tAns or now) >= 3 * WIEDER_S then r2 = 140 end
+      r2 = r2 + 3 * (3 - wert)
       if wahl == nil or r2 > wahl.rang or (r2 == wahl.rang and (m.tAns or -1) < (wahl.tAns or -1)) then
         m.rang = r2
         wahl = m
@@ -305,9 +318,19 @@ function M.alle(w, now, zeichnen)
   if zahl and floor(now / WECHSEL_S) % (hoechst > 0 and 2 or 1) == 0 then
     w.meldung = { t = art and (w.tZahl == nil and (w.de and "Akkuart Akku 2 prüfen" or "Check battery 2 type") or w.de and "Akkuart prüfen" or "Check battery type") or w.de and "Zellenzahl prüfen" or "Check cell count", c = C.alarm } return
   end
-  if #gleiche == 0 then w.meldung = nil return end
+  if #vorn == 0 and #rest == 0 then w.meldung = nil return end
   -- Belegt eine Zusatzmeldung jedes zweite Fenster, zählen nur die übrigen, sonst käme bei gerader Anzahl jede zweite Meldung nie dran
-  local m = gleiche[floor(now / WECHSEL_S / ((ab or zahl) and 2 or 1)) % #gleiche + 1]
+  -- Je Umlauf steht eine Meldung mit hoher Priorität drei Fenster lang da, eine normale zwei, eine niedrige eines
+  local n, summe, m = floor(now / WECHSEL_S / ((ab or zahl) and 2 or 1)), 3 * #vorn, nil
+  for _, x in ipairs(rest) do vorn[#vorn + 1] = x summe = summe + 4 - (L.rules[x.id].prio or 2) end
+  n = n % summe
+  for runde = 3, 1, -1 do                          -- erste Runde alle, zweite ohne die niedrigen, dritte nur die hohen
+    for _, x in ipairs(vorn) do if (L.rules[x.id].prio or 2) <= runde then
+      if n == 0 then m = x break end
+      n = n - 1
+    end end
+    if m then break end
+  end
   local r, v = L.rules[m.id], L.values[m.id]
   local e = v.t and "" or zeichnen.einheit(v, w.de)
   local s = schritt(r, m.s)

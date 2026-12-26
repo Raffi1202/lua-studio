@@ -13,6 +13,14 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.4.4',
+  resets: [],
+  changed: [
+    c('Mehrere Alarme gleichzeitig: Akku, Kraftstoff, Empfang und Höhe kommen zuerst, danach Temperaturen, Strom und Drehzahl, zuletzt Zeiten und Distanz. Das gilt für Ansagen und Alarmleiste. Die Priorität stellst du je Wert um, im Lua Builder bei den Alarmen oder im Widget-Menü.', 'Several alarms at once: battery, fuel, reception and altitude come first, then temperatures, current and RPM, and finally times and distance. This applies to callouts and the alarm bar. You can change the priority per value, in Lua Builder under alarms or in the widget menu.'),
+    c('Waren weniger als 30 mAh verbraucht, geht der Verbrauch mit demselben Akku nicht mehr auf 0, wenn das Lua Akkuspannung und Zellenzahl kennt. War der alte Akku noch fast voll, zählt es auch mit einem frischen weiter: dann «Auf 0» im Widget-Menü.', 'If less than 30 mAh were used, the consumption no longer goes to 0 with the same battery, provided the Lua knows battery voltage and cell count. If the old battery was still almost full, it also continues with a fresh one: then use “To 0” in the widget menu.'),
+  ],
+  fixed: [],
+}, {
   version: '0.4.3',
   resets: [],
   changed: [

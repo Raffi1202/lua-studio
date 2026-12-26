@@ -24,7 +24,7 @@ local function zeigt(w, k)
   return w.L == nil or w.felder[k] == true
 end
 local STUFE = { ["U/min"] = 100, mAh = 50, ml = 10, W = 10 }
-local ZEILEN = 40                -- mehr Grenzen kosten zu viele Befehle (20'000 je Aufruf); den Rest ändert der Builder
+local ZEILEN = 38                -- mehr Grenzen kosten zu viele Befehle (20'000 je Aufruf); den Rest ändert der Builder
 local function ganz(x) return (x + 0.5) // 1 | 0 end
 -- Eine Grenze: zeigt, was gerade gilt. ab: dBm rechnen intern um 140 höher
 local function grenze(w, a, zeile, id, i, f, ab, alt, lo, hi)
@@ -100,15 +100,19 @@ local function alarme(w, a, t, frage)
     a.fertig(a.warteSetzen(w, lay, x[1], x[2], v))
   end)
   if f then pcall(f.suffix, f, " s") end
+  form.addChoiceField(form.addLine(t("Priorität (ganzer Wert)", "Priority (whole value)"), p), nil, { { t("Hoch", "High"), 1 }, { t("Normal", "Normal"), 2 }, { t("Niedrig", "Low"), 3 } }, function() local _, _, _, r = a.meldungVon(w, lay, x[1], x[2]) return w.pfad == pfad and r or 2 end, function(v)
+    if w.pfad ~= pfad then return end
+    a.fertig(a.prioSetzen(w, lay, x[1], x[2], v))
+  end)
   form.addButton(form.addLine(t("Alle Alarme", "All alarms"), p), nil, { text = t("Wie im Builder", "As in Builder"), press = function()
-    frage(t("Alarme zurücksetzen?", "Reset alarms?"), t("Grenzen, Meldungen und Verzögerungen\ngelten wieder wie im Builder.", "Limits, alerts and delays\napply again as in the Builder."), t("Zurücksetzen", "Reset"), function()
+    frage(t("Alarme zurücksetzen?", "Reset alarms?"), t("Grenzen, Meldungen, Verzögerungen und\nPrioritäten gelten wieder wie im Builder.", "Limits, alerts, delays and priorities\napply again as in the Builder."), t("Zurücksetzen", "Reset"), function()
       if w.pfad ~= pfad or w.layout ~= lay then return end
       if w.cfg.grenzen then w.cfg.grenzen[lay] = nil end
       a.fertig(nil, true)
     end)
   end })
 end
--- a: { fertig(Schlüssel nach grenzeSetzen, meldungSetzen, warteSetzen), grenzeVon, grenzeSetzen, meldungVon, meldungSetzen, warteSetzen, wahlVon, suchen, auf0, tankVoll, layout(id), hand(feld) }, liste: { { id, Name }, … }
+-- a: { fertig(Schlüssel nach grenzeSetzen, meldungSetzen, warteSetzen, prioSetzen), grenzeVon, grenzeSetzen, meldungVon, meldungSetzen, warteSetzen, prioSetzen, wahlVon, suchen, auf0, tankVoll, layout(id), hand(feld) }, liste: { { id, Name }, … }
 return function(w, F, liste, a)
   local c, de = w.cfg, w.de
   w.felder = w.L and loadfile("bedarf.lua")().felder(w) or {}

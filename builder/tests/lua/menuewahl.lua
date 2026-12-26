@@ -21,11 +21,13 @@ local function vergleich(a, b, wo, tief)
   elseif type(a) == "number" and type(b) == "number" then if math.abs(a - b) > 1e-6 then error(wo .. ": " .. a .. " statt " .. b, 0) end
   elseif (a or false) ~= (b or false) then error(wo .. ": " .. tostring(a) .. " statt " .. tostring(b), 0) end
 end
+local AL
+local function layout(s) local L = load(s)() AL = AL or loadfile("alarm.lua")() AL.raenge(L) return L end   -- die Vorgabe der Priorität ergänzt das Lua beim Laden
 local function kopie(t) if type(t) ~= "table" then return t end local r = {} for k, x in pairs(t) do r[k] = kopie(x) end return r end
 local FAELLE, EXTRA = load(io.read("a"))()
 for _, x in ipairs(FAELLE) do
   fall(x.name, x.basis, function()
-    local soll, basis = load(x.soll)(), load(x.basis)()
+    local soll, basis = layout(x.soll), layout(x.basis)
     local w = start()
     local A0 = kopie(w.A)
     vergleich(w.L, basis, "vorher", 0)
@@ -62,7 +64,7 @@ for _, x in ipairs(FAELLE) do if x.frage == "rxPack" and x.antwort == "3:2" then
     H.gleich(spaeter(), "4:2", "aus der Datei") H.aus() H.gleich(spaeter("5:4"), "5:4", "eben gewählt geht vor") io.open, system.listFiles = auf, liste
   end)
   fall(x.name .. " Antwort, die es im Layout nicht mehr gibt", x.basis, function()
-    local w = start() w.cfg.wahl = { rxPack = "9:9", weg = "1" } w.dateiOffen = true H.lauf({ w }, 5) w = neustart() vergleich(w.L, load(x.basis)(), "Builder", 0) H.gleich(zeile(w, w.L.menu[1].de).hole(), 0, "Menü") H.gleich(w.cfg.wahl.rxPack, "9:9", "bleibt gemerkt")
+    local w = start() w.cfg.wahl = { rxPack = "9:9", weg = "1" } w.dateiOffen = true H.lauf({ w }, 5) w = neustart() vergleich(w.L, layout(x.basis), "Builder", 0) H.gleich(zeile(w, w.L.menu[1].de).hole(), 0, "Menü") H.gleich(w.cfg.wahl.rxPack, "9:9", "bleibt gemerkt")
   end)
 end end
 local E = EXTRA                                    -- einzelne Layouts: { akku2, alt, segler, dlg, tank }
@@ -73,7 +75,7 @@ end)
 fall("Akku 2: Kennlinie folgt der Wahl", E.akku2, function() local w = start() H.gleich(w.A.kenn2, 1, "vorher") zeile(w, "Akkuart Akku 2").setze(3) H.gleich(w.A.kenn2, 3, "LiFe") end)
 fall("Segler ohne Motor: nach dem Akku wird nur einmal gefragt", E.segler, function()
   local w = start() local m = H.menue(w) H.gleich(m("Akkuart"), nil, "Akkuart") H.gleich(m("Zellenzahl (0 = wie im Builder)"), nil, "Zellenzahl") assert(m("Akku vor dem BEC"), "Akku vor dem BEC")
-  w.cfg.akkuart, w.cfg.zellenzahl = 3, 5 w.dateiOffen = true H.lauf({ w }, 5) w = neustart() vergleich(w.L, load(E.segler)(), "alte Angabe wirkt nicht", 0) H.gleich(w.A.typ, 1, "Akkuart") H.gleich(w.A.zellen, 3, "Zellen")
+  w.cfg.akkuart, w.cfg.zellenzahl = 3, 5 w.dateiOffen = true H.lauf({ w }, 5) w = neustart() vergleich(w.L, layout(E.segler), "alte Angabe wirkt nicht", 0) H.gleich(w.A.typ, 1, "Akkuart") H.gleich(w.A.zellen, 3, "Zellen")
 end)
 fall("Akku 2 bei unlesbarer Modelldatei: eben Gestelltes geht vor, der Rest kommt aus der Datei", E.akku2, function()
   local w = start() zeile(w, "Akkuart Akku 2").setze(2) zeile(w, "Kapazität (0 = wie im Builder)").setze(3000) H.lauf({ w }, 5) H.aus()

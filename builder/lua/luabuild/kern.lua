@@ -242,6 +242,7 @@ local function uebernehmen(w, L)
     end
   end
   Z.fenster(L.screen, 800, 480)                    -- ebenso bei Alarmleiste und Phasenleiste
+  ALARM.raenge(w.L)
   WERTE.anpassen(w)                                -- rechnet auch die Ausrüstung w.A
   local e = L.equipment.turbine or L.values.egt or L.values.turbineRpm or L.values.turbineState or L.values.shaftRpm or L.values.pump
     or L.values.thrust or L.values.ecuCurrent or L.values.turbineRuns
@@ -1400,7 +1401,7 @@ function K.menue(w)
         end
       end end end
     end,
-    grenzeVon = WERTE.grenzeVon, grenzeSetzen = WERTE.grenzeSetzen, meldungVon = WERTE.meldungVon, meldungSetzen = WERTE.meldungSetzen, warteSetzen = WERTE.warteSetzen, wahlVon = WERTE.wahlVon,
+    grenzeVon = WERTE.grenzeVon, grenzeSetzen = WERTE.grenzeSetzen, meldungVon = WERTE.meldungVon, meldungSetzen = WERTE.meldungSetzen, warteSetzen = WERTE.warteSetzen, prioSetzen = WERTE.prioSetzen, wahlVon = WERTE.wahlVon,
     suchen = function()
       w.suche, w.suchJob = "menue", nil
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then x.leerF = {} end end

@@ -1,5 +1,5 @@
 import { cellType, equipmentQuestions } from './catalog'
-import type { AlarmRule, PercentFrom, PercentSetup, Project } from './types'
+import type { AlarmPrio, AlarmRule, PercentFrom, PercentSetup, Project } from './types'
 
 /*
  * Akku %: woraus er gerechnet wird und welche Zellenspannung wie viel Prozent ist. Die Vorgaben stehen gleich im Lua
@@ -63,6 +63,18 @@ const SAGS: readonly string[] = ['batteryPct', 'battery2Pct', 'cellVoltage', 'ce
 /** Vorgabe der Verzögerung in Sekunden */
 export function waitPreset(value: string): number { return SAGS.includes(value) ? 10 : 1 }
 export function alarmWait(rule: Pick<AlarmRule, 'value' | 'wait'>): number { return rule.wait ?? waitPreset(rule.value) }
+/** Vorgabe der Priorität, wie RANG in alarm.lua: hoch ist, was für den Flug zählt, niedrig sind Zeiten, Strecken und Zähler */
+const PRIO: readonly (readonly string[])[] = [
+  [...SAGS, 'usedMah', 'usedPct', 'bec', 'rxBattery', 'rxBattery2', 'rxBatteryPct', 'ecuBattery', 'fuelPct', 'fuelMl', 'fuelUsed', 'fuelPressure', 'timeLeft', 'altitude', 'signalDb', 'signal2Db', 'signalPct', 'linkQuality', 'rssi24', 'rssi900', 'vfr24', 'vfr900', 'rxVfr', 'rx1SignalPct', 'rx2SignalPct'],
+  ['flightTime', 'stopwatch', 'engineTime', 'phaseTime', 'thermalTime', 'workingTime', 'distance', 'trip', 'course', 'satellites', 'flights', 'launches', 'turbineRuns', 'altitudeMax', 'releaseHeight', 'launchHeight', 'launchBest', 'thermalGain', 'climbAverage'],
+]
+export function prioPreset(value: string): AlarmPrio { return PRIO[0].includes(value) ? 1 : PRIO[1].includes(value) ? 3 : 2 }
+export function alarmPrio(rule: Pick<AlarmRule, 'value' | 'prio'>): AlarmPrio { return rule.prio ?? prioPreset(rule.value) }
+/** Priorität an einer Regel; wie die Vorgabe heisst: keine Angabe */
+export function withPrio(rule: AlarmRule, prio: unknown): AlarmRule {
+  const { prio: _, ...rest } = rule
+  return (prio === 1 || prio === 2 || prio === 3) && prio !== prioPreset(rule.value) ? { ...rest, prio } : rest
+}
 /** Verzögerung an einer Regel; wie die Vorgabe heisst: keine Angabe */
 export function withWait(rule: AlarmRule, seconds: unknown): AlarmRule {
   const { wait: _, ...rest } = rule, n = typeof seconds === 'number' && Number.isFinite(seconds) ? Math.min(WAIT_MAX, Math.max(0, Math.round(seconds))) : null

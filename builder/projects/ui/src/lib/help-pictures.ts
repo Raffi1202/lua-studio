@@ -14,7 +14,7 @@ const MODEL = fig('app-model', ['Name des Projekts', 'Name of the project'], ['M
 const EQUIPMENT = fig('app-equipment', ['Angaben zu deinem Modell', 'Details of your model'], ['Öffnet dieses Wiki', 'Opens this wiki'])
 const BUILD = fig('app-build', ['Kacheln zum Hinzufügen', 'Tiles to add'], ['Gewählte Kachel, ziehen verschiebt sie', 'Selected tile, drag to move it'], ['Ecke ziehen ändert die Grösse', 'Drag the corner to resize'], ['Einstellungen der Kachel', 'Settings of the tile'], ['Weitere Seite', 'Another page'])
 const TILE = fig('app-tile', ['Unter «Meine» speichern', 'Save under “Mine”'], ['Kachel von der Seite nehmen', 'Remove the tile from the page'], ['Darstellung wählen', 'Choose the display type'], ['Titel aus, an oder eigener Text', 'Title off, on or your own text'], ['Min, Max oder Ø klein darunter', 'Min, max or Ø small below'], ['Eigene Farbe', 'Own colour'], ['Farbiger Strich am Rand', 'Coloured stripe at the edge'])
-const ALARMS = fig('app-alarms', ['Grenze', 'Limit'], ['Farbe', 'Colour'], ['Ton', 'Sound'], ['Ansage', 'Speech'], ['Vibration', 'Vibration'], ['Weitere Warnung', 'Another warning'])
+const ALARMS = fig('app-alarms', ['Grenze', 'Limit'], ['Farbe', 'Colour'], ['Ton', 'Sound'], ['Ansage', 'Speech'], ['Vibration', 'Vibration'], ['Weitere Warnung', 'Another warning'], ['Priorität', 'Priority'])
 const SIM = fig('app-sim', ['Seite wechseln', 'Switch pages'], ['Anhalten und weiterlaufen lassen', 'Pause and resume'], ['Alarm auslösen', 'Trigger an alarm'], ['Displaygrösse einer anderen Funke', 'Display size of another radio'])
 const SAVE = fig('app-radio', ['Direkt auf die angeschlossene Funke', 'Straight onto the connected radio'], ['ZIP-Datei für die FrSky Suite', 'ZIP file for the FrSky Suite'], ['Hier steht, ob die Funke verbunden ist', 'Shows whether the radio is connected'], ['Vor dem Abziehen des Kabels drücken', 'Press before unplugging the cable'])
 const ONRADIO = fig('app-onradio', ['Lädt dieses Projekt auf die Funke', 'Loads this project onto the radio'], ['Öffnet das Projekt von der Funke', 'Opens the project from the radio'], ['Löscht es auf der Funke, nach einer Rückfrage', 'Deletes it on the radio after asking'])
@@ -43,7 +43,7 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
   'start:7': [SAVE],
   'start:8': [fig('radio-widget', ['Das Widget heisst immer «Lua Builder»', 'The widget is always called “Lua Builder”']), ...MENU],
   'project:new': [PROJECTS], 'project:name': [MODEL], 'model:type': [MODEL], 'eq:batteryType': [EQUIPMENT],
-  'alarm:limit': [ALARMS], 'sim:open': [SIM],
+  'alarm:limit': [ALARMS], 'alarm:prio': [ALARMS], 'sim:open': [SIM],
   'radio:load': [SAVE], 'radio:lua': [LUAUPDATE], 'radio:list': [ONRADIO], 'radio:edit': [ONRADIO], 'radio:install': [SUITE],
   'radio:widget': steps(
     fig('radio-model', ['Im Modell unten auf dieses Symbol tippen', 'In the model tap this symbol at the bottom']),

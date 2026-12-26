@@ -344,7 +344,7 @@ end
 
 -- Je Akkuart und Zelle (LiPo, LiHV, LiFe, Li-Ion, NiMH): leer, voll, Fuss und Kopf der Säulen; wie im Builder (catalog.ts)
 -- Alarme, im Widget-Menü geändert: cfg.grenzen[Layout]["packVoltage:1u"] = { Grenze des Builders, eigene }. 1 … 5 Warnung, a Alarm, u unter, o über.
--- "packVoltage:1m" (über: 1n) = { Meldung des Builders, eigene, Grenze des Builders }: Ton 1, Ansage 2, Vibration 4, aus 8. "packVoltage:wz" (über: wy) = Verzögerung.
+-- "packVoltage:1m" (über: 1n) = { Meldung des Builders, eigene, Grenze des Builders }: Ton 1, Ansage 2, Vibration 4, aus 8. "packVoltage:wz" (über: wy) = Verzögerung, "packVoltage:pz" (über: py) = Priorität 1 bis 3.
 -- Stellt der Builder (oder die Akkuart) die Angabe später um, gilt seine: die eigene war für die alte gedacht.
 local function schrittVon(r, i) return i == "a" and r.alarm or r.warns[tonumber(i)] end
 local function eigeneGrenzen(w)
@@ -376,12 +376,13 @@ function M.grenzeVon(w, lay, id, i)
   if not s then return nil end
   return s, w.L.vorher and w.L.vorher.um[s] or s.at
 end
--- Wie ein Schritt sich meldet (Summe aus TON, ANSAGE, VIB, AUS) und die Verzögerung seines Werts, zuletzt jene des Builders
+-- Wie ein Schritt sich meldet (Summe aus TON, ANSAGE, VIB, AUS) die Verzögerung seines Werts, jene des Builders, die Priorität und jene des Builders
 function M.meldungVon(w, lay, id, i)
   local s = M.grenzeVon(w, lay, id, i)
   if not s then return nil end
   local r = w.L.rules[id]
-  return meldung(s), r.wait or 1, w.L.vorher and w.L.vorher.wart[r] or r.wait or 1
+  local o = w.L.vorher
+  return meldung(s), r.wait or 1, o and o.wart[r] or r.wait or 1, r.prio or 2, o and o.prio[r] or r.prio or 2
 end
 -- Die Modelldatei war lange nicht lesbar: was seither im Menü gestellt wurde, geht dem Stand der Datei vor
 function M.grenzenDazu(alt, neu, empf)
@@ -397,7 +398,7 @@ function M.grenzenDazu(alt, neu, empf)
   end
   if neu.wahl then alt.wahl = alt.wahl or {} for id, k in pairs(neu.wahl) do alt.wahl[id] = k end end
 end
--- at == nil: wieder wie im Builder. Alle drei geben den Schlüssel der Angabe zurück, für M.einzeln
+-- at == nil: wieder wie im Builder. Alle vier geben den Schlüssel der Angabe zurück, für M.einzeln
 function M.grenzeSetzen(w, lay, id, i, at)
   local s, vom = M.grenzeVon(w, lay, id, i)
   if not s then return end
@@ -425,6 +426,13 @@ function M.warteSetzen(w, lay, id, i, x)
   speicher(w, lay)[k] = x ~= vom and { vom, x } or nil
   return k
 end
+function M.prioSetzen(w, lay, id, i, x)
+  local _, _, _, _, vom = M.meldungVon(w, lay, id, i)
+  if not vom then return end
+  local k = id .. (w.L.rules[id].below and ":pz" or ":py")
+  speicher(w, lay)[k] = x ~= vom and { vom, x } or nil
+  return k
+end
 -- Eine Frage des Builders, im Menü beantwortet: cfg.wahl[Frage] = Antwort, "" oder nil = wie im Builder. Was sie ändert, steht fertig im Layout (menu).
 function M.wahlVon(w, id)
   local k = (w.cfg.wahl or {})[id]
@@ -440,13 +448,18 @@ local function eigene(L, o, k, x)
   local id, i, art = k:match("^(%w+):(%w)(%l)$")
   local r = id and L.rules[id]
   if id and not r then return nil end
-  local s = r and (i == "w" and r or schrittVon(r, i))
+  local s = r and ((i == "w" or i == "p") and r or schrittVon(r, i))
   if not s then return false end
   if i == "w" then
     if art ~= (r.below and "z" or "y") then return false end
     if o.wart[r] then setze1(o, r, "wait", o.wart[r]) o.wart[r] = nil end
     local vom = r.wait or 1
     if x and vom == x[1] and x[2] >= 0 and x[2] <= 60 then o.wart[r] = vom setze1(o, r, "wait", x[2]) return true end
+  elseif i == "p" then
+    if art ~= (r.below and "z" or "y") then return false end
+    if o.prio[r] then setze1(o, r, "prio", o.prio[r]) o.prio[r] = nil end
+    local vom = r.prio or 2
+    if x and vom == x[1] and (x[2] == 1 or x[2] == 2 or x[2] == 3) then o.prio[r] = vom setze1(o, r, "prio", floor(x[2])) return true end
   elseif art == (r.below and "m" or "n") then      -- dreht der Builder die Seite um, gilt nichts Eigenes mehr
     if o.meld[s] then melden(o, s, o.meld[s]) o.meld[s] = nil end
     local vom = meldung(s)
@@ -497,8 +510,8 @@ end
 function M.anpassen(w)
   local L, c, o = w.L, w.cfg, w.L.vorher
   if o then for i = #o.log, 1, -1 do local x = o.log[i] x[1][x[2]] = x[3] end for r in pairs(o.folge) do r.folge = nil end end   -- zuerst alles zurück auf den Stand des Builders
-  -- log: was der Reihe nach geändert wurde; um, meld, wart: Angabe vor der eigenen; roh: Grenze, wie sie im Layout steht
-  o = { log = {}, um = {}, meld = {}, wart = {}, roh = o and o.roh or {}, folge = {} }
+  -- log: was der Reihe nach geändert wurde; um, meld, wart, prio: Angabe vor der eigenen; roh: Grenze, wie sie im Layout steht
+  o = { log = {}, um = {}, meld = {}, wart = {}, prio = {}, roh = o and o.roh or {}, folge = {} }
   L.vorher = o
   local e, V, R = L.equipment, L.values, L.rules
   local function setz(t, k, x) setze1(o, t, k, x) end
@@ -897,7 +910,12 @@ local function weiter(w, mah, aus)                 -- aus: die Funke war aus, de
 end
 -- Nicht klar: bis zur Antwort läuft der Verbrauch weiter, so warnt es höchstens zu früh. false: ohne Rückfrage ein neuer Akku
 local function fraglich(w, mah, lauf)              -- lauf: der Zähler lief über den Wechsel weiter
-  if not (form and form.openDialog) or (mah or 0) - (w.dauer.mahNull or 0) < 30 then return false end
+  if not (form and form.openDialog) then return false end
+  if (mah or 0) - (w.dauer.mahNull or 0) < 30 then   -- für so wenig fragt niemand: Zeigt die Spannung kaum mehr als vorher, bleibt es derselbe
+    if FLACH[w.A.typ] then return w.uFlach ~= nil and zelleProzent(w.uFlach, w.A.kenn) < 95 end   -- LiFe und NiMH zeigen nur, wenn sie ganz voll sind
+    local a = w.uB or w.uA                         -- alter Stand unbekannt: unter 80 % startet niemand mit einem frischen
+    return w.uJetzt ~= nil and zelleProzent(w.uJetzt, w.A.kenn) < (a and a[2] and a[2] + 10 or 80)
+  end
   w.frage, w.frH, w.frLauf = w.zeitU, nil, lauf
   return true
 end
