@@ -38,6 +38,7 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
     c('Nach einem Start ohne GPS-Empfang kommt der Startpunkt für den nächsten Flug wieder von selbst.', 'After a launch without GPS reception, the start point for the next flight is set by itself again.'),
     c('Steht der Motor, zeigt die Kopfleiste «AUS» wie die Kachel, nicht mehr «KEINE DATEN».', 'With the engine stopped, the header shows “OFF” like the tile, no longer “NO DATA”.', 'gas'),
     c('Nach dem Löschen eines Flugs mit dem Drehrad steht der Rahmen nicht mehr auf einem falschen Knopf.', 'After deleting a flight with the rotary encoder, the frame no longer sits on the wrong button.'),
+    c('Verschiebst du ein Modell in Ethos in einen anderen Ordner oder klonst du es, bleiben die Einstellungen erhalten. Beim Verschieben bleibt auch die Flugliste.', 'If you move a model to another folder in Ethos or clone it, the settings are kept. When moving, the flight list is kept too.'),
     c('Auf kleinen Displays zeigt das Widget-Menü bei den Alarmen wieder Nummer und Zeichen.', 'On small displays the widget menu shows the number and sign of the alarms again.'),
   ],
 }, {

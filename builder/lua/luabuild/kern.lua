@@ -618,13 +618,14 @@ end
 -- Die Modelldatei war nicht lesbar: nachholen. Einstellungen gelten wieder, seither Gezähltes kommt dazu. Rückgabe false: immer noch nicht
 -- In zwei Schritten: Ethos kann wakeup beim Lesen anhalten. Erst liest es eine eigene Tabelle, im nächsten wakeup bekommen sie alle Widgets auf einmal.
 local NACH = {}
+local VON = {}                                     -- Pfad -> bisheriger Pfad des Modells, solange dessen Datei nicht lesbar ist
 local HAND = {}                                    -- Pfad -> Feld -> true: im Menü gestellt, solange die Datei nicht lesbar war. Das geht ihr vor
 local function nachlesen(w, F)
   local p, n = w.pfad, NACH[w.pfad]
   if n == nil then
-    local text, fehler = F.hole(p)
+    local text, fehler = F.quelle(p, VON[p])
     if fehler == true or fehler and LESEN[p] ~= 3 then LESEN[p] = fehler == true or (LESEN[p] == true and 1 or LESEN[p] + 1) return false end   -- dreimal leer: sie ist es
-    if text == nil then LESEN[p] = nil return true end
+    if text == nil then LESEN[p], VON[p] = nil, nil return true end
     n = { cfg = {}, dauer = {}, layout = "", rssiAuto = 0, leerF = {}, saetze = { { ids = {}, ersatz = {}, selbst = {} } } }
     n.da = F.ausText(n, text)
     if LESEN[p] then NACH[p] = n end
@@ -641,6 +642,8 @@ local function nachlesen(w, F)
     for _, k in ipairs(F.OHNE) do x.cfg[k] = x.cfg[k] or n.cfg[k] end
     x.cfg.gasInv, x.cfg.uhrN, x.cfg.grenzen, x.cfg.wahl, x.rssiAuto, x.turbDa, x.leerF = n.cfg.gasInv, n.cfg.uhrN, n.cfg.grenzen, n.cfg.wahl, n.rssiAuto, n.turbDa, {}
     for f in pairs(n.leerF) do x.leerF[f] = true end
+    x.herkunft, x.listeVon = n.herkunft, n.listeVon
+    if x.fl and n.listeVon and x.fl.von ~= n.listeVon then x.fl.von, x.fl.unlesbar, x.fl.offen = n.listeVon, "leer", true end
     if x.layout == "" then x.layout = n.layout end
     if n.da then x.autoOffen = false end
     x.saetze, x.nr, x.idVor, x.dauer, x.gelesen = S, x.nr or 1, {}, {}, {}
@@ -648,7 +651,7 @@ local function nachlesen(w, F)
     x.ids, x.ersatz, x.selbst = S[x.nr].ids, S[x.nr].ersatz, S[x.nr].selbst
     for k, v in pairs(neu) do x.dauer[k], x.gelesen[k] = v, v end
   end end
-  STAND[p], LESEN[p], NACH[p], HAND[p] = neu, nil, nil, nil
+  STAND[p], LESEN[p], NACH[p], HAND[p], VON[p] = neu, nil, nil, nil, nil
   for x in pairs(ALLE) do if x.pfad == p and x.L then WERTE.anpassen(x) end end
   return true
 end
@@ -747,6 +750,15 @@ local function akkuFrage(w, now)
 end
 local vorlesen, einsetzen                          -- stehen weiter unten
 -- Ein Schritt je wakeup. Kommt mittendrin ein neues read oder das Menü, gilt das Vorgelesene nicht mehr.
+-- Alle Widgets haben den neuen Pfad des Modells gespeichert: Die Marke «herkunft» hat ausgedient. Schrieb eben eines noch den alten, bleibt sie.
+-- (Beim Klonen legt Ethos kurz Widgets an, die nie einen wakeup bekommen. Sie schreiben früher und zählen hier nicht.)
+local function markeWeg(w)
+  local t, alle = w.tGeschr, true
+  w.tGeschr = nil
+  if not w.herkunft or w.roh or LESEN[w.pfad] then return end
+  for x in pairs(ALLE) do if x ~= w and (x.roh or x.pfad == nil) and x.tGeschr and math.abs(x.tGeschr - t) < 1 then alle = false end end
+  if alle then for x in pairs(ALLE) do if x.pfad == w.pfad then x.herkunft, x.dateiOffen = nil, true end end end
+end
 local function einlesen(w, now)
   local F = SP()
   local pfad, n = F.pfad(), w.bereit
@@ -837,6 +849,7 @@ function K.wecke(w)
     return
   end
   w.leseRunde = nil
+  if w.tGeschr and now >= w.tGeschr + 1 then markeWeg(w) end
   if w.dateiOffen and now >= (w.tDatei or 0) and not belegt(w.pfad) or next(OFFEN) and now >= (w.tOffen or 0) then return speichern(w, now) end
   if flReste(w, now) then return end
   if w.fl and FLUG.offen(w.fl) and now >= (w.tFlug or 0) and not belegt(w.fl.pfad) then
@@ -1266,8 +1279,8 @@ function einsetzen(w, n, F)
   local vor, pfad, ich = w.pfad, n.pfad, {}
   w.liest, w.touch, w.L = ich, nil, nil
   local mit = nachbar(w, pfad)                     -- läuft schon ein Widget dieses Modells, ist sein Stand neuer als die Datei
-  if n.fehler and not mit and not LESEN[pfad] then LESEN[pfad] = true melde("Modelldatei lesen", pfad)
-  elseif not n.fehler and not mit then LESEN[pfad], NACH[pfad] = nil, nil end
+  if n.fehler and not mit and not LESEN[pfad] then LESEN[pfad], VON[pfad] = true, n.roh and n.roh.mp melde("Modelldatei lesen", pfad)
+  elseif not n.fehler and not mit then LESEN[pfad], NACH[pfad], VON[pfad] = nil, nil, nil end
   -- jedes Widget darf andere Sensoren haben: eigener Satz unter der eigenen Nummer, alle Widgets schreiben alle Sätze
   local nr, neuStand = n.nr, nil
   if mit then
@@ -1286,6 +1299,7 @@ function einsetzen(w, n, F)
     for _, k in ipairs(F.KANAL) do n.cfg[k] = mit.cfg[k] end
     n.cfg.gasInv, n.cfg.uhrN, n.cfg.grenzen, n.cfg.wahl, n.leerF = mit.cfg.gasInv, mit.cfg.uhrN, mit.cfg.grenzen, mit.cfg.wahl, {}
     for f in pairs(mit.leerF or {}) do n.leerF[f] = true end
+    n.herkunft, n.listeVon, n.geholt = mit.herkunft, mit.listeVon, nil
     uebernehmen(n, stand(mit))
   else
     nr = nr or 1
@@ -1294,12 +1308,13 @@ function einsetzen(w, n, F)
     for k, v in pairs(n.dauer) do n.gelesen[k], neuStand[k] = v, v end
     if nachbar(w, pfad) then return einsetzen(w, n, F) end   -- eben kam ein zweites dazu: mit ihm nochmals
   end
-  local x, offen = n.saetze[nr], OFFEN[pfad] ~= nil or LESEN[pfad] ~= nil
+  local x, offen = n.saetze[nr], OFFEN[pfad] ~= nil or LESEN[pfad] ~= nil or n.geholt ~= nil
   if w.liest ~= ich then return end
   if neuStand then STAND[pfad] = neuStand end
   w.pfad = nil                                     -- ohne Pfad sehen die anderen Widgets es nicht; er kommt als Letztes
   w.cfg, w.layout, w.rssiAuto, w.turbDa, w.leerF, w.saetze, w.nr, w.nrNeu, w.idVor = n.cfg, n.layout, n.rssiAuto, n.turbDa, n.leerF, n.saetze, nr, n.nrNeu, {}
   w.ids, w.ersatz, w.selbst, w.dauer, w.gelesen, w.dateiOffen, w.autoOffen, w.nAuto, w.tAuto = x.ids, x.ersatz, x.selbst, n.dauer, n.gelesen, offen, not n.da, 0, 0
+  w.mp, w.herkunft, w.listeVon = n.mp, n.herkunft, n.listeVon
   w.phasen, w.modellN, w.phasenL, w.tPhasen = n.phasen, n.modellN, nil, nil
   w.pfad = pfad
   for p in pairs(STAND) do if p ~= pfad and not nachbar(w, p) then STAND[p], EREIGNIS[p] = nil, nil end end
@@ -1324,6 +1339,7 @@ function einsetzen(w, n, F)
     WERTE.neu(w)
   end
   w.bereit, w.liest = nil, nil
+  if n.geholt then dreckig(w) end                  -- damit Ethos den neuen Pfad gleich speichert, siehe K.schreibe
   if w.roh == n.roh then w.roh = nil end           -- sonst kam inzwischen ein neues read
 end
 -- Alles auf einmal: für das Menü, das Ethos vor dem ersten wakeup öffnen kann. neu: ohne den Speicher von Ethos, ausser read hat ihn schon geholt
@@ -1335,11 +1351,13 @@ function K.schreibe(w)
   if w.pfad == nil or w.roh then                   -- noch nicht eingelesen: nur zurückgeben, was in Ethos stand; die Datei bleibt, wie sie ist
     local r = w.roh or { cfg = {} }
     SP().schreibe(r)
+    w.tGeschr = os.clock()
     if w.pfad and w.dateiOffen and not LESEN[w.pfad] then speichern(w, os.clock(), true) end   -- noch vom vorigen Modell
     return
   end
-  local weg = SP().schreibe(w)                     -- zuerst der Speicher von Ethos: der geht nur hier, die Dateien auch später
+  local weg = SP().schreibe(w, VON[w.pfad])                     -- zuerst der Speicher von Ethos: der geht nur hier, die Dateien auch später
   if LESEN[w.pfad] then return end                 -- Nachlesen ist zu viel für write, das macht der wakeup
+  if w.herkunft then w.tGeschr = os.clock() end
   local fremd = next(OFFEN)
   w.lang = 0
   for _ = 1, 2 do                                  -- zuerst kommt, was von einem verlassenen Modell noch offen ist; klemmt die Karte, übernimmt der wakeup

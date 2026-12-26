@@ -31,10 +31,14 @@ local function eintraege(text)
 end
 function M.oeffne(w, F)
   local pfad = w.pfad:gsub("%.txt$", "") .. "-fluege.txt"
-  local B = VOLL[pfad]
+  local B, von = VOLL[pfad], w.listeVon            -- von: das Modell lief bisher unter einem anderen Pfad, siehe speicher.lua
+  if B and von and B.von ~= von then B, VOLL[pfad] = nil, nil end
   if B == nil then
-    local text, fehler = F.hole(pfad)
-    B = { pfad = pfad, modell = w.pfad, unlesbar = fehler, liste = eintraege(text), rev = 0, felder = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
+    local text, fehler = nil, nil
+    local q = pfad
+    if von then q = F.listenDatei(von) end
+    if q then text, fehler = F.hole(q) end
+    B = { pfad = pfad, modell = w.pfad, von = von, offen = von and true or nil, unlesbar = fehler, liste = eintraege(text), rev = 0, felder = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
     -- war der letzte Flug beim Ausschalten noch offen, kann er nach einem kurzen Neustart weitergehen
     local z = B.liste[#B.liste]
     if z and z.t then B.fort = z end
@@ -202,7 +206,10 @@ end
 function M.offen(B) return B.offen ~= nil and B.offen ~= B.fertig end   -- noch nicht auf der Karte
 function M.sichern(B, F, sofort)                    -- sofort: aus write
   if B.unlesbar then                               -- beim Öffnen war die Datei nicht lesbar: erst nachholen, nie überschreiben
-    local text, fehler = F.hole(B.pfad)
+    local text, fehler = nil, nil
+    local q = B.pfad
+    if B.von then q = F.listenDatei(B.von) end
+    if q then text, fehler = F.hole(q) end
     if fehler == true then return false end
     if fehler and (B.leer or 0) < 3 then B.leer = (B.leer or 0) + 1 return false end   -- dreimal leer: sie ist es
     local l = eintraege(text)
@@ -228,6 +235,10 @@ function M.sichern(B, F, sofort)                    -- sofort: aus write
     for i, e in ipairs(B.liste) do z[i] = zeile(e) end
     return "# 2\n" .. table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n"
   end, B.pfad, sofort)   -- erste und letzte Zeile: siehe speicher.lua
+  if gut and B.von then                            -- ab jetzt gilt die eigene Datei
+    B.von = nil
+    for y in pairs(B.alle) do for w in pairs(y.alle or { [y] = true }) do if w.pfad == B.modell and w.listeVon then w.listeVon, w.dateiOffen = nil, true end end end
+  end
   if gut then B.fertig = marke else B.offen = true end   -- überholt oder misslungen: nochmals
   return gut
 end

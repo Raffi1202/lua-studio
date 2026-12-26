@@ -122,6 +122,10 @@ test('Widget-Menü: jede Wahl wirkt wie dieselbe Angabe im Builder', { skip: !LU
   const extra = { akku2: zwei, alt, segler: K.layoutLua(mk(['glider'], { rxSupply: '2' }, 'cellVoltage', 'packVoltage', 'rxBattery')), dlg: K.layoutLua(mk(['dlg'], {}, 'workingTime', 'flightPhase')) }
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/menuewahl.lua', import.meta.url)), LUA], { input: `return {${faelle.join(',')}},{${Object.entries(extra).map(([k, v]) => `${k}=${text(v)}`).join(',')}}`, encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'] }); const mal = faelle.filter((x) => /frage="rxPack",antwort="3:2"/.test(x)).length; assert.equal(mal, 3); assert.equal(aus, `gut ${faelle.length + 3 * mal + 6}\n`)
 })
+test('Modell in einen anderen Ordner verschoben oder geklont: Einstellungen und Flugliste stimmen', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
+  const a = ['cellVoltage', 'packVoltage', 'usedMah'].reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project ?? q, { ...K.newProject('T'), models: ['electric'] }), p = K.addTile(a, null, 'flights', 'list').project
+  assert.equal(execFileSync(LUA54, [fileURLToPath(new URL('lua/umzug.lua', import.meta.url)), LUA, K.layoutLua(p)], { encoding: 'utf8' }), 'gut\n')
+})
 test('Fehlersuche 26.12.: Zellensensoren, Kraftstoff, 900 MHz, Ah, derselbe Sensor zweimal', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
   const mk = (models, equipment, ...ids) => K.layoutLua(ids.reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project ?? q, { ...K.newProject('T'), models, equipment }))
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/jagd.lua', import.meta.url)), LUA, mk(['electric'], {}, 'batteryPct', 'cellVoltage', 'packVoltage'), mk(['electric'], { cells: '6' }, 'batteryPct', 'cellVoltage', 'packVoltage', 'usedMah'),

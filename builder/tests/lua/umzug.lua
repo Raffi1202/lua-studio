@@ -1,0 +1,75 @@
+-- Modell verschoben, geklont, gelöschter Klon, Karte klemmt, Strom weg: Einstellungen und Flugliste. Aufruf: lua umzug.lua <luabuild> <Layout mit Akku und Flugliste>
+local W = dofile((arg[0]:gsub("[^/]*$", "")) .. "welt.lua")(arg[1])
+local out = function(...) io.stdout:write(table.concat({ ... }, " "), "\n") end
+local U = { lay = function() return arg[2] end }
+local AKKU = "Akku und Motor dieses Modells/"
+local function waehle(i, nr) local z = W.menue(i)("Layout") z.setze(nr) end
+local q
+local function sens() q = { u = W.sensor("ESC voltage", 0x0B50, 1, UNIT_VOLT, 23.9), i = W.sensor("ESC current", 0x0B50, 1, UNIT_AMPERE, 0, 1), m = W.sensor("ESC consumption", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR, 1200, 1), h = W.sensor("Altitude", 0x0100, 2, UNIT_METER, 0), v = W.sensor("RX VFR", 0xF010, 24, UNIT_PERCENT, 100), x = W.sensor("Strom 2", 0x0200, 5, UNIT_AMPERE, 3) } return q end
+local function neu(n, ...) local l = { ... } for k in pairs(W.fs) do W.fs[k] = nil end for i, x in ipairs(l) do W.fs["layouts/lb-" .. i .. ".lua"] = U.lay(x) end W.modelle = {} W.name = "m" local p = {} for i = 1, n do p[i] = { speicher = {} } end W.neuesModell("m", p) W.H.tele.x = 1 W.op = nil W.log = {} W.H.meldungen = W.log end
+local F = {}
+local fehl = 0
+local function pr(n, ist, soll) local g = tostring(ist) == tostring(soll) if not g then fehl = fehl + 1 end if not g then out("FALSCH", n, tostring(ist), "soll " .. tostring(soll)) end end
+local fs = W.fs
+local KAP = AKKU .. "Kapazität (0 = wie im Builder)"
+local function kap(i) return W.menue(i or 1)(KAP).hole() end
+local function nFl(i) local w = W.ws[i or 1].w return w.fl and #w.fl.liste or "-" end
+local function kopie(a, b)                          -- Ethos klont: Modell samt Widget-Speicher
+  local n = { sensoren = W.modelle[a].sensoren, timer = {}, phasen = {}, plaetze = {} }
+  for i, p in ipairs(W.modelle[a].plaetze) do local s = {} for k, v in pairs(p.speicher) do s[k] = v end n.plaetze[i] = { speicher = s } end
+  W.modelle[b] = n fs["/models/" .. b .. ".bin"] = "x"
+end
+local function verschiebe(a, b) kopie(a, b) W.modelle[a] = nil fs["/models/" .. a .. ".bin"] = nil end
+local function start(n)
+  neu(n, "elektro", "elektro") fs["/models/m.bin"] = "x"
+  fs["daten/m.txt"] = "# 2\nlayout=lb-1\nkapaz=0\nsuch=0\nd_fluege=2\nende=1\n"
+  fs["daten/m-fluege.txt"] = "# 2\nn=1;date.last=1.1.;clock.last=10:00\nn=2;date.last=1.1.;clock.last=11:00\nende=1\n"
+  W.start("m") sens() for i = 1, n do waehle(i, i) end W.lauf(12) W.menue(1)(KAP).setze(2200) W.lauf(8)
+end
+local function zaehler() return W.ws[1].w.dauer.fluege end
+for n = 1, 2 do
+  start(n) pr("vorher", kap(), 2200) pr("Flüge", nFl(), 2)
+  W.schreibe() verschiebe("m", "Segler/m") W.wechsel("Segler/m") W.lauf(6)
+  for i = 1, n do pr("Kapazität " .. i, kap(i), 2200) pr("Flüge " .. i, nFl(i), 2) pr("Layout", W.ws[i].w.layout, "lb-" .. i) end pr("Zähler", zaehler(), 2)
+  pr("listeVon weg", (fs["daten/Segler_m.txt"] or ""):find("listeVon=") == nil, true)
+  W.menue(1)(KAP).setze(2500) W.lauf(1) W.start() W.lauf(6) pr("nach Neustart", kap(), 2500) pr("Flüge", nFl(), 2)
+  W.schreibe() W.lauf(8) pr("Marke weg", (fs["daten/Segler_m.txt"]):find("herkunft=") == nil, true)
+  W.start() W.lauf(6) pr("nochmals", kap(), 2500) pr("Flüge", nFl(), 2)
+  verschiebe("Segler/m", "m") W.wechsel("m") W.lauf(8) pr("zurück", kap(), 2500) pr("Flüge", nFl(), 2)
+  W.menue(1)(KAP).setze(2700) W.lauf(8) verschiebe("m", "Segler/m") W.wechsel("Segler/m") W.lauf(8) pr("wieder hin", kap(), 2700)
+  verschiebe("Segler/m", "Jet/m") W.wechsel("Jet/m") verschiebe("Jet/m", "Heli/m") W.wechsel("Heli/m") W.lauf(8) pr("zweimal schnell", kap(), 2700) pr("Flüge", nFl(), 2)
+end
+for n = 1, 2 do
+  start(n) W.schreibe() kopie("m", "m1") W.wechsel("m1") W.lauf(6)
+  pr("Kapazität", kap(), 2200) pr("Flüge", nFl(), 0) pr("Zähler", zaehler() or 0, 0) W.menue(1)(KAP).setze(1111) W.lauf(8)
+  W.start() W.lauf(8) pr("Neustart", kap(), 1111) pr("Flüge", nFl(), 0)
+  W.wechsel("m") W.lauf(6) pr("Original", kap(), 2200) pr("Flüge", nFl(), 2)
+  fs["daten/m1-fluege.txt"] = "# 2\nn=1;date.last=1.1.;clock.last=10:00\nende=1\n"
+  W.modelle.m1 = nil fs["/models/m1.bin"] = nil W.schreibe() kopie("m", "m1") W.wechsel("m1") W.lauf(8) pr("Klon nach gelöschtem Klon", kap(), 2200) pr("Flüge", nFl(), 0)
+  W.start() W.lauf(6) pr("Flüge nach Neustart", nFl(), 0)
+end
+start(1) W.schreibe() verschiebe("m", "Segler/m")
+W.op = function(a, p) if a == "lies" and p:find("^daten/") then return "fehler" end end
+W.wechsel("Segler/m") W.lauf(6) W.schreibe() pr("Pfad im Speicher bleibt", W.ws[1].platz.speicher.lay, "=lb-1|1|m")
+W.op = nil W.lauf(20) pr("Kapazität", kap(), 2200) pr("Flüge", nFl(), 2) W.start() W.lauf(8) pr("Neustart", kap(), 2200) pr("Flüge", nFl(), 2)
+start(1) W.schreibe() verschiebe("m", "Segler/m")
+W.op = function(a, p) if a == "lies" and p:find("^daten/") then return "fehler" end end
+W.wechsel("Segler/m") W.lauf(3) W.menue(1)(KAP).setze(3300) W.lauf(3) W.op = nil W.lauf(20) pr("Kapazität", kap(), 3300) pr("Flüge", nFl(), 2)
+start(1) W.schreibe() W.modelle.m.plaetze[1].speicher.lay = "=lb-1" W.start() W.lauf(6) pr("Kapazität", kap(), 2200) pr("Layout", W.ws[1].w.layout, "lb-1")
+start(1) W.schreibe() fs["daten/m.txt"] = nil fs["daten/m-fluege.txt"] = nil verschiebe("m", "x") W.wechsel("x") W.lauf(8) pr("Kapazität", kap(), 0)
+for _, klon in ipairs({ false, true }) do for n = 1, 2 do for k = n, 60, 4 do
+  start(n) W.schreibe() if klon then kopie("m", "z/m") else verschiebe("m", "z/m") end
+  local i = 0 W.op = function() i = i + 1 if i == k then error("STROM") end end
+  local ok = pcall(function() W.wechsel("z/m") W.lauf(4) end)
+  -- was pcall im Lua schluckt, gilt trotzdem als Stromausfall an dieser Stelle
+  W.op = nil W.start("z/m") W.lauf(6)
+  if kap() ~= 2200 or nFl() ~= (klon and 0 or 2) then fehl = fehl + 1 out("FALSCH", tostring(klon), n, k, tostring(kap()), tostring(nFl())) end
+  W.start() W.lauf(6) if kap() ~= 2200 or nFl() ~= (klon and 0 or 2) then fehl = fehl + 1 out("FALSCH2", tostring(klon), n, k, tostring(kap()), tostring(nFl())) end
+end end end
+for _, klon in ipairs({ false, true }) do for k = 0, 80, 4 do
+  start(2) W.schreibe() if klon then kopie("m", "z/m") else verschiebe("m", "z/m") end
+  W.wechsel("z/m") W.lauf(k * 0.05) W.start() W.lauf(6)
+  if kap() ~= 2200 or nFl(2) ~= (klon and 0 or 2) then fehl = fehl + 1 out("FALSCH", tostring(klon), k, tostring(kap()), tostring(nFl())) end
+end end
+for _, f in ipairs(W.fehler()) do fehl = fehl + 1 out("  Meldung:", f:sub(1, 250)) end
+if fehl == 0 then out("gut") end

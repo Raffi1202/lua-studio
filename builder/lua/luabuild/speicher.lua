@@ -22,7 +22,8 @@ for nr = 1, M.WIDGETS do MUSTER[nr] = (table.concat(M.FELDER, "|") .. "|"):gsub(
 local ANZAHL = { [1] = 20, [2] = 32 }
 -- Ethos nimmt je Widget höchstens 51 Einträge an (gemessen 26.2.0, «Max size reached»). Seit FORMAT 3 stehen darum nur belegte Felder darin; m1 und m2
 -- sagen, welche (ein Bit je Feld, je 27). Mit fmt, m1, m2, lay und ende und der Länge des Layout-Namens bleiben sicher 42; was darüber liegt, findet die Suche wieder.
-local BITS, HOECHSTENS = 27, 42
+-- Auch der Pfad des Modells steht dort: Rund 5 Zeichen brauchen den Platz eines Sensors (gemessen 26.12.2026). Über LANG Zeichen bleibt er weg.
+local BITS, HOECHSTENS, LANG = 27, 42, 60
 M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf", "swAufz" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
 M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
@@ -95,13 +96,18 @@ local function stellung(q)
   return type(a) == "string" and a ~= "" and type(n) == "string" and n == a:gsub("^%-", "") .. (um and "↑" or "↓") and s or q
 end
 
-function M.pfad()
+local function modellPfad()                        -- «MOTOR/Extra»; nil: Ethos nennt keinen
   local ok, p = pcall(model.path)
-  if not ok or type(p) ~= "string" or p == "" then
+  return ok and type(p) == "string" and p ~= "" and not p:find("%c") and p:gsub("%.bin$", "") or nil
+end
+local function dateiZu(p) return "daten/" .. p:gsub("[^%w%-]", "_") .. ".txt" end
+function M.pfad()
+  local p = modellPfad()
+  if not p then
     local ok2, n = pcall(model.name)
     p = (ok2 and type(n) == "string" and n ~= "") and n or "modell"
   end
-  return "daten/" .. p:gsub("%.bin$", ""):gsub("[^%w%-]", "_") .. ".txt"
+  return dateiZu(p)
 end
 local function da(p)
   local ok, f = pcall(io.open, p, "r")
@@ -159,6 +165,35 @@ function M.hole(ziel)
   return nil, fehler
 end
 
+-- Verschieben in einen anderen Ordner und Klonen ändern den Pfad des Modells und damit den Namen seiner Datei (Firmware 26.2.1, gemessen 26.12.2026).
+-- Darum steht im Widget-Speicher, unter welchem Pfad das Modell zuletzt lief (mp). Stimmt er nicht mehr, gelten die Einstellungen des bisherigen Pfads.
+-- «herkunft=» in der neuen Datei heisst: schon übernommen. Ohne diese Zeile stammt sie von einem gelöschten Modell gleichen Namens.
+local ORTE = { "/models/", "RADIO:/models/", "SD:/models/", "NAND:/models/" }
+local function verschoben(alt)                     -- true: das Modell liegt nicht mehr am alten Ort. Sonst, auch wenn es unklar ist: ein Klon
+  local neu, hier = modellPfad(), false
+  for _ = 1, 2 do for _, o in ipairs(ORTE) do     -- zweimal: ein einzelner Aussetzer der Karte zählt nicht
+    if da(o .. alt .. ".bin") then return false end
+    hier = hier or neu ~= nil and da(o .. neu .. ".bin")
+  end end
+  return hier
+end
+-- Inhalt für die Datei «pfad» eines Modells, das zuletzt unter «alt» lief. Rückgabe: Text, Fehler wie M.hole und, wenn übernommen wurde, «alt»
+function M.quelle(pfad, alt, ersatz)
+  local text, fehler = ersatz, nil
+  if text == nil then text, fehler = M.hole(pfad) end
+  local von = alt and dateiZu(alt)
+  if not von or von == pfad or fehler == true or text and ("\n" .. text):find("\nherkunft=" .. alt .. "\n", 1, true) then return text, fehler end
+  local t, f = M.hole(von)
+  if t == nil then if f then return nil, f end return text, fehler end
+  t = ("\n" .. t):gsub("\nherkunft=[^\n]*", "")
+  -- Ein Klon ist ein neues Modell: Einstellungen ja, Zähler und Flugliste nicht
+  if not verschoben(alt) then t = t:gsub("\nd_[^\n]*", ""):gsub("\nlisteVon=[^\n]*", "") .. "listeVon=-\n"
+  elseif not t:find("\nlisteVon=") then t = t .. "listeVon=" .. alt .. "\n" end
+  return t .. "herkunft=" .. alt .. "\n", nil, alt
+end
+-- Flugliste: noch die des bisherigen Pfads, bis sie unter dem neuen geschrieben ist. false: ein Klon, sie beginnt leer
+function M.listenDatei(von) return von ~= "-" and dateiZu(von):gsub("%.txt$", "") .. "-fluege.txt" end
+
 -- Nur der Speicher von Ethos: Sensoren, eigenes Layout und Nummer. Mehr darf read nicht tun, Ethos bricht es nach 20'000 Befehlen ab.
 function M.ausSpeicher()
   local r, eigen = { cfg = {}, da = false }, nil
@@ -183,8 +218,9 @@ function M.ausSpeicher()
     end
   end
   if type(eigen) == "string" and #eigen > 1 then   -- «=» vorn, damit nie ein leerer Text im Speicher steht
-    local l, nr = eigen:match("^=(.-)|(%d)$")
-    r.layout, r.nr = l or eigen:sub(2), tonumber(nr or 1)
+    local l, nr, mp = eigen:match("^=(.-)|(%d)|(.+)$")
+    if not l then l, nr = eigen:match("^=(.-)|(%d)$") end
+    r.layout, r.nr, r.mp = l or eigen:sub(2), tonumber(nr or 1), mp
   end
   return r
 end
@@ -199,9 +235,9 @@ function M.lies(w, neu, ersatz, roh, ohneSaetze)
   -- ersatz: Feld -> true, vertritt nur den gemerkten Sensor, der noch fehlt (suche.lua)
   -- selbst: Feld -> true, von der Suche zugewiesen, nicht von Hand
   w.saetze, w.nr = { { ids = {}, ersatz = {}, selbst = {} } }, nil
-  w.pfad = M.pfad()
-  local text, fehler = ersatz, nil
-  if text == nil then text, fehler = M.hole(w.pfad) end
+  w.pfad, w.mp = M.pfad(), modellPfad()
+  local text, fehler
+  text, fehler, w.geholt = M.quelle(w.pfad, roh.mp, ersatz)
   if text then da = M.ausText(w, text, ohneSaetze) or da end
   if roh.layout then w.layout, w.nr = roh.layout, roh.nr end
   if neu then w.rssiAuto, w.turbDa, da = 0, nil, false end   -- noch keine Sensoren: selbst suchen
@@ -228,6 +264,7 @@ function M.ausText(w, text, ohneSaetze)
     c[k] = q
   end
   c.gasInv = Z.gasInv == "1"
+  w.herkunft, w.listeVon = Z.herkunft, Z.listeVon
   w.phasen, w.modellN = Z.phasen, Z.modell       -- nur für den Builder, siehe phasenLesen in kern.lua
   -- Grenzen der Alarme, auf der Funke geändert: je Layout eine Zeile, zerlegt wird sie erst bei Gebrauch (werte.lua)
   for lay, s in text:gmatch("\ngr_([%w%-]+)=([^\r\n]+)") do c.grenzen = c.grenzen or {} c.grenzen[lay] = s end
@@ -253,16 +290,19 @@ function M.ausText(w, text, ohneSaetze)
   return da
 end
 -- Rückgabe: so viele zugewiesene Sensoren hatten keinen Platz
-function M.schreibe(w)
+function M.schreibe(w, mp)                         -- mp: Pfad des Modells, zu dem die Einstellungen gehören
+  mp = mp or w.mp
+  if mp and #mp > LANG then mp = nil end
+  local platz = HOECHSTENS - (mp and math.ceil((#mp + 3) / 4.5) or 0)
   if not (storage and storage.write) then return end
   local m, l, weg = { 0, 0 }, {}, 0
   for i, k in ipairs(M.SENS) do
     if istQuelle(w.cfg[k]) then
       local b = (i - 1) // BITS + 1
-      if #l < HOECHSTENS then m[b], l[#l + 1] = m[b] | 1 << ((i - 1) % BITS), i else weg = weg + 1 end
+      if #l < platz then m[b], l[#l + 1] = m[b] | 1 << ((i - 1) % BITS), i else weg = weg + 1 end
     end
   end
-  pcall(storage.write, "fmt", FORMAT) pcall(storage.write, "m1", m[1]) pcall(storage.write, "m2", m[2]) pcall(storage.write, "lay", "=" .. (w.layout or "") .. ((w.nr or 1) > 1 and "|" .. w.nr or ""))
+  pcall(storage.write, "fmt", FORMAT) pcall(storage.write, "m1", m[1]) pcall(storage.write, "m2", m[2]) pcall(storage.write, "lay", "=" .. (w.layout or "") .. ((mp or (w.nr or 1) > 1) and "|" .. (w.nr or 1) or "") .. (mp and "|" .. mp or ""))
   for _, i in ipairs(l) do pcall(storage.write, "q" .. i, w.cfg[M.SENS[i]]) end
   pcall(storage.write, "ende", 4711)
   return weg
@@ -271,6 +311,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   local c, z = w.cfg, { "# Lua Builder: Einstellungen dieses Modells", "layout=" .. (w.layout or ""):gsub("[\r\n]", "") }
   for _, f in ipairs(M.ZAHLEN) do z[#z + 1] = f[1] .. "=" .. string.format("%d", math.floor(c[f[1]] or f[2])) end
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
+  for _, k in ipairs({ "herkunft", "listeVon" }) do if w[k] then z[#z + 1] = k .. "=" .. w[k] end end
   if w.phasen then z[#z + 1] = "modell=" .. (w.modellN or "") z[#z + 1] = "phasen=" .. w.phasen end
   for lay, g in pairs(c.grenzen or {}) do
     if type(g) == "table" then
