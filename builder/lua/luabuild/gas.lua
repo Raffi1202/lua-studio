@@ -20,11 +20,11 @@ function M.voll(w)
   return true
 end
 
--- Läuft der Motor vermutlich, wenn die Drehzahl fehlt? Mit Höhe nur, solange das Modell unterwegs ist: gelandet steht er. Ohne Höhe gilt er
+-- Läuft der Motor vermutlich, wenn die Drehzahl fehlt? Liegt das Modell still (Höhe), steht er. Er gilt auch
 -- als abgestellt, wenn er zuletzt im Leerlauf drehte und der Kraftstoffsensor im selben Moment verstummte (Zündung aus, beide stromlos).
 local function vermutlich(w, t)
-  if t.vermut == false or w.hJetzt ~= nil and not w.unterwegs then return false end
-  if w.hJetzt == nil and t.tRpm and t.tQ and (w.aus.impulse or w.aus.fluss) and math.abs(t.tQ - t.tRpm) <= 2.5 and (t.rpmVor or 0) < max(2500, (t.rpmMax or 0) * 0.45) then return false end
+  if t.vermut == false or w.hJetzt ~= nil and not w.unterwegs and w.lage and (w.zeitU or 0) - w.lage[3] >= 6 then return false end
+  if not w.unterwegs and t.tRpm and t.tQ and (w.aus.impulse or w.aus.fluss) and math.abs(t.tQ - t.tRpm) <= 2.5 and (t.rpmVor or 0) < max(2500, (t.rpmMax or 0) * 0.45) then return false end
   return t.vermut
 end
 local function kraftstoff(w, t, now, dt, s, lauf, motorAus)

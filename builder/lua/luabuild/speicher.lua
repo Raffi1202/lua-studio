@@ -179,11 +179,15 @@ end
 -- Darum steht im Widget-Speicher, unter welchem Pfad das Modell zuletzt lief (mp). Stimmt er nicht mehr, gelten die Einstellungen des bisherigen Pfads.
 -- «herkunft=» in der neuen Datei heisst: schon übernommen. Ohne diese Zeile stammt sie von einem gelöschten Modell gleichen Namens.
 local ORTE = { "/models/", "RADIO:/models/", "SD:/models/", "NAND:/models/" }
--- «Neu beginnen» (kern.lua) legt die früheren Dateien beiseite: Vielleicht liegt ihr Modell inzwischen in einem anderen Ordner und wurde dort
--- noch nie geöffnet. Solange es sie gibt, steht vor dem Pfad im Widget-Speicher ein «/»: Dieses Modell lief erst danach hier, ihm gehören sie nicht.
-local FRUEHER = "-frueher"
-local function marke(p) return p and p:sub(1, 1) ~= "/" and da(dateiZu(p .. FRUEHER)) and "/" .. p or p end
-M.marke = marke
+-- Gehört eine Datei nicht mehr dem Modell an diesem Ort, bleibt sie unter anderem Namen liegen, gelöscht wird sie nicht:
+-- «-frueher»: beiseitegelegt bei «Neu beginnen» (kern.lua) oder weil ein anderes Modell hierher zog. Vielleicht liegt ihr Modell inzwischen in einem
+--   anderen Ordner und wurde dort noch nie geöffnet. Es bekommt alles zurück.
+-- «-weg»: ihr Modell ist umgezogen und hat alles mitgenommen. Nur ein Klon, der noch nie offen war, holt hier seine Einstellungen.
+-- Solange es eine davon gibt, steht vor dem Pfad im Widget-Speicher ein «/»: Dieses Modell lief erst danach hier, ihm gehören sie nicht.
+local FRUEHER, WEG = "-frueher", "-weg"
+local function da2(p) return da(p) or da(p) end     -- ein einzelner Aussetzer der Karte zählt nicht
+local function marke(p) return p and p:sub(1, 1) ~= "/" and (da2(dateiZu(p .. FRUEHER)) or da2(dateiZu(p .. WEG))) and "/" .. p or p end
+M.marke, M.da = marke, da2
 local function verschoben(alt)                     -- true: das Modell liegt nicht mehr am alten Ort. Sonst, auch wenn es unklar ist: ein Klon
   local neu, hier = modellPfad(), false
   for _ = 1, 2 do for _, o in ipairs(ORTE) do     -- zweimal: ein einzelner Aussetzer der Karte zählt nicht
@@ -200,42 +204,53 @@ function M.quelle(pfad, alt, ersatz)
   local rein = alt and alt:gsub("^/", "")
   local von = alt and dateiZu(rein)
   if not von or von == pfad or fehler == true or text and ("\n" .. text):find("\nherkunft=" .. alt .. "\n", 1, true) then return text, fehler end
-  local ort, weg = rein, false
-  if rein == alt and da(dateiZu(alt .. FRUEHER)) then ort, weg = alt .. FRUEHER, true end
+  local ort, art = rein, nil
+  if rein == alt then
+    if da2(dateiZu(rein .. FRUEHER)) then ort, art = rein .. FRUEHER, "ganz" elseif da2(dateiZu(rein .. WEG)) then ort, art = rein .. WEG, "klon" end
+  end
   local t, f = M.hole(dateiZu(ort))
   if t == nil then if f then return nil, f end return text, fehler end
-  t = ("\n" .. t):gsub("\nherkunft=[^\n]*", "")
+  t = ("\n" .. t):gsub("\nherkunft=[^\n]*", ""):gsub("\nfrage=[^\n]*", "")
   -- Ein Klon ist ein neues Modell: Einstellungen ja, Zähler und Flugliste nicht
-  if not (weg or verschoben(rein)) then t = t:gsub("\nd_[^\n]*", ""):gsub("\nlisteVon=[^\n]*", "") .. "listeVon=-\n"
+  if art == "klon" or art == nil and not verschoben(rein) then t = t:gsub("\nd_[^\n]*", ""):gsub("\nlisteVon=[^\n]*", "") .. "listeVon=-\n"
   elseif not t:find("\nlisteVon=") then t = t .. "listeVon=" .. ort .. "\n" end
-  return t .. "herkunft=" .. alt .. "\n", nil, ort, text ~= nil and not weg
-end
--- Fertig umgezogen: die Dateien am alten Ort weg, sonst erbt sie ein neues Modell mit demselben Namen («model01»). Nach einem Klon bleiben sie.
-function M.altWeg(w, alt)
-  local p = dateiZu(alt)
-  if p == w.pfad or not da(w.pfad) or not (alt:sub(-#FRUEHER) == FRUEHER or verschoben(alt)) then return end
-  for _, z in ipairs({ p, (p:gsub("%.txt$", "-fluege.txt")) }) do
-    for _, e in ipairs({ ".sof", ".neu", "" }) do if da(z .. e) then pcall(os.remove, z .. e) end end
-  end
+  return t .. "herkunft=" .. alt .. "\n", nil, ort, text ~= nil
 end
 local function listeZu(p) return (p:gsub("%.txt$", "-fluege.txt")) end
-local function umbenennen(a, b)                    -- os.rename überschreibt am X18RS nicht. Rückgabe true: a gibt es nicht mehr
-  for _, e in ipairs({ ".sof", ".neu", "" }) do if da(b .. e) then pcall(os.remove, b .. e) end end
-  if da(a) then pcall(os.rename, a, b) end
-  if da(a) then return false end
-  for _, e in ipairs(M.ZWISCHEN) do if da(a .. e) then pcall(os.remove, a .. e) end end
+local ALLES = { ".sof", ".neu", "" }
+local function loesche(p) for _, e in ipairs(ALLES) do if da2(p .. e) then pcall(os.remove, p .. e) end end return not da(p) end
+local function umbenennen(a, b)                    -- löscht nie etwas. Rückgabe true: a gibt es nicht mehr
+  for _, e in ipairs({ "", ".neu", ".sof" }) do if da2(a .. e) then
+    pcall(os.rename, a .. e, b .. e)
+    if da(a .. e) or not da2(b .. e) then return false end
+  end end
   return true
 end
+-- Zuerst macht die Liste am Ziel Platz, zuletzt die Einstellungen. Fehlen diese dort, ist eine Liste am Ziel schon unsere (zweiter Anlauf, Stromausfall).
+local function platz(b) return not da2(b) or loesche(listeZu(b)) and loesche(b) end
 -- Einstellungen und Flugliste dieses Pfads beiseitelegen. Rückgabe false: die Karte klemmt
 function M.beiseite(pfad)
   local b = pfad:gsub("%.txt$", FRUEHER .. ".txt")
-  return umbenennen(listeZu(pfad), listeZu(b)) and umbenennen(pfad, b)
+  -- eine leere oder abgebrochene Zwischendatei ist kein Stand: Sonst machte der zweite Anlauf dem ersten das Beiseitegelegte weg
+  if not (da2(pfad) or ganzDa((liesDatei(pfad .. ".neu"))) or ganzDa((liesDatei(pfad .. ".sof")))) then return loesche(listeZu(pfad)) end   -- keine Einstellungen: eine Liste ohne sie gehört niemandem mehr
+  return platz(b) and umbenennen(listeZu(pfad), listeZu(b)) and umbenennen(pfad, b)
 end
--- Umgezogen, aber kein Widget zeigt die Flugliste: Dann zieht nur die Datei um. Rückgabe wie oben
+-- Fertig umgezogen: Am alten Ort bleiben nur die Einstellungen als «-weg» liegen, sonst erbte sie ein neues Modell mit demselben Namen («model01»).
+-- Nach einem Klon bleibt alles, wie es ist.
+function M.altWeg(w, alt)
+  local p, fr = dateiZu(alt), alt:sub(-#FRUEHER) == FRUEHER
+  if p == w.pfad or alt:sub(-#WEG) == WEG or not da2(w.pfad) or not (fr or verschoben(alt)) then return end
+  if not loesche(listeZu(p)) then return end
+  local b = dateiZu((fr and alt:sub(1, -#FRUEHER - 1) or alt) .. WEG)
+  if b == w.pfad or not loesche(b) then return end
+  umbenennen(p, b)
+end
+-- Umgezogen, aber kein Widget zeigt die Flugliste: Dann zieht nur die Datei um. Rückgabe false: noch nicht, später nochmals
 function M.listeUm(pfad, von)
-  local a = listeZu(dateiZu(von))
-  if a == listeZu(pfad) or not verschoben(von) and von:sub(-#FRUEHER) ~= FRUEHER then return true end
-  return umbenennen(a, listeZu(pfad))
+  local a, b = listeZu(dateiZu(von)), listeZu(pfad)
+  if a == b or not da2(a) and (imOrdner("daten")[a:sub(7)] == nil) then return true end
+  if von:sub(-#FRUEHER) ~= FRUEHER and not verschoben(von) then return false end
+  return loesche(b) and umbenennen(a, b)
 end
 -- Flugliste: noch die des bisherigen Pfads, bis sie unter dem neuen geschrieben ist. false: ein Klon, sie beginnt leer
 function M.listenDatei(von) return von ~= "-" and dateiZu(von):gsub("%.txt$", "") .. "-fluege.txt" end
@@ -313,7 +328,7 @@ function M.ausText(w, text, ohneSaetze)
     c[k] = q
   end
   c.gasInv = Z.gasInv == "1"
-  w.herkunft, w.listeVon = Z.herkunft, Z.listeVon
+  w.herkunft, w.listeVon, w.fragt = Z.herkunft, Z.listeVon, Z.frage == "1"
   w.phasen, w.modellN = Z.phasen, Z.modell       -- nur für den Builder, siehe phasenLesen in kern.lua
   -- Grenzen der Alarme, auf der Funke geändert: je Layout eine Zeile, zerlegt wird sie erst bei Gebrauch (werte.lua)
   for lay, s in text:gmatch("\ngr_([%w%-]+)=([^\r\n]+)") do c.grenzen = c.grenzen or {} c.grenzen[lay] = s end
@@ -362,6 +377,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
   for _, f in ipairs(M.ZAHLEN) do z[#z + 1] = f[1] .. "=" .. string.format("%d", math.floor(c[f[1]] or f[2])) end
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
   for _, k in ipairs({ "herkunft", "listeVon" }) do if w[k] then z[#z + 1] = k .. "=" .. w[k] end end
+  if w.fragt then z[#z + 1] = "frage=1" end        -- «Frühere Einstellungen?» ist noch nicht beantwortet (kern.lua)
   if w.phasen then z[#z + 1] = "modell=" .. (w.modellN or "") z[#z + 1] = "phasen=" .. w.phasen end
   local ab = false
   for lay, g in pairs(c.grenzen or {}) do

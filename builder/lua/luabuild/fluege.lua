@@ -38,7 +38,7 @@ function M.oeffne(w, F)
     local q = pfad
     if von then q = F.listenDatei(von) end
     if q then text, fehler = F.hole(q) end
-    if q and q ~= pfad and text == nil and fehler == nil then text, fehler = F.hole(pfad) end   -- schon umbenannt (listeUm), dann ging die Funke aus
+    if q and q ~= pfad and text == nil and fehler == nil and F.da(w.pfad) then text, fehler = F.hole(pfad) end   -- schon umbenannt (listeUm), dann ging die Funke aus
     B = { pfad = pfad, modell = w.pfad, von = von, offen = von and true or nil, unlesbar = fehler, liste = eintraege(text), rev = 0, felder = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
     -- war der letzte Flug beim Ausschalten noch offen, kann er nach einem kurzen Neustart weitergehen
     local z = B.liste[#B.liste]

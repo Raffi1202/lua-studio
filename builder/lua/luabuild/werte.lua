@@ -582,8 +582,11 @@ local function grenzenNach(w, now, a, b)
   if b and b ~= 0 then e[2] = b < 0 end
   if e[1] == nil and e[2] == nil then w.empf = nil return end
   e.t = e.t or now
+  if e[1] == nil and now - e.t >= 10 then e[1] = e[2] elseif e[2] == nil and now - e.t >= 10 then e[2] = e[1] end   -- das andere kommt später, vom selben System
   if g == nil or g.ab ~= "120" or now - e.t < 10 and (e[1] == nil and w.cfg.rssi or e[2] == nil and w.cfg.rssi2) then return end
-  w.grNach, w.dateiOffen = M.ruecken(w.cfg, e), true
+  local a1, b1 = e[1], e[2]                        -- ein Band ohne Sensor wie das andere
+  if a1 == nil then a1 = b1 elseif b1 == nil then b1 = a1 end
+  w.grNach, w.dateiOffen = M.ruecken(w.cfg, { a1, b1 }), true
 end
 -- Anzeige und Ansage in dBm, wenn der Sensor dBm liefert (v.ab wird beim Schreiben der Zahl abgezogen)
 local function alsDbm(w, id, an)
@@ -933,13 +936,23 @@ function M.lesen(w, now, dt)
   -- bis die Angabe geändert oder umgesteckt ist: Unter Last sinkt die Spannung wieder in den Bereich, richtig wird sie davon nicht.
   local ohneProz, angabe = false, (A.typ or 1) * 100 + (nz > 0 and 0 or A.zellen or 0)
   if w.zFalsch and w.zFalsch ~= angabe then w.zFalsch = nil end
-  if w.zFalsch == nil then w.tUlos, w.tUda = nil, nil
-  elseif mittel == nil or mittel < 0.5 then w.tUlos, w.tUda = w.tUlos or now, nil
+  -- Umgesteckt wird nur am Boden. Sicher ist das, wenn die Höhe es zeigt, oder wenn seit dem Einstecken nachweislich kein Motor lief. Sonst bleibt
+  -- der Strich: Nach einem Aussetzer im Flug sähe die Spannung unter Last richtig aus.
+  local lief = w.gibtGas or (strom3 or 0) >= 3 or (rpm3 or 0) >= 300
+  if w.zFalsch == nil then w.zLief = nil elseif lief then w.zLief = true end
+  local boden = not w.unterwegs and (w.hJetzt ~= nil and w.lage ~= nil and now - w.lage[3] >= 6 or not w.zLief and not (w.L.equipment.glider or w.L.equipment.dlg) and (strom3 or rpm3 or w.cfg.gas) ~= nil)
+  if w.zFalsch == nil then w.tUlos, w.tUda, w.uAlt = nil, nil, nil
+  elseif mittel == nil or mittel < 0.5 then w.tUlos, w.tUda, w.uTief, w.uHoch = w.tUlos or now, nil, nil, nil
   elseif w.tUlos then                              -- der Akku war ab. Passt der neue 2 s lang und läuft kein Motor, gilt die Angabe wieder
     w.tUda = w.tUda or now
-    if now - w.tUlos < 2 or w.unterwegs or w.gibtGas or (strom3 or 0) >= 3 or (rpm3 or 0) >= 300 or zuHoch(mittel, A.typ, A.kenn) then w.tUlos = nil
-    elseif now - w.tUda >= 2 then w.zFalsch, w.tUlos = nil, nil end
-  end
+    -- Weiss niemand, ob es fliegt (nur Spannung): Ein anderer Akku ist es, wenn mindestens eine fast volle Zelle fehlt und die Spannung 8 s ruhig steht.
+    -- Ab 7 Zellen fällt sie unter Last ähnlich tief, dort muss der neue zudem fast voll sein
+    if uGes and nz == 0 then w.uTief, w.uHoch = min(w.uTief or uGes, uGes), max(w.uHoch or uGes, uGes) end
+    if not boden and not w.unterwegs and w.uAlt and w.uTief and now - w.tUda >= 8 and w.uHoch - w.uTief <= max(0.11, w.uHoch * 0.004)
+      and w.uAlt - w.uHoch >= 0.75 * HOECHST[A.typ or 1] and mittel <= 0.962 * HOECHST[A.typ or 1] and (n <= 6 or mittel >= 0.92 * HOECHST[A.typ or 1]) then boden = true end
+    if lief or zuHoch(mittel, A.typ, A.kenn) or now - w.tUlos < 2 then w.tUlos = nil
+    elseif boden and now - w.tUda >= 2 then w.zFalsch, w.tUlos = nil, nil end
+  elseif uGes and nz == 0 then w.uAlt = uGes end
   if zuHoch(mittel, A.typ, A.kenn) then
     w.tZahl, ohneProz = w.tZahl or now, true
     if now - w.tZahl >= 3 then w.zFalsch = angabe end

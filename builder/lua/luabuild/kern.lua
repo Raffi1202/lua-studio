@@ -197,6 +197,17 @@ local function SP()
     if OFFEN[p] == vor then OFFEN[p] = not gut and text or nil end   -- sonst kam inzwischen Neueres dazu
     return gut
   end
+  -- Umbenennen und Schreiben derselben Datei nie ineinander: nil, wenn dort gerade jemand arbeitet oder dazwischenkam
+  local function allein(f) return function(p, x)
+    if belegt(p) then return nil end
+    local v = { os.clock() }
+    SCHREIBT[p] = v
+    local gut = f(p, x)
+    if SCHREIBT[p] ~= v then return nil end
+    SCHREIBT[p] = nil
+    return gut
+  end end
+  F.beiseite, F.listeUm = allein(F.beiseite), allein(F.listeUm)
   F.hole = function(p) if OFFEN[p] then return OFFEN[p] end return hole(p) end
   return F
 end
@@ -679,8 +690,9 @@ local function speichern(w, now, sofort)            -- sofort: aus write
     return
   end
   local gut = ok
-  if gut and w.fremd then                          -- unter diesem Pfad lief bisher ein anderes Modell: Seine Dateien bleiben, vielleicht ist es nur umgezogen
+  if gut and (w.fremd or w.mpAlt and w.listeVon and w.listeVon ~= "-" and not F.da(pfad)) then                          -- unter diesem Pfad lief bisher ein anderes Modell: Seine Dateien bleiben, vielleicht ist es nur umgezogen
     gut = F.beiseite(pfad)
+    if w.pfad ~= pfad then return end
     if gut then for x in pairs(ALLE) do if x.pfad == pfad then x.fremd, x.mp = nil, F.marke(x.mp) if model.dirty then pcall(model.dirty) end end end end
   end
   if gut then
@@ -761,7 +773,8 @@ end
 -- Was seit dem Einlesen im Menü gestellt wurde (vor: der Stand davor), gehört schon zum neuen Modell
 local function selbstGestellt(w, vor)
   local c, alt = w.cfg, vor.cfg
-  local n = { cfg = {}, dauer = {}, layout = w.layout, autoOffen = true, uhrN = nil }
+  local n = { cfg = {}, dauer = {}, layout = w.layout, autoOffen = true, leerF = {} }
+  for f in pairs(w.leerF or {}) do if not vor.leer[f] then n.leerF[f] = true end end
   for k, v in pairs(c) do if k ~= "grenzen" and k ~= "wahl" and v ~= alt[k] then n.cfg[k] = v end end
   for id, k in pairs(c.wahl or {}) do if k ~= vor.wahl[id] then n.cfg.wahl = n.cfg.wahl or {} n.cfg.wahl[id] = k end end
   for lay, g in pairs(c.grenzen or {}) do
@@ -780,7 +793,8 @@ end
 local function neuBeginnen(w, a, F)
   local pfad = w.pfad
   local text = F.text(selbstGestellt(w, a.vor), {})
-  if not F.beiseite(pfad) then hinweis(w, "Karte nicht beschreibbar", "Card not writable") return false end
+  local gut = F.beiseite(pfad)
+  if not gut then if gut == false then hinweis(w, "Karte nicht beschreibbar", "Card not writable") end return false end
   for x in pairs(ALLE) do if x.pfad == pfad and x.fl then FLUG.leeren(x) break end end   -- alle Widgets teilen sich die Liste
   OFFEN[pfad], w.tOffen = text, 0
   for x in pairs(ALLE) do if x.pfad == pfad then   -- neu einlesen wie nach read, die Sensoren bleiben
@@ -791,19 +805,23 @@ local function neuBeginnen(w, a, F)
   if model.dirty then pcall(model.dirty) end
   return true
 end
+local function beantwortet(w)                      -- gilt für alle Widgets des Modells
+  w.altDa, w.altDlg = nil, nil
+  for x in pairs(ALLE) do if x.pfad == w.pfad then x.fragt, x.dateiOffen = nil, true end end
+end
 local function altFrage(w, now)
   local a, de, D, pfad = w.altDa, w.de, w.altDlg, w.pfad
   if D and D.neu then                              -- mit «Neu beginnen» beantwortet
-    if now < D.neu then return end
+    if now < D.neu or WERTE.ruhig(w, now) == false then return end
     if neuBeginnen(w, a, SP()) then w.altDa, w.altDlg = nil, nil else D.neu = now + 5 end
     return
   end
   if D then
-    if now - D.t > 0.5 then w.altDa, w.altDlg = nil, nil   -- mit RTN geschlossen: sie bleiben
+    if now - D.t > 0.5 then beantwortet(w)   -- mit RTN geschlossen: sie bleiben
     elseif WERTE.ruhig(w, now) == false then pcall(function() D.d:close() end) w.altDlg, a.t = nil, 0 end   -- im Flug weg damit, nach der Landung nochmals
     return
   end
-  if not form.openDialog then w.altDa = nil return end
+  if not form.openDialog then return beantwortet(w) end
   if lcd.isVisible and not lcd.isVisible() or WERTE.ruhig(w, now) == false then a.t = 0 return end
   if a.t == 0 then a.t = now end
   if now - a.t < 1.5 then return end
@@ -816,8 +834,8 @@ local function altFrage(w, now)
     message = (de and "Zu diesem Modellnamen gibt es schon\nEinstellungen%s." or "This model name already has\nsettings%s."):format(was),
     wakeup = function() dlg.t = w.zeitU or now end,
     buttons = { { label = de and "Neu beginnen" or "Start new", action = function() if w.pfad == pfad then w.altDa, w.altDlg, dlg.neu = a, dlg, 0 end return true end },
-      { label = de and "Behalten" or "Keep", action = function() if w.altDlg == dlg then w.altDa, w.altDlg = nil, nil end return true end } } })
-  if ok and d then dlg.d, w.altDlg = d, dlg else w.altDa = nil end
+      { label = de and "Behalten" or "Keep", action = function() if w.altDlg == dlg then beantwortet(w) end return true end } } })
+  if ok and d then dlg.d, w.altDlg = d, dlg else beantwortet(w) end
 end
 local vorlesen, einsetzen                          -- stehen weiter unten
 -- Ein Schritt je wakeup. Kommt mittendrin ein neues read oder das Menü, gilt das Vorgelesene nicht mehr.
@@ -923,7 +941,8 @@ function K.wecke(w)
   end
   w.leseRunde = nil
   if w.tGeschr and now >= w.tGeschr + 1 then markeWeg(w) end
-  if w.altWeg and w.listeVon and w.listeVon ~= "-" and not w.dateiOffen and not w.fl and not next(OFFEN) then
+  if w.altWeg and w.listeVon and w.listeVon ~= "-" and not w.dateiOffen and not w.fl and not next(OFFEN) and now >= (w.tListe or 0) then
+    w.tListe = now + 5
     local frei = true                              -- zeigt ein Widget des Modells die Flugliste, zieht fluege.lua sie um
     for x in pairs(ALLE) do if x.pfad == w.pfad and (x.fl or x.L == nil) then frei = false end end
     if frei and SP().listeUm(w.pfad, w.listeVon) then for x in pairs(ALLE) do if x.pfad == w.pfad then x.listeVon, x.dateiOffen = nil, true end end return end
@@ -1427,13 +1446,16 @@ function einsetzen(w, n, F)
   if w.altDlg then if w.altDlg.d then pcall(function() w.altDlg.d:close() end) end w.altDlg = nil end
   -- Frisch eingesetztes Widget, aber zu diesem Modellnamen gibt es schon Zahlen oder Flüge: gehören sie wirklich zu diesem Modell? (altFrage)
   local r, c = n.roh, n.cfg
-  if not mit and not n.geholt and (r == nil or r.layout == nil and not r.da and (r.fmt or 0) == 0) and ((c.kapaz or 0) > 0 or (c.zellenzahl or 0) > 0 or (c.tank or 0) > 0 or c.grenzen or (n.dauer.fluege or 0) > 0) then
-    local v = { cfg = {}, grenzen = {}, wahl = {} }
+  if not mit and not n.geholt and (n.fragt or r == nil or r.layout == nil and not r.da and (r.fmt or 0) == 0) and ((c.kapaz or 0) > 0 or (c.zellenzahl or 0) > 0 or (c.tank or 0) > 0 or c.grenzen or (n.dauer.fluege or 0) > 0) then
+    local v = { cfg = {}, grenzen = {}, wahl = {}, leer = {} }
+    for f in pairs(n.leerF or {}) do v.leer[f] = true end
     for k, x in pairs(c) do v.cfg[k] = x end
     for k, x in pairs(c.grenzen or {}) do v.grenzen[k] = x end
     for k, x in pairs(c.wahl or {}) do v.wahl[k] = x end
+    if not n.fragt then w.dateiOffen = true end    -- die offene Frage übersteht so auch das Ausschalten
     w.altDa = { mah = c.kapaz or 0, fl = n.dauer.fluege or 0, t = 0, vor = v }
   else w.altDa = nil end
+  w.fragt = w.altDa ~= nil or mit and mit.fragt or nil
   if w.roh == n.roh then w.roh = nil end           -- sonst kam inzwischen ein neues read
   if w.letzte ~= n.letzte then w.roh = w.letzte end
 end

@@ -74,7 +74,7 @@ end end
 -- Nach einem Update fehlt der Pfad im Speicher von Ethos: er kommt von selbst hinein, ohne dass jemand etwas ändert
 start(1) W.schreibe() W.modelle.m.plaetze[1].speicher.lay = "=lb-1" W.start() W.lauf(4) verschiebe("m", "Segler/m") W.wechsel("Segler/m") W.lauf(8) pr("Update, dann verschoben", kap(), 2200) pr("Flüge", nFl(), 2)
 -- Fertig umgezogen: am alten Ort bleibt nichts liegen, ein Klon lässt das Original stehen
-start(1) W.schreibe() verschiebe("m", "Segler/m") W.wechsel("Segler/m") W.lauf(6) W.schreibe() W.lauf(12) pr("alte Datei weg", fs["daten/m.txt"], nil) pr("alte Liste weg", fs["daten/m-fluege.txt"], nil) pr("Kapazität", kap(), 2200) pr("Flüge", nFl(), 2) W.start() W.lauf(8) pr("Neustart", kap(), 2200) pr("Flüge", nFl(), 2)
+start(1) W.schreibe() verschiebe("m", "Segler/m") W.wechsel("Segler/m") W.lauf(6) W.schreibe() W.lauf(12) pr("alte Datei weg", fs["daten/m.txt"], nil) pr("für Klone aufgehoben", (fs["daten/m-weg.txt"] or ""):find("kapaz=2200") ~= nil, true) pr("alte Liste weg", fs["daten/m-fluege.txt"], nil) pr("Kapazität", kap(), 2200) pr("Flüge", nFl(), 2) W.start() W.lauf(8) pr("Neustart", kap(), 2200) pr("Flüge", nFl(), 2)
 start(1) W.schreibe() kopie("m", "m1") W.wechsel("m1") W.lauf(6) W.schreibe() W.lauf(12) pr("Original bleibt", (fs["daten/m.txt"] or ""):find("kapaz=2200") ~= nil, true) pr("seine Liste", (fs["daten/m-fluege.txt"] or ""):find("n=2;") ~= nil, true)
 -- Klon vom Klon: jeder nimmt den Stand seines Vorgängers mit
 start(1) W.schreibe() kopie("m", "k1") W.wechsel("k1") W.lauf(8) W.menue(1)(KAP).setze(1111) W.lauf(3) W.schreibe() kopie("k1", "k2") W.wechsel("k2") W.lauf(8) pr("Klon vom Klon", kap(), 1111) W.menue(1)(KAP).setze(1222) W.lauf(3) W.schreibe() kopie("k2", "k3") W.wechsel("k3") W.lauf(8) pr("dritter", kap(), 1222) W.wechsel("m") W.lauf(6) pr("Original", kap(), 2200)
@@ -105,6 +105,22 @@ do
   verschiebe("m", "Neu/m") W.wechsel("Neu/m") W.lauf(10) W.schreibe() W.lauf(6) pr("das neue zog um", kap(), 900) pr("Flüge", nFl(), 0)
   W.wechsel("Alt/m") W.lauf(10) W.schreibe() W.lauf(12) pr("das frühere", kap(), 2200) pr("Flüge", nFl(), 2) pr("nichts bleibt liegen", fs["daten/m-frueher.txt"] or fs["daten/m-frueher-fluege.txt"], nil)
   W.start() W.lauf(8) pr("Neustart", kap(), 2200) pr("Flüge", nFl(), 2) form.openDialog = nil
+end
+-- Klonen, dann zieht das Original um und wird zuerst geöffnet: Der Klon hat seine Einstellungen trotzdem
+start(1) W.schreibe() kopie("m", "k") verschiebe("m", "Alt/m") W.wechsel("Alt/m") W.lauf(8) W.schreibe() W.lauf(12) pr("Original", kap(), 2200) pr("Flüge", nFl(), 2) W.wechsel("k") W.lauf(8) pr("Klon", kap(), 2200) pr("Flüge", nFl(), 0)
+-- Strom weg an jeder Stelle, während ein anderes Modell auf den Platz eines ungeöffnet verschobenen zieht: beide behalten alles
+for n = 1, 2 do for k = 1, 130, 3 do
+  start(n) W.schreibe() kopie("m", "b") W.wechsel("b") W.lauf(8) W.menue(1)(KAP).setze(700) W.lauf(8) W.schreibe() W.lauf(3) verschiebe("m", "Alt/m") verschiebe("b", "m")
+  local i, tot, vor = 0, false, {} W.op = function() i = i + 1 if i == k then tot = true for j, p in ipairs(W.modelle.m.plaetze) do vor[j] = {} for a, b in pairs(p.speicher) do vor[j][a] = b end end end if tot then return "fehler" end end
+  W.wechsel("m") W.lauf(4) W.op = nil if tot then for j, p in ipairs(W.modelle.m.plaetze) do p.speicher = vor[j] end end
+  W.start("m") W.lauf(8) W.schreibe() W.lauf(6) local a = kap() W.wechsel("Alt/m") W.lauf(8)
+  if a ~= 700 or kap() ~= 2200 or nFl() ~= 2 then fehl = fehl + 1 out("FALSCH Strom weg", n, k, tostring(a), tostring(kap()), tostring(nFl())) end
+end end
+-- Die Frage ist noch offen und die Funke geht aus: Sie kommt wieder, bis sie beantwortet ist
+do
+  local d start(2) W.schreibe() form.openDialog = function(x) if x.title ~= "Frühere Einstellungen?" then return { close = function() end } end d = x W.H.offen = x x.seit = W.t return { close = function() W.H.offen = nil end } end
+  W.neuesModell("m", { { speicher = {} }, { speicher = {} } }) W.start("m") sens() q.m.x = 0 waehle(1, 1) waehle(2, 2) W.lauf(6) pr("Frage", d and d.title, "Frühere Einstellungen?")
+  W.schreibe() d = nil W.start() W.lauf(8) pr("Frage nach Neustart", d and d.title, "Frühere Einstellungen?") if d then W.H.offen = nil d.buttons[2].action() end W.lauf(8) W.schreibe() d = nil W.start() W.lauf(8) pr("beantwortet", d and d.title == "Frühere Einstellungen?" or false, false) pr("behalten", kap(), 2200) form.openDialog = nil W.H.offen = nil
 end
 -- Platztausch: m -> Jet/m, Segler/m -> m, und m wird zuerst geöffnet
 start(1) W.schreibe() kopie("m", "Segler/m") W.wechsel("Segler/m") W.lauf(8) W.menue(1)(KAP).setze(900) W.lauf(8) W.schreibe() verschiebe("m", "Jet/m") verschiebe("Segler/m", "m")

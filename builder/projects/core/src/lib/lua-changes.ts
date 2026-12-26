@@ -106,6 +106,7 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
     c('Der Temperaturunterschied der Zylinder braucht nur noch zwei beliebige Fühler.', 'The temperature difference of the cylinders only needs any two sensors.', 'gas'),
     c('Weitere Einheiten werden umgerechnet, zum Beispiel Ah, PSI, kPa, cm und mA.', 'More units are converted, for example Ah, PSI, kPa, cm and mA.'),
     c('Sensoren, die erst später dazukommen, werden gefunden.', 'Sensors that appear later are found.'),
+    c('Wird ein Modell geklont und danach das Original in einen anderen Ordner verschoben, behalten beide ihre Einstellungen.', 'If a model is cloned and the original is then moved to another folder, both keep their settings.'),
   ],
 }]
 const parts = (v: string): readonly number[] => v.split('.').map(Number)

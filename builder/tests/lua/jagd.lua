@@ -118,6 +118,21 @@ fall("Falscher Akku, dann der richtige: Akku % kommt wieder", function()
   end
   local w, u, i, m = elektro(3, 4.2, { zellenzahl = 3 }) lauf(w, 10) i.x = 20 lauf(w, 10, function(t) m.x = t * 10 end) i.x = 0 lauf(w, 5) u.an = false lauf(w, 10) u.an, u.x = true, 14.4 lauf(w, 12) gleich(w.D.batteryPct.x, nil, "4S mit 3,6 V je Zelle: der Startwert gilt nicht mehr")
 end)
+fall("Falsche Zellenzahl: ein Aussetzer im Flug hebt den Strich nicht auf", function()
+  local w, u, i, m = elektro(6, 4.2, { zellenzahl = 5 }) lauf(w, 12) i.x = 20 lauf(w, 10, function(t) m.x = t * 5 end) i.x = 0 lauf(w, 6) u.an = false lauf(w, 5) u.an, u.x = true, 21.5 lauf(w, 15) gleich(w.D.batteryPct.x, nil, "Akku %")
+  neu("zellen") u = H.q("VFAS", 0x0210, 1, UNIT_VOLT) u.x = 25.2 w = start("zellen", { uGes = u, zellenzahl = 5 }) lauf(w, 12) u.an = false lauf(w, 5) u.an, u.x = true, 21.5 lauf(w, 15) gleich(w.D.batteryPct.x, nil, "Akku %, nur Spannung")
+end)
+fall("Nur Spannung: der richtige Akku nach dem falschen gilt wieder, ein Aussetzer im Flug nicht", function()
+  for _, x in ipairs({ { 3, 16.8, 12.6, true }, { 3, 16.8, 11.5, true }, { 5, 25.2, 21, true }, { 11, 50.4, 46.2, true }, { 5, 24, 21.2, false }, { 11, 49.2, 43.2, false }, { 3, 16.8, 12.6, false, 0.3 } }) do
+    neu("zellen") local u = H.q("VFAS", 0x0210, 1, UNIT_VOLT) u.x = x[2] local w = start("zellen", { uGes = u, zellenzahl = x[1] }) lauf(w, 12) u.an = false lauf(w, 6) u.an, u.x = true, x[3]
+    lauf(w, 25, function(t) u.x = x[3] - (x[5] and t % 2 < 1 and x[5] or 0) end) gleich(w.D.batteryPct.x ~= nil, x[4], x[1] .. "S, " .. x[2] .. " -> " .. x[3])
+  end
+end)
+fall("RSSI: das zweite Band kommt erst spät", function()
+  neu("band") local q, r = H.q("RSSI", 0xF101, 24, UNIT_DB or 1), H.q("RSSI 900", 0xF101, 25, UNIT_DB or 1) q.x, r.x = -80, 0
+  H.dateien["daten/a.txt"] = "# 2\nlayout=band\ngr_band=signalDb:1u=45>35\nsuch=1\nende=1\n"
+  local w = start("band", { rssi = q, rssi2 = r }) for _, x in ipairs({ 0, -90 }) do r.x = x lauf(w, 30) gleich(H.dateien["daten/a.txt"]:match("gr_band=([^\n]*)"), "signalDb:1u=45>55", "Grenze rückt genau einmal nach") end
+end)
 fall("Zündung aus, ECU und Kraftstoffsensor stromlos: kein Alarm", function()
   local w, r, s = motor() lauf(w, 30) r.x = 1800 lauf(w, 5) r.an, s.an = false, false r.x, s.x = 0, 0 lauf(w, 60) gleich(toene.kraftstoff_weg, nil, "Ansage")
 end)
