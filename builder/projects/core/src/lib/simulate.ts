@@ -1,4 +1,4 @@
-import { derivedFrom, forModels, rangeOf, valueDef, withEquipment } from './catalog'
+import { derivedFrom, forModels, limitAt, rangeOf, valueDef, withEquipment } from './catalog'
 import { levelOf } from './draw'
 import { alarmRule, alarmValues } from './project'
 import type { AlarmRule, LocalText, Project, ValueDef } from './types'
@@ -26,7 +26,8 @@ export function simValue(value: ValueDef, project: Project, t: number, trigger?:
     const own = withEquipment(forModels(valueDef(id)!, project.models), project), [a, b] = bounds(own, project.models), y = beyond(alarmRule(project, id), trigger, b - a, own.decimals)
     if (y !== null) return y / factor
   }
-  const way = ONE_WAY[v.id] ?? 0
+  // Aufgabe C hat keine Arbeitszeit: dort zählt die Uhr vorwärts wie auf der Funke
+  const way = v.id === 'workingTime' && Number(project.equipment['task']) === 5 ? 0 : ONE_WAY[v.id] ?? 0
   if (HOLD.includes(v.id)) return v.sample
   // Was im Flug nur in eine Richtung läuft, tut es auch hier; nach 90 s beginnt der nächste Flug
   if (way && v.sample >= room.lo && v.sample <= room.hi) { const end = way > 0 ? Math.min(hi, room.hi) : Math.max(lo, room.lo), x = v.sample + (end - v.sample) * ((t % 90) / 90); return way * (end - v.sample) > 0 ? x : v.sample }
@@ -72,11 +73,12 @@ export function calmSample(project: Rules | null | undefined, value: ValueDef): 
   value = withEquipment(value, project)
   const [lo, hi] = bounds(value, project.models); return inside(value.sample, quiet(project, value.id), lo, hi, 1)
 }
-const limitsIn = (r: AlarmRule) => [...r.warns, ...(r.alarm ? [r.alarm] : [])].map((s) => s.at)
+const limitsIn = (r: AlarmRule) => [...r.warns, ...(r.alarm ? [r.alarm] : [])].map((s) => limitAt(r.value, s.at))
 /** Wert knapp jenseits der Grenze, aber noch vor der nächsten */
 function beyond(rule: AlarmRule | undefined, { level, at: g }: SimAlarm, span: number, decimals: number): number | null {
-  const limits = rule ? limitsIn(rule) : []; if (!rule || !limits.includes(g)) return null
-  const step = Math.max(10 ** -decimals, span * (rule.warns.length > 1 ? 0.002 : 0.02)), next = level === 'warn' ? limits.filter((x) => (rule.below ? x < g : x > g)).map((x) => Math.abs(x - g)) : []
+  if (!rule) return null
+  const limits = limitsIn(rule), y = limitAt(rule.value, g); if (!limits.includes(y)) return null
+  const step = Math.max(10 ** -decimals, span * (rule.warns.length > 1 ? 0.002 : 0.02)), next = level === 'warn' ? limits.filter((x) => (rule.below ? x < y : x > y)).map((x) => Math.abs(x - y)) : []
   const d = Math.min(step, ...next.map((x) => x / 2))
   return rule.below ? g - d : g + d
 }

@@ -2,7 +2,7 @@
 -- Diese Datei meldet nur das Widget an. Die Arbeit steckt in kern.lua und wird erst beim ersten Gebrauch geladen.
 local NAME = "Lua Builder"  -- Anzeigename in Ethos und Vorsatz aller Meldungen
 local KEY = "luabld"        -- Schlüssel des Widgets: a-z/0-9, höchstens 7 Zeichen (Ethos)
-local VERSION = "0.4.1"     -- die Versionsnummer steht nur hier
+local VERSION = "0.4.2"     -- die Versionsnummer steht nur hier
 local INFO = "Lua Builder: your own telemetry pages for FrSky radios with Ethos."
 -- Speicher (21.11.2026): Den Kern halten nur die Widget-Instanzen fest (w.kern). Hier steht er nur in einer
 -- schwachen Tabelle. Verwirft Ethos beim Modellwechsel alle Instanzen, gibt die Müllabfuhr den ganzen Kern samt
@@ -11,6 +11,16 @@ local LAGER = setmetatable({}, { __mode = "v" })
 local gemeldet = {}
 local OFFEN = {}      -- noch nicht gesicherte Dateien; bleiben ebenso (kern.lua)
 local ANGELEGT = {}   -- vom Lua angelegte Turbinen-Sensoren je Modell; bleibt, wenn der Kern verworfen wird (kern.lua)
+
+-- Ethos ersetzt den Speicher eines Widgets bei jedem write. Ist dann die Karte weg, darf er nicht leer werden: Lesen und Schreiben bleiben geladen.
+local ETHOS
+local function ethos()
+  if ETHOS == nil then
+    local ok, F = pcall(function() return loadfile("speicher.lua")() end)
+    if ok then ETHOS = { ausSpeicher = F.ausSpeicher, schreibe = F.schreibe } end
+  end
+  return ETHOS
+end
 
 -- Jeder Fehler einmal: ins Protokoll von Ethos und in «fehler.txt», damit ihn der Fehlerbericht im Lua Builder mitnehmen kann.
 -- Was vom letzten Einschalten darin steht, bleibt (die letzten 4000 Zeichen). Fehlende Bilder zählen eigen, sonst verdrängen sie den Rest.
@@ -50,7 +60,7 @@ local function kern(w)
     local f, e = loadfile("kern.lua")
     if not f then error(e, 0) end
     K = f()
-    K.VERSION, K.NAME, K.INFO, K.ANGELEGT, K.OFFEN, K.melde = VERSION, NAME, INFO, ANGELEGT, OFFEN, melde
+    K.VERSION, K.NAME, K.INFO, K.ANGELEGT, K.OFFEN, K.melde, K.ETHOS = VERSION, NAME, INFO, ANGELEGT, OFFEN, melde, ethos()
     LAGER.k = K
   end
   if type(w) == "table" and w.kern == nil and w.cfg ~= nil then w.kern = K end
@@ -61,10 +71,21 @@ end
 local function ruf(name, w, ...)
   local L = type(w) == "table" and w.L or nil
   local ok, a = pcall(function(...) return kern(w)[name](w, ...) end, ...)
-  if ok then return a end
+  if ok then
+    -- Geht derselbe Rückruf wieder, verschwindet seine Meldung; wakeup und paint tun nicht jedes Mal dasselbe, darum dort erst nach 10 s ohne Fehler
+    local r = type(w) == "table" and w.ruf
+    if r and r.name == name and (name ~= "wecke" and name ~= "zeichne" or os.clock() - r.t > 10) then
+      if w.fehler == r.text then w.fehler = nil lcd.invalidate() end
+      w.ruf = nil
+    end
+    return a
+  end
   if L and w.L ~= L and name == "wecke" then return nil end   -- mitten im wakeup kam ein anderes Modell oder Layout
   melde(name, a)
-  if type(w) == "table" then w.fehler = name .. ": " .. tostring(a) end
+  if type(w) == "table" then
+    w.fehler = name .. ": " .. tostring(a)
+    w.ruf = { name = name, text = w.fehler, t = os.clock() }
+  end
   return nil
 end
 
@@ -79,12 +100,25 @@ end
 -- jeder Rückruf prüft darum zuerst, ob w ein fertiges Widget ist.
 local function ok(w) return type(w) == "table" and w.cfg ~= nil end
 
+-- create misslang, weil die Karte klemmte: die Werte von Ethos behalten, zurückgeben und alle 2 s nochmals versuchen
+local function halb(was, w)
+  if type(w) ~= "table" then return end
+  if was == "read" then w.roh = ethos() and ETHOS.ausSpeicher()
+  elseif was == "write" then if w.roh and ethos() then ETHOS.schreibe(w.roh) end
+  elseif os.clock() >= (w.tNeu or 0) then
+    w.tNeu = os.clock() + 2
+    if pcall(function() w.kern = kern(w) w.kern.neu(w) end) then w.fehler = nil end
+  end
+end
+
 local function paint(w)
   if type(w) ~= "table" then return end
   if w.cfg then ruf("zeichne", w) end
   if w.fehler then                             -- Fehler klein und sichtbar über dem Bild, unten links
     pcall(function()
-      local t = NAME .. ": " .. tostring(w.fehler)
+      local f = tostring(w.fehler)
+      if f == "Datei schreiben" then f = w.de and "Karte nicht beschreibbar" or "Card not writable" end   -- Kennung aus kern.lua
+      local t = NAME .. ": " .. f
       local _, H = lcd.getWindowSize()
       lcd.font(FONT_S)
       lcd.color(lcd.RGB(0, 0, 0))
@@ -96,16 +130,17 @@ local function paint(w)
 end
 
 local function init()
+  ethos()
   system.registerWidget({
     key = KEY,
     name = NAME,
     create = create,
-    wakeup = function(w) if ok(w) then ruf("wecke", w) end end,
+    wakeup = function(w) if ok(w) then ruf("wecke", w) else halb("wakeup", w) end end,
     paint = paint,
     event = function(w, kat, wert, x, y) if ok(w) then return ruf("ereignis", w, kat, wert, x, y) end end,
     configure = function(w) if ok(w) then ruf("menue", w) end end,
-    read = function(w) if ok(w) then ruf("lese", w) end end,
-    write = function(w) if ok(w) then ruf("schreibe", w) end end,
+    read = function(w) if ok(w) then ruf("lese", w) else halb("read", w) end end,
+    write = function(w) if ok(w) then ruf("schreibe", w) else halb("write", w) end end,
     title = false,
   })
 end

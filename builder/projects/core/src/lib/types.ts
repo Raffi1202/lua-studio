@@ -122,6 +122,8 @@ export interface AlarmStep {
   readonly sound: boolean
   readonly speech: boolean
   readonly vibration: boolean
+  /** Zahl selbst gewählt: Sie bleibt, wenn sich die Vorgabe mit der Ausrüstung ändert, auch wenn sie ihr einmal gleicht */
+  readonly own?: boolean
 }
 /** Grenzen eines Werts: mehrere Warnungen, die früheste zuerst, und ein Alarm. Jede meldet sich einzeln. */
 export interface AlarmRule { readonly value: string; readonly below: boolean; readonly warns: readonly AlarmStep[]; readonly alarm: AlarmStep | null; /** So viele Sekunden muss der Wert schlecht bleiben, bis er sich meldet; ohne Angabe die Vorgabe (alarmWait) */ readonly wait?: number }

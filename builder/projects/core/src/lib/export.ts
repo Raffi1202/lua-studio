@@ -1,6 +1,6 @@
 import { alarmWait, hasFlightBattery, ownCurve, percentFrom } from './battery'
 import { colLabel, colName, colShort, flightCols } from './flights'
-import { ecuPack, rxPack, rxSupply, cellLimits, cellScale, cellType, isSailplane, savedAnswer, tankSize, isPlainButton, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
+import { workingTimeOf, ecuPack, rxPack, rxSensor, rxSupply, cellLimits, cellScale, cellType, isSailplane, savedAnswer, tankSize, isPlainButton, limitAt, chosenCells, cellSlots, cylinderCount, equipmentValue, equipmentQuestions, footStats, forModels, linkRows, resetOf, partsOf, rangeOf, rowHidden, tileName, valueDef } from './catalog'
 import { colorNumber, colorsOf } from './colors'
 import { plain } from './fonts'
 import { HEADER_SHORT, headerOf, isBatteryValue } from './header'
@@ -44,9 +44,7 @@ function usedValues(p: Project): string[] {
 }
 type Data = string | number | boolean | null | undefined | readonly Data[] | { readonly [key: string]: Data }
 const rgb = (c: string) => ({ rgb: colorNumber(c) }) as unknown as Data
-/** dBm-Empfänger (ELRS, Crossfire) melden negative Zahlen, das Lua rechnet sie um so viel höher (werte.lua, DBM) */
-const DBM = 140
-const ruleData = (r: AlarmRule, types: ReturnType<typeof cellLimits>): Data => { const dbm = valueDef(r.value)?.unit === 'dB', step = (s: AlarmStep): Data => ({ at: dbm && s.at < 0 ? s.at + DBM : s.at, show: s.show || undefined, color: s.color && rgb(s.color), sound: s.sound || undefined, speech: s.speech || undefined, vib: s.vibration || undefined }); return { types: types ? types.map((x) => [...x]) : undefined, below: r.below || undefined, wait: alarmWait(r) === 1 ? undefined : alarmWait(r), warns: r.warns.map(step), alarm: r.alarm ? step(r.alarm) : undefined } }
+const ruleData = (r: AlarmRule, types: ReturnType<typeof cellLimits>): Data => { const step = (s: AlarmStep): Data => ({ at: limitAt(r.value, s.at), show: s.show || undefined, color: s.color && rgb(s.color), sound: s.sound || undefined, speech: s.speech || undefined, vib: s.vibration || undefined }); return { types: types ? types.map((x) => [...x]) : undefined, below: r.below || undefined, wait: alarmWait(r) === 1 ? undefined : alarmWait(r), warns: r.warns.map(step), alarm: r.alarm ? step(r.alarm) : undefined } }
 
 /** Bild, das der Export passend zuschneidet: Fläche der Kachel, ob ganz sichtbar und ob abgedunkelt */
 export interface PhotoJob { readonly file: string; readonly photo: string; readonly tile: Tile }
@@ -59,8 +57,6 @@ export function layoutId(project: Pick<Project, 'id'>): string {
   return `lb-${h.toString(36).padStart(7, '0')}`
 }
 
-/** Arbeitszeit der F3K-Aufgaben in Sekunden, in der Reihenfolge der Ausrüstungsfrage; 0 = ohne (Aufgabe C) */
-const WORKING_TIMES = [420, 600, 600, 420, 0, 600, 600, 900, 600, 600, 600, 600, 600, 600, 600, 900, 600]
 const equipmentValueById = (p: Project, id: string) => { const q = equipmentQuestions(p).find((x) => x.id === id); return q && equipmentValue(q, savedAnswer(p.equipment, id)) }
 function equipmentValueOf(p: Project, id: string): string | number | undefined { const q = p.models.includes('jet') ? equipmentQuestions(p).find((x) => x.id === id) : undefined; return q && equipmentValue(q, savedAnswer(p.equipment, id)) }
 
@@ -73,13 +69,13 @@ function equipmentData(p: Project, used: readonly string[]): Fields {
   const [kind, nr] = String(equipmentValueOf(p, 'turbine') ?? '').split(':'), turbine = nr ? { [kind]: Number(nr) } : undefined
   const has = (m: Project['models'][number]) => p.models.includes(m), supply = has('glider') ? rxSupply(p) : 0, [rxType, rxCells] = supply && supply < 3 ? rxPack(p) : []
   // Akku aus der Frage der eigenen Modellart; Heli zählt Li-Ion als 3, das Lua als 4
-  const heliType = answer('heliBatteryType'), packType = answer('batteryType') ?? (heliType === 3 ? 4 : heliType) ?? answer('gliderBatteryType'), capacity = answer('capacity') || answer('heliCapacity') || answer('gliderCapacity') || 0
+  const heliType = answer('heliBatteryType'), packType = answer('batteryType') ?? answer('gasBatteryType') ?? (heliType === 3 ? 4 : heliType) ?? answer('gliderBatteryType'), capacity = answer('capacity') || answer('heliCapacity') || answer('gliderCapacity') || 0
   // Der Segler ohne Motor hat nur seinen Empfängerakku
   const type = packType ?? (has('glider') && isSailplane(p.equipment ?? {}) ? rxType : undefined), cell = cellType(p, 'cellVoltage'), cell2 = cellType(p, 'cell2Voltage')
   // onePack: der Segler ohne Motor hat nur einen Akku, gefragt wird nach dem Empfängerakku. Das Widget-Menü fragt dann nicht auch noch nach der Akkuart.
-  return { type, onePack: (packType === undefined && type !== undefined) || undefined, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, lipo2: cell2 !== 1 && used.includes('cell2Voltage') ? [...rangeOf(valueDef('cell2Voltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, percent: flight && percentFrom(p) !== 1 ? percentFrom(p) : undefined, curve: flight ? ownCurve(p)?.flatMap((x) => [...x]) : undefined, batteries: answer('batteries'), type2: answer('battery2Type'), turbine, tank: tankSize(p) || undefined,
-      glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells, from: supply === 2 ? (isSailplane(p.equipment ?? {}) ? 1 : answer('batteries') === 2 ? 3 : 2) : undefined } : undefined,
-      dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: WORKING_TIMES[(answer('task') ?? 1) - 1], poker: answer('pokerTarget'), phases: spoken || undefined } : undefined,
+  return { type, onePack: (packType === undefined && type !== undefined) || undefined, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, lipo2: cell2 !== 1 && used.includes('cell2Voltage') ? [...rangeOf(valueDef('cell2Voltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, percent: flight && percentFrom(p) !== 1 ? percentFrom(p) : undefined, curve: flight ? ownCurve(p)?.flatMap((x) => [...x]) : undefined, batteries: answer('batteries'), type2: answer('battery2Type') ?? (rxSensor(p) === 2 ? rxType : undefined), turbine, tank: tankSize(p) || undefined,
+      glider: has('glider') ? { kind: answer('gliderKind'), release: answer('gliderKind') === 1 && answer('releaseSource') === 3 ? 1 : answer('releaseSource') } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells, from: rxSensor(p) || undefined } : undefined,
+      dlg: has('dlg') ? { start: answer('launchDetection'), land: answer('landingDetection'), throwEnd: answer('launchEnd'), work: workingTimeOf(p), poker: answer('pokerTarget'), phases: spoken || undefined } : undefined,
       electric: has('electric') || undefined, heli: has('heli') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : undefined }
 }
 
@@ -102,7 +98,7 @@ function differs(a: Fields, b: Fields): Fields | undefined {
 function menuData(p: Project, used: readonly string[]): Data {
   const look = (q: Project) => ({ e: equipmentData(q, used), values: Object.fromEntries(used.map((id) => {
     const r = alarmRule(q, id), [lo, hi] = rangeOf(forProject(forModels(valueDef(id)!, q.models), q), q.models), cells = id === 'cellVoltage' || id === 'packVoltage'
-    return [id, { lo, hi, at: r ? [...r.warns.map((s) => s.at), ...(r.alarm ? [r.alarm.at] : [])] : undefined, scale: cells ? [...cellScale(q, id)] : undefined, slots: cells ? cellSlots(q, id) : undefined } as Fields]
+    return [id, { lo, hi, at: r ? [...(r.warns.length ? Array.from({ length: alarmRule(p, id)?.warns.length ?? r.warns.length }, (_, i) => r.warns[Math.min(i, r.warns.length - 1)].at) : []), ...(r.alarm ? [r.alarm.at] : [])] : undefined, scale: cells || id === 'cell2Voltage' || id === 'pack2Voltage' ? [...cellScale(q, id)] : undefined, slots: cells ? cellSlots(q, id) : undefined } as Fields]
   })) })
   const ask = equipmentQuestions(p), now = look(p)
   const list = MENU_QUESTIONS.flatMap(({ id, shown }): Data[] => {
@@ -127,8 +123,8 @@ export function layoutData(p: Project): Data {
   const s = screenOf(p), C = colorsOf(p), jobs = photoJobs(p), used = usedValues(p)
   const calls = p.models.includes('dlg')
   const value = (id: string): Data => {
-    const v = forProject(forModels(valueDef(id)!, p.models), p), [lo, hi] = rangeOf(v, p.models)
-    return { de: plain(v.name.de), en: plain(v.name.en), u: v.unit || undefined, ue: v.unit === 'U/min' ? 'rpm' : undefined, d: v.decimals || undefined, lo, hi, t: v.time || undefined, neg: v.id === 'stopwatch' || undefined, k: v.compass || undefined, tx: v.system === 'MAIN_VOLTAGE' || undefined, st: v.states?.map((x) => [x.value, plain(x.name.de), plain(x.name.en), rgb(x.color)]) }
+    const v = forProject(forModels(valueDef(id)!, p.models), p), [lo, hi] = rangeOf(v, p.models), name = id === 'flightPhase' ? (x: string) => x : plain // Flugphasen vergleicht das Lua mit dem Namen aus Ethos
+    return { de: plain(v.name.de), en: plain(v.name.en), u: v.unit || undefined, ue: v.unit === 'U/min' ? 'rpm' : undefined, d: v.decimals || undefined, lo, hi, t: v.time || undefined, neg: v.id === 'stopwatch' || undefined, k: v.compass || undefined, tx: v.system === 'MAIN_VOLTAGE' || undefined, st: v.states?.map((x) => [x.value, name(x.name.de), name(x.name.en), rgb(x.color)]) }
   }
   const tile = (t: Tile): Data => {
     const box = { x: t.x, y: t.y, w: t.w, h: t.h, view: t.view }, job = jobs.findIndex((j) => j.tile === t), img = job < 0 ? undefined : jobs[job].file
@@ -148,7 +144,7 @@ export function layoutData(p: Project): Data {
     format: LAYOUT_FORMAT, id: layoutId(p), name: plain(p.name) || 'Layout',
     screen: { top: s.top, alarm: { ...barSpan(s, 'alarm') }, phase: s.phase && { x: s.phase.x, y: s.phase.y, w: s.phase.w, h: s.phase.h, text: s.phase.text } },
     colors: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, rgb(c)])),
-    header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(f.source)) || undefined } : false)),
+    header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(forProject(forModels(valueDef(f.source)!, p.models), p), p.models)) || undefined } : false)),
     phases: phasesOf(p, 'de').flatMap((x, i): Data[] => { const c = x.color ? rgb(x.color) : false, en = phasesOf(p, 'en')[i].name, voice = calls && x.voice ? [x.voice] : []; return [[x.name, c, ...voice], ...(en === x.name ? [] : [[en, c, ...voice]])] }),
     equipment: equipmentData(p, used), menu: menuData(p, used), second: ['cell2Voltage', 'pack2Voltage', 'battery2Pct'].some((x) => used.includes(x)) || undefined, ecu: ecu ? { type: ecu.type, cells: ecu.cells, table: ecu.table.map((x) => [...x]), own: own('ecuBattery') || undefined } : undefined,
     values: Object.fromEntries(used.map((id) => [id, value(id)])), rules: Object.fromEntries(rules), alarms: alarmValues(p).filter((id) => { const r = alarmRule(p, id); return !!r && (r.warns.length > 0 || !!r.alarm) }),

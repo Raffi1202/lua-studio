@@ -46,6 +46,12 @@ fall("beim Abstecken fällt die Spannung zuerst auf 0", function(w, s) for _, u 
 fall("ein ausgefallener Sensor zeigt bei laufender Telemetrie den Strich", function(w, s) s.temp.an = false H.lauf({ w }, 5) if not kachel(w, "escTemp")["--"] then error("kein Strich") end modell(w, false) grau(w) steht(w, "escTemp", "^61", true) end)
 fall("nach langer Pause beginnt alles neu", function(w, s) s.strom.x = 0 H.lauf({ w }, 15) modell(w, false, 60) s.temp.an, s.temp.x = true, nil modell(w, true, 3) modell(w, false, 3) grau(w) steht(w, "escTemp", "^%-%-", true) end)
 fall("«Auf 0» löscht sie", function(w) modell(w, false) grau(w) H.menue(w)("Verbrauch, Flugzeit, Min/Max").knopf.press() H.dialog.buttons[1].action() H.lauf({ w }, 2) steht(w, "current", "^%-%-", true) end)
+fall("im Menü anderer Sensor oder andere Zellenzahl: der alte Wert gilt nicht mehr", function(w)
+  modell(w, false) grau(w) local m = H.menue(w) m("Motor aus bei").setze(nil) H.lauf({ w }, 2) steht(w, "escTemp", "^61", true)   -- ändert keine Werte
+  m("Zellenzahl (0 = wie im Builder)").setze(4) H.lauf({ w }, 2) steht(w, "cellVoltage", "^%-%-", true)
+  modell(w, true) modell(w, false) steht(w, "escTemp", "^61", true) H.menue(w)("Reglertemperatur").setze(nil) H.lauf({ w }, 2) steht(w, "escTemp", "^%-%-", true)
+  modell(w, true) modell(w, false) steht(w, "escTemp", "^%-%-", true) steht(w, "current", "^20", true)
+end)
 fall("anderes Modell: nichts vom alten", function(w) modell(w, false) grau(w) H.modell = "b" H.K.lies(w) H.lauf({ w }, 5) steht(w, "current", "^%-%-", true) end)
 fall("kein Alarm aus alten Werten", function(w, s)
   s.strom.x, s.temp.x, s.uGes.x, s.zellen.z = 0, 250, 9, { 3, 3, 3 } H.lauf({ w }, 20) if not w.meldung then error("mit Modell sollte er kommen") end

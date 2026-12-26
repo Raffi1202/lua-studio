@@ -13,7 +13,7 @@ import { CARD_STYLES } from './styles'
   template: `@if (radio.updating() && radio.fault(); as f) { <div class="box"><span class="err" role="alert">{{ 'LuaBuilder.OnRadio.' + f | translate }}</span></div> }
   @if (radio.busy() === 'update') { <div class="box" role="status"><div><span>{{ 'LuaBuilder.OnRadio.LuaBusy' | translate }}</span> @if (radio.progress()) { <progress max="100" [value]="radio.progress()" [attr.aria-label]="'LuaBuilder.OnRadio.LuaBusy' | translate"></progress> } @else { <progress [attr.aria-label]="'LuaBuilder.OnRadio.LuaBusy' | translate"></progress> }</div></div> }
   @else if (radio.luaCut() || old()) { <div class="box" data-help="radio:lua"><div>
-      @if (radio.luaCut()) { <span class="err" role="alert">{{ 'LuaBuilder.OnRadio.LuaCut' | translate }}</span> }
+      @if (radio.luaCut()) { <span class="err" role="alert">{{ 'LuaBuilder.OnRadio.LuaCut' | translate }}</span> @if (radio.lua()?.state === 'newer') { <span role="status">{{ 'LuaBuilder.OnRadio.LuaCutNewer' | translate: { there: radio.lua()!.version, mine: radio.lua()!.mine } }}</span> } }
       @else { <b class="top" role="status">{{ 'LuaBuilder.OnRadio.' + (sameNumber() ? 'LuaOther' : 'LuaTitle') | translate }}@if (known()) { <span class="small"> · {{ 'LuaBuilder.OnRadio.LuaVersions' | translate: { from: radio.lua()!.version, to: radio.lua()!.mine } }}</span> }</b><span>{{ 'LuaBuilder.OnRadio.LuaOld' | translate }}</span>
         @if (!known() && !sameNumber()) { <span>{{ 'LuaBuilder.OnRadio.LuaUnknown' | translate }}</span> } @else if (!radio.changes()?.resets?.length) { <span>{{ 'LuaBuilder.OnRadio.LuaKeeps' | translate }}</span> }
         <ng-container [ngTemplateOutlet]="list" /> }</div>

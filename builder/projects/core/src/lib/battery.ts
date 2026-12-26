@@ -21,7 +21,7 @@ const VOLT = { min: 0.5, max: 5 } as const
 const cut = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
 
 /** Wird in der Ausrüstung nach einem Antriebsakku gefragt? */
-export function hasFlightBattery(p: Project): boolean { return equipmentQuestions(p).some((q) => ['batteryType', 'heliBatteryType', 'gliderBatteryType'].includes(q.id)) }
+export function hasFlightBattery(p: Project): boolean { return p.models.includes('heli') || equipmentQuestions(p).some((q) => ['batteryType', 'heliBatteryType', 'gliderBatteryType'].includes(q.id)) }
 export function percentFrom(p: Pick<Project, 'percent'>): PercentFrom { return p.percent?.from ?? 1 }
 /** Tabelle zur Akkuart des Projekts: die eigene, sonst die Vorgabe. Eine eigene gilt nur für die Akkuart, zu der sie gemacht wurde. */
 export function curveOf(p: Project): Curve { return ownCurve(p) ?? CURVES[cellType(p, 'cellVoltage') - 1] ?? CURVES[0] }

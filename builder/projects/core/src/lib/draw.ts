@@ -1,4 +1,4 @@
-import { isPlainButton, footStats, forModels, linkRows, rangeOf, resetOf, rowHidden, tileName, valueDef } from './catalog'
+import { isPlainButton, footStats, forModels, limitAt, linkRows, rangeOf, resetOf, rowHidden, tileName, valueDef } from './catalog'
 import { COLORS, readable } from './colors'
 import { ALIGNS } from './text'
 import { LIST_COLS, colLabel, colShort, colName, flightCols, flightsWide, sampleFlights } from './flights'
@@ -25,7 +25,7 @@ export function formatValue(v: ValueDef, x: number | null, language: Language): 
   const f = x.toFixed(v.decimals), s = /^-[0.]+$/.test(f) ? f.slice(1) : f // nie «-0»
   return language === 'de' ? s.replace('.', ',') : s
 }
-const reached = (x: number, rule: AlarmRule, s: AlarmStep | null) => s !== null && (rule.below ? x < s.at : x > s.at)
+const reached = (x: number, rule: AlarmRule, s: AlarmStep | null) => { if (!s) return false; const y = limitAt(rule.value, x), g = limitAt(rule.value, s.at); return rule.below ? y < g : y > g }
 export function levelOf(x: number, rule?: AlarmRule): 'ok' | 'warn' | 'alarm' { return !rule ? 'ok' : reached(x, rule, rule.alarm) ? 'alarm' : rule.warns.some((s) => reached(x, rule, s)) ? 'warn' : 'ok' }
 /** Farbe der schwersten erreichten Grenze, die umfärben darf; null = alles in Ordnung */
 export function levelColor(x: number, rule: AlarmRule | undefined, C: Palette): string | null {
@@ -108,10 +108,10 @@ export function drawTile(i: DrawInput): DrawItem[] {
   const each = i.list ?? (x === null || !multi ? [] : i.view === 'cylinders' ? [...Array(cylinders).keys()].map((k) => x - k * 4) : [...Array(one).keys()].map((k) => (v.id.startsWith('cell') ? x : i.parts?.[0]?.x ?? x / one) + (k === 2 % one ? 0 : [0.01, 0.02, 0.01, 0.01, 0.02, 0.01, 0][k % 7])))
   if (foot) {
     const spread = each.length ? Math.max(...each) - Math.min(...each) : 0
-    const apart = !diff || !each.length ? [] : [i.view === 'cells' ? `Δ ${spread.toFixed(2).replace('.', i.language === 'de' ? ',' : '.')} V` : `Diff ${Math.round(spread)} °C`]
+    const apart = !diff || each.length < 2 ? [] : [i.view === 'cells' ? `Δ ${spread.toFixed(2).replace('.', i.language === 'de' ? ',' : '.')} V` : `Diff ${Math.round(spread)} °C`]
     const line = [...apart, ...stats.map((s) => `${STAT_NAME[s]} ${formatValue(v, i.measured ? i.measured[s] ?? null : x === null ? null : statSample(v, x, s), i.language)}`)]
     // Was nicht mehr hineinpasst, fällt von hinten weg
-    const room = tower ? w - 14 : w - 24
+    const room = w - 14 // von 10 bis w - 4: sonst fällt «Max» weg, sobald das Min ein Minus bekommt
     const write = (part: string[], up: number) => {
       while (part.length && textWidth(F, part.join('  '), 0) > room) part.pop()
       const size = row * 0.86, all = part.join('  '); if (all) out.push(textItem(F, w / 2 + 3, i.h - 6 - up - cap(fit(F, all, size, room)) / 2, all, size, C.label, 'middle', room))
@@ -165,10 +165,12 @@ export function drawTile(i: DrawInput): DrawItem[] {
       else { const want = Math.min(h * 0.34, free / 2.1), s = Math.min(...two.map((t) => fit(F, t, want, w - 30))); two.forEach((t, k) => out.push(textItem(F, vx, mid + s * (k ? 0.52 : -0.52), t, s, ink, va, w - 30))) }
     } else out.push(textItem(F, vx, mid, s0, h * 0.34, ink, va, w - 30))
   } else if (i.view === 'curve') {
-    const top = head + 16, bottom = Math.max(top + 4, h - 12), n = 40, H = i.history, min = H ? Math.min(...H) : 0, max = H ? Math.max(...H) : 1
+    // Niedrige Kachel: knappere Ränder, damit die Kurve erkennbar bleibt. under = Unterkante der Zahl
+    const tightCurve = h - head - 28 < 12, under = tightCurve && !label ? 3 + cap(valueSize) : head + 8
+    const top = under + (tightCurve ? 4 : 8), bottom = Math.max(top + 4, h - (tightCurve ? 5 : 12)), n = 40, H = i.history, min = H ? Math.min(...H) : 0, max = H ? Math.max(...H) : 1
     const wave = (k: number) => (H ? (max > min ? (H[Math.round((k / n) * (H.length - 1))] - min) / (max - min) : 0.5) : 0.45 + 0.28 * Math.sin(k / 4.2) + 0.12 * Math.sin(k / 1.7))
     if (H ? H.length > 1 : x !== null) out.push({ t: 'line', points: [...Array(n + 1).keys()].map((k) => [16 + ((w - 30) * k) / n, bottom - (bottom - top) * wave(k)] as const), stroke: color, width: 2 })
-    out.push(textItem(F, w - 12, head + 8 - cap(valueSize) / 2, big, head * 1.15, color, 'end', Math.max(wide(F, big, valueSize), 1)))
+    out.push(textItem(F, w - 12, under - cap(valueSize) / 2, big, head * 1.15, color, 'end', Math.max(wide(F, big, valueSize), 1)))
   } else if (drawn) {
     const g: GaugeInput = { F, w, h, top: label ? base : 0, part, full, color, ink: x === null ? C.label : readable(color, C.tile), C, language: i.language, align: i.valueAlign }, own = (y: number, r?: AlarmRule) => levelColor(y, r, C) ?? i.color ?? C.ok
     if (i.view === 'battery' || i.view === 'segments') out.push(...drawBattery(g, i.view === 'segments'))

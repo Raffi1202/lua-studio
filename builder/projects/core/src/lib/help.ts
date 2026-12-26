@@ -14,7 +14,7 @@ export const HELP: readonly HelpChapter[] = HELP_CHAPTERS.flatMap((c): HelpChapt
 })
 const ENTRIES: ReadonlyMap<string, HelpEntry> = new Map(HELP.flatMap((c) => c.entries.map((e) => [e.id, e])))
 /** Erklärungen zu einer Angabe wie «v:egt view:ring»; Unbekanntes fällt weg. Fragen, die Heli und Segler eigens haben, sind wie die allgemeine erklärt. */
-export function helpFor(ids: string): HelpEntry[] { return ids.split(/\s+/).flatMap((id) => ENTRIES.get(id) ?? ENTRIES.get(id.replace(/^eq:(?:heli|glider)(.)/, (_, c: string) => `eq:${c.toLowerCase()}`)) ?? []) }
+export function helpFor(ids: string): HelpEntry[] { return ids.split(/\s+/).flatMap((id) => ENTRIES.get(id) ?? ENTRIES.get(id.replace(/^eq:(?:heli|glider|gas)(.)/, (_, c: string) => `eq:${c.toLowerCase()}`)) ?? []) }
 /** Angabe für eine Kachel: ihr Wert und die Darstellung, bei Bild und Knopf nur diese */
 export function tileHelp(value: string, view: string): string {
   if (view === 'photo') return 'view:photo'

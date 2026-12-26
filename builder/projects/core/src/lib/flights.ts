@@ -8,7 +8,7 @@ import type { FlightCol, FlightRow, FlightStat, Language, LocalText, ModelType, 
  */
 export const COLS_MAX = 10, COL_NAME = 14
 /** Spalten ohne Messwert */
-export const FLIGHT_EXTRAS: readonly { readonly id: string; readonly name: LocalText }[] = [{ id: 'date', name: { de: 'Datum', en: 'Date' } }, { id: 'clock', name: { de: 'Uhrzeit', en: 'Time' } }]
+export const FLIGHT_EXTRAS: readonly { readonly id: string; readonly name: LocalText }[] = [{ id: 'date', name: { de: 'Datum', en: 'Date' } }, { id: 'clock', name: { de: 'Uhrzeit', en: 'Clock' } }]
 type Models = Partial<Pick<Project, 'models' | 'equipment'>> | null | undefined
 const last = (value: string): FlightCol => ({ value, stat: 'last' }), most = (value: string): FlightCol => ({ value, stat: 'max' }), least = (value: string): FlightCol => ({ value, stat: 'min' })
 /** In die Liste kommen die ersten Werte, beim gewählten Flug stehen alle */
@@ -23,7 +23,9 @@ const START: Readonly<Record<ModelType, readonly FlightCol[]>> = {
   dlg: [last('flightTime'), last('launchHeight'), most('altitude'), most('vario'), least('vario'), least('rxBattery')],
   free: [last('flightTime'), last('usedMah'), most('current'), least('cellVoltage')],
 }
-export function startCols(models: readonly ModelType[]): readonly FlightCol[] { return START[models[0] ?? 'free'] }
+/** Heli mit Verbrenner: kein Flugakku, dafür Kopfdrehzahl, Temperatur, Kraftstoff und Empfängerakku */
+const HELI_GAS: readonly FlightCol[] = [last('flightTime'), last('fuelUsed'), most('headSpeed'), most('cylinderMax'), most('rpm'), most('fuelFlow'), least('rxBattery')]
+export function startCols(models: readonly ModelType[]): readonly FlightCol[] { return models.includes('heli') && models.includes('gas') && !models.includes('electric') ? HELI_GAS : START[models[0] ?? 'free'] }
 export function flightCols(project: Models, cols?: readonly FlightCol[]): readonly FlightCol[] {
   // Ein Wert heisst in der Liste wie in der Kachel: speist ein BEC den Empfänger, steht «BEC» da
   return (cols?.length ? cols : startCols(project?.models ?? [])).map((c) => { const v = c.shown ? undefined : valueDef(c.value), name = v && withEquipment(v, project).name; return name && name.de !== v!.name.de ? { ...c, shown: name } : c })

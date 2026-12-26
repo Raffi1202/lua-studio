@@ -20,7 +20,7 @@ import { CARD_STYLES } from './styles'
 
 /** Ganze Seite «Lua Builder»: Projektliste und Assistent. Braucht nur provideLuaBuilder(…) und ngx-translate. */
 @Component({
-  selector: 'lb-builder-page', host: { '(document:keydown)': 'key($event)' }, providers: [BuilderState, RadioState, PhaseSync], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'lb-builder-page', host: { '(document:keydown)': 'key($event)', '(beforeinput)': 'comma($event)' }, providers: [BuilderState, RadioState, PhaseSync], changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator, HelpPanel, HelpTip, RadioList, RadioLua, RadioLoad],
   styles: [CARD_STYLES, `
     :host { display: block; padding: 20px; color: var(--fs-text-primary, #1B2844); font-family: Roboto, Helvetica, Arial, sans-serif; font-size: 15px; }
@@ -36,7 +36,7 @@ import { CARD_STYLES } from './styles'
   @if (state.dropped()) { <div class="note" role="status">{{ (state.dropped() === 1 ? 'LuaBuilder.DroppedOne' : 'LuaBuilder.Dropped') | translate: { count: state.dropped() } }}</div> }
   @if (state.project(); as p) {
     <div class="head"><button mat-stroked-button type="button" data-help="project:list" (click)="state.open(null)">{{ 'LuaBuilder.Projects' | translate }}</button>
-      <input [value]="p.name" maxlength="40" data-help="project:name" [attr.aria-label]="'LuaBuilder.ProjectName' | translate" (input)="rename($event, false)" (change)="rename($event, true)" />
+      <input [value]="p.name" maxlength="40" data-help="project:name" [attr.aria-label]="'LuaBuilder.ProjectName' | translate" (focus)="named = p.name" (input)="rename($event, false)" (change)="rename($event, true)" />
       <button mat-stroked-button type="button" data-help="project:undo" [disabled]="!state.canUndo()" (click)="state.undo()">{{ 'LuaBuilder.Undo' | translate }}</button>
       @if (hasTiles()) { <button mat-flat-button type="button" data-help="sim:open" (click)="simulate.set(true)">{{ 'LuaBuilder.Sim.Open' | translate }}</button> }
       <button mat-stroked-button type="button" data-help="project:save" (click)="keep()">{{ 'LuaBuilder.Saves.Save' | translate }}</button>
@@ -93,15 +93,23 @@ export class BuilderPage {
     addEventListener('pagehide', save)
     inject(DestroyRef).onDestroy(() => { clearTimeout(this.keptTimer); removeEventListener('pagehide', save); removeEventListener('error', wrong); removeEventListener('unhandledrejection', wrong); save() })
   }
-  /** Cmd/Ctrl+Z; in einem Textfeld nimmt es wie gewohnt das Getippte zurück */
+  /** Cmd/Ctrl+Z; in einem Textfeld nimmt es wie gewohnt das Getippte zurück. Bildwahl und Regler haben kein eigenes Rückgängig. */
   protected key(e: KeyboardEvent): void {
     if (e.key.toLowerCase() !== 'z' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || this.simulate() || this.help() || !this.state.canUndo()) return
-    const el = e.target as HTMLElement | null; if (el?.closest?.('textarea, input:not([type=checkbox]):not([type=color]):not([type=radio])')) return
+    const el = e.target as HTMLElement | null; if (el?.closest?.('textarea, input:not([type=checkbox]):not([type=color]):not([type=radio]):not([type=file]):not([type=range])')) return
     e.preventDefault(); this.state.undo()
   }
+  /** Komma gilt in Zahlenfeldern wie der Punkt: sonst wirft es der Browser je nach Region still weg, aus 19,8 würde 198 */
+  protected comma(e: InputEvent): void {
+    if ((e.target as HTMLInputElement).type !== 'number' || !e.data?.includes(',')) return
+    e.preventDefault(); document.execCommand('insertText', false, e.data.replace(',', '.'))
+  }
   protected index(): number { return STEPS.indexOf(this.state.step()) }
-  protected go(s: Step): void { this.state.tileId.set(null); this.state.step.set(s) }
-  protected rename(e: Event, done: boolean): void { const el = e.target as HTMLInputElement, name = done ? el.value.trim() : el.value; if (name.trim()) this.state.change((p) => ({ ...p, name })); else if (done) el.value = this.state.project()!.name }
+  /** Jeder Schritt beginnt oben, auch wenn der vorige weit gerollt war */
+  protected go(s: Step): void { this.state.tileId.set(null); this.state.step.set(s); this.host.nativeElement.scrollIntoView() }
+  /** Name vor dem Bearbeiten: Er kommt zurück, wenn das Feld leer verlassen wird */
+  protected named = ''
+  protected rename(e: Event, done: boolean): void { const el = e.target as HTMLInputElement, name = done ? el.value.trim() : el.value; if (name.trim()) { this.state.change((p) => ({ ...p, name })); if (done) this.named = name } else if (done) { this.state.change((p) => ({ ...p, name: this.named })); el.value = this.named } }
   /** Wird gerade auf die Funke geladen: so lange nicht löschen */
   protected loading(p: Project): boolean { return this.radio.busy() === 'load' && this.radio.target() === p.id }
   // Der Fokus bleibt in der Karte, wie bei «Auf der Funke»

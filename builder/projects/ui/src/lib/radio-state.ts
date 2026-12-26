@@ -24,6 +24,8 @@ export class RadioState {
   /** Bei zwei Funken muss man wählen. Ist die gewählte weg, gilt nicht einfach die andere. */
   readonly radio = computed<RadioInfo | null>(() => { const l = this.radios(), c = this.chosen(); return l.find((r) => r.id === c) ?? (l.length === 1 && c === null ? l[0] : null) })
   readonly ready = computed(() => { const r = this.radio(); return !!r && !r.problem })
+  /** Funke und Laufwerk, von dem gelesen wird: Kommt RADIO erst nach der SD-Karte, wechselt nur das Laufwerk */
+  readonly place = computed(() => { const r = this.radio(); return r && !r.problem ? `${r.id} ${r.drive ?? ''}` : null })
   readonly layouts = signal<readonly OnRadio[] | null>(null)
   readonly busy = signal<Work | null>(null)
   readonly progress = signal(0)
@@ -90,13 +92,13 @@ export class RadioState {
     clearTimeout(this.timer)
     if (this.watchers) this.timer = setTimeout(() => void this.look(), 2000)
   }
-  /** Andere Funke als zuletzt gezeigt: Liste neu lesen */
+  /** Andere Funke oder anderes Laufwerk als zuletzt gezeigt: Liste neu lesen */
   private async sync(): Promise<void> {
-    const id = this.ready() ? this.radio()!.id : null
+    const id = this.ready() ? this.radio()!.id : null, place = this.place()
     // Meldungen gelten, solange dieselbe Funke steckt; neu angesteckt sind alte Fehler erledigt
-    if (id !== this.last) { this.last = id; this.changes.set(null); this.loaded.set(null); this.updated.set(false); this.unread.set(null); if (id && this.fault() !== 'cutRemove') this.fault.set(null) }
-    if (id === this.shown) return
-    this.shown = id; this.round++; this.layouts.set(null); this.lua.set(null); this.readFault.set(null)
+    if (place !== this.last) { this.last = place; this.changes.set(null); this.loaded.set(null); this.updated.set(false); this.unread.set(null); if (id && this.fault() !== 'cutRemove') this.fault.set(null) }
+    if (place === this.shown) return
+    this.shown = place; this.round++; this.layouts.set(null); this.lua.set(null); this.readFault.set(null)
     if (id) await this.read(id)
   }
   /** `fresh`: dieses Layout wurde eben geladen, sein Projekt neu lesen */

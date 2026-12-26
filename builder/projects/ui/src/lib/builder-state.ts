@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateService } from '@ngx-translate/core'
 import { map, startWith } from 'rxjs'
-import { NAME_MAX, changedContent, copyProject, keepOther, projectMark, heaviestPage, newProject, pageLoad, readOwnTemplates, readOwnTiles, readProject, replaceProject, screenLayout, screenOf, undoTo, type Language, type LocalText, type OwnTemplate, type OwnTile, type Project } from '@lua-builder/core'
+import { NAME_MAX, changedContent, copyProject, keepOther, projectMark, heaviestPage, newId, newProject, pageLoad, readOwnTemplates, readOwnTiles, readProject, replaceProject, screenLayout, screenOf, undoTo, type Language, type LocalText, type OwnTemplate, type OwnTile, type Project } from '@lua-builder/core'
 import { LUA_BUILDER_STORE } from './providers'
 import { logError, logNote } from './report-log'
 
@@ -42,6 +42,8 @@ export class BuilderState {
   readonly reportProject = signal<string | null>(null)
   readonly dropped = signal(0)
   readonly unreadable = signal(0)
+  /** Unlesbare Einträge der Ablage: Kennung und Text */
+  private readonly unread = new Map<string, string>()
 
   /** Eigene Kacheln für alle Projekte; null, wenn die Ablage das nicht kann */
   readonly ownTiles = signal<readonly OwnTile[] | null>(null)
@@ -90,6 +92,7 @@ export class BuilderState {
       this.projects.update((l) => [...l, ...projects.filter((p) => !l.some((x) => x.id === p.id))])
       this.dropped.set(dropped)
       this.unreadable.set(list.length - projects.length)
+      for (const e of list) if (!projects.some((p) => p.id === e.id)) this.unread.set(e.id, e.text)
     } catch (e) { logError(e, 'Ablage, Liste'); this.saveError.set(true) }
     if (this.projects().length || this.unreadable()) logNote(`Start: ${this.projects().length} Projekte, ${this.unreadable()} unlesbar`)
     if (this.store.loadTiles && this.store.saveTiles) {
@@ -114,7 +117,8 @@ export class BuilderState {
     } catch { /* ohne gültige Angabe beginnt es bei der Projektliste */ }
   }
   create(): void {
-    const p = newProject(this.translate.instant('LuaBuilder.Untitled'))
+    // Gibt es «Mein Modell» schon, wird daraus «Mein Modell 2»
+    const name = this.translate.instant('LuaBuilder.Untitled'), p = copyProject(newProject(name), name, this.projects().map((x) => x.name))
     this.projects.update((l) => [p, ...l])
     this.open(p.id)
     this.save(p)
@@ -129,7 +133,7 @@ export class BuilderState {
   /** Projekt von der Funke hier öffnen. Gibt es davon schon einen Stand, bleibt er als Zwischenstand erhalten. */
   take(p: Project, dropped = 0): void {
     const old = this.projects().find((x) => x.id === p.id), next = { ...(old ? replaceProject(old, p, Date.now()) : p), synced: projectMark(p) }
-    if (old) this.remember(old, next)
+    if (old) { this.remember(old, next); this.taken.set(old, next.synced) }
     if (dropped) this.dropped.set(dropped)
     this.projects.update((l) => (old ? l.map((x) => (x.id === p.id ? next : x)) : [next, ...l]))
     this.edit(next.id); this.save(next)
@@ -168,13 +172,20 @@ export class BuilderState {
   private readonly past = signal<ReadonlyMap<string, readonly Project[]>>(new Map())
   readonly canUndo = computed(() => !!this.past().get(this.openId() ?? '')?.length)
   private lastStep = { key: '', at: 0 }
-  /** Merkt sich den Stand vor einer Änderung. Ziehen, Tippen und Farbe wählen ergeben zusammen einen Schritt. */
-  private remember(old: Project, next: Project): void {
+  /** Welche Seite bei diesem Stand offen war */
+  private readonly pageAt = new WeakMap<Project, string | null>()
+  /** Stände, die «Den der Funke» ersetzt hat, mit der Kennzahl des Stands der Funke */
+  private readonly taken = new WeakMap<Project, string>()
+  /** Merkt sich den Stand vor einer Änderung. Ziehen, Tippen und Farbe wählen ergeben zusammen einen Schritt.
+      Mit «from», dem Stand beim Anfassen, zählt der ganze Zug als ein Schritt, auch mit Pausen. */
+  private remember(old: Project, next: Project, from?: Project): void {
     if (!changedContent(old, next)) return
     const at = Date.now(), where = changedAt(old, next, ''), key = where && `${old.id} ${where}`, list = this.past().get(old.id) ?? []
-    const goesOn = !!key && key === this.lastStep.key && at - this.lastStep.at < 800 && list.length > 0
+    const goesOn = from ? list.at(-1) === from : !!key && key === this.lastStep.key && at - this.lastStep.at < 800 && list.length > 0
     this.lastStep = { key: key ?? '', at }
-    if (!goesOn) this.past.update((m) => new Map(m).set(old.id, [...list, old].slice(-UNDO_MAX)))
+    if (goesOn) return
+    this.pageAt.set(old, this.pageId())
+    this.past.update((m) => new Map(m).set(old.id, [...list, from ?? old].slice(-UNDO_MAX)))
   }
   /** Rückgängig ging nicht: die Bilder haben zusammen keinen Platz */
   readonly undoFull = signal(false)
@@ -185,15 +196,22 @@ export class BuilderState {
     while (old && !changedContent(old, now)) old = list.pop() // hin und her geklickt: das war keine Änderung
     this.past.update((m) => new Map(m).set(now.id, list)); this.lastStep = { key: '', at: 0 }
     if (!old) return
-    const p = undoTo(now, old)
+    const back = undoTo(now, old), mark = this.taken.get(old)
+    // Der übernommene Stand der Funke ist hier wieder weg: das Laden hebt ihn auf, bevor es ihn überschreibt
+    const p = back && mark && mark === now.synced ? { ...back, synced: old.synced } : back
     if (!p) { this.past.update((m) => new Map(m).set(now.id, [...list, old!])); this.undoFull.set(true); return }
+    // Gibt es die gezeigte Seite nicht mehr, geht es auf der Seite davor weiter
+    const shown = this.page()!, has = (id: string): boolean => p.pages.some((s) => s.id === id)
+    if (!has(shown.id)) this.pageId.set(now.pages.slice(0, now.pages.indexOf(shown)).reverse().find((s) => has(s.id))?.id ?? null)
     this.tileId.set(null)
+    // Die offene Seite fällt weg: zurück auf die, wo die Änderung gemacht wurde
+    if (!p.pages.some((s) => s.id === this.pageId())) this.pageId.set(this.pageAt.get(old) ?? null)
     this.projects.update((l) => l.map((x) => (x.id === p.id ? p : x))); this.save(p)
   }
-  change(f: (p: Project) => Project): void {
+  change(f: (p: Project) => Project, from?: Project): void {
     const old = this.project(); if (!old) return
     const p = f(old); if (p === old) return
-    this.undoFull.set(false); this.remember(old, p)
+    this.undoFull.set(false); this.remember(old, p, from)
     this.projects.update((l) => l.map((x) => (x.id === p.id ? p : x)))
     this.save(p)
   }
@@ -203,7 +221,11 @@ export class BuilderState {
   }
   private async write(p: Project): Promise<void> {
     this.waiting.delete(p.id)
-    try { await this.store.save(p.id, JSON.stringify(p)); this.saveError.set(false) } catch (e) { logError(e, 'Ablage, speichern'); this.saveError.set(true) }
+    try {
+      // Unter dieser Kennung liegt ein unlesbares Projekt: es bekommt zuerst eine eigene
+      const lost = this.unread.get(p.id); if (lost !== undefined) { await this.store.save(newId('p'), lost); this.unread.delete(p.id) }
+      await this.store.save(p.id, JSON.stringify(p)); this.saveError.set(false)
+    } catch (e) { logError(e, 'Ablage, speichern'); this.saveError.set(true) }
   }
   /** Beim Verlassen der Seite: ausstehende Änderungen sofort schreiben */
   flush(): void {

@@ -109,7 +109,9 @@ test('Kaputte Projektdateien', () => {
   for (const x of [null, 1, 'a', [], {}, { schema: 2 }]) assert.equal(K.readProject(x), null)
   const p = K.newProject('x')
   const r = K.readProject({ ...p, models: ['jet', 'quatsch'], alarms: [null, { value: 'gibtsnicht' }], pages: [null, { id: 's', tiles: [null, { id: 'a', value: '?', view: 'number', x: 0, y: 0, w: 6, h: 3 }, { id: 'b', value: 'altitude', view: 'number', x: 'a', y: 0, w: 6, h: 3 }] }] })
-  assert.equal(r.dropped, 4); assert.deepEqual(r.project.models, ['jet']); assert.equal(r.project.pages.length, 1)
+  assert.equal(r.dropped, 7); assert.deepEqual(r.project.models, ['jet']); assert.equal(r.project.pages.length, 1)
+  const zahl = (a) => K.readProject({ ...p, alarms: [{ value: 'cellVoltage', below: true, ...a }] }).dropped
+  assert.equal(zahl({ warns: [], alarm: '3.5' }), 1); assert.equal(zahl({ warns: ['x', { at: 3.6 }], alarm: { at: 3.5 } }), 1); assert.equal(zahl({ warns: [], alarm: null }), 0); assert.equal(zahl({ warn: 3.6, alarm: 3.5 }), 0); assert.equal(zahl({ warn: null, alarm: 3.5 }), 0)
 })
 test('Vorgaben wie in den heutigen Luas: ausgeschaltete Grenzen, Vibration, Zustände und Kommastellen je Modellart', () => {
   const g = (id, m) => K.limitsOf(K.valueDef(id), [m])
@@ -660,7 +662,7 @@ test('ZIP trägt das Datum des Exports', () => {
 test('Akkuart im Widget-Menü: dieselben Grenzen, die der Builder mit dieser Akkuart setzt', () => {
   const frage = { electric: ['batteryType'], heli: ['heliBatteryType'], glider: ['gliderBatteryType', 'rxPack'] }
   for (const models of [['electric'], ['heli'], ['glider'], ['electric', 'heli'], ['heli', 'electric'], ['glider', 'heli'], ['glider', 'electric'], ['gas', 'heli'], ['jet', 'heli'], ['dlg', 'heli'], ['jet', 'electric'], ['dlg', 'glider']]) for (const kind of models.includes('glider') ? ['1', '2'] : ['1']) {
-    const p0 = { ...K.newProject('T'), models, equipment: { gliderKind: kind } }, l = K.cellLimits(p0), first = models.find((m) => K.valueDef('cellVoltage').models.includes(m)), sail = first === 'glider' && kind === '1'
+    const p0 = { ...K.newProject('T'), models, equipment: { gliderKind: kind } }, l = K.cellLimits(p0), first = models.find((m) => K.valueDef('cellVoltage').models.includes(m)), sail = first === 'glider' && kind === '1' && !K.hasFlightBattery(p0)
     for (let t = 1; t <= 5; t++) {
       const q = sail ? 'rxPack' : ['batteryType', 'heliBatteryType', 'gliderBatteryType'].find((x) => K.equipmentQuestions(p0).some((y) => y.id === x)); if (!q) continue
       const wahl = K.equipmentQuestions(p0).find((x) => x.id === q).options.map((o) => String(o.value)), v = q === 'rxPack' ? wahl.find((x) => x.startsWith(t + ':')) : q === 'heliBatteryType' ? { 1: '1', 2: '2', 4: '3' }[t] : wahl.find((x) => x === String(t)); if (!v) continue
@@ -764,6 +766,15 @@ test('Empfängerakku mit BEC: Fragen, Grenzen, Name und Kacheln folgen', () => {
   assert.ok(kacheln(bec).includes('packVoltage')); assert.ok(!kacheln({}).includes('packVoltage')); assert.ok(kacheln(bec).includes('rxBatteryPct')); assert.ok(!kacheln({ gliderKind: '2', rxSupply: '3' }).includes('rxBatteryPct'))
   const L = (e) => K.layoutData(K.addPreset(p(e), '', 'rxBatteryPct').project).equipment.rxPack
   assert.deepEqual(L({}), { type: 1, cells: 2, from: undefined }); assert.deepEqual(L(bec), { type: 1, cells: 3, from: 1 }); assert.equal(L({ ...bec, gliderKind: '2' }).from, 2); assert.equal(L({ rxSupply: '3', gliderKind: '2' }), undefined)
+})
+
+test('Zellen des Empfängerakkus vor dem BEC: Grenzen, Säulen und Akkuart nach dem Empfängerakku, der Antriebsakku behält seine', () => {
+  const p = (models, equipment) => ({ ...K.newProject('T'), models, equipment }), g = (q, id) => { const r = K.alarmRule(q, id); return [r.warns[0].at, r.alarm.at] }, bec = { gliderKind: '2', rxSupply: '2', rxBecPack: '3:3' }
+  const a = p(['glider'], bec); assert.deepEqual([g(a, 'cellVoltage'), g(a, 'cell2Voltage'), g(a, 'cell3Voltage')], [[3.5, 3.3], [3.1, 2.9], [3.5, 3.3]]); assert.deepEqual(K.cellScale(a, 'pack2Voltage'), [2.5, 3.6])
+  const L = K.layoutData(K.addPreset(a, '', 'cell2Voltage').project); assert.equal(L.equipment.type2, 3); assert.deepEqual(L.rules.cell2Voltage.types[2], [3.1, 2.9])
+  const b = p(['electric', 'glider'], { ...bec, batteries: '2' }); assert.deepEqual([g(b, 'cellVoltage'), g(b, 'cell2Voltage'), g(b, 'cell3Voltage')], [[3.5, 3.3], [3.5, 3.3], [3.1, 2.9]])
+  // Segler ohne Motor und Elektro: die Reihenfolge der Modellarten ändert nichts
+  for (const models of [['glider', 'electric'], ['electric', 'glider']]) { const q = p(models, { gliderKind: '1', rxPack: '3:2', batteryType: '1' }); assert.deepEqual(g(q, 'cellVoltage'), [3.5, 3.3]); assert.deepEqual(K.curveOf(q), K.CURVES[0]) }
 })
 
 test('Titel und Wert ausrichten', () => {

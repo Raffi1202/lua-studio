@@ -114,6 +114,12 @@ local function clip(F, t, i, breite)
     local s = m .. (k // 10 | 0) .. "." .. (k % 10 | 0) .. "k"
     return (k < 100 or k < 1000 and F.b(s, i) <= breite + 0.01) and s or m .. (floor(z / 1000 + 0.5) | 0) .. "k"
   end
+  -- Alarmleiste «Name  Zahl Einheit»: nur der Name wird gekürzt, notfalls steht der Wert allein
+  local was, wert = t:match("^(.-)  (%-?%d.*)$")
+  if was then
+    local s = clip(F, was, i, breite - F.b("  " .. wert, i)) .. "  " .. wert
+    return F.b(s, i) <= breite + 0.01 and s or clip(F, wert, i, breite)
+  end
   -- Die Nummer am Ende bleibt: sie unterscheidet zwei gleiche Werte
   local name, nr = t:match("^(.*%D) (%d)$")
   if nr then
@@ -332,6 +338,11 @@ local function kopf(P, F, L, l, S)
   for j = 1, 4 do if T[j] then kopfMalen(P, F, C, H, T[j], x[j], b[j], lb, ls, bw, j >= 3) end end
 end
 
+-- Kleinbuchstaben, um Namen von Flugphasen zu vergleichen: string.lower kennt nur a bis z, der Builder auch Ä, Ö, Ü, É
+function Z.klein(s)
+  return (s:lower():gsub("\195[\128-\158]", function(z) return "\195" .. string.char(z:byte(2) + 32) end))
+end
+
 -- Kopf-, Alarm- und Flugphasenleiste. S.meldung = { t, c }, S.phase = Name
 function Z.leisten(P, F, L, l, S)
   local C, f = L.colors, l.f
@@ -346,8 +357,8 @@ function Z.leisten(P, F, L, l, S)
   local b = l.phase
   if b then
     local grund, name = C.ok, S.phase or KEIN
-    local gleich = name:lower()
-    for _, p in ipairs(L.phases) do if p[1]:lower() == gleich then grund = p[2] or C.ok break end end
+    local gleich = Z.klein(name)
+    for _, p in ipairs(L.phases) do if Z.klein(p[1]) == gleich then grund = p[2] or C.ok break end end
     P.rect(b.x, b.y, b.w, b.h, 8 * f, grund)
     drin(b, name, min((l.h < l.w * 0.5 and 18.5 or 27) * f * b.text, b.h * 0.8), schriftAuf(grund))
   end
@@ -571,6 +582,12 @@ local function gemerkt(F0)                          -- jede Breite nur einmal me
     return b
   end }, { __index = F0 })
 end
+-- Empfang in dB oder dBm: so, wie der Flug aufgezeichnet ist (fluege.lua), auch bevor der Sensor sendet
+local function flugwert(L, e, id)
+  local v, ab = L.values[id], e[id .. ".ab"]
+  if v == nil or ab == nil or ab == (v.ab or 0) then return v end
+  return { u = ab > 0 and "dBm" or "dB", ab = ab, d = v.d }
+end
 local function fluege(P, F0, L, t, d, w, h, grund, titelB, de)
   local F = gemerkt(F0)
   local C, rows, von, winzig = L.colors, d.fluege or NICHTS, d.oben or 0, F.em[1]
@@ -581,7 +598,7 @@ local function fluege(P, F0, L, t, d, w, h, grund, titelB, de)
   for r = 1, min(18, math.ceil(h / 32), #rows - von) do
     local e, z = rows[von + r], {}
     for k, c in ipairs(cols) do
-      local x, v = e[c.id .. "." .. c.s], L.values[c.id]
+      local x, v = e[c.id .. "." .. c.s], flugwert(L, e, c.id)
       z[k] = x == nil and KEIN or type(x) == "string" and x or v and wert(v, x, de) or KEIN
     end
     zellen[r] = z
@@ -594,7 +611,7 @@ local function fluege(P, F0, L, t, d, w, h, grund, titelB, de)
   local y2 = y1 + klein * 1.2
   local strich = y2 + klein * 0.8
   for k, c in ipairs(cols) do
-    local v, x = L.values[c.id], 14 + nw + cw * k
+    local v, x = flugwert(L, rows[von + 1] or NICHTS, c.id), 14 + nw + cw * k
     local a, b = c.s ~= "last" and STAT[c.s] or "", v and not v.t and einheit(v, de) or ""
     local unten = a ~= "" and b ~= "" and a .. " " .. b or a .. b
     text(P, F, x, y1, de and c.de or c.en, klein, C.label, 2, cw - 8)
@@ -640,7 +657,7 @@ local function flugseite(P, F0, L, t, d, w, h, de)
   end
   local function lang(c, breite) return F.b(de and c.lde or c.len, 1) <= breite or c.s == "last" and F.b(de and c.de or c.en, 1) <= breite end
   local function zelle(e, c, ohne)
-    local x, v = e[c.id .. "." .. c.s], L.values[c.id]
+    local x, v = e[c.id .. "." .. c.s], flugwert(L, e, c.id)
     if x == nil or type(x) == "string" then return x end
     if not v then return nil end
     return wert(v, x, de) .. ((v.t or ohne) and "" or " " .. einheit(v, de))
@@ -795,12 +812,13 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
   if fuss > 0 then
     local zeile = {}
     local a, b
-    for _, y in ipairs(diff and liste or NICHTS) do if y then a, b = min(a or y, y), max(b or y, y) end end
-    if a then
+    local zahlen = 0                               -- ein Unterschied braucht zwei Messwerte
+    for _, y in ipairs(diff and liste or NICHTS) do if y then a, b, zahlen = min(a or y, y), max(b or y, y), zahlen + 1 end end
+    if zahlen > 1 then
       zeile[1] = art == "cells" and "Δ " .. komma(gerundet(b - a, 2), de) .. " V" or fmt("Diff %d °C", floor(b - a + 0.5))
     end
     for _, s in ipairs(stats) do zeile[#zeile + 1] = STAT[s] .. " " .. wert(v, m[s], de) end
-    local platz = turm and w - 14 or w - 24
+    local platz = w - 14                           -- von 10 bis w - 4: sonst fällt «Max» weg, sobald das Min ein Minus bekommt
     local function schreib(von, bis, hoch)
       while bis >= von and F.b(table.concat(zeile, "  ", von, bis), 1) > platz do bis = bis - 1 end
       local alles = table.concat(zeile, "  ", von, bis)
@@ -882,9 +900,12 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     else text(P, F, vx, mitte, s0, h * 0.34, f0, vs, w - 30) end
   elseif art == "curve" then
     local H = d.verlauf or NICHTS
+    -- Niedrige Kachel: knappere Ränder, damit die Kurve erkennbar bleibt. zahlU = Unterkante der Zahl
+    local eng = h - kopfH - 28 < 12
+    local zahlU = eng and titel == 0 and 3 + wertS * CAP or kopfH + 8
     if #H > 1 then
-      local oben = kopfH + 16
-      local unten = max(oben + 4, h - 12)
+      local oben = zahlU + (eng and 4 or 8)
+      local unten = max(oben + 4, h - (eng and 5 or 12))
       local lo, hi = H[1], H[1]
       for i = 2, #H do lo, hi = min(lo, H[i]), max(hi, H[i]) end
       local pkt = {}
@@ -894,7 +915,7 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
       end
       P.linie(pkt, farbe, 2)
     end
-    text(P, F, w - 12, kopfH + 8 - wertS * CAP / 2, gross, kopfH * 1.15, farbe, 2, max(wide(F, gross, wertS), 1))
+    text(P, F, w - 12, zahlU - wertS * CAP / 2, gross, kopfH * 1.15, farbe, 2, max(wide(F, gross, wertS), 1))
   elseif gezeichnet then
     local g = { w = w, h = h, top = titel > 0 and grund or 0, teil = teil, voll = voll, farbe = farbe, ink = blass and C.label or lesbar(farbe, C.tile), C = C, de = de, va = t.va, text = d.alt and C.label or C.text }
     local function eigen(y, r) return d.alt and C.label or lageFarbe(y, r, C) or t.color or C.ok end

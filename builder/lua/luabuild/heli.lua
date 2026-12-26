@@ -37,7 +37,8 @@ function M.lesen(w, now, zahl, s, setze)
       if bis >= #t.l then t.l = nil end
     end
   end
-  local function wert(x, tx, q) if tx and now - tx <= GILT_S then return x end return q and zahl(q) or nil end
+  -- Ausgefallener eigener Sensor: Ethos lässt den letzten Wert stehen und meldet state() == false
+  local function wert(x, tx, q) if tx and now - tx <= GILT_S then return x end return q and rufe(q, "state") ~= false and zahl(q) or nil end
   local g, a = wert(t.g, t.tG, t.qG), wert(t.a, t.tA, t.qA)
   if not w.tele then g, a = nil, nil end
   setze("governor", g and g >= 0 and g <= 9 and math.floor(g + 0.5) or nil)

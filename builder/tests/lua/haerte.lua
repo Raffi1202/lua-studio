@@ -102,6 +102,9 @@ elseif fall == "zweitank" then                      -- zwei Turbinen: % und ml v
   assert(loadfile("werte.lua")().zurueck(w, "tank"), "Knopf") w.dateiOffen = true H.lauf({ w }, 3, s(1600, 1400)) nah(w.D.fuelMl.x, 2000, 1, "voll ml") nah(w.D.fuelPct.x, 100, 1, "voll %") H.lauf({ w }, 5, s(1500, 1100)) nah(w.D.fuelMl.x, 1700, 1, "Verbrauch der zweiten")
 elseif fall == "kuehlt" then                        -- der Anlasser kühlt die Turbine nach dem Lauf: kein neuer Start, die Laufzeit steht
   local r = q("Tmp RPM", 0x0500, 0x1B, UNIT_RPM, 0) H.liste = { r } local w = H.start({ tRpm = r }, true) H.lauf({ w }, 3) r.x = 90000 H.lauf({ w }, 60) r.x = 2500 H.lauf({ w }, 60) nah(w.D.engineTime.x, 60, 2, "Laufzeit") gleich(w.D.turbineRuns.x, 1, "Läufe")
+  for _ = 1, 6 do r.x = 0 H.lauf({ w }, 20) r.x = 3500 H.lauf({ w }, 8) gleich(w.tu.g, 1, "Kühlstoss") end nah(w.D.engineTime.x, 60, 2, "Laufzeit nach den Stössen") gleich(w.dauer.fluege, 1, "ein Flug")
+  r.x = 0 H.lauf({ w }, 20) r.x = 90000 H.lauf({ w }, 40) nah(w.D.engineTime.x, 40, 2, "bald neu gestartet") gleich(w.D.turbineRuns.x, 2, "zweiter Lauf") gleich(w.dauer.fluege, 2, "zweiter Flug")
+  r.x = 0 H.lauf({ w }, 130) r.x = 5000 H.lauf({ w }, 5) gleich(w.tu.g, 2, "Start nach langem Stillstand")
 elseif fall == "impulse" then                       -- Neustart im Flug: der Verbrauch seit dem letzten Sichern fehlt nicht
   local r, z = q("RPM", 0x0500, 4, UNIT_RPM, 4000), q("Pulse", 0x5102, 4, 0, 0) H.liste = { r, z } local w = H.start({ rpm = r, impulse = z }, true) H.lauf({ w }, 5) H.lauf({ w }, 100, function() z.x = z.x + 1 end) local v = w.D.fuelUsed.x assert(v > 1, "zählt: " .. tostring(v))
   w = nil H.aus() z.x = z.x + 100 H.uhr = H.uhr + 10 w = H.start({ rpm = r, impulse = z }, true) H.lauf({ w }, 5) nah(w.D.fuelUsed.x, v + 10, 1, "Verbrauch")

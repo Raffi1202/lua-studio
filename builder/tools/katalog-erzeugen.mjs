@@ -123,7 +123,10 @@ for (const [id, warn, alarm] of [['vfr24', einst('glider', 'vfr_w'), null], ['vf
   v.limits.glider = { below: true, warn, alarm, vibration: vibriert('glider') }
 }
 // Der Empfängerakku in Prozent warnt wie der Antriebsakku: Hinter einem BEC zeigt die Spannung den leeren Akku erst ganz am Schluss
+{ const v = values.find((x) => x.id === 'rxBattery'); v.variants = { ...v.variants, dlg: { ...v.variants?.dlg, decimals: 2 } } }   // 1S im Wurfgleiter: 3,55 V
 values.find((v) => v.id === 'rxBatteryPct').limits.glider = { below: true, warn: 30, alarm: 20, vibration: vibriert('glider') }
+// Die Abtriebswelle dreht viel langsamer als die Turbine: mit deren Bereich blieben Ring und Balken leer
+values.find((v) => v.id === 'shaftRpm').ranges.jet = [0, 10000]
 // Flugphase: die Namen kommen aus dem Modell. Der Builder zeigt die Phasen des Projekts, ohne eigene Liste diese Beispiele. Jedes Modell kennt Flugphasen.
 Object.assign(values.find((v) => v.id === 'flightPhase'), { sample: 2, models: [...new Set(Object.values(ART))], states: [['Start', 'Launch'], ['Thermik', 'Thermal'], ['Speed', 'Speed'], ['Landung', 'Landing']].map(([de, en], i) => ({ value: i + 1, name: { de, en }, color: 'rgb(46,204,113)' })) })
 // Neu im Lua Builder: Ethos-Sensor «RX» sagt, welcher Empfänger gerade Telemetrie sendet (0, 1, 2)
@@ -169,14 +172,14 @@ const equipment = {
   heli: [wahl('heliBatteryType', 'heli', 'akkutyp'), wahl('heliCells', 'heli', 'zellen'), wahl('heliCapacity', 'heli', 'kapaz', { step: 100, name: t('Kapazität', 'Capacity') })],
   jet: [{ id: 'turbine', name: t('Turbine / ECU', 'Turbine / ECU'), kind: 'choice', initial: 'maker:0', options: turbinen, legacy: { jet: 'hersteller' } },
     wahl('ecuBatteryType', 'jet', 'ecu_art'), wahl('ecuCells', 'jet', 'ecu_zellen'), wahl('jetTank', 'jet', 'tank', { step: 100 })],
-  glider: [wahl('gliderKind', 'glider', 'modell'), wahl('releaseSource', 'glider', 'ak_quelle'), { ...wahl('batteryType', 'electric', 'akkuart', { when: ['gliderKind', '2'] }), id: 'gliderBatteryType', legacy: { glider: 'a1Typ' } }, wahl('gliderCapacity', 'glider', 'kap', { step: 100, when: ['gliderKind', '2'] }),
+  glider: [wahl('gliderKind', 'glider', 'modell'), wahl('releaseSource', 'glider', 'ak_quelle'), { ...wahl('batteryType', 'electric', 'akkuart', { when: ['gliderKind', '2'] }), id: 'gliderBatteryType', legacy: { glider: 'a1Typ' } }, { ...wahl('cells', 'electric', 'zellenzahl', { when: ['gliderKind', '2'] }), id: 'gliderCells', legacy: {} }, wahl('gliderCapacity', 'glider', 'kap', { step: 100, when: ['gliderKind', '2'] }),
     { id: 'rxSupply', name: t('Empfänger läuft über', 'Receiver runs on'), kind: 'choice', initial: '1', options: opt([['1', 'eigenen Akku direkt', 'own battery directly'], ['2', 'eigenen Akku mit BEC', 'own battery with BEC'], ['3', 'BEC am Antriebsakku', 'BEC on the flight battery']]), legacy: {} },
     { id: 'rxPack', name: t('Empfängerakku', 'Receiver battery'), kind: 'choice', when: ['rxSupply', '1'], initial: '1:2', options: opt([['1:2', '2S LiPo'], ['2:2', '2S LiHV'], ['3:2', '2S LiFe'], ['4:2', '2S Li-Ion'], ['1:1', '1S LiPo'], ['5:4', '4 Zellen NiMH', '4 cells NiMH'], ['5:5', '5 Zellen NiMH', '5 cells NiMH']]), legacy: {} },
     { id: 'rxBecPack', name: t('Akku vor dem BEC', 'Battery before the BEC'), kind: 'choice', when: ['rxSupply', '2'], initial: '1:3', options: opt([['1:2', '2S LiPo'], ['1:3', '3S LiPo'], ['1:4', '4S LiPo'], ['2:2', '2S LiHV'], ['2:3', '3S LiHV'], ['3:3', '3S LiFe'], ['3:4', '4S LiFe'], ['4:2', '2S Li-Ion'], ['4:3', '3S Li-Ion'], ['4:4', '4S Li-Ion']]), legacy: {} },
     { id: 'rxBecVolt', name: t('Spannung nach dem BEC', 'Voltage after the BEC'), kind: 'choice', when: ['rxSupply', '2', '3'], initial: '8.4', options: opt([['5', '5,0 V', '5.0 V'], ['5.5', '5,5 V', '5.5 V'], ['6', '6,0 V', '6.0 V'], ['6.6', '6,6 V', '6.6 V'], ['7', '7,0 V', '7.0 V'], ['7.4', '7,4 V', '7.4 V'], ['8', '8,0 V', '8.0 V'], ['8.4', '8,4 V', '8.4 V']]), legacy: {} }],
   dlg: [wahl('launchDetection', 'dlg', 'start_art'), wahl('landingDetection', 'dlg', 'land_art'), wahl('launchEnd', 'dlg', 'wurf_ende'), wahl('task', 'dlg', 'aufgabe'), { ...wahl('pokerTarget', 'dlg', 'poker_ziel', { step: 5, when: ['task', '7', '8'] }), hint: t('Gilt während der Arbeitszeit. Dafür die Kachel «F3K-Arbeitszeit» mit Start-Knopf einsetzen.', 'Applies during the working time. Add the “F3K working time” tile with its start button.') },
     { id: 'phaseCall', name: t('Flugphasen ansagen', 'Announce flight modes'), kind: 'choice', initial: 'yes', options: opt([['yes', 'ja', 'yes'], ['no', 'nein', 'no']]), legacy: { dlg: 'ans_phase' } }],
-  gas: [{ id: 'engineKind', name: t('Gemischaufbereitung', 'Fuel system'), kind: 'choice', initial: 'ecu', options: opt([['ecu', 'ECU / Einspritzer', 'ECU / injection'], ['carb', 'Vergaser', 'Carburettor']]), legacy: {} },
+  gas: [{ ...wahl('batteryType', 'electric', 'akkuart'), id: 'gasBatteryType', name: t('Akkuart', 'Battery type'), legacy: {} }, { id: 'engineKind', name: t('Gemischaufbereitung', 'Fuel system'), kind: 'choice', initial: 'ecu', options: opt([['ecu', 'ECU / Einspritzer', 'ECU / injection'], ['carb', 'Vergaser', 'Carburettor']]), legacy: {} },
     wahl('cylinders', 'gas_ecu', 'zyl_anz'), wahl('gasTank', 'gas_ecu', 'tank', { step: 100 })],
   free: [],
 }

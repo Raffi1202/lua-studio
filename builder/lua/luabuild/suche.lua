@@ -35,10 +35,11 @@ local RANG = {
   lq = { "rx_qualitaet" },
   rssi2 = { "rssi_b2" }, vfr = { "vfr" }, vfr2 = { "vfr_b2" }, rxvfr = { "rx_vfr" },   -- 0.10.0: zwei Bänder
   zellen3 = { "zellen" }, rx2 = { "vfr" }, rssiX = { "rssi" },   -- dritter Zellensensor, zweiter Empfänger im selben Band
-  zellen2 = { "zellen" }, bec2 = { "rx_batt2" },     -- 0.10.0: zweiter Zellensensor (andere Physical ID), RxBatt 2
+  zellen2 = { "zellen" }, bec2 = { "rx_batt2", "rb35_bat2_u", "rb25_bat2_u", "rb_bat2_u", "rx_batt" },   -- zweiter Zellensensor (andere Physical ID), RxBatt 2, Akku 2 der RB, RxBatt des zweiten Empfängers
   gps = { "gps" }, gpsSat = { "gps_sat" }, gpsKurs = { "gps_kurs" }, trip = {},   -- nur mit einer GPS-Kachel; «Trip» hat keine Kennung
   rxNr = { "rx_nr" },                                -- Nummer des aktiven Empfängers
 }
+local BEC_AKKU = { "rx_batt", "rx_batt1", "bec_u", "bec2_u" }   -- eigener Empfängerakku: die Spannung am Empfänger vor jener des Reglers
 local FOLGE = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq",
   "rssi2", "vfr", "vfr2", "rxvfr", "zellen2", "bec2", "rxNr", "zellen3", "rx2", "rssiX" }
 local PFOLGE = { "gps", "gpsSat", "gpsKurs", "trip" }
@@ -88,7 +89,7 @@ local REGELN = {
   { feld = "speed", teile = { "speed", "gspd", "aspd" }, ohne = { "vspd", "head" }, einheit = UNIT_KILOMETER_PER_HOUR,
     ohneE = { "wind", "climb", "vario", "vsi", "vert" } },   -- über die Einheit allein: kein Wind, kein Steigen
   { feld = "rssi", teile = { "rssi", "1rss" }, ohne = {} },
-  { feld = "lq", teile = { "link q", "rqly", "lq" }, ohne = {} },
+  { feld = "lq", teile = { "link q", "rqly", "lq", "rx qual" }, ohne = {} },
   { feld = "trip", teile = { "trip" }, ohne = {}, gps = true },
   { feld = "gpsSat", teile = { "satel", "sats" }, ohne = {}, gps = true },
   { feld = "gpsKurs", teile = { "gps-k", "gps k", "course", "heading", "hdg", "cog" }, ohne = {}, gps = true },
@@ -116,6 +117,14 @@ local function hat(name, teile)
     if name:find(m, 1, true) then return true end
   end
   return false
+end
+
+-- Fragt das Layout nach dem Empfängerakku? Beim Segler nur, wenn er direkt am Empfänger hängt (sonst ist das Feld der BEC).
+local function akkuDirekt(w)
+  local e = w.L.equipment
+  if not (w.D.rxBattery or w.D.rxBatteryPct) then return false end
+  if e.glider then return e.rxPack ~= nil and not e.rxPack.from end
+  return not w.D.bec
 end
 
 local function mah(e) return e == UNIT_MILLIAMPERE_HOUR or UNIT_AMPERE_HOUR ~= nil and e == UNIT_AMPERE_HOUR end   -- Verbrauch, auch auf Ah gestellt
@@ -245,6 +254,22 @@ local function vfrErlaubt(w, J, c, feld)
   return (w.rssiAuto or 0) & bit ~= 0
 end
 
+-- Segler mit Motor, Empfängerakku hinter einem BEC: Misst der einzige Zellensensor diesen Akku? Nur, wenn seine Zellenzahl dazu passt
+-- und die Zellenzahl (Menü vor Layout) oder die Gesamtspannung des Antriebs nicht. Gleiche Spannung wie der Antrieb: Er misst den Antrieb.
+local function amEmpfaenger(w, J, c, s)
+  local e = w.L.equipment
+  local rp, zahl, wahl = e.rxPack, e.cells or 0, w.cfg.zellenzahl or 0
+  if not rp or rp.from ~= 2 or #J.nach.zellen > 1 or OPTION_CELL_COUNT == nil then return false end
+  if wahl > 0 and not (e.onePack and e.cells) then zahl = wahl end
+  local ok, n = pcall(s.q.value, s.q, { options = OPTION_CELL_COUNT })
+  if not ok or n ~= rp.cells or zahl == n then return false end
+  local u, summe = c.uGes and rufe(c.uGes, "value"), rufe(s.q, "value")
+  if type(u) ~= "number" or type(summe) ~= "number" or summe < 1 then return zahl > 0 end
+  if UNIT_MILLIVOLT ~= nil and rufe(c.uGes, "unit") == UNIT_MILLIVOLT then u = u / 1000 end
+  if zahl > 0 then return math.abs(u - summe) > summe * 0.04 end
+  return u > summe * 1.25
+end
+
 local function setze(J, c, feld, s, w)
   if c[feld] ~= nil or s.vergeben or J.sperre[feld] then return false end
   if w and not vfrErlaubt(w, J, c, feld) then return false end
@@ -254,6 +279,21 @@ local function setze(J, c, feld, s, w)
   -- Merker (Entscheid 10.12.2026): die Suche hat RSSI eingetragen; kommt später VFR, nimmt das Lua VFR (kern.lua)
   if feld == "rssi" then J.auto = (J.auto or 0) | 1 elseif feld == "rssi2" then J.auto = (J.auto or 0) | 2 end
   return true
+end
+
+-- Ausgebauter Sensor, der noch in der Liste steht: «Sensoren suchen» nimmt den ersten Schlüssel mit einem lebenden Sensor. Beim
+-- Neuverteilen («sort») bleibt es dabei, solange der bisherige lebt; von selbst wechselt nichts (der Regler hat vielleicht nur noch
+-- keinen Akku). Die Empfängerversorgung (RB, SP) ist kein Ersatz. nil = gewöhnliche Rangfolge
+local function lebender(J, feld, rang)
+  local ok = J.modus == "menue"
+  for _, s in ipairs(J.modus == "sort" and J.war[feld] and J.S or {}) do ok = ok or s.ken == J.war[feld] and s.lebt end
+  if not ok then return nil end
+  for i, key in ipairs(rang) do
+    for _, s in ipairs(not (i > 1 and (key:find("^rb") or key:find("^bat1") or key:find("^sp_"))) and J.nach[key] or {}) do
+      if s.lebt and not s.vergeben then return key end
+    end
+  end
+  return nil
 end
 
 -- Felder, in denen jetzt ein anderer Sensor sitzt als der gemerkte: nur Vertretung, die gemerkte Kennung bleibt (kern.lua)
@@ -308,6 +348,8 @@ return function(w)
       local wert = rufe(q, "value")
       s.ken = w.kennung(q)
       s.wert = type(wert) == "number" and wert == wert and wert ~= 0
+      s.lebt = type(wert) == "number" and wert == wert and rufe(q, "state") ~= false   -- 0 gilt auch (Motor steht)
+      s.lebt = wert ~= nil and rufe(q, "state") ~= false                 -- 0 ist auch ein Wert, ein stummer Sensor nicht
       s.key = schluessel(J, s)
       if s.key == "kraftstoff" then
         s.kraft = not mah(s.einheit)
@@ -335,14 +377,16 @@ return function(w)
 
   if J.schritt == "kennung" then                     -- Stufe 1: Kennung mit Rangfolge (kleine Listen)
     -- Zuerst neu binden (siehe oben); Quellen ausserhalb der Telemetrie (Kanäle, Schalter) bleiben.
-    local function kenn(id, teil, phys, name)
-      return tostring(id) .. ":" .. tostring(teil) .. ":" .. tostring(phys) .. ":" .. tostring(name)
+    -- mit Band: gleich benannte RSSI/VFR von 2,4 GHz und 900 MHz unterscheiden sich nur darin
+    local function kenn(id, teil, phys, name, b)
+      return tostring(id) .. ":" .. tostring(teil) .. ":" .. tostring(phys) .. ":" .. tostring(name) .. ":" .. tostring(b)
     end
     -- eben vom Lua angelegt: steht erst nach dem Neuladen des Modells in der Liste
     local da = {}
     for _, s in ipairs(J.S) do
-      local k = kenn(s.id, s.teil, s.phys, s.roh)
-      if da[k] == nil then da[k] = s end
+      local k = kenn(s.id, s.teil, s.phys, s.roh, rufe(s.q, "band"))
+      da[k] = da[k] or {}
+      da[k][#da[k] + 1] = s                          -- zwei Module: gleiche Kennung bei beiden Empfängern
     end
     local alle = {}
     for _, l in ipairs({ FOLGE, w.tu and TFOLGE or {}, w.gs and GALLE or {}, w.he and { "pid", "rate", "kopf" } or w.D.headSpeed and { "kopf" } or {}, w.gp and PFOLGE or {} }) do for _, feld in ipairs(l) do alle[#alle + 1] = feld end end
@@ -359,8 +403,19 @@ return function(w)
       local kat = q ~= nil and rufe(q, "category") or nil
       if q ~= nil and (kat == nil or kat == CATEGORY_TELEMETRY_SENSOR or (CATEGORY_NONE ~= nil and kat == CATEGORY_NONE)) then
         local name = rufe(q, "name")
-        local s = da[kenn(rufe(q, "appId"), rufe(q, "subId"), rufe(q, "physId"), type(name) == "string" and name or "?")]
-        if s then
+        local l = da[kenn(rufe(q, "appId"), rufe(q, "subId"), rufe(q, "physId"), type(name) == "string" and name or "?", rufe(q, "band"))] or {}
+        -- Bei gleicher Kennung: dasselbe Objekt, sonst das erste freie. Doppelt belegen darf nur eine Wahl von Hand.
+        local s, band, frei = nil, nil, nil
+        local ken = #l > 1 and w.kennung(q) or nil     -- mit Band: 2,4 GHz und 900 MHz nie vertauschen
+        for _, x in ipairs(l) do
+          if x.q == q and (not x.vergeben or x.hand or not w.selbst[feld]) then s = x break end
+          if not x.vergeben then
+            if ken ~= nil and x.ken == ken then band = band or x end
+            frei = frei or x
+          end
+        end
+        s = s or band or frei or l[1]
+        if s and (not s.vergeben or s.hand or not w.selbst[feld]) then
           -- derselbe Sensor, nur ein neues Objekt: Höchst-/Tiefstwerte bleiben (kern.lua vergleicht mit w.qAlt)
           if w.qAlt and w.qAlt[feld] == q then w.qAlt[feld] = s.q end
           c[feld], s.vergeben, s.hand = s.q, true, s.hand or not w.selbst[feld]
@@ -369,41 +424,81 @@ return function(w)
         end
       end
     end
-    -- Zuerst dieselben Sensoren wie vor dem Löschen, über die gemerkte Kennung (kern.lua), auch von Hand gewählte
+    -- Zuerst dieselben Sensoren wie vor dem Löschen, über die gemerkte Kennung (kern.lua), auch von Hand gewählte.
+    -- leerF zählt hier nicht: Es gilt für alle Widgets des Modells, wer das Feld selbst geleert hat, hat keine Kennung mehr
     for _, feld in ipairs(alle) do
-      local ken = c[feld] == nil and J.war[feld] == nil and not (w.leerF and w.leerF[feld]) and w.ids and w.ids[feld]
+      local ken = c[feld] == nil and J.war[feld] == nil and w.ids and w.ids[feld]
       ken = ken and ist[ken] and ken
-      for _, s in ipairs(ken and J.S or {}) do
-        -- von Hand darf derselbe Sensor in zwei Feldern stehen (Drehzahl und Kopfdrehzahl beim Verbrenner-Heli)
-        if ken == s.ken and (not s.vergeben or s.hand or not w.selbst[feld]) then
-          c[feld], s.vergeben, s.turb, J.nachId[feld], J.n = s.q, true, feld:find("^t%u") ~= nil, true, J.n + 1
-          if feld == "rssi" then J.auto = (J.auto or 0) | 1 elseif feld == "rssi2" then J.auto = (J.auto or 0) | 2 end
-          break
+      local s = nil
+      for _, x in ipairs(ken and J.S or {}) do
+        -- von Hand darf derselbe Sensor in zwei Feldern stehen (Drehzahl und Kopfdrehzahl beim Verbrenner-Heli); ein freier geht vor
+        if ken == x.ken and (not x.vergeben or s == nil and (x.hand or not w.selbst[feld])) then
+          s = x
+          if not x.vergeben then break end
         end
       end
+      if s then
+        c[feld], s.vergeben, s.turb, J.nachId[feld], J.n = s.q, true, feld:find("^t%u") ~= nil, true, J.n + 1
+        if feld == "rssi" then J.auto = (J.auto or 0) | 1 elseif feld == "rssi2" then J.auto = (J.auto or 0) | 2 end
+      end
     end
+    -- Zwei Regler nie mischen: Es zählt, ob der Regler (Physical ID und Instanz) als Ganzes liefert, nicht das einzelne Feld.
+    -- Sonst bleibt der bisherige für alle Felder, auch wenn er gerade schweigt; nur «Sensoren suchen» nimmt dann einen, der liefert.
+    local belegt, regler, je, stamm = {}, {}, {}, nil
+    for _, k in pairs(J.war) do if k then belegt[k] = true end end
+    for _, s in ipairs(J.S) do
+      if s.key and s.key:find("^esc_") then
+        s.regler = (s.phys or 99) * 16 + (s.id or 0) % 16
+        if s.wert and s.lebt then regler[s.regler] = true end
+        if s.ken then je[s.ken] = s.regler end
+      end
+    end
+    for _, f in ipairs({ "uGes", "strom", "mah", "rpm", "temp" }) do
+      local k = J.war[f] or c[f] ~= nil and w.kennung(c[f])
+      stamm = stamm or k and je[k] or nil
+    end
+    if stamm and (J.modus ~= "menue" or next(regler) == nil) then regler[stamm] = true end
+    for _, s in ipairs(J.S) do if s.regler then s.wert = regler[s.regler] == true end end
+    -- Zwei Akkus, beide angesteckt: Akku 1 ist die tiefere Physical ID, egal welcher zuerst kam. Passen verschiedene Zellenzahlen schon zum Builder, bleibt es.
+    local A, n1, n2 = w.A or {}, #(w.zn or {}), #(w.zn2 or {})
+    local passt = n1 ~= n2 and n1 > 0 and n2 > 0 and (A.zellen or A.zellen2) and (A.zellen or n1) == n1 and (A.zellen2 or n2) == n2
+    local zwei = A.eigen2 and not passt
     local function vor(a, b, feld)
-      local war = J.war[feld]                                            -- gleich gut: der bisherige bleibt
+      local war = not (a.regler and b.regler) and J.war[feld]            -- gleich gut: der bisherige bleibt
+      if zwei and a.wert and b.wert and feld:find("^zellen") then war = nil end
+      -- «Sensoren suchen»: Ist der bisherige stumm, gewinnt ein lebender, den noch kein anderes Feld hat
+      if war and J.modus == "menue" and a.lebt ~= b.lebt then
+        local x, y = a, b
+        if b.lebt then x, y = b, a end
+        if y.ken == war and not belegt[x.ken] then return x == a end
+      end
       if war and (a.ken == war) ~= (b.ken == war) then return a.ken == war end
       if a.wert ~= b.wert then return a.wert end                         -- (a) liefert gerade einen Wert
+      if a.regler ~= b.regler and (a.regler == stamm or b.regler == stamm) then return a.regler == stamm end
       local ia, ib = (a.id or 0) % 16, (b.id or 0) % 16
       if ia ~= ib then return ia < ib end                                -- (b) niedrigste Instanz
       return (a.phys or 99) < (b.phys or 99)                             -- (c) niedrigste Physical ID
     end
     if w.tu then
-      -- 0x0600: beim VSpeak-Converter (Status 0x0410 und Akku 0x0900, kein JetCat-Akku 0x0210) ml, sonst Kraftstoff %
-      local vs = J.nach.temp2 and J.nach.adc3 and not J.nach.akku_u
+      -- 0x0600: beim VSpeak-Converter ml, sonst Kraftstoff %. Ethos legt ihn immer mit «%» an, die Einheit sagt darum nichts. Es zählt die
+      -- Wahl der ECU, bei «automatisch» Status 0x0410 und Akku 0x0900 ohne JetCat-Akku 0x0210 auf derselben Physical ID (ein FAS stört nicht).
+      local h, tb = w.TURB.hersteller(w), w.L and w.L.equipment.turbine or {}
+      if (w.cfg.hersteller or 0) == 0 and (tb.vspeak or 0) == 0 and (tb.maker or 0) == 0 then h = nil end   -- nur vermutet, nicht gewählt
+      local function auf(key, s) for _, x in ipairs(J.nach[key] or {}) do if x.phys == s.phys then return true end end return false end
       for _, s in ipairs(J.S) do
-        if s.kraft and vs and s.einheit ~= UNIT_PERCENT then
-          J.nach.kraftstoff_ml = J.nach.kraftstoff_ml or {}
-          table.insert(J.nach.kraftstoff_ml, s)
-          s.ml = true
+        local vs = s.kraft and (h == 4 and (s.phys == PHYS_TURBINE or auf("temp2", s)) or auf("temp2", s) and auf("adc3", s) and not auf("akku_u", s))
+        if vs and (s.einheit ~= UNIT_PERCENT or h == nil or h == 3 or h == 4) then
+          if s.id % 16 == 0 then
+            J.nach.kraftstoff_ml = J.nach.kraftstoff_ml or {}
+            table.insert(J.nach.kraftstoff_ml, s)
+            s.ml = true
+          else s.turb, s.vergeben = true, true end         -- zweiter Wert «Thro»: meist Gas %, nur von Hand
         end
       end
       local function darf(s, key)
         local k = KONKURRENZ[key]
         if k == nil or s.phys == PHYS_TURBINE then return true end
-        if k == true then return false end
+        if k == true or key == "akku_u" and (J.nach.jc_ecu or J.nach.xc_ecu) then return false end   -- die ECU meldet ihren Akku selbst
         for _, id in ipairs(k) do if w.L.values[id] then return false end end
         return not s.vergeben
       end
@@ -439,9 +534,10 @@ return function(w)
     if w.gs then
       local l, zyl = {}, (w.L.equipment.gas or {}).cylinders or 5
       local carb = (w.L.equipment.gas or {}).carb                        -- Vergaser: kein Steuergerät
-      local ecu = not carb and (J.nach.adc3 or J.nach.adc4)                             -- SportECU, Hornet: 0x0410 ist der Status, keine Temperatur
+      local ecu = {}                                                     -- SportECU, Hornet: 0x0410 vom selben Gerät (Physical ID) ist der Status, keine Temperatur
+      for _, k in ipairs({ "adc3", "adc4" }) do for _, s in ipairs(not carb and J.nach[k] or {}) do ecu[s.phys or 99] = true end end
       for k in pairs(ZYL) do
-        if not (k == "temp2" and ecu) then for _, s in ipairs(J.nach[k] or {}) do if not s.vergeben then l[#l + 1] = s end end end
+        for _, s in ipairs(J.nach[k] or {}) do if not s.vergeben and not (k == "temp2" and ecu[s.phys or 99]) then l[#l + 1] = s end end
       end
       table.sort(l, function(a, b)
         if ZYL[a.key] ~= ZYL[b.key] then return ZYL[a.key] < ZYL[b.key] end
@@ -480,6 +576,13 @@ return function(w)
           break
         end
       end
+      -- Zeigt das Layout nur noch die Kopfdrehzahl und gibt es nur einen Drehzahlsensor, zieht er ebenfalls um, wie beim ersten Einrichten
+      local x = mot == nil and w.D.rpm == nil and w.selbst.rpm and #(J.nach.rpm or {}) == 1 and J.nach.rpm[1]
+      if x and x.q == c.rpm then
+        c.kopf, c.rpm, J.n = x.q, nil, J.n + 1
+        w.ids.rpm, w.ids.kopf, w.idVor.rpm, w.idVor.kopf, w.ersatz.rpm, w.ersatz.kopf = nil, nil, nil, nil, nil, nil
+        c.kopfT, c.teiler = c.teiler, 1
+      end
     end
     if kopf and c.kopf == nil and not J.sperre.kopf then
       local beste = nil
@@ -499,13 +602,16 @@ return function(w)
     for _, l in ipairs({ FOLGE, w.gp and PFOLGE or {} }) do for _, f in ipairs(l) do folge[#folge + 1] = f end end
     for _, feld in ipairs(folge) do
       if c[feld] == nil and not J.sperre[feld] then
-        for _, key in ipairs(heli and not kopf and feld == "rpm" and HRPM or RANG[feld]) do
+        local rang = heli and not kopf and feld == "rpm" and HRPM or feld == "bec" and akkuDirekt(w) and BEC_AKKU or RANG[feld]
+        local nur = lebender(J, feld, rang)
+        for _, key in ipairs(nur and { nur } or rang) do
           local beste, anz = nil, 0
-          local physZ = c.zellen and rufe(c.zellen, "physId") or nil
-          local phys2 = c.zellen2 and rufe(c.zellen2, "physId") or nil
+          -- derselbe Sensor doppelt in der Liste: gleiche Physical ID und gleiche AppID (an zwei Empfängern darf die Physical ID gleich sein)
+          local function doppelt(s, q) return q ~= nil and s.phys == rufe(q, "physId") and s.id == rufe(q, "appId") end
           for _, s in ipairs(J.nach[key] or {}) do
-            if not s.vergeben and not (feld == "zellen2" and (c.zellen == nil or s.phys == physZ))
-              and not (feld == "zellen3" and (c.zellen2 == nil or s.phys == physZ or s.phys == phys2)) and not (feld == "rx2" and c.vfr == nil) and not (feld == "rssiX" and c.rssi == nil) then
+            if not s.vergeben and not (feld == "zellen2" and (c.zellen == nil and not amEmpfaenger(w, J, c, s) or doppelt(s, c.zellen)))
+              and not (feld == "zellen" and amEmpfaenger(w, J, c, s)) and not (feld == "bec2" and key == "rx_batt" and (c.bec == nil or rufe(c.bec, "appId") ~= s.id))
+              and not (feld == "zellen3" and (c.zellen2 == nil or doppelt(s, c.zellen) or doppelt(s, c.zellen2))) and not (feld == "rx2" and c.vfr == nil) and not (feld == "rssiX" and c.rssi == nil) then
               anz = anz + 1
               if beste == nil or vor(s, beste, feld) then beste = s end
             end
@@ -554,6 +660,16 @@ return function(w)
     end
     if fertig then J.regel, J.pos = nr + 1, 0 end
     if J.regel <= 2 * #REGELN then return nil end
+  end
+  -- ELRS/Crossfire: «Rx Batt» ohne Kennung mit mehr als 9 V ist kein BEC, sondern der Antriebsakku, wenn es sonst keine Spannung gibt
+  for _, s in ipairs(c.uGes == nil and c.zellen == nil and not J.sperre.uGes and J.S or {}) do
+    local bec = s.q == c.bec and (J.vor.bec == nil or w.selbst.bec)
+    if not s.key and (bec or not s.vergeben) and hat(s.name, { "rxbt", "rx batt", "rx volt" })
+      and ((tonumber(rufe(s.q, "value")) or 0) > 9 or s.q == J.vor.uGes or s.ken and s.ken == J.war.uGes) then
+      if bec then c.bec, J.war.bec = nil, J.war.bec or w.ids.bec end
+      c.uGes, s.vergeben, J.n = s.q, true, J.n + 1
+      break
+    end
   end
   local n = fertig(w, J)
   w.suchJob = nil

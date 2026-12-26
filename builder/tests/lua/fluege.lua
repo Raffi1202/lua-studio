@@ -51,8 +51,8 @@ for _ = 1, 60 do W.neu(w) FL.lauf(w, t) w.gezaehlt = true w.dauer.fluege = w.dau
 local function jet(art, mal) local j = neu({ "fuelPct", "fuelMl", "turbineState", "turbineRpm", "flights", "flightTime" }, COLS, { tank = 2000 }) j.TURB, j.tu = TU, TU.neu() j.cfg.kraftArt = art return j end
 local j = jet(1) gleich(W.zurueck(j, "tank"), false, "ohne ECU") local ml, pz = q(700), q(35) j.cfg.tMl, j.cfg.tProz = ml, pz
 W.lesen(j, 1, 0.2) gleich(j.D.fuelMl.x, 700, "vorher") assert(W.zurueck(j, "tank")) W.lesen(j, 2, 0.2) gleich(j.D.fuelMl.x, 2000, "voll") gleich(j.D.fuelPct.x, 100, "voll %")
-ml.x, pz.x = 500, 25 W.lesen(j, 3, 0.2) gleich(j.D.fuelMl.x, 1800, "verbraucht") gleich(j.D.fuelPct.x, 90, "verbraucht %") ml.x, pz.x = 2000, 100 W.lesen(j, 4, 0.2) gleich(j.D.fuelMl.x, 2000, "ECU voll") ml.x, pz.x = 1000, 50 W.lesen(j, 5, 0.2) gleich(j.D.fuelMl.x, 1000, "wieder die ECU") gleich(j.D.fuelPct.x, 50, "wieder die ECU %")
-j = jet(2) ml = q(600) j.cfg.tMl = ml W.lesen(j, 1, 0.2) gleich(j.D.fuelMl.x, 1400, "Rest") W.zurueck(j, "tank") W.lesen(j, 2, 0.2) gleich(j.D.fuelMl.x, 2000, "voll") ml.x = 10 W.lesen(j, 3, 0.2) gleich(j.D.fuelMl.x, 1990, "ECU neu gestartet")
+ml.x, pz.x = 500, 25 W.lesen(j, 3, 0.2) gleich(j.D.fuelMl.x, 1800, "verbraucht") gleich(j.D.fuelPct.x, 90, "verbraucht %") ml.x, pz.x = 2000, 100 W.lesen(j, 4, 0.2) W.lesen(j, 7.2, 0.2) gleich(j.D.fuelMl.x, 2000, "ECU voll, nach 3 s geglaubt") ml.x, pz.x = 1000, 50 W.lesen(j, 8, 0.2) gleich(j.D.fuelMl.x, 1000, "wieder die ECU") gleich(j.D.fuelPct.x, 50, "wieder die ECU %")
+j = jet(2) ml = q(600) j.cfg.tMl = ml W.lesen(j, 1, 0.2) gleich(j.D.fuelMl.x, 1400, "Rest") W.zurueck(j, "tank") W.lesen(j, 2, 0.2) gleich(j.D.fuelMl.x, 2000, "voll") ml.x = 10 W.lesen(j, 3, 0.2) W.lesen(j, 6.2, 0.2) gleich(j.D.fuelMl.x, 1990, "ECU neu gestartet")
 -- Turbine ohne Gas und Strom: der Lauf zählt als Flug, ein neuer Start ist der nächste
 w, w2 = nil, nil collectgarbage() collectgarbage()
 j = jet(1) local rpm = q(90000) j.cfg.tRpm = rpm t = 0 local function jl(s, x) rpm.x = x for _ = 1, s * 5 do t = t + 0.2 W.lesen(j, t, 0.2) FL.lauf(j, t) end end j.fl.liste = {}

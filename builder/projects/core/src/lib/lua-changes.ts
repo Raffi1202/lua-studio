@@ -13,7 +13,38 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
-  version: '0.4.1', resets: [],
+  version: '0.4.2',
+  resets: [],
+  changed: [
+    c('Ist keine Zellenzahl eingetragen und sendet der Regler nur die Gesamtspannung, bestimmt das Lua die Zellenzahl jetzt selbst. Vorher blieben Akku % und Akkualarm aus.', 'If no cell count is entered and the ESC only sends the total voltage, the Lua now determines the cell count itself. Before, battery % and the battery alarm stayed off.'),
+    c('Fällt im Flug nur ein einzelner wichtiger Sensor aus, zum Beispiel Spannung, Verbrauch, Kraftstoff oder ein Zylinderfühler, meldet sich die Funke. Vorher verschwand nur die Zahl.', 'If just one important sensor fails in flight, for example voltage, consumption, fuel or a cylinder probe, the radio reports it. Before, only the number disappeared.'),
+    c('Warten, Tests und Fehlstarts der Turbine zählen nicht mehr als Flug.', 'Waiting, tests and failed starts of the turbine no longer count as a flight.', 'jet', 'heli'),
+    c('Winde, Gummi und Schlepp zählen bis zum Ausklinken nicht mehr als Thermik.', 'Winch, bungee and tow no longer count as thermal until release.', 'glider'),
+    c('Die Flugliste hat beim Verbrenner-Heli jetzt passende Spalten.', 'The flight list of a gas heli now has fitting columns.', 'heli', 'gas'),
+  ],
+  fixed: [
+    c('ELRS: Akkuspannung «Rx Batt» und Verbindungsqualität «Rx Quality» werden gefunden. Ein Empfänger ohne Stromsensor löst keinen Daueralarm auf Akku % mehr aus.', 'ELRS: the battery voltage “Rx Batt” and the link quality “Rx Quality” are found. A receiver without a current sensor no longer causes a constant battery % alarm.'),
+    c('Nach einer Empfangslücke melden sich der nächste Telemetrieausfall und fehlende Akku- oder Kraftstoffdaten wieder.', 'After a reception gap, the next telemetry loss and missing battery or fuel data are reported again.'),
+    c('Zwei Akkus in Reihe: Der zweite Zellensensor wird auch zugewiesen, wenn er erst später erscheint, und die Zellendifferenz gilt für beide Akkus.', 'Two batteries in series: the second cell sensor is assigned even if it appears later, and the cell difference covers both batteries.'),
+    c('Ein zweiter Empfänger am externen Modul zeigt seine eigenen Werte, nicht mehr die des ersten.', 'A second receiver on the external module shows its own values, no longer those of the first one.'),
+    c('Fällt der zweite Empfängerakku auf 0 V, kommt der Alarm.', 'If the second receiver battery drops to 0 V, the alarm sounds.'),
+    c('Einzelne falsche Messwerte verfälschen Verbrauch, Akku %, Tank und höchste Höhe nicht mehr dauerhaft.', 'Single wrong readings no longer spoil consumption, battery %, tank and highest altitude for good.'),
+    c('Flugzeit, Wh und Flugliste bleiben richtig, wenn die Funke im Flug kurz aus und wieder an ist.', 'Flight time, Wh and flight list stay correct if the radio is briefly off and on again in flight.'),
+    c('Nach dem Akkuwechsel gehören Höchstwerte und Spannung wieder zum richtigen Flug, und der Akkualarm meldet nicht mehr den alten Akku.', 'After a battery change, maximum values and voltage belong to the right flight again, and the battery alarm no longer reports the old battery.'),
+    c('Kopfdrehzahl ist nach dem Einschalten sofort da, nicht erst nach 8 Sekunden.', 'Head speed is there right after power-on, not only after 8 seconds.', 'heli'),
+    c('Fällt der Drehzahlsensor im Flug aus, laufen Flugzeit und Laufzeit weiter.', 'If the RPM sensor fails in flight, flight time and running time keep counting.', 'gas'),
+    c('Kraftstoff in ml vom VSpeak-Converter wird nicht mehr als Prozent gelesen.', 'Fuel in ml from the VSpeak converter is no longer read as percent.', 'jet'),
+    c('Ein einzelner falscher Statuscode der ECU beginnt keinen neuen Lauf und keinen neuen Flug mehr.', 'A single wrong ECU status code no longer starts a new run or a new flight.', 'jet', 'heli'),
+    c('Am Hang unter dem Start bleibt der laufende Flug nach einer langen Empfangslücke erhalten.', 'On a slope below the launch point, the running flight is kept after a long reception gap.', 'glider'),
+    c('Wurf, Wurfhöhe und Arbeitszeit: schneller Wiederwurf zählt, kurze Aussetzer der Höhe beenden den Flug nicht mehr, und bei 0:00 kommt der Alarm.', 'Throw, launch height and working time: a quick rethrow counts, short altitude dropouts no longer end the flight, and the alarm sounds at 0:00.', 'dlg'),
+    c('Eine auf der Funke gestellte Warnung bleibt erhalten, wenn im Lua Builder eine weitere dazukommt oder die Kachel einmal fehlt.', 'A warning set on the radio is kept if another one is added in the Lua Builder or the tile is missing for a while.'),
+    c('Zwei Widgets im selben Modell zeigen nach einem Neustart denselben Verbrauch und gehen mit der Frage «Neuer Akku?» gleich um.', 'Two widgets in the same model show the same consumption after a restart and handle the question “New battery?” the same way.'),
+  ],
+}, {
+  version: '0.4.1',
+  resets: [
+    c('Eigene RSSI-Grenzen aus dem Lua Builder bei Empfängern mit dBm (ELRS, Crossfire) melden sich 20 dB später: 30 dB heisst jetzt −110 dBm statt −90 dBm. Gib sie bei den Alarmen mit Minus ein, zum Beispiel -90, und lade das Layout neu auf die Funke. Bei FrSky bleibt alles gleich.', 'Your own RSSI limits from Lua Builder on receivers with dBm (ELRS, Crossfire) now warn 20 dB later: 30 dB now means −110 dBm instead of −90 dBm. Enter them in the alarms with a minus sign, for example -90, and load the layout onto the radio again. With FrSky nothing changes.'),
+  ],
   changed: [
     c('Empfang in dBm (ELRS, Crossfire): Die Vorgabe 45 / 40 dB heisst jetzt −95 / −100 dBm statt −75 / −80 dBm und meldet sich nicht mehr zu früh.', 'Reception in dBm (ELRS, Crossfire): the default 45 / 40 dB now means −95 / −100 dBm instead of −75 / −80 dBm and no longer warns too early.'),
     c('Nach dem Flug oder dem Bart wiederholt sich der Alarm auf Flugzeit, Laufzeit und Thermik noch zweimal, dann ist er still.', 'After the flight or the thermal, the alarm for flight time, running time and thermal repeats two more times, then it is silent.'),

@@ -18,7 +18,7 @@ local GBRAUCHT = { fuelPct = "impulse fluss", fuelMl = "impulse fluss", fuelFlow
 -- Empfängerakku hinter einem BEC: sein eigener Spannungssensor
 local RX = { "zellen uGes", "zellen2", "zellen3" }
 -- im Menü dazu: rechnet mit, wenn vorhanden
-local DAZU = { batteryPct = "mah strom", usedPct = "strom", motorState = "strom", throttle = "strom" }
+local DAZU = { batteryPct = "mah strom zellen2", cellVoltage = "zellen2", cellDifference = "zellen2", packVoltage = "zellen2", power = "zellen2", energy = "zellen2", usedPct = "strom", motorState = "strom", throttle = "strom" }
 -- Was das Modell unabhängig von den Kacheln braucht: DLG und Segler erkennen den Flug an der Höhe, Verbrenner am Lauf, die übrigen am Strom
 function M.basis(w)
   local e, t = w.L.equipment, ""

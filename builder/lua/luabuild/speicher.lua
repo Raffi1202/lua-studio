@@ -8,6 +8,7 @@ M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoeh
   "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",                                                                                 -- FORMAT 2: Turbine
   "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7",
   "kanal8", "pid", "rate", "zellen3", "rx2", "rssiX" }   -- FORMAT 3: Verbrenner, Heli, dritter Akku, zweiter Empfänger
+local SENS = M.SENS              -- ausSpeicher und schreibe kommen ohne M aus: Diese zwei bleiben im Arbeitsspeicher, der Rest nicht (main.lua)
 -- Diese Felder stehen nur mit ihrer Kennung in der Modelldatei (der Widget-Speicher ist voll): nach dem Start holt die Suche sie zurück
 M.FELDER = { table.unpack(M.SENS) }
 M.OHNE = { "kopf", "gps", "gpsSat", "gpsKurs", "trip" }
@@ -25,9 +26,9 @@ local ANZAHL = { [1] = 20, [2] = 32 }
 -- Auch der Pfad des Modells steht dort: Rund 5 Zeichen brauchen den Platz eines Sensors (gemessen 26.12.2026). Über LANG Zeichen bleibt er weg.
 local BITS, HOECHSTENS, LANG = 27, 42, 60
 M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf", "swAufz" }
--- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders
-M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30 },
-  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 }, { "kopfT", 1, 30 }, { "uhr", 0, 32 }, { "uhrZ", 0, 32 }, { "prozArt", 0, 4 },
+-- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Builders. true: mit Kommastellen
+M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30, true },
+  { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 }, { "kopfT", 1, 30, true }, { "uhr", 0, 32 }, { "uhrZ", 0, 32 }, { "prozArt", 0, 4 },
   { "akkuart2", 0, 5 }, { "zellenzahl2", 0, 14 }, { "ecuart", 0, 4 }, { "ecuzellen", 0, 6 } }
 
 local function istQuelle(v)
@@ -156,22 +157,29 @@ local KOPF, SCHLUSS = "# 2\n", "ende=1\n"
 local function ganzDa(t) return t ~= nil and (t:sub(-#SCHLUSS) == SCHLUSS or t:sub(1, #KOPF) ~= KOPF and t:sub(-1) == "\n" and (t:find("^q_swWurf=") or t:find("\nq_swWurf=") or t:find("^n=") or t:find("\nn=")) ~= nil) end
 -- Zwischendateien: «.neu» schreibt der wakeup, «.sof» der Rückruf write, während ein wakeup mitten im Schreiben steht
 M.ZWISCHEN = { ".sof", ".neu" }
+-- Beschädigt (Stromausfall, Fehler der Karte): Nullbytes darin, der Schluss fehlt oder gar keine unserer Dateien
+local function defekt(t)
+  return t:find("\0", 1, true) ~= nil or not ganzDa(t) and (t:sub(1, #KOPF) == KOPF or not (t:find("layout=", 1, true) or t:find("^n=") or t:find("\nn=")))
+end
 -- Inhalt einer Datei, sonst der ihrer vollständigen Zwischendatei. Zweiter Wert true: gerade nicht lesbar; "leer": da, aber ohne Inhalt.
--- Ob sie wirklich leer ist oder nur nichts herkam, zeigt erst ein zweiter Versuch.
+-- Dritter Wert true: beschädigt, es gelten nur die ganzen Zeilen. Ob sie wirklich leer ist oder nur nichts herkam, zeigt erst ein zweiter Versuch.
 function M.hole(ziel)
   local ordner, name = ziel:match("^(.*)/([^/]+)$")
   local drin = not da(ziel) and imOrdner(ordner) or nil   -- nur einmal auflisten
   local t, fehler = liesDatei(ziel, nil, drin)
   for _ = 1, 2 do if fehler == "leer" then t, fehler = liesDatei(ziel) end end   -- nur ein Aussetzer? Sonst gälte unten vielleicht ein älterer Rest
-  if t or fehler == true then return t, fehler end
+  for _ = 1, 2 do if t and defekt(t) then t = liesDatei(ziel) or t end end
+  local kaputt = t ~= nil and defekt(t)
+  if t and not kaputt or fehler == true then return t, fehler end
   -- Vielleicht ist eine Zwischendatei der einzige Stand: Geht sie gerade nicht auf oder kommt nichts her, später nochmals lesen
   for _, e in ipairs(M.ZWISCHEN) do
     if drin and drin[name .. e] or da(ziel .. e) then
       local z, f = liesDatei(ziel .. e, nil, drin)
-      if ganzDa(z) then return z end
+      if ganzDa(z) then return z, nil, kaputt end
       if fehler ~= true then fehler = f or fehler end
     end
   end
+  if kaputt then return t:match("^.*\n") or "", nil, true end
   return nil, fehler
 end
 
@@ -264,7 +272,7 @@ function M.ausSpeicher()
     local fmt = hol("fmt") or 0
     r.fmt = fmt
     local n, m = ANZAHL[fmt], nil
-    if fmt == 3 or fmt == FORMAT then n, m = #M.SENS, { ganz(hol("m1")), ganz(hol("m2")) } end
+    if fmt == 3 or fmt == FORMAT then n, m = #SENS, { ganz(hol("m1")), ganz(hol("m2")) } end
     if fmt == FORMAT then eigen = hol("lay") end
     if n and (m == nil or m[1] and m[2]) then
       local q = {}
@@ -273,8 +281,8 @@ function M.ausSpeicher()
       end
       if hol("ende") == 4711 then
         for i = 1, n do
-          c[M.SENS[i]] = istQuelle(q[i]) and q[i] or nil
-          r.da = r.da or c[M.SENS[i]] ~= nil
+          c[SENS[i]] = istQuelle(q[i]) and q[i] or nil
+          r.da = r.da or c[SENS[i]] ~= nil
         end
       end
     end
@@ -320,7 +328,7 @@ function M.ausText(w, text, ohneSaetze)
   da = Z.such == "1"
   for _, f in ipairs(M.ZAHLEN) do
     local x = tonumber(Z[f[1]] or "")
-    if x and x >= f[2] and x <= f[3] then c[f[1]] = math.floor(x) end
+    if x and x >= f[2] and x <= f[3] then c[f[1]] = f[4] and x or math.floor(x) end
   end
   for _, k in ipairs(M.KANAL) do
     local q = quelleAus(Z["q_" .. k] or "")
@@ -343,12 +351,12 @@ function M.ausText(w, text, ohneSaetze)
     local x = { ids = ids[a], ersatz = {}, selbst = {} }
     for f in (Z["ers" .. a] or ""):gmatch("%w+") do x.ersatz[f] = x.ids[f] and true or nil end
     for f in (Z["von" .. a] or ""):gmatch("%w+") do x.selbst[f] = true end
-    if nr == 1 or next(x.ids) then w.saetze[nr] = x end
+    if nr == 1 or next(x.ids) or next(x.selbst) then w.saetze[nr] = x end   -- «von» steht oft vor der ersten Kennung da
   end
   for _, f in ipairs(M.OHNE) do c[f] = c[f] or quelleAus(Z["q_" .. f] or "") end   -- berechneter Sensor ohne Kennung
   local a = tonumber(Z.auto or "")
   if a and a >= 0 and a <= 3 then w.rssiAuto = math.floor(a) end
-  for _, k in ipairs({ "fluege", "mahNull", "laeufe", "tankMl", "tankPz", "tankMl2", "tankPz2", "tankMl3", "tankPz3", "tankMl4", "tankPz4", "ak", "starts", "wurfBest", "gasMl", "gasImp", "gasU", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "mahP", "mahR", "mahV", "sgB", "flT", "flU", "flW", "flL", "flA", "reH", "sgL", "sgA", "sgN", "azU", "azR", "azC", "azT", "azZ", "gpA", "gpB", "gpC", "gpD", "gpT", "gpV", "gpU", "gpH" }) do
+  for _, k in ipairs({ "fluege", "dbm", "mahNull", "laeufe", "tankMl", "tankPz", "tankMl2", "tankPz2", "tankMl3", "tankPz3", "tankMl4", "tankPz4", "ak", "starts", "wurfBest", "gasMl", "gasImp", "gasU", "sgT", "sgU", "sgH", "sgM", "ankP", "ankM", "ankA", "mahP", "mahR", "mahV", "whP", "sgB", "flT", "flU", "flW", "flB", "flL", "flA", "reH", "sgL", "sgA", "sgN", "sgW", "azU", "azR", "azC", "azT", "azZ", "gpA", "gpB", "gpC", "gpD", "gpT", "gpV", "gpU", "gpH", "hsN", "hsU" }) do
     local x = tonumber(Z["d_" .. k] or "")
     if x and x >= 0 and x < 1e7 then w.dauer[k] = math.floor(x) end
   end
@@ -361,20 +369,20 @@ function M.schreibe(w, mp)                         -- mp: Pfad des Modells, zu d
   local platz = HOECHSTENS - (mp and math.ceil((#mp + 3) / 4.5) or 0)
   if not (storage and storage.write) then return end
   local m, l, weg = { 0, 0 }, {}, 0
-  for i, k in ipairs(M.SENS) do
+  for i, k in ipairs(SENS) do
     if istQuelle(w.cfg[k]) then
       local b = (i - 1) // BITS + 1
       if #l < platz then m[b], l[#l + 1] = m[b] | 1 << ((i - 1) % BITS), i else weg = weg + 1 end
     end
   end
   pcall(storage.write, "fmt", FORMAT) pcall(storage.write, "m1", m[1]) pcall(storage.write, "m2", m[2]) pcall(storage.write, "lay", "=" .. (w.layout or "") .. ((mp or (w.nr or 1) > 1) and "|" .. (w.nr or 1) or "") .. (mp and "|" .. mp or ""))
-  for _, i in ipairs(l) do pcall(storage.write, "q" .. i, w.cfg[M.SENS[i]]) end
+  for _, i in ipairs(l) do pcall(storage.write, "q" .. i, w.cfg[SENS[i]]) end
   pcall(storage.write, "ende", 4711)
   return weg
 end
 function M.text(w, dauer)                            -- dauer: Zähler aller Widgets des Modells
   local c, z = w.cfg, { "# Lua Builder: Einstellungen dieses Modells", "layout=" .. (w.layout or ""):gsub("[\r\n]", "") }
-  for _, f in ipairs(M.ZAHLEN) do z[#z + 1] = f[1] .. "=" .. string.format("%d", math.floor(c[f[1]] or f[2])) end
+  for _, f in ipairs(M.ZAHLEN) do local x = c[f[1]] or f[2] z[#z + 1] = f[1] .. "=" .. (f[4] and string.format("%.4g", x) or string.format("%d", math.floor(x))) end
   z[#z + 1] = "gasInv=" .. (c.gasInv and "1" or "0")
   for _, k in ipairs({ "herkunft", "listeVon" }) do if w[k] then z[#z + 1] = k .. "=" .. w[k] end end
   if w.fragt then z[#z + 1] = "frage=1" end        -- «Frühere Einstellungen?» ist noch nicht beantwortet (kern.lua)
@@ -420,7 +428,8 @@ end
 -- Sicher schreiben: erst die Zwischendatei, zurücklesen, dann das Original ersetzen (os.rename überschreibt am X18RS nicht).
 -- noch() == false: Ethos hielt hier an, und inzwischen hat jemand Neueres geschrieben. Das bleibt dann stehen, Rückgabe nil.
 -- Zweiter Wert von noch(): die Zwischendatei gehört trotzdem noch diesem Vorgang, sonst schreibt gerade ein anderer hinein.
-function M.datei(text, ziel, noch, sofort)
+-- kaputt: Das Original ist beschädigt, es bleibt als «.defekt» liegen.
+function M.datei(text, ziel, noch, sofort, kaputt)
   noch = noch or function() return true end
   if type(text) == "function" then text = text() end   -- fluege.lua gibt eine Funktion, siehe SP() in kern.lua
   if os and os.mkdir then pcall(os.mkdir, "daten") end
@@ -455,7 +464,8 @@ function M.datei(text, ziel, noch, sofort)
   local alt = da(ziel)
   local gilt, mein = noch()
   if not gilt then if mein then pcall(os.remove, neu) end return nil end
-  if alt then pcall(os.remove, ziel) end
+  if alt and kaputt then pcall(os.remove, ziel .. ".defekt") pcall(os.rename, ziel, ziel .. ".defekt") end
+  if alt and (not kaputt or da(ziel)) then pcall(os.remove, ziel) end
   if noch() or not da(ziel) then pcall(os.rename, neu, ziel) end   -- fehlt das Original jetzt, ist der ältere Stand besser als keiner
   gilt, mein = noch()
   if not gilt then

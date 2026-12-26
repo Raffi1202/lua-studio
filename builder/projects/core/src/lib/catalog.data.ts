@@ -1549,6 +1549,9 @@ export const VALUES: readonly ValueDef[] = [
    },
    "gas": {
     "decimals": 2
+   },
+   "dlg": {
+    "decimals": 2
    }
   }
  },
@@ -1898,7 +1901,7 @@ export const VALUES: readonly ValueDef[] = [
   "ranges": {
    "jet": [
     0,
-    300000
+    10000
    ]
   },
   "limits": {},
@@ -3759,6 +3762,24 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
    ]
   },
   {
+   "id": "gliderCells",
+   "name": {
+    "de": "Zellenzahl (0 = auto)",
+    "en": "Cell count (0 = auto)"
+   },
+   "legacy": {},
+   "kind": "number",
+   "initial": 0,
+   "min": 0,
+   "max": 14,
+   "step": 1,
+   "unit": "S",
+   "when": [
+    "gliderKind",
+    "2"
+   ]
+  },
+  {
    "id": "gliderCapacity",
    "name": {
     "de": "Antrieb: Kapazität",
@@ -4316,6 +4337,53 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
   }
  ],
  "gas": [
+  {
+   "id": "gasBatteryType",
+   "name": {
+    "de": "Akkuart",
+    "en": "Battery type"
+   },
+   "legacy": {},
+   "kind": "choice",
+   "initial": "1",
+   "options": [
+    {
+     "value": "1",
+     "name": {
+      "de": "LiPo",
+      "en": "LiPo"
+     }
+    },
+    {
+     "value": "2",
+     "name": {
+      "de": "LiHV",
+      "en": "LiHV"
+     }
+    },
+    {
+     "value": "3",
+     "name": {
+      "de": "LiFe",
+      "en": "LiFe"
+     }
+    },
+    {
+     "value": "4",
+     "name": {
+      "de": "Li-Ion",
+      "en": "Li-Ion"
+     }
+    },
+    {
+     "value": "5",
+     "name": {
+      "de": "NiMH",
+      "en": "NiMH"
+     }
+    }
+   ]
+  },
   {
    "id": "engineKind",
    "name": {

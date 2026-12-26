@@ -60,14 +60,14 @@ export class StepEquipment {
   selector: 'lb-step-template', imports: [PagePreview, TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [CARD_STYLES, `.own { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); font-size: 14px; } .use { display: grid; gap: 8px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: center; cursor: pointer; overflow-wrap: anywhere; } .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; } .own .acts { margin: auto 0 0; } .acts input[type=text] { width: 240px; } .file { position: relative; overflow: hidden; box-sizing: border-box; height: 32px; padding: 0 24px; line-height: 30px; font-size: 14px; font-weight: 500; color: var(--fs-brand, #2563EB); border: 1px solid var(--mat-sys-outline, #757780); border-radius: 6px; } .file input { box-sizing: border-box; font-size: 0; position: absolute; inset: 0; width: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; } .file:focus-within { outline: 3px solid var(--fs-brand-hover, #5FA0F8); outline-offset: 2px; } .err { color: var(--fs-error-fg, #DC2626); font-size: 14px; }`],
   template: `<h2>{{ 'LuaBuilder.Template.Title' | translate }}</h2><p class="hint">{{ 'LuaBuilder.Template.Hint' | translate }}</p>
-  @if (ask() !== undefined) { <div class="note" role="alert"><span>@for (k of lost(); track k) { {{ 'LuaBuilder.Template.' + k | translate }} }</span><button mat-flat-button type="button" (click)="apply(ask()!)">{{ 'LuaBuilder.Template.ReplaceYes' | translate }}</button><button mat-button type="button" (click)="ask.set(undefined)">{{ 'LuaBuilder.No' | translate }}</button></div> }
+  @if (ask() !== undefined) { <div class="note" role="alert"><span>@for (k of lost(); track k) { {{ 'LuaBuilder.Template.' + k | translate }} }</span><button mat-flat-button type="button" (click)="apply(ask()!)">{{ 'LuaBuilder.Template.ReplaceYes' | translate }}</button><button mat-button type="button" data-first (click)="ask.set(undefined)">{{ 'LuaBuilder.No' | translate }}</button></div> }
   <div class="cards wide" data-help="template">
     <button type="button" class="card" [class.on]="chosen('')" [attr.aria-pressed]="chosen('')" (click)="choose('')"><lb-page-preview [title]="state.project()!.name" [tiles]="[]" [screen]="plain()" /><span class="name">{{ 'LuaBuilder.Template.Empty' | translate }}</span></button>
     @for (t of templates(); track t.id) { <button type="button" class="card" [class.on]="chosen(t.id)" [attr.aria-pressed]="chosen(t.id)" (click)="choose(t.id)">@let q = with(t.id); <lb-page-preview [title]="state.project()!.name" [tiles]="q.pages[0].tiles" [screen]="screen(q)" [project]="q" /><span class="name">{{ label(t.model) }}{{ state.text(t.name) }}</span></button> }
   </div>
   @if (state.templatesUnread()) { <div class="note" role="status">{{ (state.templatesUnread() < 0 ? 'LuaBuilder.MyTemplates.UnreadAll' : 'LuaBuilder.MyTemplates.Unread') | translate }}</div> }
   @if (state.ownTemplates(); as mine) { <h3>{{ 'LuaBuilder.MyTemplates.Title' | translate }}</h3><p class="hint">{{ 'LuaBuilder.MyTemplates.Hint' | translate }}</p>
-    @if (askOwn(); as o) { <div class="note" role="alert"><span>{{ 'LuaBuilder.MyTemplates.Replace' | translate: { name: o.name } }}</span><button mat-flat-button type="button" (click)="use(o)">{{ 'LuaBuilder.Template.ReplaceYes' | translate }}</button><button mat-button type="button" (click)="askOwn.set(null)">{{ 'LuaBuilder.No' | translate }}</button></div> }
+    @if (askOwn(); as o) { <div class="note" role="alert"><span>{{ 'LuaBuilder.MyTemplates.Replace' | translate: { name: o.name } }}</span><button mat-flat-button type="button" (click)="use(o)">{{ 'LuaBuilder.Template.ReplaceYes' | translate }}</button><button mat-button type="button" data-first (click)="askOwn.set(null)">{{ 'LuaBuilder.No' | translate }}</button></div> }
     <div class="acts">@if (naming()) { <input #name type="text" maxlength="40" [value]="proposal()" [attr.aria-label]="'LuaBuilder.MyTemplates.Name' | translate" (keydown.enter)="keep(name.value)" (keydown.escape)="naming.set(false)" /><button mat-flat-button type="button" (click)="keep(name.value)">{{ 'LuaBuilder.Own.Yes' | translate }}</button><button mat-button type="button" (click)="naming.set(false)">{{ 'LuaBuilder.Own.Cancel' | translate }}</button> }
       @else { <button mat-stroked-button type="button" data-help="template:save" [disabled]="!hasTiles()" (click)="startNaming()">{{ 'LuaBuilder.MyTemplates.Save' | translate }}</button> <label class="file" data-help="template:load">{{ 'LuaBuilder.MyTemplates.Load' | translate }}<input type="file" accept=".json,application/json" [attr.aria-label]="'LuaBuilder.MyTemplates.Load' | translate" (change)="load($event)" /></label> }</div>
     @if (say(); as m) { <p [class]="m.bad ? 'err' : 'hint'" [attr.role]="m.bad ? 'alert' : 'status'">{{ 'LuaBuilder.MyTemplates.' + m.key | translate: { name: m.name, count: m.count } }}</p> }
@@ -88,7 +88,7 @@ export class StepTemplate {
   protected chosen(id: string): boolean { const p = this.state.project(); return (p?.template ?? '') === id && (id !== '' || !this.hasTiles()) }
   /** Was beim Einsetzen verloren geht: Kacheln der Seite 1 und die eigenen Leisten, die auf allen Seiten gelten */
   protected readonly lost = computed(() => { const p = this.state.project(), s = screenOf(p); return [...(p?.pages[0].tiles.length ? ['Replace'] : []), ...(s.phase ? ['DropPhase'] : []), ...(s.alarmSpan ? ['WideAlarm'] : [])] })
-  protected choose(id: string): void { this.askOwn.set(null); if (this.lost().length) this.ask.set(id); else this.apply(id) }
+  protected choose(id: string): void { this.askOwn.set(null); if (this.lost().length) { this.ask.set(id); this.showAsk() } else this.apply(id) }
   // Eigene Vorlagen
   protected readonly colors = colorsOf
   protected readonly hasTiles = computed(() => this.state.project()?.pages.some((s) => s.tiles.length) ?? false)
@@ -98,6 +98,9 @@ export class StepTemplate {
   protected readonly say = signal<{ readonly key: string; readonly bad?: boolean; readonly name?: string; readonly count?: number } | null>(null)
   private readonly name = viewChild<ElementRef<HTMLInputElement>>('name')
   private readonly injector = inject(Injector)
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
+  /** Die Rückfrage steht über den Karten: hinrollen und den Fokus auf «Behalten» setzen */
+  private showAsk(): void { afterNextRender(() => { const el = this.host.nativeElement.querySelector<HTMLElement>('.note [data-first]'); el?.focus({ preventScroll: true }); el?.closest('.note')?.scrollIntoView({ block: 'nearest' }) }, { injector: this.injector }) }
   /** Vorschlag ohne den Modellnamen: die Vorlage geht vielleicht an andere */
   protected proposal(): string { const p = this.state.project()!, t = TEMPLATES.find((x) => x.id === p.template); return t ? this.state.text(t.name) : MODEL_TYPES.filter((m) => p.models.includes(m.id)).map((m) => this.state.text(m.name)).join(' + ') || 'Layout' }
   protected startNaming(): void { this.say.set(null); this.naming.set(true); afterNextRender(() => this.name()?.nativeElement.select(), { injector: this.injector }) }
@@ -106,7 +109,7 @@ export class StepTemplate {
     const p = this.state.project()!; this.naming.set(false)
     const o = freeName(ownTemplate(p, name.trim() || this.proposal()), this.state.ownTemplates() ?? []); if (await this.add(o)) this.say.set({ key: 'Saved', name: o.name })
   }
-  protected chooseOwn(o: OwnTemplate): void { this.say.set(null); this.ask.set(undefined); if (this.answered(o)) this.askOwn.set(o); else this.use(o) }
+  protected chooseOwn(o: OwnTemplate): void { this.say.set(null); this.ask.set(undefined); if (this.answered(o)) { this.askOwn.set(o); this.showAsk() } else this.use(o) }
   /** Ginge etwas verloren? Kacheln, die Antworten zur Ausrüstung oder eine andere Modellart */
   private answered(o: OwnTemplate): boolean { const p = this.state.project()!, q = o.project; return this.hasTiles() || Object.keys(p.equipment).length > 0 || p.models.join() !== q.models.join() }
   protected use(o: OwnTemplate): void {
@@ -126,5 +129,5 @@ export class StepTemplate {
     const own = freeName(r.own, this.state.ownTemplates() ?? [])
     if (await this.add(own)) this.say.set({ key: r.dropped === 1 ? 'LoadedOne' : r.dropped ? 'LoadedPart' : 'Loaded', name: own.name, count: r.dropped })
   }
-  protected apply(id: string): void { this.ask.set(undefined); this.state.tileId.set(null); this.state.change((p) => applyTemplate(p, id || null)) }
+  protected apply(id: string): void { this.ask.set(undefined); this.state.tileId.set(null); this.state.pageId.set(null); this.state.change((p) => applyTemplate(p, id || null)) }
 }

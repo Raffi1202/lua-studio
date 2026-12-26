@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as K from '../dist/core/fesm2022/lua-builder-core.mjs'
-const { funkenZugriff } = createRequire(import.meta.url)('../electron/funke.cjs')
+const { funkenZugriff, artVon } = createRequire(import.meta.url)('../electron/funke.cjs')
 
 const LUA54 = [process.env.LUA, '/opt/homebrew/opt/lua@5.4/bin/lua', '/usr/bin/lua5.4', '/usr/local/bin/lua'].find((p) => p && existsSync(p))
 const ID = Buffer.from('0102030405ab', 'hex'), PNG = 'data:image/png;base64,iVBORw0KGgo='
@@ -119,6 +119,11 @@ test('Abbruch beim Tauschen heisst «cut», nochmals laden behebt es', async (t)
   fsp.rename = async (...a) => { if (++n === 2) throw Object.assign(new Error('weg'), { code: 'EIO' }); return rename.apply(fsp, a) }
   const laut = console.error; console.error = () => {}; try { await assert.rejects(K.installOnRadio(x.port, id, p, alles(p)), /cut/) } finally { fsp.rename = rename; console.error = laut }
   await K.installOnRadio(x.port, id, p, alles(p)); assert.ok(x.da(`${L}/${K.layoutId(p)}.lua`)); assert.ok(!x.liste('ETHOS_SD/scripts/luabuild').some((f) => f.endsWith('.neu')))
+})
+test('Kartenfehler bei angeschlossener Funke heisst nicht «gone», abgezogen schon', async (t) => {
+  const p = projekt(), x = laufwerke(t, X18()), [{ id }] = await x.port.find(), fsp = fs.promises, open = fsp.open; let weg = false
+  fsp.open = async (d, ...r) => { if (String(d).endsWith('main.lua.neu')) { if (weg) rmSync(join(x.w, 'ETHOS_SD'), { recursive: true }); throw Object.assign(new Error('EIO'), { code: 'EIO' }) } return open.call(fsp, d, ...r) }
+  try { await assert.rejects(K.installOnRadio(x.port, id, p, alles(p)), (e) => artVon(e) === 'other'); assert.deepEqual(await K.interruptedOnRadio(x.port, id), []); weg = true; await assert.rejects(K.installOnRadio(x.port, id, p, alles(p)), (e) => artVon(e) === 'gone') } finally { fsp.open = open }
 })
 test('Härtetest: Reste gelöschter Layouts und «._» gehen weg, ein Verweis statt eines Ordners wird nie beschrieben', async (t) => {
   const N = 'scripts/luabuild/layouts', x = laufwerke(t, X18({ [`${N}/lb-weg0001.json`]: '{}', [`${N}/lb-weg0001-1.png`]: 'x', [`${N}/lb-weg0002.lua.neu`]: 'x', [`${N}/lb-da00001.lua`]: 'return {}', [`${N}/lb-da00001-1.png`]: 'x', [`${N}/eigenes.json`]: '{}', [`${N}/._lb-x.lua.neu`]: 'x' })), [{ id }] = await x.port.find(), p = projekt()

@@ -10,7 +10,7 @@ export async function loadPhoto(file: File): Promise<Omit<Photo, 'id'>> {
     for (;;) {
       canvas.width = w; canvas.height = h
       g.imageSmoothingQuality = 'high'; g.drawImage(source, 0, 0, w, h)
-      const clear = file.type !== 'image/jpeg' && g.getImageData(0, 0, w, h).data.some((x, i) => i % 4 === 3 && x < 255)
+      const clear = g.getImageData(0, 0, w, h).data.some((x, i) => i % 4 === 3 && x < 255)
       data = clear ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.85)
       if (data.length <= PHOTO_LIMIT.one || w < 50 || h < 50) break
       w = Math.round(w * 0.8); h = Math.round(h * 0.8)

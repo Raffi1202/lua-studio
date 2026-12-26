@@ -30,7 +30,7 @@ const STEP = 0.25, HISTORY = 120
     </div></div>
     <div class="bar"><button type="button" class="chip" data-help="sim:page" [attr.aria-label]="'LuaBuilder.Sim.Prev' | translate" [disabled]="project().pages.length < 2" (click)="turn(-1)">◀</button><b>{{ 'LuaBuilder.Build.Page' | translate }} {{ index() + 1 }} / {{ project().pages.length }}</b><button type="button" class="chip" data-help="sim:page" [attr.aria-label]="'LuaBuilder.Sim.Next' | translate" [disabled]="project().pages.length < 2" (click)="turn(1)">▶</button>
       <button type="button" class="chip" data-help="sim:run" (click)="running.set(!running())">{{ (running() ? 'LuaBuilder.Sim.Pause' : 'LuaBuilder.Sim.Run') | translate }}</button><button type="button" class="chip" data-help="sim:run" (click)="restart()">{{ 'LuaBuilder.Sim.Restart' | translate }}</button>
-      @if (screen().phase || values().includes('flightPhase')) { <button type="button" class="chip" data-help="sim:phase" (click)="phase.set(phase() + 1)">{{ 'LuaBuilder.Sim.Phase' | translate }}</button> }</div>
+      @if (screen().phase || values().includes('flightPhase')) { <button type="button" class="chip" data-help="sim:phase" (click)="nextPhase()">{{ 'LuaBuilder.Sim.Phase' | translate }}</button> }</div>
     <div class="bar">@if (alarms().length) { <label data-help="sim:alarm">{{ 'LuaBuilder.Sim.Alarm' | translate }} <select class="sel" (change)="fire($any($event.target).value)"><option value="">{{ 'LuaBuilder.Sim.None' | translate }}</option>@for (a of alarms(); track $index) { <option [value]="$index">{{ name(a) }} · {{ (a.level === 'warn' ? 'LuaBuilder.Alarms.More' : 'LuaBuilder.Alarms.Alarm') | translate }} {{ limit(a) }}</option> }</select></label>
         @if (kinds(); as k) { <span>{{ 'LuaBuilder.Sim.Also' | translate }}: @for (x of k; track x; let last = $last) { {{ 'LuaBuilder.' + x | translate }}{{ last ? '' : ', ' }} }</span> } } @else { <span>{{ 'LuaBuilder.Sim.NoAlarms' | translate }}</span> }
       <label class="push" data-help="sim:display">{{ 'LuaBuilder.Sim.Display' | translate }} <select class="sel" (change)="displayId.set($any($event.target).value)">@for (d of displays(); track d.id) { <option [value]="d.id" [selected]="d.id === display().id">{{ size(d.id) }} · {{ d.radios }}</option> }</select></label>
@@ -63,6 +63,8 @@ export class Simulator {
   private time = 0
   private readonly sums = new Map<string, { min: number; max: number; sum: number; n: number }>()
   private readonly past = new Map<string, number[]>()
+  /** Zeit je Flugphase, wie auf der Funke; nur die erste beginnt beim Beispielwert */
+  private readonly phaseTimes = new Map<number, number>()
   protected readonly live = signal<ReadonlyMap<string, LiveValue>>(new Map())
 
   protected readonly now = computed(() => {
@@ -80,7 +82,7 @@ export class Simulator {
   /** Kacheln der Seite, auf denen auf dem gewählten Display nicht alles Platz hat */
   protected readonly tiny = computed(() => {
     const p = this.project(), L = this.layout(), l = this.state.language(), named = (k: string) => this.translate.instant('LuaBuilder.' + k) as string
-    const drawn = (now: BarsNow) => drawBars(L, { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, equipment: p.equipment, page: this.index() + 1, pages: p.pages.length, now })
+    const drawn = (now: BarsNow) => drawBars(L, { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, equipment: p.equipment, page: this.index() + 1, pages: p.pages.length, phases: phasesOf(p, l), now })
     const small = (now: BarsNow, bar?: { readonly y: number; readonly h: number }) => crowded(drawn(now).filter((i) => i.t === 'text' && (bar ? i.y > bar.y && i.y < bar.y + bar.h : i.y < L.header.h)), L.w, L.h)
     const bars = [...(small({}) ? [named('Header.Title')] : []), ...(this.alarms().some((a) => small({ alarm: { level: a.level, text: this.message(a, a.at) } }, L.alarm)) ? [named('View.alarm')] : []), ...(L.phase && phasesOf(p, l).some((x) => small({ phase: x.name }, L.phase)) ? [named('View.phase')] : [])]
     return [...bars, ...this.page().tiles.flatMap((t) => { const def = valueDef(t.value), v = def && forProject(def, p), b = placeOf(L, t); if (!v) return []; const look = (x: number) => ({ fonts: L.fonts, value: v, view: t.view, w: b.w, h: b.h, x, models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, rows: t.rows, off: t.off, cells: cellCount(p, v.id), slots: cellSlots(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id, x: sampleOf(p, valueDef(id)!) })) })
@@ -95,10 +97,11 @@ export class Simulator {
   }
   private tick(): void {
     this.time += STEP
-    const p = this.project(), out = new Map<string, LiveValue>()
+    const p = this.project(), out = new Map<string, LiveValue>(), phase = this.phase() % phasesOf(p, this.state.language()).length, inPhase = (this.phaseTimes.get(phase) ?? 0) + STEP
+    this.phaseTimes.set(phase, inPhase)
     for (const id of this.values()) {
       const def = valueDef(id); if (!def) continue
-      const v = forProject(def, p), x = id === 'flightPhase' ? (this.phase() % v.states!.length) + 1 : simValue(v, p, this.time, this.trigger()), s = this.sums.get(id) ?? { min: x, max: x, sum: 0, n: 0 }
+      const v = forProject(def, p), x = id === 'flightPhase' ? (this.phase() % v.states!.length) + 1 : id === 'phaseTime' ? simValue(phase ? { ...v, sample: 0 } : v, p, inPhase, this.trigger()) : simValue(v, p, this.time, this.trigger()), s = this.sums.get(id) ?? { min: x, max: x, sum: 0, n: 0 }
       const next = { min: Math.min(s.min, x), max: Math.max(s.max, x), sum: s.sum + x, n: s.n + 1 }, history = [...(this.past.get(id) ?? []), x].slice(-HISTORY)
       this.sums.set(id, next); this.past.set(id, history)
       out.set(id, { x, history, measured: { min: next.min, max: next.max, avg: next.sum / next.n } satisfies Record<Stat, number> })
@@ -107,7 +110,8 @@ export class Simulator {
   }
   /** Auch bei Pause sofort zeigen: ein Schritt weiter */
   protected fire(index: string): void { this.trigger.set(index === '' ? null : this.alarms()[+index]); this.tick() }
-  protected restart(): void { this.time = 0; this.sums.clear(); this.past.clear(); this.phase.set(0); this.tick() }
+  protected nextPhase(): void { this.phase.set(this.phase() + 1); this.tick() }
+  protected restart(): void { this.time = 0; this.sums.clear(); this.past.clear(); this.phaseTimes.clear(); this.phase.set(0); this.tick() }
   protected turn(d: number): void { const n = this.project().pages.length; this.index.set((this.index() + d + n) % n) }
   protected key(e: KeyboardEvent): void {
     if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return

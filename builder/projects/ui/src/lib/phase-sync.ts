@@ -19,7 +19,7 @@ export class PhaseSync {
     if (!this.radio.canModels) return
     effect((stop) => { if (this.wanted()) stop(untracked(() => this.radio.watch())) })
     effect(() => {
-      const r = this.radio.ready() ? this.radio.radio()!.id : null, id = this.wanted()
+      const r = this.radio.place(), id = this.wanted()
       if (!r) { this.last = null; this.done.clear(); this.found.set(null); return }
       if (r !== this.last) { this.last = r; this.done.clear(); this.found.set(null) }
       if (id && !this.done.has(id)) { this.done.add(id); untracked(() => void this.read(id)) }
@@ -27,11 +27,11 @@ export class PhaseSync {
   }
   /** Nochmals lesen, etwa auf Knopfdruck; false: keine Funke bereit */
   async read(id = this.state.openId(), again = true): Promise<boolean> {
-    const radio = this.radio.radio()?.id, all = await this.radio.models(), p = this.state.project()
+    const radio = this.radio.place(), all = await this.radio.models(), p = this.state.project()
     // Lesefehler, etwa gleich nach dem Anstecken: nach 3 s einmal von selbst nochmals
-    if (!all) { if (id) this.done.delete(id); if (id && again && radio) setTimeout(() => { if (this.radio.radio()?.id === radio && this.wanted() === id && !this.done.has(id)) { this.done.add(id); void this.read(id, false) } }, 3000); return false }
+    if (!all) { if (id) this.done.delete(id); if (id && again && radio) setTimeout(() => { if (this.radio.place() === radio && this.wanted() === id && !this.done.has(id)) { this.done.add(id); void this.read(id, false) } }, 3000); return false }
     // Inzwischen ein anderes Projekt oder eine andere Funke: später nochmals lesen
-    if (!p || p.id !== id || radio !== this.radio.radio()?.id) { if (id) this.done.delete(id); return true }
+    if (!p || p.id !== id || radio !== this.radio.place()) { if (id) this.done.delete(id); return true }
     const m = matchPhases(p, layoutId(p), all); this.found.set({ ...m, project: p.id, all })
     if (m.state === 'take') this.take(m.names)
     return true

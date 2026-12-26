@@ -16,6 +16,7 @@ local WAV = { batteryPct = { "akku" }, battery2Pct = { "akku2" }, cellVoltage = 
   usedMah = { "verbraucht" }, bec = { "bec_tief", true }, rxBattery = { "rx_akku", true }, rxBatteryPct = { "rx_akku", true }, rxBattery2 = { "bec2_tief", true }, altitude = { "hoehe" },
   egt = { "egt_hoch", false }, fuelPct = { "kraftstoff" }, fuelMl = { "kraftstoff" }, fuelPressure = { "kraftstoffdruck" }, ecuBattery = { "ecu_akku_tief", true },
   engineTime = { "laufzeit" }, flightTime = { "flugzeit" }, signalDb = { "empfang" }, signal2Db = { "empfang" }, signalPct = { "empfang" }, linkQuality = { "empfang" }, rxVfr = { "empfang" },
+  rx1SignalPct = { "empfang" }, rx2SignalPct = { "empfang" },
   rssi24 = { "empfang_24" }, vfr24 = { "empfang_24" }, rssi900 = { "empfang_900" }, vfr900 = { "empfang_900" },
   cylinderDifference = { "zyl_ungleich", false }, distance = { "distanz" }, trip = { "trip" }, satellites = { "satelliten" } }
 -- Zylinder: eigene Datei je Zylinder für Warnung und Alarm; «Zylinder max» nennt den heissesten
@@ -71,7 +72,7 @@ function M.fuehre(m, r, x, now)
       G[i] = G[i] or now
       if warte > AN_S then S[i] = min(now, S[i] + 2 * dt) end
       if now - G[i] >= (warte > AN_S and GUT_S or 0) or S[i] >= now and not (m.war and i <= m.war) then S[i], G[i] = nil, nil if m.war and i <= m.war then m.war = i > 1 and i - 1 or nil end end
-    end
+    elseif m.war and i <= m.war then m.war = i > 1 and i - 1 or nil end   -- war schon vor der Lücke wieder gut
   end
   if ziel > m.s then
     m.ab, m.h = nil, nil
@@ -123,10 +124,10 @@ local function einmal(w, was, frei)                -- frei: so viele s bleibt es
 end
 -- Dasselbe für die Werte: Was ein anderes Widget eben gemeldet hat, meldet dieses nicht noch einmal. Seine eigenen Wiederholungen bremst es nicht.
 local VON = setmetatable({}, { __mode = "v" })
-local function meine(w, was)
+local function meine(w, was, frei)
   local k, t = tostring(w.pfad) .. was, os.clock()
   local g = GESAGT[k]
-  if g and t >= g and t - g < WIEDER_S - 1 and VON[k] ~= w and VON[k] ~= nil then return false end
+  if g and t >= g and t - g < (frei or WIEDER_S - 1) and VON[k] ~= w and VON[k] ~= nil then return false end
   GESAGT[k], VON[k] = t, w
   return true
 end
@@ -136,10 +137,13 @@ local BLEIBT = { flightTime = true, engineTime = true, thermalTime = true, therm
 
 local function melde(w, m, now)
   local r, v = w.L.rules[m.id], w.L.values[m.id]
-  local s, schwer = schritt(r, m.s), m.s > #r.warns
-  if BLEIBT[m.id] then m.oft = not m.neu and m.x == m.xAns and (m.oft or 1) + 1 or 1 m.xAns = m.x end
+  local st, x = m.s, m.x
+  if m.vorbei then st, x = m.sNeu, m.xNeu end      -- schon wieder gut: angesagt wird, was beim Auslösen galt
+  local s, schwer = schritt(r, st), st > #r.warns
+  if BLEIBT[m.id] then m.oft = not m.neu and x == m.xAns and (m.oft or 1) + 1 or 1 m.xAns = x end
   m.tAns, m.neu = now, false
-  local was = "a" .. m.id .. (schwer and "a" or m.s)
+  local heiss = m.id == "cylinderMax" and w.gs and w.gs.heiss   -- «Zylinder max» ist einer der Zylinder: zeigt ein anderes Widget diesen einzeln, bleibt es eine Meldung
+  local was = "a" .. (heiss and "cylinder" .. heiss or m.id) .. (schwer and "a" or st)
   local ton_, sagt, vib = s.sound and meine(w, was .. "t"), s.speech and meine(w, was .. "s"), s.vib and meine(w, was .. "v")
   if not (ton_ or sagt or vib) then return false end
   local a = wav(w, m.id, schwer)
@@ -147,7 +151,7 @@ local function melde(w, m, now)
   if ton_ then ton(schwer) end
   if sagt then
     if not sage(w, datei) and not s.sound then ton(schwer) end   -- ohne Sprachdatei: Ton und Zahl
-    zahlSagen(v, m.x)
+    zahlSagen(v, x)
   end
   if vib and system.playHaptic then pcall(system.playHaptic, schwer and "- . -" or ".") end
   return true
@@ -156,16 +160,25 @@ end
 -- Abschaltung der Turbine mit Fehlercode: kommt immer, auch ohne die Kachel «Turbine Status»
 local GRUND = { "flammabriss", "kraftstoff_leer", "ecu_akku_tief", "uebertemperatur", "failsafe", "stoerung" }
 local function abschaltung(w, now)
-  local a = w.tu and w.tu.absch
-  if not a then return nil end
-  if a.neu or now - a.t >= WIEDER_S and a.n < 3 then
-    a.neu, a.t, a.n, w.tAnsage = nil, now, (a.n or 0) + 1, now
-    if meine(w, "absch") then
+  local t, da, a, nr = w.tu, {}, nil, nil
+  if not (t and t.absch) then return nil end
+  for n = 1, t.n do                                -- je Turbine eine: die Folgemeldung der zweiten verdrängt die Ursache nicht
+    local x = t.absch[n]
+    if x then
+      da[#da + 1] = x
+      if (x.neu or now - x.t >= WIEDER_S and x.n < 3) and (a == nil or (x.n or 0) < (a.n or 0)) then a, nr = x, n end
+    end
+  end
+  if #da == 0 then return nil end
+  if a and now - (t.tAbsch or -100) >= ABSTAND_S then
+    a.neu, a.t, a.n, w.tAnsage, t.tAbsch = nil, now, (a.n or 0) + 1, now, now
+    if meine(w, "absch" .. nr) then
       ton(true)
       sage(w, GRUND[a.ansage] or "stoerung")
     end
-    if system.playHaptic and meine(w, "abschV") then pcall(system.playHaptic, "- . -") end
+    if system.playHaptic and meine(w, "abschV" .. nr) then pcall(system.playHaptic, "- . -") end
   end
+  a = da[floor(now / WECHSEL_S / 2) % #da + 1]
   return { t = "Turbine  " .. tostring(a.text or (w.de and "Fehler" or "fault")), c = w.L.colors.alarm }
 end
 
@@ -180,8 +193,9 @@ local function ausfall(w, now)
   else
     w.tAus = nil
     if t and t.dreht and now - (t.tDaten or now) >= AUSFALL_S then art = "ecu_weg"
-    elseif w.gs and w.gs.tot and (w.D.fuelPct or w.D.fuelMl or w.D.fuelUsed or w.D.timeLeft) then art = "kraftstoff_weg"
-    elseif w.tAkkuWeg and now - w.tAkkuWeg >= 5 then art = "akkudaten_weg" end
+    elseif (w.gs and w.gs.tot or t and t.kraftWeg) and (w.D.fuelPct or w.D.fuelMl or w.D.fuelUsed or w.D.timeLeft) then art = "kraftstoff_weg"
+    elseif w.tAkkuWeg and now - w.tAkkuWeg >= 5 then art = "akkudaten_weg"
+    elseif w.gs and w.gs.ohne and (w.D.cylinderMax or w.D.cylinderDifference or w.D["cylinder" .. w.gs.ohne]) then art = "zyl_weg" end
   end
   local a = w.ausfall
   if art == nil then                               -- Wackelkontakt: erst nach 10 s am Stück mit Daten beginnt das Zählen neu
@@ -199,6 +213,7 @@ local function ausfall(w, now)
     if e.speech and einmal(w, art, WIEDER_S - 1) and not sage(w, art) and not e.sound then ton(true) end
     if e.vib and system.playHaptic and einmal(w, art .. "v", WIEDER_S - 1) then pcall(system.playHaptic, "- . -") end
   end
+  if art == "zyl_weg" then return { t = (w.de and "Kein Fühler Zyl. " or "No sensor cyl. ") .. w.gs.ohne, c = w.L.colors.alarm } end
   return { t = art == "akkudaten_weg" and (w.de and "Akkudaten fehlen" or "No battery data") or art == "kraftstoff_weg" and (w.de and "Kraftstoffsensor fehlt" or "No fuel sensor") or art == "ecu_weg" and (w.de and "Keine ECU-Daten" or "No ECU data") .. (t.stumm and " T" .. t.stumm or "") or w.de and "Keine Telemetrie" or "No telemetry", c = w.L.colors.alarm }
 end
 
@@ -206,18 +221,18 @@ end
 local PHASEN = { { "phase_start", "start", "launch" }, { "phase_zoom", "zoom" }, { "phase_speed", "speed", "schnell" }, { "phase_thermik", "therm" },
   { "phase_strecke", "strecke", "cruise", "reise" }, { "phase_landung", "land" }, { "phase_normal", "normal" } }
 local function phaseSagen(w, name)
-  local klein, wahl, wav = name:lower(), 0, nil
-  for _, p in ipairs(w.L.phases) do if p[1]:lower() == klein then wahl = p[3] or 0 break end end
-  if wahl == 8 or not einmal(w, "p" .. klein) then return end
+  local klein, wahl, wav = w.klein(name), 0, nil
+  for _, p in ipairs(w.L.phases) do if w.klein(p[1]) == klein then wahl = p[3] or 0 break end end
+  if wahl == 8 or not meine(w, "p" .. klein, 1) then return end   -- nur 1 s: kurz verlassen und zurück sagt sie wieder an
   if PHASEN[wahl] then wav = PHASEN[wahl][1] end
   for _, p in ipairs(wav and {} or PHASEN) do
     for i = 2, #p do if klein:find(p[i], 1, true) then wav = p[1] break end end
     if wav then break end
   end
   if wav then sage(w, wav) return end
-  local ok, n = pcall(w.qPhase.value, w.qPhase)    -- Name ohne feste Ansage: «Flugphase» und ihre Nummer, die erste heisst «Normal»
-  n = ok and type(n) == "number" and floor(n + 0.5) + 1 or nil
-  if n == 1 then sage(w, "phase_normal")
+  local ok, n = pcall(w.qPhase.value, w.qPhase)    -- Name ohne feste Ansage: «Flugphase» und ihre Nummer wie in Ethos (FP0, FP1 …), FP0 heisst «Normal»
+  n = ok and type(n) == "number" and floor(n + 0.5) or nil
+  if n == 0 then sage(w, "phase_normal")
   elseif n and sage(w, "flugphase") and system.playNumber then pcall(system.playNumber, n, 0, 0) end
 end
 function M.ansagen(w)
@@ -248,42 +263,50 @@ function M.alle(w, now, zeichnen)
     if m == nil then m = { id = id, s = 0 } w.meld[id] = m end
     local x = d.alarm
     if x == nil then x = d.x elseif x == false then x = nil end
-    if m.neuA ~= w.neuA then m.neuA, m.seit, m.gut, m.war = w.neuA, nil, nil, nil end   -- neuer Akku: die Verzögerung beginnt von vorn
-    if M.fuehre(m, r, x, now) then m.neu, m.tNeu = true, now end
+    if m.neuA ~= w.neuA then                       -- neuer Akku: die Verzögerung beginnt von vorn, und was nicht mehr gilt, verschwindet sofort
+      m.neuA, m.seit, m.gut, m.war, m.xNeu = w.neuA, nil, nil, nil, nil
+      if m.s > 0 and (x == nil or stufe(r, x) < m.s) then m.s, m.ab, m.h = 0, nil, nil end
+    end
+    if M.fuehre(m, r, x, now) then m.neu, m.tNeu, m.sNeu, m.xNeu = true, now, m.s, x end
+    -- Eine neue Meldung, die auf eine andere Ansage warten musste, kommt auch dann noch, wenn der Wert inzwischen wieder gut ist
+    m.vorbei = m.neu and (m.ab ~= nil or m.s < m.sNeu) and m.xNeu ~= nil and now - m.tNeu < WIEDER_S and stufe(r, m.xNeu) >= m.sNeu
     if m.s > 0 then
       local schwer = m.s > #r.warns
       local rang = schwer and 100 or 1             -- Warnungen verschiedener Werte sind gleich wichtig, ihre Nummer sagt nur, die wievielte es ist
       if rang > hoechst then hoechst, gleiche = rang, {} end
       if rang == hoechst then gleiche[#gleiche + 1] = m end
-      local faellig = m.ab == nil and m.fehlt == nil and (m.neu or (schwer and now - (m.tAns or -100) >= WIEDER_S and not (m.x == m.xAns and (m.oft or 0) >= 3)))
-      if faellig then
-        -- Reihenfolge der Ansagen: neuer Alarm, dann eine Warnung, die schon lange wartet, dann Wiederholungen. Sonst kämen Warnungen neben vier Alarmen nie dran.
-        local r2 = rang
-        if m.neu and schwer then r2 = 300 elseif m.neu and now - (m.tNeu or now) >= WIEDER_S then r2 = 200 end
-        if wahl == nil or r2 > wahl.rang or (r2 == wahl.rang and (m.tAns or -1) < (wahl.tAns or -1)) then
-          m.rang = r2
-          wahl = m
-        end
+    elseif not m.vorbei or m.fehlt and now - m.fehlt >= LUECKE_S then m.neu = false end
+    local schwer = (m.vorbei and m.sNeu or m.s) > #r.warns
+    if m.fehlt == nil and (m.vorbei or m.s > 0 and m.ab == nil and (m.neu or (schwer and now - (m.tAns or -100) >= WIEDER_S and not (m.x == m.xAns and (m.oft or 0) >= 3)))) then
+      -- Reihenfolge der Ansagen: neuer Alarm, dann eine Warnung, die schon lange wartet, dann Wiederholungen. Sonst kämen Warnungen neben vier Alarmen nie dran.
+      local r2 = schwer and 100 or 1
+      if m.neu and schwer then r2 = 300 elseif m.neu and now - (m.tNeu or now) >= WIEDER_S then r2 = 200 end
+      if wahl == nil or r2 > wahl.rang or (r2 == wahl.rang and (m.tAns or -1) < (wahl.tAns or -1)) then
+        m.rang = r2
+        wahl = m
       end
-    else m.neu = false end
+    end
   end
   if wahl and now - (w.tAnsage or -100) >= ABSTAND_S and melde(w, wahl, now) then w.tAnsage = now end
   if ab and (hoechst < 100 or floor(now / WECHSEL_S) % 2 == 0) then w.meldung = ab return end
   -- Zellenzahl oder Akkuart falsch: dreimal ansagen, danach nur noch in der Leiste
-  local e = L.lost
-  if w.tZahl == nil or w.tele == false then w.zAns = nil
-  elseif e and wahl == nil and now - w.tZahl >= 3 and (w.zAns == nil or w.zAns[1] < 3 and now - w.zAns[2] >= WIEDER_S) and now - (w.tAnsage or -100) >= ABSTAND_S and (e.sound or e.speech or e.vib) then
+  local e, tZahl = L.lost, w.tZahl or w.tZahl2     -- tZahl2: Akkuart von Akku 2
+  local art = w.tZahl == nil or w.zText == 2
+  if tZahl == nil or w.tele == false then w.zAns = nil
+  elseif e and wahl == nil and now - tZahl >= 3 and (w.zAns == nil or w.zAns[1] < 3 and now - w.zAns[2] >= WIEDER_S) and now - (w.tAnsage or -100) >= ABSTAND_S and (e.sound or e.speech or e.vib) then
     w.zAns, w.tAnsage = { (w.zAns and w.zAns[1] or 0) + 1, now }, now
-    local was = w.zText == 2 and "akkuart" or "zellenzahl"
+    local was = art and "akkuart" or "zellenzahl"
     if e.sound and einmal(w, was .. "t", WIEDER_S - 1) then ton(true) end
     if e.speech and einmal(w, was, WIEDER_S - 1) and not sage(w, was) and not e.sound then ton(true) end
     if e.vib and system.playHaptic and einmal(w, was .. "v", WIEDER_S - 1) then pcall(system.playHaptic, "- . -") end
   end
-  if hoechst < 100 and w.tZahl and w.tele ~= false and now - w.tZahl >= 3 and floor(now / WECHSEL_S) % (hoechst > 0 and 2 or 1) == 0 then   -- mehr Volt, als so viele volle Zellen haben
-    w.meldung = { t = w.zText == 2 and (w.de and "Akkuart prüfen" or "Check battery type") or w.de and "Zellenzahl prüfen" or "Check cell count", c = C.alarm } return
+  local zahl = hoechst < 100 and tZahl and w.tele ~= false and now - tZahl >= 3   -- mehr Volt, als so viele volle Zellen haben
+  if zahl and floor(now / WECHSEL_S) % (hoechst > 0 and 2 or 1) == 0 then
+    w.meldung = { t = art and (w.tZahl == nil and (w.de and "Akkuart Akku 2 prüfen" or "Check battery 2 type") or w.de and "Akkuart prüfen" or "Check battery type") or w.de and "Zellenzahl prüfen" or "Check cell count", c = C.alarm } return
   end
   if #gleiche == 0 then w.meldung = nil return end
-  local m = gleiche[floor(now / WECHSEL_S) % #gleiche + 1]
+  -- Belegt eine Zusatzmeldung jedes zweite Fenster, zählen nur die übrigen, sonst käme bei gerader Anzahl jede zweite Meldung nie dran
+  local m = gleiche[floor(now / WECHSEL_S / ((ab or zahl) and 2 or 1)) % #gleiche + 1]
   local r, v = L.rules[m.id], L.values[m.id]
   local e = v.t and "" or zeichnen.einheit(v, w.de)
   local s = schritt(r, m.s)

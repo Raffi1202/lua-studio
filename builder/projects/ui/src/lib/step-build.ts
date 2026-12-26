@@ -152,8 +152,8 @@ export class StepBuild {
     // Immer vom Stand beim Anfassen aus rechnen, sonst schaukelt sich das Raster beim Ziehen auf
     const s = screenOf(d.from), l = screenLayout(s), zoom = l.w / this.screen().nativeElement.getBoundingClientRect().width, dx = (e.clientX - d.px) * zoom, dy = (e.clientY - d.py) * zoom, n = Math.round(dx / l.cell.w), f = barSpan(s, d.id)
     if (d.part === 'move') { const b = l.phase!; if (d.ghost || Math.abs(dx) + Math.abs(dy) > 5) this.pull.set({ ...d, ghost: { ...b, x: Math.min(l.w - b.w, Math.max(0, b.x + dx)), y: Math.min(l.h - b.h, Math.max(l.alarm.y, b.y + dy)) } }) }
-    else if (d.part === 'low') this.state.change(() => setPhaseHeight(d.from, s.phase!.h + Math.round(dy / l.cell.h)))
-    else this.state.change(() => this.widen(d.from, d.id, d.part === 'left', f, n))
+    else if (d.part === 'low') this.state.change(() => setPhaseHeight(d.from, s.phase!.h + Math.round(dy / l.cell.h)), d.from)
+    else this.state.change(() => this.widen(d.from, d.id, d.part === 'left', f, n), d.from)
   }
   protected dropBar(): void {
     const d = this.pull(); this.pull.set(null); if (!d?.ghost) return
@@ -215,7 +215,7 @@ export class StepBuild {
   protected async dropOwn(o: OwnTile): Promise<void> { this.askOwn.set(null); this.ownError.set(!(await this.state.setOwnTiles((this.state.ownTiles() ?? []).filter((x) => x.id !== o.id)))) }
   protected readonly titleMax = TITLE_MAX
   protected words(t: Tile, text: string): void { this.state.change((p) => setTitleText(p, this.state.page()!.id, t.id, text)) }
-  protected setPhoto(t: Tile, id: string | null): void { this.state.change((p) => setTilePhoto(p, this.state.page()!.id, t.id, id)) }
+  protected setPhoto(t: Tile, id: string | null): void { this.photoError.set(null); this.state.change((p) => setTilePhoto(p, this.state.page()!.id, t.id, id)) }
   protected clear(t: Tile, on: boolean): void { this.state.change((p) => setClear(p, this.state.page()!.id, t.id, on)) }
   protected name(t: Tile): string { const v = valueDef(t.value); return v ? this.state.text(this.nameOf(v, t.view)) : t.value }
   protected label(t: Tile): string { return !t.title && isPlainButton(t) ? this.state.text(ONLY_TEXT[resetOf(t.value) ?? 'mah']) : t.title || t.view !== 'photo' ? t.title || this.name(t) : photoOf(this.state.project(), t)?.name ?? this.state.text({ de: 'Bild', en: 'Picture' }) }

@@ -15,7 +15,7 @@ const REST = new RegExp(`^luabuild/(?!daten/)(${TEIL}/){0,3}${TEIL}\\.(lua|json|
 const MAX = { dateien: 1000, eine: 8e6, alle: 40e6 }
 
 const fehler = (art) => Object.assign(new Error(art), { art })
-const artVon = (e) => e.art ?? ({ ENOSPC: 'full', EDQUOT: 'full', EPERM: 'denied', EACCES: 'denied', EROFS: 'denied', ENOENT: 'gone', ENXIO: 'gone', EIO: 'gone', ENODEV: 'gone', ENOTCONN: 'gone' }[e.code] ?? 'other')
+const artVon = (e) => e.art ?? ({ ENOSPC: 'full', EDQUOT: 'full', EPERM: 'denied', EACCES: 'denied', EROFS: 'denied', EBUSY: 'denied', ENOENT: 'gone', ENXIO: 'gone', EIO: 'gone', ENODEV: 'gone', ENOTCONN: 'gone' }[e.code] ?? 'other')
 const ausfuehren = (programm, args, ms = 8000) => new Promise((fertig) => execFile(programm, args, { timeout: ms, maxBuffer: 2e7, windowsHide: true }, (e, aus) => fertig(e ? null : String(aus))))
 
 function funkenZugriff({ wurzel = null, plattform = process.platform, starte = ausfuehren } = {}) {
@@ -32,7 +32,11 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
     return text.split('+-o ').filter((x) => /"USB Vendor Name" = "FrSky"/.test(x) || /"idVendor" = 1155\b/.test(x)).map((x) => /"USB Product Name" = "FrSky ([A-Za-z0-9 +-]+?)(?: Interface)?"/.exec(x)?.[1] ?? '')
   }
   async function orte() {
-    if (!wurzel && plattform === 'win32') return Array.from({ length: 23 }, (_, i) => `${String.fromCharCode(68 + i)}:\\`)
+    if (!wurzel && plattform === 'win32') {
+      // Netzlaufwerke gar nicht erst anfassen: vier, die nicht antworten, hielten sonst jeden Dateizugriff auf
+      const netz = new Set([...((await starte('net.exe', ['use'], 3000)) ?? '').matchAll(/\b([A-Z]):\s+\\\\/gi)].map((x) => x[1].toUpperCase()))
+      return Array.from({ length: 23 }, (_, i) => String.fromCharCode(68 + i)).filter((b) => !netz.has(b)).map((b) => `${b}:\\`)
+    }
     const w = wurzel ?? '/Volumes'
     return (await fs.readdir(w).catch(() => [])).map((n) => path.join(w, n))
   }
@@ -76,15 +80,19 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
     const f = (await suchen()).funken.get(id); if (!f?.ort) throw fehler('gone'); return f
   }
   /** Ein Verweis statt eines Ordners führte aus der Funke hinaus */
-  const keinVerweis = async (f) => { for (const o of ['luabuild', 'luabuild/layouts', 'luabuild/audio']) if ((await fs.lstat(path.join(f.ort, 'scripts', ...o.split('/'))).catch(() => null))?.isSymbolicLink()) throw fehler('denied') }
-  /** Geht etwas schief, weil die Funke weg ist, soll es auch so heissen */
-  const mit = async (id, f) => { const x = await funke(id); try { await keinVerweis(x); return await f(x) } catch (e) { throw e.art === 'other' || e.art === 'cut' || (await nochDa(id, x)) ? e : fehler('gone') } }
+  const keinVerweis = async (f, ordner) => {
+    const orte = new Set(['', 'luabuild', 'luabuild/layouts', 'luabuild/audio', 'luabuild/daten'])
+    for (let o of ordner) for (; o !== '.'; o = path.posix.dirname(o)) orte.add(o)
+    for (const o of orte) if ((await fs.lstat(path.join(f.ort, 'scripts', ...o.split('/'))).catch(() => null))?.isSymbolicLink()) throw fehler('denied')
+  }
+  /** Geht etwas schief, weil die Funke weg ist, soll es auch so heissen; steckt sie noch, ist es ein Fehler der Karte */
+  const mit = async (id, f, ordner = []) => { const x = await funke(id); try { await keinVerweis(x, ordner); return await f(x) } catch (e) { if (e.art === 'other' || e.art === 'cut') throw e; if (!(await nochDa(id, x))) throw fehler('gone'); throw artVon(e) === 'gone' ? Object.assign(e, { art: 'other' }) : e } }
   /** Virenscanner und Explorer halten Dateien unter Windows manchmal kurz fest */
-  const tausche = async (von, nach) => { for (let i = 0; ; i++) try { return await fs.rename(von, nach) } catch (e) { if (i > 9 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code) || plattform !== 'win32') throw e; await new Promise((r) => setTimeout(r, 100)) } }
+  const beharrlich = async (f) => { for (let i = 0; ; i++) try { return await f() } catch (e) { if (i > 9 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code) || plattform !== 'win32') throw e; await new Promise((r) => setTimeout(r, 100)) } }
   const voll = (f, rel) => path.join(f.ort, 'scripts', ...rel.split('/'))
   const pruefe = (x, muster) => { if (typeof x !== 'string' || !muster.test(x)) throw fehler('other'); return x }
   /** macOS legt auf der Karte manchmal eine Begleitdatei «._…» daneben */
-  const loesche = async (x) => { await fs.rm(x, { force: true }); await fs.rm(path.join(path.dirname(x), `._${path.basename(x)}`), { force: true }) }
+  const loesche = async (x) => { await beharrlich(() => fs.rm(x, { force: true })); await fs.rm(path.join(path.dirname(x), `._${path.basename(x)}`), { force: true }) }
 
   // Schreiben, Löschen und Trennen laufen nie gleichzeitig
   let reihe = Promise.resolve()
@@ -101,9 +109,9 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
       return mit(id, async (f) => {
         const o = voll(f, ordner), namen = await fs.readdir(o, { withFileTypes: true }).catch(async (e) => { if (e.code === 'ENOENT' && (await nochDa(id, f))) return []; throw e })
         return Promise.all(namen.filter((n) => n.isFile() && !n.name.startsWith('.')).map(async (n) => ({ name: n.name, size: (await fs.stat(path.join(o, n.name))).size })))
-      })
+      }, [ordner])
     },
-    async read(id, datei) { pruefe(datei, DATEI); return mit(id, async (f) => { const x = voll(f, datei); if ((await fs.stat(x)).size > MAX.eine) throw fehler('other'); return new Uint8Array(await fs.readFile(x)) }) },
+    async read(id, datei) { pruefe(datei, DATEI); return mit(id, async (f) => { const x = voll(f, datei); if ((await fs.stat(x)).size > MAX.eine) throw fehler('other'); return new Uint8Array(await fs.readFile(x).catch(async (e) => { throw e.code === 'EIO' && (await nochDa(id, f)) ? fehler('other') : e })) }, [path.posix.dirname(datei)]) },   // eine beschädigte Datei heisst nicht, dass die Funke weg ist
     /** Für den Fehlerbericht, nur lesend: Angaben zur Funke, die Fehler des Luas und je Modell seine Einstellungen (nicht die Flüge) */
     diagnose: (id) => mit(id, async (f) => {
       const o = voll(f, 'luabuild'), e = f.radio ? await fs.readFile(path.join(f.radio, 'radio.bin')).catch(() => null) : null, texts = [], GROSS = 20000
@@ -142,24 +150,24 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
         for (const o of new Set(neu.map((n) => path.dirname(n.ziel)))) {
           await fs.mkdir(o, { recursive: true })
           // Reste eines abgebrochenen Ladens zeigen, dass Teile gemischt sind: sie bleiben, bis nochmals geladen ist
-          for (const rest of await fs.readdir(o)) if (rest.endsWith('.neu')) vorher.add(path.join(o, rest))
+          for (const rest of await fs.readdir(o, { withFileTypes: true })) if (rest.name.endsWith('.neu')) { vorher.add(path.join(o, rest.name)); if (rest.isSymbolicLink()) throw fehler('denied') }
         }
         for (const n of neu) {
-          const h = await fs.open(`${n.ziel}.neu`, 'w'); try { await h.writeFile(n.daten); await h.sync() } finally { await h.close() }
-          if (!(await fs.readFile(`${n.ziel}.neu`)).equals(n.daten)) throw fehler('verify')
+          const h = await beharrlich(() => fs.open(`${n.ziel}.neu`, 'w')); try { await h.writeFile(n.daten); await h.sync() } finally { await h.close() }
+          if (!(await beharrlich(() => fs.readFile(`${n.ziel}.neu`))).equals(n.daten)) throw fehler('verify')
           fertig += n.daten.length; stand?.(alle ? fertig / alle : 1)
         }
       } catch (e) { for (const n of neu) if (!vorher.has(`${n.ziel}.neu`)) await loesche(`${n.ziel}.neu`).catch(() => undefined); throw e }
       // Ab hier liegt alles geprüft bereit; bricht das Tauschen ab, sind alte und neue Teile gemischt
-      try { for (const n of neu) await tausche(`${n.ziel}.neu`, n.ziel) } catch (e) { console.error('Funke: Tauschen abgebrochen', e); throw fehler('cut') }
+      try { for (const n of neu) await beharrlich(() => fs.rename(`${n.ziel}.neu`, n.ziel)) } catch (e) { console.error('Funke: Tauschen abgebrochen', e); throw fehler('cut') }
       for (const n of neu) for (const x of [n.ziel, `${n.ziel}.neu`]) await fs.rm(path.join(path.dirname(x), `._${path.basename(x)}`), { force: true }).catch(() => undefined)
       // Begleitdateien eines früheren Abbruchs
       for (const o of new Set(neu.map((n) => path.dirname(n.ziel)))) { const da = await fs.readdir(o).catch(() => []); for (const n of da) if (/^\._.+\.neu$/.test(n) && !da.includes(n.slice(2))) await fs.rm(path.join(o, n), { force: true }).catch(() => undefined) }
-      })
+      }, dateien.map((d) => path.posix.dirname(d.path)))
     }),
     remove: (id, dateien) => nacheinander(async () => {
       if (!Array.isArray(dateien) || dateien.length > MAX.dateien) throw fehler('other')
-      dateien.forEach((d) => { if (typeof d !== 'string' || !REST.test(d)) pruefe(d, WEG) }); return mit(id, async (f) => { for (const d of dateien) await loesche(voll(f, d)) })
+      dateien.forEach((d) => { if (typeof d !== 'string' || !REST.test(d)) pruefe(d, WEG) }); return mit(id, async (f) => { for (const d of dateien) await loesche(voll(f, d)) }, dateien.map((d) => path.posix.dirname(d)))
     }),
     eject: (id) => nacheinander(async () => {
       const f = (await suchen()).funken.get(id); if (!f) return true

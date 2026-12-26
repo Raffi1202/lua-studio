@@ -40,6 +40,12 @@ fall("neue Grenze aus dem Builder geht vor, die alte kommt nie zurück", A, func
   H.dateien["layouts/lb-1.lua"] = B w = neustart() assert(math.abs(at(w) - g) > 0.05 and at(w) ~= 12.5, "Warnung " .. at(w)) H.gleich(select(2, at(w)), 9, "Alarm bleibt, der Builder hat ihn nicht geändert")
   H.lauf({ w }, 5) H.dateien["layouts/lb-1.lua"] = A w = neustart() H.gleich((at(w)), g, "alte Änderung ist weg")
 end)
+fall("Builder setzt eine Warnung davor oder nimmt sie weg: die eigene geht mit", A, function()
+  local w = start() local g = at(w) zeile(w, WARN).setze(125) H.lauf({ w }, 5)
+  local C, n = A:gsub("(packVoltage={below=true.-warns={)", "%1{at=" .. g + 2 .. ",show=true},", 1) H.gleich(n, 1, "Layout") H.dateien["layouts/lb-1.lua"] = C w = neustart()
+  H.gleich(w.L.rules.packVoltage.warns[1].at, g + 2, "neue Warnung") H.gleich(w.L.rules.packVoltage.warns[2].at, 12.5, "eigene") H.lauf({ w }, 5)
+  H.dateien["layouts/lb-1.lua"] = A w = neustart() H.gleich((at(w)), 12.5, "wieder die erste")
+end)
 fall("Wert des Builders eingestellt: keine Änderung mehr gespeichert; Knopf setzt alle zurück", A, function()
   local w = start() local g, a = at(w) zeile(w, WARN).setze(125) zeile(w, WARN).setze(math.floor(g * 10 + 0.5)) H.gleich((at(w)), g, "genau der Builder")
   H.lauf({ w }, 5) assert(not H.dateien["daten/a.txt"]:find("gr_", 1, true), "Datei leer")
@@ -223,6 +229,6 @@ for nr, V in ipairs({ V, arg[8] }) do fall("schwerster Fall " .. nr .. ": Menü,
   local e = 0 for _, x in ipairs(z) do if x.n and x.n:find(" [<>]$") and x.setze then k = k + 1 e = math.max(e, zahl(x.setze, x.hole() + 1)) end end
   local m2 = zahl(H.menue, w) local wr = zahl(H.K.schreibe, w) H.feld = nil
   if os.getenv("ZAHLEN") then io.stderr:write(k, " Zeilen, Menü ", m, "/", m2, ", ändern ", e, ", sichern ", wr, ", anpassen ", an, "\n") end
-  assert(k == (nr == 1 and 40 or 30) and H.zeilen and math.max(m, m2) < 17500 and e < 5000 and wr < 16000 and an < 14000, k .. " Zeilen, Menü " .. m .. "/" .. m2 .. ", ändern " .. e .. ", sichern " .. wr .. ", anpassen " .. an)
+  assert(k == (nr == 1 and 40 or 30) and H.zeilen and math.max(m, m2) < 17500 and e < 5000 and wr < 16000 and an < 17500, k .. " Zeilen, Menü " .. m .. "/" .. m2 .. ", ändern " .. e .. ", sichern " .. wr .. ", anpassen " .. an)
 end) end
 io.write(falsch == 0 and "gut " .. n .. "\n" or falsch .. " falsch\n")

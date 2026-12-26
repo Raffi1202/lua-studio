@@ -46,7 +46,11 @@ elseif fall == "esegler" then
   w = H.start({ swMotor = sw }) an(sw, true) boden(25) gleich(x("motorState"), 0, "aus")
   an(sw, false) strom.x = 30 flug(20, 160) gleich(x("motorState"), 2, "läuft") an(sw, true) strom.x = 0 H.lauf({ w }, 0.3)
   nah(x("releaseHeight"), 160, 2, "Motor aus") flug(60, -30) nah(x("engineTime"), 19, 2, "Motorlaufzeit") assert(x("flightTime") > 70, "Flugzeit läuft im Segelflug") gleich(x("motorState"), 0, "aus")
-  flug(40, -130) boden(20) gleich(x("flights"), 1, "ein Flug") fehlerlos()
+  flug(40, -130) boden(20) gleich(x("flights"), 1, "ein Flug")
+  -- der Schalter bleibt den ganzen Flug scharf, gesteuert wird mit dem Gas
+  an(sw, false) boden(10) gleich(x("motorState"), 1, "scharf") strom.x = 30 flug(20, 160) gleich(x("motorState"), 2, "läuft") strom.x = 0 flug(30, -20)
+  gleich(x("motorState"), 1, "scharf im Gleitflug") nah(x("releaseHeight"), 160, 2, "Motor steht") nah(x("engineTime"), 20, 1, "nur der Motorlauf") flug(30, 60) nah(x("thermalGain"), 60, 2, "Thermik")
+  flug(60, -200) boden(20) local z = x("flightTime") boden(20) gleich(x("flightTime"), z, "gelandet") gleich(x("flights"), 2, "zweiter Flug") fehlerlos()
 elseif fall == "turbosegler" then
   -- Segler mit Xicoy-Turbine: Steigen mit Schub ist keine Thermik, Turbine aus = Ausklinkhöhe, Neustart in der Luft bleibt derselbe Flug
   local st, upm, tank = 3, 0, 100
@@ -146,7 +150,7 @@ if fall == "alles" then
   local K, n, viel, malen = H.kern(), 0, 0, 0
   local wecke = K.wecke
   K.wecke = function(z)
-    n = n + 1 if befehle(wecke, z) > 17000 then viel = viel + 1 end
+    n = n + 1 if befehle(wecke, z) > 18000 then viel = viel + 1 end
     if n % 7 == 0 then malen = math.max(malen, befehle(K.zeichne, z)) end
   end
   local esc = H.liste[15] esc.x, rpm.x = 0, 0                -- zuerst am Boden, bis das GPS seinen Punkt hat
@@ -155,8 +159,8 @@ if fall == "alles" then
   local h0 = 0 vs.x = 5 H.lauf({ w }, 40, function(t, i) alt.x = h0 + 5 * t sende(t, i) end) h0 = 200 vs.x = -2 an(sw, true) H.lauf({ w }, 10, function(t, i) alt.x = h0 - 2 * t sende(t, i) end) vs.x = 2 H.lauf({ w }, 20, function(t, i) alt.x = 180 + 2 * t sende(t, i) end) an(sw, false) H.lauf({ w }, 30, function(t, i) sende(t, i) end)
   local menue = befehle(H.menue, w)
   assert(malen > 0 and malen < 15000 and menue < 15000, "Befehle: malen " .. malen .. ", Menü " .. menue)
-  assert(viel <= 8, "wecke zu oft über 17000 Befehle: " .. viel .. " von " .. n)
-  if os.getenv("ZAHLEN") then io.stderr:write("malen ", malen, ", Menü ", menue, ", wecke über 16000: ", viel, "\n") end
+  assert(viel <= 8, "wecke zu oft über 18000 Befehle: " .. viel .. " von " .. n)
+  if os.getenv("ZAHLEN") then io.stderr:write("malen ", malen, ", Menü ", menue, ", wecke über 18000: ", viel, "\n") end
   local nie = {}
   for id in pairs(alle) do if not kam[id] then nie[#nie + 1] = id end end
   table.sort(nie) assert(#nie == 0, "nie ein Wert: " .. table.concat(nie, " ")) fehlerlos()

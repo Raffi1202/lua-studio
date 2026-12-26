@@ -69,7 +69,17 @@ local function stift(F, ox, oy, bilder)
   function P.bild(x, y, w, h, name)
     local b = bilder[name]
     L.k = L.k + 20
-    if b then L[#L + 1] = { 6, r(ox + x), r(oy + y), r(ox + x + w) - r(ox + x), r(oy + y + h) - r(oy + y), b } end
+    if not b then return end
+    local bx, by = r(ox + x), r(oy + y)
+    local bb, bh = r(ox + x + w) - bx, r(oy + y + h) - by
+    -- Das PNG ist für 800 × 480 zugeschnitten: auf anderen Displays unverzerrt in die Mitte der Fläche
+    local pb, ph = b.width and b:width() or 0, b.height and b:height() or 0
+    if pb > 0 and ph > 0 and (abs(bb - pb) > 1 or abs(bh - ph) > 1) then
+      local f = min(bb / pb, bh / ph)
+      local zb, zh = r(pb * f), r(ph * f)
+      bx, by, bb, bh = bx + (bb - zb) // 2, by + (bh - zh) // 2, zb, zh
+    end
+    L[#L + 1] = { 6, bx, by, bb, bh, b }
   end
   return P, L
 end
@@ -171,6 +181,8 @@ local function belegt(p)                           -- dort steht noch jemand mit
   local v, t = SCHREIBT[p], os.clock()
   return v ~= nil and t >= v[1] and t - v[1] < 5
 end
+local ETHOS                                        -- ausSpeicher und schreibe aus speicher.lua: read und write brauchen sie auch ohne Karte
+local DEFEKT = {}                                  -- Pfad -> true: Die Datei ist beschädigt, das nächste Schreiben legt sie beiseite
 local function SP()
   local F = lade("speicher.lua")
   local datei, hole = F.datei, F.hole
@@ -186,7 +198,8 @@ local function SP()
       local s = SCHREIBT[p]
       if s == v then v[1] = os.clock() return true end   -- es geht voran, wenn auch langsam
       return false, s ~= nil and s[2] == v
-    end, sofort) end
+    end, sofort, DEFEKT[p]) end
+    if gut and text then DEFEKT[p] = nil end
     local s = SCHREIBT[p]
     if s ~= v then                                 -- überholt
       if s and s[2] == v then SCHREIBT[p] = nil end
@@ -208,7 +221,12 @@ local function SP()
     return gut
   end end
   F.beiseite, F.listeUm = allein(F.beiseite), allein(F.listeUm)
-  F.hole = function(p) if OFFEN[p] then return OFFEN[p] end return hole(p) end
+  F.hole = function(p)
+    if OFFEN[p] then return OFFEN[p] end
+    local t, fehler, kaputt = hole(p)
+    if kaputt and not DEFEKT[p] then DEFEKT[p] = true melde("Datei beschädigt", p) end
+    return t, fehler
+  end
   return F
 end
 local function uebernehmen(w, L)
@@ -304,7 +322,7 @@ end
 -- ===== Bild: welche Kachel hat sich geändert? =====
 local function schluessel(w, t)
   if t.view == "photo" then return w.bilder[t.img] and "b" or "" end
-  if t.view == "list" then return w.fl.rev .. "|" .. (w.flOben or 0) .. "|" .. tostring(w.flWahl) end
+  if t.view == "list" then return w.D.flights and w.D.flights.schl or "" end   -- Stand, der in malen() kopiert wurde
   local z, n = {}, 0
   local function dazu(id)
     local d = anzeige(w, id)
@@ -358,13 +376,16 @@ local function malen(w, now)
   if J == nil then
     local seite = L.pages[w.seite]
     local S = { name = w.modell or "", uhr = w.uhr or "", seite = w.seite, seiten = #L.pages, de = w.de, phase = w.phase, meldung = w.meldung, rec = w.rec == true,
-      wert = function(id) return anzeige(w, id) end, regel = function(id) return L.rules[id] end }
+      wert = function(id) return anzeige(w, id) end, regel = function(id) local d = w.D[id] return d and d.regel end }
     local alt = w.bild
     if alt and (alt.seite ~= w.seite or alt.l ~= l or alt.L ~= L or alt.de ~= w.de) then alt = nil end
     if w.fl and w.D.flights then                   -- neueste zuerst
+      local g = w.D.flights.lage
+      w.flOben = max(0, min(w.flOben or 0, #w.fl.liste - max(1, g and g.n or 1)))   -- nach dem Löschen bleibt die Liste voll
+      -- Schlüssel vor dem Kopieren: ändert sich in einer Pause von wakeup etwas, malt der nächste Durchgang neu
+      w.D.flights.schl = w.fl.rev .. "|" .. w.flOben .. "|" .. tostring(w.flWahl)
       local r, l = {}, w.fl.liste
       for i = #l, 1, -1 do r[#r + 1] = l[i] end
-      w.flOben = max(0, min(w.flOben or 0, #r - 1))
       w.D.flights.fluege, w.D.flights.oben = r, w.flOben
       w.D.flights.wahl, w.D.flights.laeuft = w.flWahl, not w.fl.ruht and w.fl.akt or nil
     end
@@ -479,6 +500,19 @@ end
 -- Zeigt das Layout einen Wert, für den noch kein Sensor zugewiesen ist, sucht das Lua von selbst: nach dem Laden eines Layouts und
 -- immer, wenn im Modell Sensoren dazugekommen sind. Belegte und im Menü geleerte Felder bleiben.
 local function fehlendeSuchen(w, now)
+  -- Kopfdrehzahl, GPS und Trip stehen nicht im Widget-Speicher (speicher.lua, OHNE): nach dem Einschalten gleich an ihrer Kennung holen.
+  -- Die Suche käme erst nach rund 8 s: So lange fehlten im Flug Anzeige und Alarm, und ein laufender Flug ginge verloren.
+  if w.holen and system.getSources and CATEGORY_TELEMETRY_SENSOR then
+    w.holen = nil
+    local offen = {}
+    for f, k in pairs(w.ids) do if w.cfg[f] == nil and not w.ersatz[f] and not (w.leerF and w.leerF[f]) then offen[k] = offen[k] or {} table.insert(offen[k], f) end end
+    local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
+    for _, q in ipairs(next(offen) and ok and type(l) == "table" and l or {}) do
+      local k = kennung(q)
+      for _, f in ipairs(k and offen[k] or {}) do w.cfg[f] = q end
+      if k then offen[k] = nil end
+    end
+  end
   if not w.tele then w.tFehlt = nil return end
   w.tFehlt = w.tFehlt or now + 6
   if now < w.tFehlt or w.suche or w.anlegen then return end
@@ -488,7 +522,7 @@ local function fehlendeSuchen(w, now)
   for _, f in ipairs(w.basis or {}) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer = true end end
   if w.D.trip and w.cfg.trip == nil and not (w.leerF and w.leerF.trip) then leer = true end   -- ohne «Trip» rechnet das Lua selbst, der Sensor kann später dazukommen
   local fehlt = w.geloescht or next(w.ersatz) ~= nil   -- ein bekannter Sensor ist noch nicht wieder da
-  for f in pairs(w.ids) do if w.cfg[f] == nil and not (w.leerF and w.leerF[f]) then leer, fehlt = true, true break end end
+  for f in pairs(w.ids) do if w.cfg[f] == nil then leer, fehlt = true, true break end end   -- auch wenn ein anderes Widget das Feld geleert hat
   leer = leer or fehlt
   -- Kommt ein Sensor dazu, verteilt die Suche ihre eigenen Zuweisungen neu (suche.lua), aber nie im Flug: dann nach dem nächsten Akku, beim Jet mit stehender Turbine
   local sort = next(w.selbst) ~= nil and (not w.gezaehlt or w.tu and not w.tu.dreht and not w.gs and not w.L.equipment.electric) and not (w.sg and w.sg.f) and not (w.dl and w.dl.f)
@@ -506,7 +540,7 @@ local function fehlendeSuchen(w, now)
     local da = {}
     for i = 1, #l do da[kennung(l[i]) or 0] = true end
     fehlt = w.geloescht
-    for f, k in pairs(w.ids) do if not da[k] and (w.cfg[f] == nil or w.ersatz[f]) and not (w.leerF and w.leerF[f]) then fehlt = true break end end
+    for f, k in pairs(w.ids) do if not da[k] and (w.cfg[f] == nil or w.ersatz[f]) then fehlt = true break end end
   end
   if n == 0 then return end
   if leer and (n ~= w.nSens or w.sensL ~= w.L) then
@@ -579,11 +613,11 @@ local function uebernehmen(w, s)
   w.dauer, w.gelesen = {}, {}
   for k, v in pairs(s) do w.dauer[k], w.gelesen[k] = v, v end
 end
-function K.neu()
-  OFFEN = K.OFFEN or OFFEN
+function K.neu(alt)                                -- alt: Widget, dessen create misslang (main.lua)
+  OFFEN, ETHOS = K.OFFEN or OFFEN, ETHOS or K.ETHOS or lade("speicher.lua")
   Z, WERTE, ALARM = Z or lade("zeichnen.lua"), WERTE or lade("werte.lua"), ALARM or lade("alarm.lua")
   local w = { cfg = { teiler = 1 }, dauer = {}, layout = "", rssiAuto = 0, D = {}, meld = {}, um = {}, halt = {}, aus = {}, da = {}, zn = {}, zn2 = {},
-    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, kennung = kennung, laufStand = function(w) return WERTE.laufStand(w) end, timer = function(...) return WERTE.timer(...) end, FLUG = WERTE.FLUG, timerNr = function(w) return WERTE.timerNr(w) end, laufWeiter = function(...) WERTE.laufWeiter(...) end, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
+    seite = 1, alle = ALLE, stand = function(w) return w.pfad and stand(w) or w.dauer end, zaehle = zaehle, bilder = {}, kennung = kennung, laufStand = function(w) return WERTE.laufStand(w) end, timer = function(...) return WERTE.timer(...) end, klein = function(s) return Z.klein(s) end, FLUG = WERTE.FLUG, timerNr = function(w) return WERTE.timerNr(w) end, laufWeiter = function(...) WERTE.laufWeiter(...) end, wh = 0, zeit = 0, autoOffen = true, version = K.VERSION, name = K.NAME }
   local function quelle(kat, m)
     if kat == nil or m == nil then return nil end
     local ok, q = pcall(system.getSource, { category = kat, member = m })
@@ -594,6 +628,12 @@ function K.neu()
   w.qPhase = quelle(CATEGORY_FLIGHT, FLIGHT_CURRENT_MODE or CURRENT_FLIGHT_MODE)
   local ok, sp = pcall(system.getLocale)
   w.de = ok and type(sp) == "string" and sp:sub(1, 2):lower() == "de"
+  if alt then
+    local c = w.cfg
+    w.cfg = nil
+    for k, v in pairs(w) do alt[k] = v end
+    w, alt.cfg = alt, c                            -- cfg zuletzt: erst damit gilt das Widget als fertig
+  end
   ALLE[w] = true
   return w
 end
@@ -632,14 +672,14 @@ end
 -- In zwei Schritten: Ethos kann wakeup beim Lesen anhalten. Erst liest es eine eigene Tabelle, im nächsten wakeup bekommen sie alle Widgets auf einmal.
 local NACH = {}
 local VON = {}                                     -- Pfad -> bisheriger Pfad des Modells, solange dessen Datei nicht lesbar ist
-local HAND = {}                                    -- Pfad -> Feld -> true: im Menü gestellt, solange die Datei nicht lesbar war. Das geht ihr vor
+local HAND = {}                                    -- Pfad -> Feld -> Wert (false: leer): im Menü gestellt, solange die Datei nicht lesbar war. Das geht ihr vor, auch nach einem Modellwechsel
 local function nachlesen(w, F)
   local p, n = w.pfad, NACH[w.pfad]
   if n == nil then
     local text, fehler, _, fremd = F.quelle(p, VON[p])
     if fehler == true or fehler and LESEN[p] ~= 3 then LESEN[p] = fehler == true or (LESEN[p] == true and 1 or LESEN[p] + 1) return false end   -- dreimal leer: sie ist es
     if fremd then for x in pairs(ALLE) do if x.pfad == p then x.fremd = true end end end
-    if text == nil then LESEN[p], VON[p] = nil, nil return true end
+    if text == nil then LESEN[p], HAND[p], VON[p] = nil, nil, nil return true end
     n = { cfg = {}, dauer = {}, layout = "", rssiAuto = 0, leerF = {}, saetze = { { ids = {}, ersatz = {}, selbst = {} } } }
     n.da = F.ausText(n, text)
     if LESEN[p] then NACH[p] = n end
@@ -649,7 +689,7 @@ local function nachlesen(w, F)
   for k, v in pairs(n.dauer) do neu[k] = v end
   for _, k in ipairs(ZAEHLER) do if s[k] then neu[k] = (neu[k] or 0) + s[k] end end
   WERTE.grenzenDazu(n.cfg, w.cfg, w.empf)
-  for k in pairs(HAND[p] or {}) do n.cfg[k] = w.cfg[k] end
+  for k, x in pairs(HAND[p] or {}) do n.cfg[k] = x or nil end
   for x in pairs(ALLE) do if x.pfad == p then
     for _, f in ipairs(F.ZAHLEN) do if n.cfg[f[1]] then x.cfg[f[1]] = n.cfg[f[1]] end end
     for _, k in ipairs(F.KANAL) do x.cfg[k] = n.cfg[k] end
@@ -669,13 +709,16 @@ local function nachlesen(w, F)
   for x in pairs(ALLE) do if x.pfad == p and x.L then WERTE.anpassen(x) end end
   return true
 end
+local function karteGeht(p, now)                   -- wieder geschrieben: Wer nach einem Fehler noch 10 s wartet, darf früher, sonst ginge seine nächste Änderung beim Ausschalten verloren
+  for x in pairs(ALLE) do if x.pfad == p and (x.tDatei or 0) > now + 2 then x.tDatei = now + 2 end end
+end
 local function speichern(w, now, sofort)            -- sofort: aus write
   local ok, F = pcall(SP)
   local p = next(OFFEN)
   if p and now >= (w.tOffen or 0) and not (p == w.pfad and w.dateiOffen) then   -- zuerst das verlassene Modell; geht es nicht, in 10 s nochmals
     local gut, warum
     if ok then gut, warum = F.datei(function() return OFFEN[p] end, p, sofort) else gut = false end
-    if not gut then w.tOffen = now + (gut == nil and 1 or 10) end
+    if not gut then w.tOffen = now + (gut == nil and 1 or 10) else karteGeht(p, now) end
     if gut == nil and warum == nil then for x in pairs(ALLE) do if x.pfad == p then x.dateiOffen = true break end end end   -- überholt: der Text war vielleicht älter
     return
   end
@@ -689,7 +732,7 @@ local function speichern(w, now, sofort)            -- sofort: aus write
     if not nach and LESEN[pfad] == true then hinweis(w, "Modelldatei nicht lesbar", "Model file not readable") end
     return
   end
-  local gut = ok
+  local gut, kaputt = ok, DEFEKT[pfad]
   if gut and (w.fremd or w.mpAlt and w.listeVon and w.listeVon ~= "-" and not F.da(pfad)) then                          -- unter diesem Pfad lief bisher ein anderes Modell: Seine Dateien bleiben, vielleicht ist es nur umgezogen
     gut = F.beiseite(pfad)
     if w.pfad ~= pfad then return end
@@ -711,9 +754,10 @@ local function speichern(w, now, sofort)            -- sofort: aus write
     if w.dateiOffen == "läuft" then w.dateiOffen = false end
     if w.mpAlt then for x in pairs(ALLE) do if x.pfad == pfad and x.mpAlt then x.mpAlt = nil if model.dirty then pcall(model.dirty) end end end end
     if w.fehler == "Datei schreiben" then w.fehler = nil end
+    if kaputt then for x in pairs(ALLE) do if x.pfad == pfad then x.defekt = true end end end
   else w.dateiOffen, w.fehler = true, "Datei schreiben" melde("Datei schreiben", w.pfad) end
   w.tDatei = now + (gut and 2 or 10)
-  if not gut then w.tOffen = now + 10 end
+  if not gut then w.tOffen = now + 10 else karteGeht(pfad, now) end
 end
 
 -- Zustand von Segler und Verbrenner: der schwerste Alarm, den das Layout gerade meldet
@@ -745,26 +789,40 @@ local function flReste(w, now)
 end
 -- Neuer Akku oder derselbe? Nur wenn weder Spannung noch Pause es zeigen, und nie im Flug. Eine Frage je Modell, sie gilt für alle seine Widgets.
 local function akkuFrage(w, now)
-  if w.dlg then
-    if now - w.dlg.t > 0.5 then w.dlg = nil        -- mit RTN geschlossen: es bleibt derselbe
-    elseif WERTE.ruhig(w, now) == false then pcall(function() w.dlg.d:close() end) w.dlg = nil end
+  local g = w.dlg
+  local sicher = w.sicher and now - w.sicher < 10  -- ein anderes Widget hat den neuen Akku an der Spannung erkannt
+  if g then
+    if now - g.t > 0.5 then w.dlg = nil            -- mit RTN geschlossen: es bleibt derselbe
+    elseif sicher then pcall(function() g.d:close() end) w.sicher = nil g.fertig(true)
+    elseif WERTE.ruhig(w, now) == false then pcall(function() g.d:close() end) w.dlg = nil
+    elseif w.unterwegs and g.h and w.hJetzt and math.abs(w.hJetzt - g.h) > 15 then   -- ohne Motor gestartet: weg damit, nach der Landung nochmals
+      pcall(function() g.d:close() end)
+      w.dlg, w.frage, w.frH, w.frLauf = nil, now, nil, g.lauf
+    end
     return
+  end
+  if sicher and w.frage then
+    w.sicher, w.frage = nil, nil
+    WERTE.akkuNeu(w, w.frLauf)
+    return dreckig(w)
   end
   if not w.frage or now - w.frage < 1 then return end
   local ruhig = WERTE.ruhig(w, now)
   if ruhig == false then w.frage = nil return end   -- der Motor läuft schon wieder: es bleibt derselbe
   if not ruhig then return end                      -- in der Luft warten
   local D, de, pfad = w.dauer, w.de, w.pfad
-  for x in pairs(ALLE) do if x.pfad == pfad then x.frage = nil end end
-  local dlg, lauf = { t = now + 1 }, w.frLauf
+  local lauf = w.frLauf
+  local dlg = { t = now + 1, u = os.clock() + 1, h = w.hJetzt, lauf = lauf }
+  for x in pairs(ALLE) do if x.pfad == pfad then x.frage, x.akkuFr = nil, dlg end end   -- akkuFr: solange die Frage offen ist, schweigt der Verbrauch (werte.lua)
   local function fertig(neu)
     w.dlg = nil
     if neu and w.dauer == D then for x in pairs(ALLE) do if x.pfad == pfad and x.L then pcall(WERTE.akkuNeu, x, lauf) dreckig(x) end end end
     return true
   end
+  dlg.fertig = fertig
   local ok, d = pcall(form.openDialog, { title = de and "Neuer Akku?" or "New battery?",
     message = (de and "Verbraucht bisher: %d mAh" or "Used so far: %d mAh"):format(floor(max(0, (w.mahHoch or 0) - (D.mahNull or 0)) + 0.5)),
-    wakeup = function() dlg.t = w.zeitU or now end,
+    wakeup = function() dlg.t, dlg.u = w.zeitU or now, os.clock() end,
     buttons = { { label = de and "Neu, auf 0" or "New, to 0", action = function() return fertig(true) end }, { label = de and "Derselbe" or "Same one", action = function() return fertig(false) end } } })
   if ok and d then dlg.d, w.dlg = d, dlg end
 end
@@ -907,9 +965,14 @@ function K.wecke(w)
     ALARM.alle(w, w.zeitU, Z)
     ALARM.ansagen(w)
     zustaende(w)
+    if w.defekt then                               -- die Modelldatei war beschädigt: nach dem Start 20 s in der Alarmleiste
+      w.defekt = nil
+      hinweis(w, "Datei defekt: Menü prüfen", "File damaged: check menu")
+      w.hinweis.bis = now + 20
+    end
     if w.hinweis then                              -- Ergebnis von «Sensoren anlegen», kurz in der Alarmleiste
       if now > w.hinweis.bis then w.hinweis = nil
-      elseif w.meldung == nil then w.meldung = w.hinweis end
+      elseif w.meldung == nil or w.hinweis.vor then w.meldung = w.hinweis end
     end
     if w.fl then FLUG.lauf(w, w.zeitU) end
     if w.nrNeu then w.nrNeu = nil dreckig(w) end
@@ -1056,7 +1119,12 @@ local function frage(w, titel, text, ja, tat)
   if not form.openDialog then return end
   local L, D = w.L, w.dauer                        -- wechselt das Modell oder das Layout bei offener Frage, passiert nichts mehr
   pcall(form.openDialog, { title = titel, message = text, buttons = {
-    { label = ja, action = function() if w.L == L and w.dauer == D then pcall(tat) end return true end },
+    { label = ja, action = function()
+      local h = w.hinweis
+      if w.L == L and w.dauer == D then pcall(tat) end
+      if w.hinweis ~= h and w.hinweis then w.hinweis.vor = true end   -- Antwort auf den Knopf: kurz auch vor einem Alarm, sonst sähe man sie nie
+      return true
+    end },
     { label = w.de and "Abbrechen" or "Cancel", action = function() return true end } } })
 end
 local function tun(w, e)
@@ -1088,7 +1156,7 @@ local function tun(w, e)
     end)
   elseif e.t.reset == "time" then                  -- Arbeitszeit: starten sofort, beenden nur mit Frage
     if not w.dl then return end
-    local function los() for x in pairs(ALLE) do if x.pfad == w.pfad and x.dl and x.dl ~= w.dl then x.dl.az = w.dl.az and { an = w.dl.az.an, rest = w.dl.az.rest, t0 = w.dl.az.t0, tT = w.dl.az.tT } x.dauer.azU, x.dauer.azR, x.dauer.azC, x.dauer.azT, x.dauer.azZ = w.dauer.azU, w.dauer.azR, w.dauer.azC, w.dauer.azT, w.dauer.azZ end end end
+    local function los() for x in pairs(ALLE) do if x.pfad == w.pfad and x.dl and x.dl ~= w.dl then x.dl.az = w.dl.az and { an = w.dl.az.an, rest = w.dl.az.rest, t0 = w.dl.az.t0, tT = w.dl.az.tT, zeit = w.dl.az.zeit } x.dauer.azU, x.dauer.azR, x.dauer.azC, x.dauer.azT, x.dauer.azZ = w.dauer.azU, w.dauer.azR, w.dauer.azC, w.dauer.azT, w.dauer.azZ end end end
     if w.dl.az and w.dl.az.an then
       frage(w, de and "Arbeitszeit beenden?" or "Stop working time?", de and "Die Zeit bleibt stehen." or "The time stops.", de and "Beenden" or "Stop", function() if w.dl.az.an then w.DLG.arbeitszeit(w) los() end end)
     else w.DLG.arbeitszeit(w) los() end
@@ -1239,7 +1307,9 @@ function K.ereignis(w, kat, wert, x, y)
   end
   if n < 2 then return false end
   local function blaettern(k)
-    w.seite = max(1, min(n, w.seite + k))
+    local neu = max(1, min(n, w.seite + k))
+    if neu == w.seite then return end              -- am Rand bleibt alles stehen, auch der gewählte Flug
+    w.seite = neu
     w.job, w.zeiger, w.flOben, w.flWahl = nil, nil, 0, nil
     if w.touch then w.touch.e = nil end            -- der Knopf der alten Seite zählt nicht mehr
   end
@@ -1302,11 +1372,12 @@ function K.menue(w)
     if ok and n ~= false then liste[#liste + 1] = { meins, n or meins } end
   end
   lade("menue.lua")(w, F, liste, {
-    fertig = function(eine)                        -- eine: nur diese Angabe der Alarme ist neu
+    fertig = function(eine, bleibt)                -- eine: nur diese Angabe der Alarme ist neu; bleibt: ändert keine Werte
+      if not (eine or bleibt) then for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then WERTE.ohneRest(x) end end end
       if zuvor and w.pfad and LESEN[w.pfad] then
         local h = HAND[w.pfad] or {}
         HAND[w.pfad] = h
-        for k, x in pairs(zuvor) do if (w.cfg[k] or false) ~= x then h[k] = true end end
+        for k, x in pairs(zuvor) do if h[k] ~= nil or (w.cfg[k] or false) ~= x then h[k] = w.cfg[k] or false end end
       end
       if eine then WERTE.einzeln(w, eine) elseif w.L then WERTE.anpassen(w) end
       for x in pairs(ALLE) do                      -- die Angaben gehören zum Modell: für alle seine Widgets gleich
@@ -1319,6 +1390,15 @@ function K.menue(w)
       end
       dreckig(w)
     end,
+    geteilt = function(werte, mal)                 -- neuer Teiler: Min, Max und Ø rechnen mit
+      for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then for _, id in ipairs(werte) do
+        local d = x.D[id]
+        if d then
+          for _, k in ipairs({ "min", "max", "avg" }) do d.m[k] = d.m[k] and d.m[k] * mal end
+          for _, k in ipairs({ "summe", "l", "rest", "rest1" }) do d[k] = d[k] and d[k] * mal end
+        end
+      end end end
+    end,
     grenzeVon = WERTE.grenzeVon, grenzeSetzen = WERTE.grenzeSetzen, meldungVon = WERTE.meldungVon, meldungSetzen = WERTE.meldungSetzen, warteSetzen = WERTE.warteSetzen, wahlVon = WERTE.wahlVon,
     suchen = function()
       w.suche, w.suchJob = "menue", nil
@@ -1327,9 +1407,13 @@ function K.menue(w)
     tankVoll = function() if WERTE.zurueck(w, "tank") then dreckig(w) end end,
     auf0 = function()
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad and x.L then   -- eben ein anderes Layout gewählt: w.L fehlt kurz
-        if x.mahHoch then x.dauer.mahNull = floor(x.mahHoch + 0.5) elseif x.frisch then x.nullWunsch = true end   -- ohne eigenen Sensor gilt der Nullpunkt der anderen
+        if x.mahHoch then x.dauer.mahNull = floor(x.mahHoch + 0.5) elseif x.frisch or x.cfg.mah then x.nullWunsch = true end   -- noch kein Wert: gilt ab dem ersten. Ohne eigenen Sensor gilt der Nullpunkt der anderen
+        local lief = x.tu and x.tu.dreht and x.tu.gezaehlt
         WERTE.neu(x)
+        if lief then x.tu.gezaehlt = true end      -- die Turbine läuft weiter: derselbe Lauf zählt nicht nochmals
+        x.whAlt, x.whDa, x.dauer.whP = nil, nil, nil
         WERTE.ankerMit(x)
+        WERTE.flugNull(x)
         if x.rec ~= nil and x.sg then x.SEGL.beginnt(x) end
         if x.dl then WERTE.zurueck(x, "starts") end
         dreckig(x)
@@ -1337,6 +1421,7 @@ function K.menue(w)
     end,
     layout = function(id)
       w.layout, w.L, w.leer, w.bild, w.job, w.tLade, w.seite = id, nil, nil, nil, nil, 0, 1
+      w.nSort = nil                                -- das neue Layout braucht vielleicht andere Felder: Selbstgefundenes neu verteilen
       if w.pfad then                               -- das neue Layout zählt vielleicht anderes: vom Stand des Modells aus
         uebernehmen(w, stand(w))
         if not w.gezaehlt then einsteigen(w) end
@@ -1346,10 +1431,15 @@ function K.menue(w)
     hand = function(f)
       local bit = (f == "rssi" or f == "vfr" or f == "rxvfr") and 1 or (f == "rssi2" or f == "vfr2") and 2 or 0
       w.autoOffen, w.rssiAuto = false, w.rssiAuto & ~bit
+      local ohne = false
+      for _, k in ipairs(F.OHNE) do ohne = ohne or k == f end
       for x in pairs(ALLE) do                      -- steht in der Modelldatei, gilt also für alle Widgets des Modells
         if x == w or x.pfad == w.pfad then x.leerF = x.leerF or {} x.leerF[f] = w.cfg[f] == nil or nil end
         if (x == w or x.pfad == w.pfad) and (x == w or x.cfg[f] == nil) then x.ids[f], x.idVor[f], x.ersatz[f], x.selbst[f] = nil, nil, nil, nil end   -- wird gleich neu gemerkt
+        -- Berechnete Sensoren ohne Kennung stehen nur einmal in der Datei (F.OHNE): alle Widgets gleich, sonst löscht das nächste Schreiben die Wahl
+        if ohne and x ~= w and x.pfad == w.pfad and x.ids[f] == nil and (x.cfg[f] ~= nil or w.cfg[f] and not kennung(w.cfg[f])) then x.cfg[f], x.selbst[f], x.ersatz[f] = w.cfg[f], nil, nil end
       end
+      merken(w, f)                                 -- sofort: Ohne Kennung gälte die Wahl nach einem Neustart als von der Suche gefunden
     end,
   })
 end
@@ -1359,11 +1449,11 @@ end
 -- 2. vorlesen (wakeup): die Modelldatei in eine eigene Tabelle. Wird es angehalten, sieht niemand etwas Halbes.
 -- 3. einsetzen (am Anfang des nächsten wakeup, kurz): alles auf einmal ins Widget.
 function K.lese(w)
-  local F = SP()
-  if w.pfad and w.dateiOffen and not w.roh and not LESEN[w.pfad] then OFFEN[w.pfad] = F.text(w, stand(w)) end   -- noch nicht Gesichertes: falls Ethos das Widget gleich verwirft
-  w.letzte = F.ausSpeicher()                       -- einsetzen merkt daran, ob genau zwischen seinem Vergleich und dem Löschen ein read kam
+  local offen = w.pfad and w.dateiOffen and not w.roh and not LESEN[w.pfad]
+  w.letzte = ETHOS.ausSpeicher()                       -- einsetzen merkt daran, ob genau zwischen seinem Vergleich und dem Löschen ein read kam
   w.roh, w.bereit, w.liest = w.letzte, nil, nil
   w.touch, w.L, w.tLade = nil, nil, 0
+  if offen then OFFEN[w.pfad] = SP().text(w, stand(w)) end   -- noch nicht Gesichertes: falls Ethos das Widget gleich verwirft
 end
 local function nachbar(w, pfad) for x in pairs(ALLE) do if x ~= w and x.pfad == pfad then return x end end end
 function vorlesen(w, neu, kurz)              -- kurz: im Menü zählt jeder Befehl, die Sätze hält schon ein anderes Widget
@@ -1403,12 +1493,13 @@ function einsetzen(w, n, F)
     uebernehmen(n, stand(mit))
   else
     nr = nr or 1
+    for k, x in pairs(HAND[pfad] or {}) do n.cfg[k] = x or nil end   -- vor dem Modellwechsel gestellt und noch nicht in der Datei
     n.saetze[nr] = n.saetze[nr] or { ids = {}, ersatz = {}, selbst = {} }
     n.gelesen, neuStand = {}, {}
     for k, v in pairs(n.dauer) do n.gelesen[k], neuStand[k] = v, v end
     if nachbar(w, pfad) then return einsetzen(w, n, F) end   -- eben kam ein zweites dazu: mit ihm nochmals
   end
-  local x, offen = n.saetze[nr], OFFEN[pfad] ~= nil or LESEN[pfad] ~= nil or n.geholt ~= nil
+  local x, offen = n.saetze[nr], OFFEN[pfad] ~= nil or LESEN[pfad] ~= nil or HAND[pfad] ~= nil or n.geholt ~= nil or DEFEKT[pfad] ~= nil
   if w.liest ~= ich then return end
   if neuStand then STAND[pfad] = neuStand end
   w.pfad = nil                                     -- ohne Pfad sehen die anderen Widgets es nicht; er kommt als Letztes
@@ -1417,10 +1508,11 @@ function einsetzen(w, n, F)
   w.mp, w.herkunft, w.listeVon = n.mp, n.herkunft, n.listeVon
   w.phasen, w.modellN, w.phasenL, w.tPhasen = n.phasen, n.modellN, nil, nil
   w.pfad = pfad
+  if not LESEN[pfad] then HAND[pfad] = nil end     -- steht jetzt im Widget und kommt mit ihm in die Datei
   for p in pairs(STAND) do if p ~= pfad and not nachbar(w, p) then STAND[p], EREIGNIS[p] = nil, nil end end
   if w.fehler == "Datei schreiben" and not offen then w.fehler = nil end   -- gehörte zum vorigen Modell, ein anderes Widget hat es gesichert
   einsteigen(w)
-  w.um, w.halt, w.aus, w.da = {}, {}, {}, {}
+  w.um, w.halt, w.aus, w.da, w.holen = {}, {}, {}, {}, true
   w.L, w.leer, w.bild, w.job, w.tLade, w.meldung, w.bildListe = nil, nil, nil, nil, 0, nil, nil
   if w.fl and (FLUG.offen(w.fl) or w.fl.neu) and vor ~= w.pfad then w.flRest = w.flRest or {} w.flRest[#w.flRest + 1] = w.fl end   -- gesichert wird im wakeup
   if vor ~= w.pfad then
@@ -1429,12 +1521,15 @@ function einsetzen(w, n, F)
     w.nSens, w.sensL, w.tFehlt, w.nSort, w.nKand, w.nListe = nil, nil, nil, nil, nil, nil
     w.D, w.mahHoch, w.tFall, w.tTeleWeg, w.zN, w.zT, w.seite = {}, nil, nil, nil, nil, nil, 1
     w.hStart, w.tTeleDa, w.boden, w.prozJetzt = nil, nil, nil, nil
-    w.mahPlus, w.rohFall, w.mahRueck, w.uA, w.uB, w.uJetzt, w.tLast, w.uZuletzt, w.mahSens, w.tMahR, w.tSprung, w.mahRoh = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+    w.mahPlus, w.rohFall, w.mahRueck, w.uA, w.uB, w.uJetzt, w.tLast, w.uZuletzt, w.mahSens, w.tMahR, w.tSprung, w.mahRoh, w.mahSpr = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
     w.tMah, w.tMahDa, w.mahWeg, w.mahAus, w.tLauf, w.uRuhe, w.hBoden, w.frisch, w.ruhte, w.frage, w.gibtGas, w.tStrom = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
-    w.unterwegs, w.tMot, w.motS, w.lage, w.tAus, w.ausfall = nil, nil, nil, nil, nil
+    w.z2N, w.z2T, w.falsch2, w.weg2, w.tWeg2, w.tZahl2 = nil, nil, nil, nil, nil, nil
+    w.unterwegs, w.tMot, w.motS, w.lage, w.tAus, w.ausfall, w.regWeg, w.sicher = nil, nil, nil, nil, nil
     w.tGas, w.mahTakt, w.vorPause, w.pruefU, w.nullWunsch, w.mahDatei, w.volDatei, w.tMahDatei, w.liefVor, w.frH, w.frLauf, w.tLeer, w.stromlos = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+    w.tUweg, w.tUneu = nil, nil
+    w.whAlt, w.whDa = nil, nil
     if w.dlg then pcall(function() w.dlg.d:close() end) w.dlg = nil end
-    w.hGps, w.gpsH, w.hFort, w.hFrag, w.liegtH = nil, nil, nil, nil, nil
+    w.hGps, w.gpsH, w.hFort, w.hFrag, w.liegtH, w.neuWunsch = nil, nil, nil, nil, nil, nil
     w.sg, w.dl, w.he, w.gs, w.gp, w.anVor = nil, nil, nil, nil, nil, nil
     WERTE.neu(w)
   end
@@ -1446,7 +1541,10 @@ function einsetzen(w, n, F)
   if w.altDlg then if w.altDlg.d then pcall(function() w.altDlg.d:close() end) end w.altDlg = nil end
   -- Frisch eingesetztes Widget, aber zu diesem Modellnamen gibt es schon Zahlen oder Flüge: gehören sie wirklich zu diesem Modell? (altFrage)
   local r, c = n.roh, n.cfg
-  if not mit and not n.geholt and (n.fragt or r == nil or r.layout == nil and not r.da and (r.fmt or 0) == 0) and ((c.kapaz or 0) > 0 or (c.zellenzahl or 0) > 0 or (c.tank or 0) > 0 or c.grenzen or (n.dauer.fluege or 0) > 0) then
+  local da = c.gasInv or c.uhrN or c.grenzen or c.wahl or next(n.leerF or {}) or (n.dauer.fluege or 0) > 0
+  for _, f in ipairs(F.ZAHLEN) do da = da or (c[f[1]] or f[2]) ~= f[2] end   -- f[2]: Grundwert
+  for _, k in ipairs(F.KANAL) do da = da or c[k] ~= nil end
+  if da and not mit and not n.geholt and (n.fragt or r == nil or r.layout == nil and not r.da and (r.fmt or 0) == 0) then
     local v = { cfg = {}, grenzen = {}, wahl = {}, leer = {} }
     for f in pairs(n.leerF or {}) do v.leer[f] = true end
     for k, x in pairs(c) do v.cfg[k] = x end
@@ -1467,12 +1565,12 @@ end
 function K.schreibe(w)
   if w.pfad == nil or w.roh then                   -- noch nicht eingelesen: nur zurückgeben, was in Ethos stand; die Datei bleibt, wie sie ist
     local r = w.roh or { cfg = {} }
-    SP().schreibe(r)
+    ETHOS.schreibe(r)
     w.tGeschr = os.clock()
     if w.pfad and w.dateiOffen and not LESEN[w.pfad] then speichern(w, os.clock(), true) end   -- noch vom vorigen Modell
     return
   end
-  local weg = SP().schreibe(w, VON[w.pfad] or w.mpAlt)                     -- zuerst der Speicher von Ethos: der geht nur hier, die Dateien auch später
+  local weg = ETHOS.schreibe(w, VON[w.pfad] or w.mpAlt)                     -- zuerst der Speicher von Ethos: der geht nur hier, die Dateien auch später
   if LESEN[w.pfad] then return end                 -- Nachlesen ist zu viel für write, das macht der wakeup
   if w.herkunft and not w.mpAlt then w.tGeschr = os.clock() end
   local fremd = next(OFFEN)

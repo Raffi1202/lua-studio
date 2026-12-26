@@ -18,7 +18,7 @@ if fall == "akku2" then                            -- Akku 2 mit eigener Akkuart
   w = H.start() H.lauf({ w }, 25)
   io.write(string.format("%.0f %.0f", w.D.batteryPct.x, w.D.battery2Pct.x)) fehlerlos() return
 elseif fall == "vergaser" then                     -- 0x0900 ist ohne Steuergerät kein ECU-Akku, Temp. 2 ein Zylinder
-  H.liste = { vfr, H.q("RPM", 0x0500, 4, UNIT_RPM, 4000), H.q("T1", 0x0400, 8, UNIT_CELSIUS, 100), H.q("T2", 0x0410, 8, UNIT_CELSIUS, 110), H.q("ADC3", 0x0900, 13, UNIT_VOLT, 7.4) }
+  H.liste = { vfr, H.q("RPM", 0x0500, 4, UNIT_RPM, 4000), H.q("T1", 0x0400, 8, UNIT_CELSIUS, 100), H.q("T2", 0x0410, 8, UNIT_CELSIUS, 110), H.q("ADC3", 0x0900, tonumber(arg[4]) or 8, UNIT_VOLT, 7.4) }
   w = H.start() H.lauf({ w }, 25)
   io.write(w.cfg.ecuV and "ecu" or "-", " ", w.cfg.cht2 and "zwei" or "eins") fehlerlos() return
 elseif fall == "phasen" then
@@ -27,7 +27,7 @@ elseif fall == "phasen" then
   w = H.start() H.lauf({ w }, 25) hoere("", "beim Einschalten nichts")
   phase("Speed", 3) if arg[4] == "aus" then phase("Landung", 4) hoere("", "abgewählt") io.write("gut") return end
   hoere("phase_speed", "nach dem Namen") phase("Reise", 4) hoere("phase_strecke", "anderes Wort")
-  phase("Butterfly", 5) hoere("flugphase 6", "unbekannter Name: Nummer") phase("Grund", 0) hoere("phase_normal", "erste Phase")
+  phase("Butterfly", 5) hoere("flugphase 5", "unbekannter Name: Nummer wie in Ethos") phase("Grund", 0) hoere("phase_normal", "erste Phase")
   phase("landung", 1) hoere("phase_zoom", "eigene Wahl") phase("Start", 2) hoere("", "eigene Wahl: aus") H.lauf({ w }, 20) hoere("", "ohne Wechsel still")
   local zwei = H.start() H.lauf({ w, zwei }, 25) gesagt = {} H.phase.text = "Speed" H.lauf({ w, zwei }, 2) hoere("phase_speed", "zwei Widgets, eine Ansage") fehlerlos()
 elseif fall == "poker" then

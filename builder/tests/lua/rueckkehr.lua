@@ -46,10 +46,10 @@ if fall == "spaet" or fall == "neustart" or fall == "zwei" then   -- P7 von Hand
   lauf(20) neustart() dazu(cur(9, 1)) lauf(40) H.gleich(phys("strom", i), 2, "neue Wahl")
 elseif fall == "teiler" then                                      -- der Teiler zieht mit der Kopfdrehzahl um
   local kopf = q("Headspeed", 0x0500, 4, UNIT_RPM, 14500)
-  kopf.an = true mit(kopf) W = { H.start() } lauf(40) H.menue(W[1])("Drehzahl teilen durch").setze(10) lauf(10) H.gleich(x("rpm"), 1450, "Heli")
+  kopf.an = true mit(kopf) W = { H.start() } lauf(40) H.menue(W[1])("Drehzahl teilen durch").setze(1000) lauf(10) H.gleich(x("rpm"), 1450, "Heli")
   H.dateien["layouts/lb-1.lua"] = arg[4] neustart() mrpm.x = 5000 mit(kopf, mrpm) lauf(60)
   H.gleich(x("rpm"), 5000, "Motor") H.gleich(x("headSpeed"), 1450, "Kopf")
-  H.menue(W[1])("Kopfdrehzahl teilen durch").setze(5) lauf(5) H.gleich(x("headSpeed"), 2900, "Teiler im Menü")
+  H.menue(W[1])("Kopfdrehzahl teilen durch").setze(500) lauf(5) H.gleich(x("headSpeed"), 2900, "Teiler im Menü")
 elseif fall == "hybrid" or fall == "electricturbine" then         -- der Elektromotor läuft am Boden zuerst
   local an = fall == "hybrid" and motor or turbine
   HAT = fall ~= "hybrid"

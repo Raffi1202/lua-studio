@@ -46,7 +46,7 @@ do
   system.listFiles = function(o) if o == "daten" then return { "voll.txt" } end return lf(o) end
   local function ethos(k) local e = lager[k] or {} lager[k] = e storage = { write = function(n, v) e[n] = v end, read = function(n) return e[n] end } end
   for i, f in ipairs(F.FELDER) do w.cfg[f] = H.q("Sensor " .. i, 0x5000 + i, 3, 0, 1) for nr = 1, 6 do local x = w.saetze[nr] x.selbst = x.selbst or {} x.ids[f], x.ersatz[f], x.selbst[f] = "61712:26:15:1", true, true end end
-  local d = {} for k in ("fluege mahNull laeufe tankMl tankPz tankMl2 tankPz2 tankMl3 tankPz3 tankMl4 tankPz4 ak starts wurfBest gasMl gasImp gasU sgT sgU sgH sgM ankP ankM mahP mahR mahV sgB flT flU flW flL flA reH sgL sgA sgN azU azR azC azT azZ gpA gpB gpC gpD gpT gpV gpU gpH"):gmatch("%w+") do d[k] = 1234 end
+  local d = {} for k in ("fluege mahNull laeufe tankMl tankPz tankMl2 tankPz2 tankMl3 tankPz3 tankMl4 tankPz4 ak starts wurfBest gasMl gasImp gasU sgT sgU sgH sgM ankP ankM mahP mahR mahV sgB flT flU flW flB flL flA reH sgL sgA sgN sgW azU azR azC azT azZ gpA gpB gpC gpD gpT gpV gpU gpH"):gmatch("%w+") do d[k] = 1234 end
   local voll = F.text(w, d) H.dateien["daten/voll.txt"], H.dateien["daten/anderes.txt"] = voll, voll
   local pfad, name = model.path, "voll.bin" model.path = function() return name end
   local function dreck() for i, x in ipairs(ws) do x.dateiOffen, x.tDatei, x.tOffen = true, nil, nil for k in pairs(x.dauer) do x.dauer[k] = x.dauer[k] + i end end end

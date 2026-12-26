@@ -4,6 +4,7 @@ local M = {}
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local START_H, END_H = 10, 5     -- m: ab dieser Höhe beginnt der Flug, darunter und ruhig endet er
 local GPS_H = 20                 -- m: dasselbe für die Höhe vom GPS, solange weder Motor noch Fahrt einen Flug zeigen
+local DRUEBER_S = 1              -- s: so lange am Stück darüber, ein einzelner falscher Wert ist kein Start
 local RUHIG_S = 10               -- s: so lange ruhig am Boden
 local SINK_S = 3                 -- s: so lange gesunken, dann war der höchste Punkt die Ausklinkhöhe (Hand, Winde)
 local LUECKE_S = 3               -- s: kurzer Aussetzer, alles bleibt stehen
@@ -12,6 +13,7 @@ local OHNE_S = 5                 -- s: so lange fehlt die Höhe, dann gilt das M
 local LIEGT_S, LIEGT_M, LIEGT_H = 60, 2, 50     -- s, m: so lange gleich hoch und ohne Motor ist es gelandet, auch hoch über dem Start (Hang, Drift des Höhenmessers)
 local STILL_S, STILL_M, STILL_SINK, STILL_AB = 20, 5, 15, 45   -- Kupplung nur am Boden bewegt: so wird trotzdem der höchste Punkt genommen
 local TH_AB, TH_S, TH_AUS, TH_DELLE = 1.0, 3, 10, 2            -- Thermik: ab m/s, so viele s; Ende nach s unter der halben Schwelle; Delle
+local TH_NACH = 5                -- s: so lange nach dem Motor ist das Steigen noch Schwung, ausser es fällt vorher unter die halbe Schwelle
 
 function M.neu() return { ring = {}, thT = 0, thU = 0 } end
 
@@ -19,9 +21,9 @@ function M.neu() return { ring = {}, thT = 0, thU = 0 } end
 -- zählen alle Starts zum selben Flug. motR: Motorzeit seit dem Einschalten.
 function M.beginnt(w)
   local t, d = w.sg, w.dauer
-  t.f, t.letzt, t.th, t.kand, t.thT, t.thU, t.vor, t.vorM, t.motR, t.hR, t.boden = nil, nil, nil, nil, 0, 0, nil, nil, 0, nil, true
+  t.f, t.letzt, t.th, t.kand, t.thT, t.thU, t.vor, t.vorM, t.motR, t.hR, t.boden, t.mAus = nil, nil, nil, nil, 0, 0, nil, nil, 0, nil, true, nil
   if d.reH then d.reH, w.dateiOffen = nil, true end
-  if (d.ak or 0) > 0 or d.sgU then d.ak, d.sgT, d.sgU, d.sgH, d.sgM, d.sgL, d.sgA, d.sgN, w.dateiOffen = 0, nil, nil, nil, nil, nil, nil, nil, true end
+  if (d.ak or 0) > 0 or d.sgU then d.ak, d.sgT, d.sgU, d.sgH, d.sgM, d.sgL, d.sgA, d.sgN, d.sgW, w.dateiOffen = 0, nil, nil, nil, nil, nil, nil, nil, nil, true end
 end
 
 -- Ausklinkhöhe; art: 1 Schleppkupplung, 2 Motor aus, 3 höchster Punkt. In der Datei als Höhe + 1, damit sie einen Neustart im Flug
@@ -31,7 +33,7 @@ local function ausgeklinkt(w, f, h, art, fest, still)
   local t = w.sg
   t.merk = true
   t.th, t.kand, t.thT, t.thU = nil, nil, 0, 0      -- das Steigen bis hierher war der Start, keine Thermik
-  for _, id in ipairs({ "thermalGain", "thermalTime" }) do local d = w.D[id] if d then d.m, d.n, d.summe, d.vorX, d.vorN = {}, 0, 0, nil, nil end
+  for _, id in ipairs({ "thermalGain", "thermalTime" }) do local d = w.D[id] if d then d.m, d.n, d.summe, d.vorX, d.vorN, d.l, d.rest, d.rest1 = {}, 0, 0 end
     local e = w.fl and w.fl.akt                    -- auch im Eintrag der Flugliste
     if e then for _, s in ipairs({ "min", "max", "avg", "last" }) do e[id .. "." .. s] = nil end end
   end
@@ -55,6 +57,7 @@ function M.sichern(w, now, zeit)
   if w.rec then d.reH = max(0, floor(f.hmax)) end
   if ok and type(u) == "number" then
     d.sgT, d.sgU, d.sgH, d.sgM, d.sgN, w.dateiOffen = floor(zeit), floor(u) % 1000000, max(0, floor(f.hmax)), floor(f.mot), w.gpsH and w.hStart and max(0, floor(w.hStart + 1000.5)) or nil, true
+    d.sgW = floor((w.wh or 0) * 100)
     if w.tu then d.sgL, d.sgA = floor(w.tu.zeit or 0), not w.tu.dreht and 0 or w.tu.gezaehlt and 2 or 1 end
   end
 end
@@ -62,7 +65,12 @@ end
 local function thermik(t, vs, h, laeuft, now, dt)
   local th = t.th
   local an = th ~= nil and th.an
-  if vs and not laeuft and vs >= TH_AB then
+  if laeuft then t.thM = TH_NACH
+  elseif t.thM then
+    t.thM = t.thM - dt
+    if t.thM <= 0 or vs and vs < TH_AB * 0.5 then t.thM = nil end
+  end
+  if vs and not laeuft and not t.thM and vs >= TH_AB then
     if t.kand == nil and not an then t.kand = { h, now } end
     t.thT, t.thU = t.thT + dt, 0
   else
@@ -106,7 +114,15 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   end
   local f = t.f
   local fort = nil
-  if w.rec and laeuft and w.tele then t.motR = (t.motR or 0) + (t.mVor and echt or dt) end
+  -- Lief der Motor vor und gleich nach einer Empfangslücke, zählt die Lücke zur Motorzeit, wie bei der Flugzeit (werte.lua)
+  local mz = t.mVor and echt or dt
+  if not w.tele then t.mAus = t.mAus or t.mVor and t.tM or nil
+  else
+    if t.mAus and laeuft then mz = max(mz, now - t.mAus) end
+    if laeuft or now - (w.tTeleDa or -9) >= 3 then t.mAus = nil end
+    t.tM = laeuft and now or nil
+  end
+  if w.rec and laeuft and w.tele then t.motR = (t.motR or 0) + mz end
   -- Mit Höhe beginnt er beim Abheben: ein Probelauf am Boden löscht den letzten Flug nicht, der Motorlauf davor zählt aber mit
   if f == nil and laeuft and w.tele then
     if t.vor == nil then t.vor, t.vorM, t.gsVor = 0, {}, w.gs and w.gs.flug or 0 end   -- vorM: Min/Max seit dem Anlassen, gsVor: Kraftstoff bis dahin
@@ -125,8 +141,10 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
       t.steigH, t.steigT = h, now
     end
   elseif not luecke then t.steigt, t.steigH = nil, nil end
-  local steigt = t.steigt or 0
-  if f == nil and w.tele and (h and h > null + start or laeuft and ohne) then   -- ohne Höhe beginnt der laufende Motor den Flug
+  -- diese Zeit gehört auch zum Flug; mit Motor oder nach einem Neustart in der Luft beginnt er sofort
+  if f == nil and w.tele and h and h > null + start then t.ueber = t.ueber and t.ueber + dt or 0 elseif not luecke then t.ueber = nil end
+  local steigt = max(t.steigt or 0, t.ueber or 0)
+  if f == nil and w.tele and (h and h > null + start and (laeuft or w.rec or not t.boden or t.ueber >= DRUEBER_S) or laeuft and ohne) then   -- ohne Höhe beginnt der laufende Motor den Flug
     f = { hmax = h or 0, peak = h or 0, t = 0, unterT = 0, sinkS = 0, sinkT = 0, ruhig = 0, mot = t.vor or 0, ph = {}, art = 0 }
     local d, ok, u = w.dauer, pcall(os.time)
     if h and h > null + START_H and not t.boden then      -- Funke im Flug neu gestartet
@@ -142,20 +160,21 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
     t.kVor, t.mVor = kupplung, motor
     t.neu = not f.mitten                           -- nach einem Neustart im Flug beginnt nichts neu
     if steigt > 0 and not laeuft then t.vor = max(t.vor or 0, steigt) end
-    t.steigt, t.steigH = nil, nil
-    f.vor, f.vorM, f.sprit = t.vor, t.vorM, t.vor and w.gs and max(0, w.gs.flug - t.gsVor) or 0
+    t.steigt, t.steigH, t.ueber = nil, nil, nil
+    f.vor, f.vorM, f.sprit = t.vor, t.vorM, t.vor and w.gs and max(0, w.gs.flug - (t.gsVor or w.gs.flug)) or 0
     t.vor, t.vorM = nil, nil
   end
   if f and w.tele then
     f.t = f.t + dt
-    if laeuft then f.mot, f.lief = f.mot + (t.mVor and echt or dt), true end
+    if laeuft then f.mot, f.lief = f.mot + mz, true end
     if t.mVor and motor == false then t.merk = true end
     if w.phase then f.ph[w.phase] = (f.ph[w.phase] or 0) + dt end
     f.phase = w.phase
     if not luecke and h then
       if h > f.hmax then f.hmax = h end
       if kupplung and t.kVor == false and quelle <= 2 and f.art ~= 1 then ausgeklinkt(w, f, h, 1, true) end
-      if t.mVor and motor == false and (quelle == 1 or quelle == 3) and not f.fest then ausgeklinkt(w, f, h, 2, true) end
+      -- t.hAn: letzte Höhe mit laufendem Motor. Stellte er in einer Lücke ab, gilt die grössere der beiden Höhen davor und danach
+      if (t.mVor or t.hAn) and motor == false and (quelle == 1 or quelle == 3) and not f.fest then ausgeklinkt(w, f, t.mVor and h or max(h, t.hAn), 2, not w.motU) end
       local hoch = not f.mitten and f.hmax > null + START_H and ((quelle == 4 and not f.fest) or (quelle == 1 and not f.lief and (f.art == 0 or f.still)))
       if hoch then
         if h > f.peak then f.peak, f.unterT, f.sinkS, f.peakT = h, 0, 0, f.t else f.unterT = f.unterT + dt end
@@ -178,15 +197,16 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
       else f.ruhig = 0 end
       f.unten = h < null + END_H and not laeuft
       -- höher gelandet
-      if not still or w.saust and (f.lT or 0) > 4 or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ = 0, h, h, zeit
+      if not still or w.saust and (f.lT or 0) > 4 or f.lT == nil or max(h, f.lHi) - min(h, f.lLo) > LIEGT_M then f.lT, f.lHi, f.lLo, f.lZ, f.auf0 = 0, h, h, zeit, nil
       else f.lT, f.lHi, f.lLo = f.lT + dt, max(h, f.lHi), min(h, f.lLo) end
+      if f.auf0 and f.lT >= (h > null + 15 and 20 or 6) then f.lT = LIEGT_S end   -- im Liegen «Auf 0» gedrückt: nicht die ganze Minute abwarten
       if f.lT >= LIEGT_S and h >= null + END_H and h <= null + END_H + LIEGT_H then f.ruhig, f.zeitB, f.unten, t.null = RUHIG_S, f.lZ, true, h w.dauer.sgB = max(0, floor(h)) end
       if f.ruhig >= RUHIG_S then
         ende = f.zeitB
         t.f, t.bewegt = nil, nil
         if w.rec then w.dauer.reH = max(0, floor(f.hmax)) end
         w.dauer.ak, w.dateiOffen = 0, true
-        w.dauer.sgT, w.dauer.sgU, w.dauer.sgH, w.dauer.sgM, w.dauer.sgL, w.dauer.sgA, w.dauer.sgN = nil, nil, nil, nil, nil, nil, nil
+        w.dauer.sgT, w.dauer.sgU, w.dauer.sgH, w.dauer.sgM, w.dauer.sgL, w.dauer.sgA, w.dauer.sgN, w.dauer.sgW = nil, nil, nil, nil, nil, nil, nil, nil
         if t.th then t.th.an = false end
       end
     end
@@ -195,6 +215,7 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
   -- sonst alle 60 s, bei laufendem Motor alle 30 s, dazu beim Ausklinken und wenn der Motor abstellt
   if t.f and w.tele and not f.unten and (t.merk or now - (t.tSich or now) >= (laeuft and MOTOR_S or SICHERN_S)) then M.sichern(w, now, zeit) end
   if not luecke then t.kVor, t.mVor = kupplung, motor end
+  if kommt then t.hAn = laeuft and h or nil end
   if now - (t.tRing or -10) >= 1 then
     t.tRing = now - (t.tRing or -10) < 1.5 and t.tRing + 1 or now   -- 20 Werte sind 20 s
     local r, s, n = t.ring, 0, 0
@@ -204,8 +225,12 @@ function M.lesen(w, now, dt, h, vs, motor, kupplung, zeit, setze)
     t.mittel = n > 0 and s / n or nil
   end
   local l = t.letzt                                -- nach der Landung bleiben die Werte bis zum nächsten Flug stehen
-  setze("altitudeMax", l and l.hmax or w.rec and t.hR or nil) setze("releaseHeight", l and l.ak) setze("climbAverage", w.tele and t.mittel or nil)
-  setze("thermalGain", t.th and t.th.gew) setze("thermalTime", t.th and t.th.dauer)
+  local hoch = l and l.hmax or w.rec and t.hR or 0  -- 0: in diesem Flug kam nie eine Höhe
+  setze("altitudeMax", hoch > 0 and hoch or nil) setze("releaseHeight", l and l.ak) setze("climbAverage", w.tele and t.mittel or nil)
+  -- Winde, Gummi oder Schlepp: bis zum Ausklinken ist das Steigen der Start, keine Thermik
+  local th = t.th
+  if t.f and not t.f.mitten and t.f.art == 0 and (quelle == 4 or quelle == 1 and not t.f.lief or quelle == 2 and kupplung == false) then th = nil end
+  setze("thermalGain", th and th.gew) setze("thermalTime", th and th.dauer)
   setze("phaseTime", l and l.phase and l.ph[l.phase] or nil)
   local neu = t.neu
   t.neu = nil

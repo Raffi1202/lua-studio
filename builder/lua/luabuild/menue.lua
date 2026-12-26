@@ -104,7 +104,7 @@ local function alarme(w, a, t, frage)
     frage(t("Alarme zurücksetzen?", "Reset alarms?"), t("Grenzen, Meldungen und Verzögerungen\ngelten wieder wie im Builder.", "Limits, alerts and delays\napply again as in the Builder."), t("Zurücksetzen", "Reset"), function()
       if w.pfad ~= pfad or w.layout ~= lay then return end
       if w.cfg.grenzen then w.cfg.grenzen[lay] = nil end
-      a.fertig()
+      a.fertig(nil, true)
     end)
   end })
 end
@@ -141,6 +141,8 @@ return function(w, F, liste, a)
     jetzt = v
     a.layout(liste[v] and liste[v][1] or "")
   end)
+  -- Ethos baut das Menü nur beim Öffnen auf: bis dahin stehen hier die Zeilen des alten Layouts
+  if #wahl > 2 then form.addStaticText(form.addLine(t("Nach dem Wechsel", "After a change")), nil, t("Menü neu öffnen", "reopen this menu")) end
   form.addButton(form.addLine(t("Sensoren suchen", "Find sensors")), nil, { text = t("Suchen", "Search"), press = a.suchen })
   -- Xicoy und JetCat findet die Sensorsuche von Ethos nicht: das Lua legt sie selbst an (kern.lua). Hier steht nur, wie weit es ist.
   if w.tu then
@@ -149,7 +151,9 @@ return function(w, F, liste, a)
       or da and t("angelegt", "created") or (BREIT < 800 and t("wenn die ECU sendet", "when the ECU sends") or t("automatisch, sobald die ECU sendet", "automatic once the ECU sends")))
   end
   form.addButton(form.addLine(t("Verbrauch, Flugzeit, Min/Max", "Used, flight time, min/max")), nil, { text = t("Auf 0", "To 0"), press = function()
-    frage(t("Auf 0 setzen?", "Set to 0?"), w.dl and t("Verbrauch, Flugzeit, Min/Max, Starts\nund beste Wurfhöhe beginnen neu.", "Used capacity, flight time, min/max,\nlaunches and best launch height start over.")
+    local dl = w.dl                                -- «Auf 0» gilt für alle Widgets des Modells, auch für einen Wurfgleiter nebenan
+    for x in pairs(w.alle or {}) do if x.pfad == w.pfad and x.L then dl = dl or x.dl end end
+    frage(t("Auf 0 setzen?", "Set to 0?"), dl and t("Verbrauch, Flugzeit, Min/Max, Starts\nund beste Wurfhöhe beginnen neu.", "Used capacity, flight time, min/max,\nlaunches and best launch height start over.")
       or t("Verbrauch, Flugzeit und Min/Max beginnen neu.", "Used capacity, flight time and min/max start over."), t("Auf 0", "To 0"), auf0)
   end })
   if w.gs and w.felder.impulse then                -- Verbrenner: auch ohne die Kachel «Tank voll»
@@ -159,7 +163,7 @@ return function(w, F, liste, a)
   end
 
   -- Schalterstellung (SF↑), nicht Quelle: bei einem ganzen Schalter wüsste niemand, welche Seite gilt. Umlegen am Sender wählt sie aus
-  local function schalter(p, name, feld) form.addSwitchField(p and form.addLine(name, p) or form.addLine(name), nil, function() return c[feld] end, function(v) c[feld] = F.istQuelle(v) and v or nil a.fertig() end) end
+  local function schalter(p, name, feld) form.addSwitchField(p and form.addLine(name, p) or form.addLine(name), nil, function() return c[feld] end, function(v) c[feld] = F.istQuelle(v) and v or nil a.fertig(nil, true) end) end
   -- Aufzeichnung per Schalter: nur, wo das Layout etwas davon zeigt oder schon einer gewählt ist. Der Wurfgleiter hat eigene Schalter für Start und Landung.
   local D0, zeit = w.D or {}, w.fl ~= nil
   for _, s in ipairs(w.L and w.L.pages or {}) do for _, x in ipairs(s.tiles) do if x.stats then zeit = true end end end
@@ -180,7 +184,7 @@ return function(w, F, liste, a)
       local n = v > 0 and w.timer(v, "name")
       c.uhr, c.uhrN, c.uhrZ = v, type(n) == "string" and n ~= "" and n or nil, 0
       while w.timer(c.uhrZ + 1, "name") and c.uhrZ < 32 do c.uhrZ = c.uhrZ + 1 end
-      a.fertig()
+      a.fertig(nil, true)
     end)
   end
 
@@ -211,7 +215,7 @@ return function(w, F, liste, a)
     local wahl = { { wie, 0 }, { t("automatisch", "automatic"), 1 }, { "JetCat", 2 }, { "Xicoy", 3 }, { "SportECU", 4 }, { t("SportECU (Hornet-Texte)", "SportECU (Hornet texts)"), 13 } }
     for i, n in ipairs(V) do wahl[#wahl + 1] = { n .. " (VSpeak)", 4 + i } end
     wahl[#wahl + 1] = { t("von Hand", "manual"), 12 }
-    form.addChoiceField(form.addLine(t("Hersteller", "Manufacturer"), tp), nil, wahl, function() return c.hersteller or 0 end, function(v) c.hersteller = v a.fertig() end)
+    form.addChoiceField(form.addLine(t("Hersteller", "Manufacturer"), tp), nil, wahl, function() return c.hersteller or 0 end, function(v) c.hersteller, w.nSort = v, nil a.fertig() end)   -- nSort: Sensoren neu verteilen, 0x0600 ist je nach ECU ml oder %
     local function zahl(n, feld, hi, stufe, einheit)
       local f = form.addNumberField(form.addLine(n, tp), nil, 0, hi, function() return c[feld] or 0 end, function(v) c[feld] = v a.fertig() end)
       if f then pcall(f.step, f, stufe) if einheit then pcall(f.suffix, f, einheit) end pcall(f.default, f, 0) end
@@ -268,9 +272,10 @@ return function(w, F, liste, a)
   local D, eq = w.D or {}, w.L and w.L.equipment or {}
   local function eins(...) for _, id in ipairs({ ... }) do if D[id] then return true end end return w.L == nil end
   local akku = eins("batteryPct", "battery2Pct", "usedPct", "cellVoltage", "cell2Voltage", "cellDifference", "packVoltage", "pack2Voltage")
-  local dreh, gas = eins("rpm"), eins("throttle")
+  local kap = akku or eins("usedMah")              -- die Kapazität bestimmt auch den Bereich von «Verbraucht»
+  local dreh, gas = eins("rpm") or D.headSpeed ~= nil and not w.gs, eins("throttle")   -- ohne Verbrenner kommt die Kopfdrehzahl aus der Drehzahl
   local motor = c.swMotor ~= nil or c.gas ~= nil or gas or eins("motorState", "ignition") or eq.gas ~= nil or w.tu == nil and not eq.dlg and not (eq.glider and (eq.glider.kind or 1) == 1)
-  if not (akku or dreh or motor) then return end
+  if not (kap or dreh or motor) then return end
   p = form.addExpansionPanel(t("Akku und Motor dieses Modells", "Battery and motor of this model"))
   pcall(p.open, p, false)
   if akku then
@@ -287,15 +292,25 @@ return function(w, F, liste, a)
       pcall(f.default, f, vorgabe)
     end
   end
-  if akku then if not (eq.onePack and eq.cells) then nummer(t("Zellenzahl (0 = wie im Builder)", "Cell count (0 = as in Builder)"), "zellenzahl", 0, 14, nil, " S", 0) end
-  nummer(t("Kapazität (0 = wie im Builder)", "Capacity (0 = as in Builder)"), "kapaz", 0, 50000, 100, " mAh", 0) end
+  if akku then if not (eq.onePack and eq.cells) then nummer(t("Zellenzahl (0 = wie im Builder)", "Cell count (0 = as in Builder)"), "zellenzahl", 0, 14, nil, " S", 0) end end
+  if kap then nummer(t("Kapazität (0 = wie im Builder)", "Capacity (0 = as in Builder)"), "kapaz", 0, 50000, 100, " mAh", 0) end
   if w.L and w.L.second then
     form.addChoiceField(form.addLine(t("Akkuart Akku 2", "Battery type battery 2"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
       function() return c.akkuart2 or 0 end, function(v) c.akkuart2 = v a.fertig() end)
     nummer(t("Zellen Akku 2 (0 = Builder)", "Cells battery 2 (0 = Builder)"), "zellenzahl2", 0, 14, nil, " S", 0)
   end
-  if dreh then nummer(t("Drehzahl teilen durch", "Divide RPM by"), "teiler", 1, 30, nil, nil, 1) end
-  if w.gs and D.headSpeed then nummer(t("Kopfdrehzahl teilen durch", "Divide head speed by"), "kopfT", 1, 30, nil, nil, 1) end
+  local function teiler(name, feld, werte)         -- Übersetzung mit zwei Kommastellen, zum Beispiel 8,70
+    local f = form.addNumberField(form.addLine(name, p), nil, 100, 3000, function() return ganz((c[feld] or 1) * 100) end, function(v)
+      local alt = c[feld] or 1
+      if v == ganz(alt * 100) then return end
+      c[feld] = v / 100
+      a.geteilt(werte, alt / c[feld])
+      a.fertig()
+    end)
+    if f then pcall(f.decimals, f, 2) pcall(f.default, f, 100) end
+  end
+  if dreh then teiler(t("Drehzahl teilen durch", "Divide RPM by"), "teiler", { "rpm", not w.gs and "headSpeed" or nil }) end
+  if w.gs and D.headSpeed then teiler(t("Kopfdrehzahl teilen durch", "Divide head speed by"), "kopfT", { "headSpeed" }) end
   if not motor then return end
   schalter(p, t("Motor aus bei", "Motor off at"), "swMotor")
   form.addSourceField(form.addLine(t("Gaskanal", "Throttle channel"), p), nil, function() return c.gas end, function(v) c.gas = F.istQuelle(v) and v or nil a.fertig() end)

@@ -41,6 +41,13 @@ LISTE = regler
 w = neu({ "rpm", "escTemp", "packVoltage", table.unpack(JET) }) suche(w) gleich(name(w, "tRpm"), nil, "kein Regler als Turbine") gleich(name(w, "rpm"), "Motor", "Motor")
 w = neu(JET) suche(w) gleich(name(w, "tRpm"), "Motor", "Rückfall ohne 0x1B")
 
+-- ECU mit eigenem Akkusensor nicht auf 0x1B: ein fremder Spannungssensor wird nicht zum ECU-Akku, ohne ECU-Sensor schon
+for _, a in ipairs({ 0x4403, 0x500E }) do
+  LISTE = { q("VFAS", 0x0210, 0x02, UNIT_VOLT, 6.6), q("ECU V", a, 0x0B, UNIT_VOLT, 7.9) } w = neu(JET) suche(w) gleich(name(w, "tEcu"), "ECU V", "eigener Sensor der ECU")
+end
+LISTE = { q("VFAS", 0x0210, 0x02, UNIT_VOLT, 6.6) } w = neu(JET) suche(w) gleich(name(w, "tEcu"), "VFAS", "Rückfall ohne ECU-Sensor")
+LISTE = { q("Volt", 0x0210, 0x1B, UNIT_VOLT, 7.6), q("ECU V", 0x500E, 0x1B, UNIT_VOLT, 7.6) } w = neu(JET) suche(w) gleich(name(w, "tEcu"), "Volt", "auf 0x1B wie bisher")
+
 -- Electric: gleich wie ohne Turbine, das Modul wird nicht gebraucht
 LISTE = ecu
 w = neu({ "rpm", "escTemp", "packVoltage", "batteryPct" }) gleich(w.tu, nil, "kein Turbinenteil") suche(w)
@@ -56,6 +63,23 @@ w = neu(JET, { turbine = { vspeak = 1 }, tank = 3000 }) suche(w) W.lesen(w, 1, 0
 gleich(name(w, "tMl"), "Fuel", "ml") gleich(name(w, "tProz"), nil, "nicht %") gleich(w.D.fuelMl.x, 2100, "Rest") gleich(w.D.fuelPct.x, 70, "Prozent") gleich(w.D.turbineState.text, "Läuft", "Kingtech") gleich(w.D.ecuBattery.x, 7.8, "A3")
 w = neu(JET, { turbine = { maker = 0 } }) suche(w) W.lesen(w, 1, 0.2) gleich(w.tu.erkannt, 4, "Converter erkannt") gleich(w.D.turbineState.text, "Code 20", "ECU unbekannt") gleich(w.D.turbineState.x, 3, "Zustand aus der Drehzahl")
 w.cfg.hersteller = 5 W.lesen(w, 2, 0.2) gleich(w.D.turbineState.text, "Läuft", "am Sender gewählt")
+-- Statussensor am Sender auf Grad F (auch ohne Nachkommastelle): derselbe Code
+for _, f in ipairs({ 10.4, 10 }) do
+  LISTE[2] = q("Tmp2", 0x0410, 0x1B, UNIT_FAHRENHEIT, 68)
+  w = neu(JET, { turbine = { vspeak = 1 }, tank = 3000 }) suche(w) W.lesen(w, 1, 0.2) gleich(w.D.turbineState.text, "Läuft", "Status in Grad F")
+  LISTE[2].x = f W.lesen(w, 2, 0.2) gleich(w.D.turbineState.text, "Flammabriss", "Fehler in Grad F") gleich(w.D.turbineState.x, 4, "Zustand in Grad F")
+end
+-- Ethos legt 0x0600 mit «%» an: trotzdem ml, auch mit FAS des Elektromotors und zweitem Wert «Thro»
+LISTE[4] = q("Fuel", 0x0600, 0x1B, UNIT_PERCENT, 0)
+LISTE[5], LISTE[6] = q("VFAS", 0x0210, 0x02, UNIT_VOLT, 48), q("Thro", 0x0601, 0x1B, UNIT_PERCENT, 40)
+for _, e in ipairs({ { vspeak = 1 }, { maker = 0 } }) do
+  w = neu({ "packVoltage", "batteryPct", table.unpack(JET) }, { turbine = e, tank = 3000 }) suche(w) W.lesen(w, 1, 0.2)
+  gleich(name(w, "tMl"), "Fuel", "ml trotz %") gleich(name(w, "tProz"), nil, "nicht %") gleich(name(w, "proz"), nil, "Thro ist kein Akku %") gleich(name(w, "uGes"), "VFAS", "FAS")
+  if e.vspeak then gleich(w.D.fuelPct.x, 100, "voller Tank") end
+end
+-- bisher falsch als % eingetragen: die nächste Suche hängt um
+w = neu(JET, { turbine = { vspeak = 1 }, tank = 3000 }) w.cfg.tProz, w.selbst.tProz, w.ids.tProz = LISTE[4], true, w.kennung(LISTE[4]) suche(w, "sort")
+gleich(name(w, "tMl"), "Fuel", "umgehängt") gleich(name(w, "tProz"), nil, "% wieder frei")
 
 -- Xicoy-Rahmen von 0x0B, Fehler, Ausfall nach 5 s, Zähler
 LISTE = {} w = neu(JET, { tank = 2000 })
@@ -65,13 +89,28 @@ local function lauf(s, st, rpm) for _ = 1, math.floor(s / 0.2 + 0.5) do t = t + 
   W.lesen(w, t, 0.2) end end
 lauf(5, 3, 0) gleich(w.tu.erkannt, 2, "Xicoy") gleich(w.D.engineTime.x, 0, "steht") gleich(w.D.turbineState.x, 1, "bereit")
 lauf(40, 7) gleich(w.D.turbineRuns.x, 1, "ein Lauf") gleich(w.D.fuelMl.x, 1000, "ml aus %") gleich(w.D.ecuBattery.x, 7.9, "Zehntel-Volt") gleich(w.tu.absch, nil, "keine Störung")
-lauf(1, 9, 9000) gleich(w.tu.absch.ansage, 1, "Flammabriss") lauf(3, 11, 0) gleich(w.tu.absch.text, "Flammabriss", "bleibt stehen") gleich(w.D.turbineState.x, 1, "abkühlen")
+lauf(1, 9, 9000) gleich(w.tu.absch[1].ansage, 1, "Flammabriss") lauf(3, 11, 0) gleich(w.tu.absch[1].text, "Flammabriss", "bleibt stehen") gleich(w.D.turbineState.x, 1, "abkühlen")
 lauf(6) gleich(w.D.egt.x, nil, "Ausfall: Strich") local z = w.D.engineTime.x lauf(3, 27, 20000) gleich(w.tu.absch, nil, "neuer Start") assert(w.D.engineTime.x < z, "neue Laufzeit")
+-- Nur die ECU ist 60 s stumm und die Turbine läuft danach weiter: die Lücke zählt zur Laufzeit
+lauf(5, 7) z = w.D.engineTime.x lauf(60) lauf(5, 7) assert(math.abs(w.D.engineTime.x - z - 65) < 0.5, "Lücke der ECU: " .. w.D.engineTime.x - z)
 -- Negativer JetCat-Code und zweite Turbine: der kritischste Wert gilt, Turbine 2 landet nicht in Turbine 1
 w = neu(JET) t = 0
 local function jc(a, p, v) QUEUE[#QUEUE + 1] = { a = a, p = p, v = v } end
 jc(0x500C, 0x1B, 580) jc(0x500D, 0x1B, 98000) jc(0x5004, 0x1B, 13) jc(0x510D, 0x0D, 97000) jc(0x510C, 0x0D, 640) jc(0x5104, 0x0D, 13) W.lesen(w, 1, 0.2) gleich(w.D.turbineRpm.x, 98000, "Turbine 1") gleich(w.D.egt.x, 640, "höchste EGT")
 jc(0x5104, 0x0D, 4294967287) W.lesen(w, 1.2, 0.2) gleich(w.D.turbineState.x, 4, "Fehler T2") gleich(w.D.turbineState.text, "T2 Übertemperatur", "Text T2")
+jc(0x5004, 0x1B, 4294967268) W.lesen(w, 1.4, 0.2) gleich(w.tu.absch[1].text, "Kraftstoff leer", "Ursache T1") gleich(w.tu.absch[2].text, "T2 Übertemperatur", "T2 bleibt daneben")
+-- Zwei Xicoy, die grössere Physical ID sendet zuerst: Turbine 1 ist trotzdem 0x0B, je Turbine eigene Werte und Texte
+w = neu(JET, { tank = 2000 })
+local function xi(p, egt, rpm, proz, st) jc(0x4400, p, egt) jc(0x4401, p, rpm) jc(0x4405, p, proz) jc(0x4406, p, st) end
+xi(0x0D, 560, 108000, 40, 7) W.lesen(w, 1, 0.2) gleich(w.D.turbineRpm.x, 108000, "erst nur eine")
+xi(0x0B, 610, 110000, 80, 7) W.lesen(w, 1.2, 0.2) xi(0x0D, 560, 108000, 40, 7) W.lesen(w, 1.4, 0.2)
+gleich(w.tu.n, 2, "zwei Xicoy") gleich(w.D.turbineRpm.x, 110000, "Xicoy 1") gleich(w.D.fuelPct.x, 40, "kleinster Rest") gleich(w.D.fuelMl.x, 800, "ml") gleich(w.D.egt.x, 610, "höchste EGT")
+xi(0x0D, 200, 0, 40, 9) W.lesen(w, 1.6, 0.2) xi(0x0B, 610, 110000, 80, 7) W.lesen(w, 1.8, 0.2)
+gleich(w.D.turbineState.x, 4, "Xicoy 2 aus") gleich(w.D.turbineState.text, "T2 Flammabriss", "Text Xicoy 2") gleich(w.tu.absch[2] ~= nil and w.tu.absch[1] == nil, true, "Störung an 2")
+-- «Tank voll» bei 50 und 90 % gedrückt, Funke neu gestartet, Turbine 2 sendet zuerst: der Stand von Turbine 1 bleibt
+w = neu(JET, { tank = 2000 }) w.dauer.tankPz, w.dauer.tankPz2 = 51, 91
+xi(0x0D, 600, 110000, 80, 7) W.lesen(w, 1, 0.2) xi(0x0B, 600, 110000, 48, 7) W.lesen(w, 1.2, 0.2) xi(0x0D, 600, 110000, 80, 7) W.lesen(w, 1.4, 0.2)
+gleich(w.dauer.tankPz, 51, "Tank voll Turbine 1 bleibt") gleich(w.D.fuelPct.x, 90, "Rest ab Tank voll")
 -- Sensoren anlegen ohne ECU: ganzer Xicoy-Satz auf 0x1B, kein zweites Mal; sendet die ECU von 0x0B, kommen die Werte in diese Sensoren
 local AN, angelegt = dofile(ordner .. "/anlegen.lua"), {}
 model = { createSensor = function() local s, r = {}, {} for _, f in ipairs({ "name", "appId", "physId", "module", "unit", "protocolUnit", "decimals", "protocolDecimals", "minimum", "maximum", "rawValue" }) do

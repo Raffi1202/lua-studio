@@ -1,4 +1,4 @@
-import { footStats, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEquipment, isSailplane, needsMotor, withAnswer, SECOND_BATTERY, available } from './catalog'
+import { footStats, limitAt, limitsOf, linkRows, partsOf, rowHidden, templateById, templateTiles, valueDef, viewsFor, varies, isPlainButton, withEquipment, isSailplane, needsMotor, withAnswer, templateAnswers, SECOND_BATTERY, available } from './catalog'
 import { readColors } from './colors'
 import { readHeader } from './header'
 import { flightCols, readCols } from './flights'
@@ -256,19 +256,22 @@ export function carryAlarms(before: Project, after: Project): Project {
   let moved = false
   const alarms = after.alarms.map((rule) => {
     const a = factory(before, rule.value), b = factory(after, rule.value); if (!a || !b) return rule
+    // Mit einer neuen Vorgabe wird festgehalten, was selbst gewählt ist: Später kann dieselbe Zahl auch die Vorgabe sein
+    const list = (r: AlarmRule) => JSON.stringify([r.warns.map((s) => s.at), r.alarm?.at]); if (list(a) === list(b)) return rule
+    const mark = (s: AlarmStep, known: boolean): AlarmStep => (s.own || known ? s : { ...s, own: true })
     const to = new Map<number, number>()
     a.warns.forEach((s, i) => { const x = b.warns[i]; if (x && x.at !== s.at) to.set(s.at, x.at) })
     const top = a.alarm && b.alarm && a.alarm.at !== b.alarm.at ? [a.alarm.at, b.alarm.at] : null
-    const warns = rule.warns.map((s) => (to.has(s.at) ? { ...s, at: to.get(s.at)! } : s)), alarm = rule.alarm && top && rule.alarm.at === top[0] ? { ...rule.alarm, at: top[1] } : rule.alarm
+    const warns = rule.warns.map((s) => (!s.own && to.has(s.at) ? { ...s, at: to.get(s.at)! } : mark(s, a.warns.some((x) => x.at === s.at)))), alarm = rule.alarm && (!rule.alarm.own && top && rule.alarm.at === top[0] ? { ...rule.alarm, at: top[1] } : mark(rule.alarm, rule.alarm.at === a.alarm?.at))
     if (alarm === rule.alarm && warns.every((s, i) => s === rule.warns[i])) return rule
-    moved = true; return { ...rule, warns: sorted(warns, rule.below), alarm }
+    moved = true; return { ...rule, warns: ordered(warns, rule.below, rule.value), alarm }
   })
   return moved ? { ...after, alarms } : after
 }
 /** Hat der Nutzer die Zahlen selbst gewählt? Nur andere Schalter zählen nicht. */
 export function ownLimits(project: Project, id: string): boolean {
   const r = project.alarms.find((a) => a.value === id), f = r && factory(project, id); if (!r || !f) return !!r
-  return r.below !== f.below || r.alarm?.at !== f.alarm?.at || r.warns.length !== f.warns.length || r.warns.some((s, i) => s.at !== f.warns[i].at)
+  return r.below !== f.below || !!r.alarm?.own || r.warns.some((s) => s.own) || r.alarm?.at !== f.alarm?.at || r.warns.length !== f.warns.length || r.warns.some((s, i) => s.at !== f.warns[i].at)
 }
 /** Segler und Electric zusammen (FES, auch mit Turbine): der Segler hat einen Motor, solange nichts anderes angegeben ist */
 export function withDrive(project: Project): Project {
@@ -283,10 +286,19 @@ function withFlightPage(p: Project): Project {
   if (p.pages.some((s) => s.tiles.some((t) => t.view === 'list'))) return p
   return { ...p, pages: [...p.pages, { ...emptyPage(), tiles: [{ id: newId('k'), value: 'flights', view: 'list', ...listArea(screenOf(p)) }] }] }
 }
+/** Was die letzte Vorlage zur Ausrüstung eingetragen hat, zurücknehmen; eigene Antworten bleiben, ebenso was Kacheln der weiteren Seiten brauchen */
+function withoutTemplate(project: Project): Project {
+  return templateAnswers(project.equipment).reduce((p, id) => {
+    const { [id]: _, templateAuto: __, ...equipment } = p.equipment, left = templateAnswers(p.equipment).filter((k) => k !== id)
+    const next = withDrive({ ...p, equipment: { ...equipment, ...(left.length ? { templateAuto: left.join('+') } : {}) } })
+    return p.pages.slice(1).some((s) => s.tiles.some((t) => misfit(next, t) && !misfit(p, t))) ? p : next
+  }, project)
+}
 /** Vorlage auf die erste Seite legen; null = leer starten. Weitere Seiten bleiben. */
-export function applyTemplate(project: Project, id: string | null): Project {
+export function applyTemplate(before: Project, id: string | null): Project {
   const template = id === null ? undefined : templateById(id)
-  if (id !== null && !template) return project
+  if (id !== null && !template) return before
+  const project = withoutTemplate(before)
   const tiles: Tile[] = (template ? templateTiles(template, project.equipment) : []).map((t) => ({ id: newId('k'), value: t.value, view: t.view as ViewKind, x: t.x, y: t.y, w: t.w, h: t.h }))
   // Eine Vorlage mit «Aktiver Empfänger» setzt mehrere Empfänger voraus
   const several = tiles.some((t) => ['activeReceiver', 'rxBattery2'].includes(t.value)) && String(project.equipment['receivers'] ?? '1') === '1'
@@ -295,7 +307,8 @@ export function applyTemplate(project: Project, id: string | null): Project {
   // Eine Vorlage mit den Werten des zweiten Antriebsakkus setzt zwei Akkus voraus
   const twin = project.models.includes('electric') && String(project.equipment['batteries'] ?? '1') === '1' && tiles.some((t) => SECOND_BATTERY.includes(t.value))
   const next = replaceTiles(project, (p) => ({ ...p, pages: p.pages.map((s, i) => (i === 0 ? { ...s, tiles } : s)) }))
-  return carryAlarms(project, { ...(template ? withFlightPage(next) : next), ...(several || motor || twin ? { equipment: { ...project.equipment, ...(several ? { receivers: '2' } : {}), ...(motor ? { gliderKind: '2' } : {}), ...(twin ? { batteries: '2' } : {}) } } : {}), template: id })
+  const set = { ...(several ? { receivers: '2' } : {}), ...(motor ? { gliderKind: '2' } : {}), ...(twin ? { batteries: '2' } : {}) }, auto = [...new Set([...templateAnswers(project.equipment), ...Object.keys(set)])]
+  return carryAlarms(before, { ...(template ? withFlightPage(next) : next), ...(auto.length ? { equipment: { ...project.equipment, ...set, templateAuto: auto.join('+') } } : {}), template: id })
 }
 
 /** Werte aller Seiten, auch jene innerhalb einer Anzeige (Zelle, VFR je Band), und der selbst belegten Kopfleiste, die eine Grenze haben können, in der Reihenfolge der Seiten */
@@ -307,7 +320,7 @@ export function alarmValues(project: Project): string[] {
 export function alarmRule(project: Pick<Project, 'alarms' | 'models'> & Partial<Pick<Project, 'equipment'>>, value: string): AlarmRule | undefined {
   const own = project.alarms.find((a) => a.value === value)
   const v = valueDef(value), l = v && limitsOf(withEquipment(v, project), project.models)
-  if (own && l) return own
+  if (own && l) return { ...own, warns: sorted(own.warns, own.below, value) }
   return l && readRule({ value, ...l })
 }
 /** Neue Grenze mit der Voreinstellung: alles an, Vibration wie im heutigen Lua */
@@ -324,11 +337,13 @@ export function setLost(p: Project, change: Partial<LostAlarm>): Project {
 export const WARN_MAX = 5
 /** Regel eintragen: Warnungen geordnet, je Zahl nur eine */
 export function setAlarm(project: Project, rule: AlarmRule): Project {
-  return { ...project, alarms: [...project.alarms.filter((a) => a.value !== rule.value), { ...rule, warns: sorted(rule.warns, rule.below) }] }
+  return { ...project, alarms: [...project.alarms.filter((a) => a.value !== rule.value), { ...rule, warns: sorted(rule.warns, rule.below, rule.value) }] }
 }
-function sorted(list: readonly AlarmStep[], below: boolean): AlarmStep[] { return list.filter((s, i) => list.findIndex((x) => x.at === s.at) === i).sort((a, b) => (below ? b.at - a.at : a.at - b.at)).slice(0, WARN_MAX) }
+function sorted(list: readonly AlarmStep[], below: boolean, value: string): AlarmStep[] { const n = (s: AlarmStep) => limitAt(value, s.at); return ordered(list.filter((s, i) => list.findIndex((x) => n(x) === n(s)) === i), below, value) }
+/** Gespeichert bleiben auch zwei gleiche Zahlen: Die Vorgabe kann auf eine eigene fallen und später wieder davon weg */
+function ordered(list: readonly AlarmStep[], below: boolean, value: string): AlarmStep[] { const n = (s: AlarmStep) => limitAt(value, s.at); return [...list].sort((a, b) => (below ? n(b) - n(a) : n(a) - n(b))).slice(0, WARN_MAX) }
 /** true, wenn eine Warnung erst nach dem Alarm käme (z. B. «unter»: Orange 20, Rot 30) */
-export function alarmOrderWrong(rule: AlarmRule): boolean { const a = rule.alarm; return a !== null && rule.warns.some((w) => (rule.below ? w.at <= a.at : w.at >= a.at)) }
+export function alarmOrderWrong(rule: AlarmRule): boolean { const n = (s: AlarmStep) => limitAt(rule.value, s.at), a = rule.alarm; return a !== null && rule.warns.some((w) => (rule.below ? n(w) <= n(a) : n(w) >= n(a))) }
 /** Regel lesen. Bis 23.12.2026 gab es eine Warnung und einen Alarm als Zahl mit gemeinsamen Schaltern. */
 /** Grössere Zahlen kommen nur aus kaputten Dateien */
 const NUMBER_MAX = 1e6
@@ -337,9 +352,9 @@ export function readRule(data: unknown): AlarmRule {
   const step = (x: unknown): AlarmStep[] => {
     if (num(x)) return [{ at: x, show: o['color'] !== false, sound: o['sound'] !== false, speech: o['speech'] !== false, vibration: !!o['vibration'] }]
     const s = x as Partial<AlarmStep> | null; if (!s || typeof s !== 'object' || !num(s.at)) return []
-    return [{ at: s.at, show: s.show !== false, ...(typeof s.color === 'string' && /^#[0-9a-f]{6}$/.test(s.color) ? { color: s.color } : {}), sound: s.sound !== false, speech: s.speech !== false, vibration: !!s.vibration }]
+    return [{ at: s.at, show: s.show !== false, ...(typeof s.color === 'string' && /^#[0-9a-f]{6}$/.test(s.color) ? { color: s.color } : {}), sound: s.sound !== false, speech: s.speech !== false, vibration: !!s.vibration, ...(s.own === true ? { own: true } : {}) }]
   }
-  return withWait({ value: String(o['value']), below, warns: sorted((Array.isArray(o['warns']) ? o['warns'] : [o['warn']]).flatMap(step), below), alarm: step(o['alarm'])[0] ?? null }, o['wait'])
+  return withWait({ value: String(o['value']), below, warns: ordered((Array.isArray(o['warns']) ? o['warns'] : [o['warn']]).flatMap(step), below, String(o['value'])), alarm: step(o['alarm'])[0] ?? null }, o['wait'])
 }
 
 export const MAX_SAVES = 20
@@ -436,7 +451,12 @@ export function readProject(data: unknown): { project: Project; dropped: number 
   }
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null)
   const known: readonly string[] = ['electric', 'heli', 'jet', 'glider', 'dlg', 'gas', 'free']
-  const alarms = (Array.isArray(o.alarms) ? o.alarms : []).filter((a, i, l) => a && valueDef(a.value) && l.findIndex((b) => b?.value === a.value) === i).map(readRule)
+  const rules = Array.isArray(o.alarms) ? o.alarms : [], kept = rules.filter((a, i, l) => a && valueDef(a.value) && l.findIndex((b) => b?.value === a.value) === i), alarms = kept.map(readRule)
+  // Auch weggefallene Alarme und Stufen zählen, sonst fehlt ein Alarm ohne Hinweis
+  const badStep = (x: unknown) => x !== null && x !== undefined && !readRule({ value: '', alarm: x }).alarm
+  dropped += rules.length - kept.length + kept.flatMap((a) => [a.warns ?? (a as { warn?: unknown }).warn, a.alarm].flat()).filter(badStep).length
+  const models = Array.isArray(o.models) ? o.models : []
+  dropped += models.filter((m) => !known.includes(m)).length
   const equipment = Object.fromEntries(Object.entries(o.equipment && typeof o.equipment === 'object' ? o.equipment : {}).filter(([, x]) => (typeof x === 'string' && x.length <= 60) || (num(x) !== null && Math.abs(x as number) <= NUMBER_MAX)))
   // Bis 23.12.2026 gab es nur eine Empfangsfrage «link»
   const { link, ...answers } = equipment
@@ -450,7 +470,7 @@ export function readProject(data: unknown): { project: Project; dropped: number 
     if (r) { saves.push({ id: own(s.id, 'z'), at: s.at, state: { ...stateOf(r.project), id: o.id } }); dropped += r.dropped } else dropped++
   }
   return {
-    project: withDrive({ schema: 1, id: o.id, name: cutText(o.name, NAME_MAX), models: (Array.isArray(o.models) ? o.models : []).filter((m, i, l) => known.includes(m) && l.indexOf(m) === i), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(o.lost && typeof o.lost === 'object' ? { lost: { sound: o.lost.sound === true, speech: o.lost.speech === true, vibration: o.lost.vibration === true } } : {}), ...(phases ? { phases, ...(o.phasesFromRadio === true ? { phasesFromRadio: true } : {}) } : {}), ...(percent ? { percent } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(typeof o.synced === 'string' && /^[0-9a-z.]{1,60}$/.test(o.synced) ? { synced: o.synced } : {}), ...(saves.length ? { saves } : {}) }),
+    project: withDrive({ schema: 1, id: o.id, name: cutText(o.name, NAME_MAX), models: models.filter((m, i, l) => known.includes(m) && l.indexOf(m) === i), equipment: answers, template: typeof o.template === 'string' && templateById(o.template) ? o.template : null, pages: pages.length ? pages : [emptyPage()], alarms, ...(screen ? { screen } : {}), ...(o.hideMarks === true ? { hideMarks: true } : {}), ...(o.lost && typeof o.lost === 'object' ? { lost: { sound: o.lost.sound === true, speech: o.lost.speech === true, vibration: o.lost.vibration === true } } : {}), ...(phases ? { phases, ...(o.phasesFromRadio === true ? { phasesFromRadio: true } : {}) } : {}), ...(percent ? { percent } : {}), ...(header ? { header } : {}), ...(photos.length ? { photos } : {}), ...(colors ? { colors } : {}), ...(typeof o.synced === 'string' && /^[0-9a-z.]{1,60}$/.test(o.synced) ? { synced: o.synced } : {}), ...(saves.length ? { saves } : {}) }),
     dropped,
   }
 }

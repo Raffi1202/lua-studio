@@ -14,6 +14,8 @@ const MAX_PROJECT = 6_000_000
 export interface RadioLayout { readonly id: string; readonly name: string; /** ändert sich, wenn die Dateien andere sind */ readonly mark: string; /** liegt das Projekt zum Bearbeiten dabei? */ readonly editable: boolean; /** liegt überhaupt eine Projektdatei dabei? */ readonly file: boolean }
 
 const ascii = (d: Uint8Array): string => { let s = ''; for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode(...d.subarray(i, i + 8192)); return s }
+/** Eine beschädigte Datei gilt als leer: so wird sie beim Laden neu geschrieben */
+const readOrEmpty = (port: RadioPort, radio: string, path: string): Promise<Uint8Array> => port.read(radio, path).catch((e: unknown) => { if (e instanceof Error && (e.message === 'gone' || e.message === 'denied')) throw e; return new Uint8Array() })
 /** Name aus der ersten Zeile, wie ihn auch das Menü auf der Funke zeigt */
 function nameOf(d: Uint8Array, id: string): string {
   const line = /^-- Lua Builder: ([^\r\n]+)/.exec(ascii(d.subarray(0, 400)))?.[1]; if (!line) return id
@@ -38,7 +40,7 @@ function lost(raw: unknown, read: unknown): boolean {
 /** Projekt eines Layouts und wie viele Teile diese Fassung nicht kennt; null, wenn keines dabeiliegt oder es nicht zu diesem Layout gehört. Der Inhalt gilt als fremd und wird ganz geprüft. */
 export async function radioProject(port: RadioPort, radio: string, layout: Pick<RadioLayout, 'id' | 'editable'>): Promise<{ readonly project: Project; readonly dropped: number } | null> {
   if (!layout.editable) return null
-  const data = await port.read(radio, `${LAYOUTS}/${layout.id}.json`)
+  const data = await readOrEmpty(port, radio, `${LAYOUTS}/${layout.id}.json`)
   try { const raw: unknown = JSON.parse(ascii(data)), r = readProject(raw); if (!r || layoutId(r.project) !== layout.id) return null; const { saves: _, synced: __, ...project } = r.project; return { project, dropped: r.dropped || (lost(raw, JSON.parse(projectFile(project))) ? 1 : 0) } } catch { return null }
 }
 /** Derselbe Stand? Zwischenstände zählen nicht. */
@@ -73,7 +75,7 @@ export async function compareRuntime(port: RadioPort, radio: string, runtime: re
   for (const f of FOLDERS) for (const e of await port.list(radio, f)) there.set(`${f}/${e.name}`, e.size)
   for (const f of runtime) {
     const path = `${RADIO_FOLDER}/${f.path}`, size = there.get(path)
-    if (size === undefined) missing.push(f.path); else if (size !== f.data.length || (path.endsWith('.lua') && !equal(await port.read(radio, path), f.data))) other.push(f.path); else same++
+    if (size === undefined) missing.push(f.path); else if (size !== f.data.length || (path.endsWith('.lua') && !equal(await readOrEmpty(port, radio, path), f.data))) other.push(f.path); else same++
   }
   return { same, other, missing }
 }
@@ -83,7 +85,7 @@ export interface RadioLua { readonly state: 'same' | 'old' | 'newer'; /** Fassun
 export async function luaOnRadio(port: RadioPort, radio: string, runtime: readonly RadioFile[]): Promise<RadioLua | null> {
   const there = await port.list(radio, RADIO_FOLDER), main = runtime.find((f) => f.path === 'main.lua')
   if (!main || !there.some((f) => /\.luac?$/.test(f.name))) return null
-  const mine = versionOf(main.data), version = there.some((f) => f.name === 'main.lua') ? versionOf(await port.read(radio, `${RADIO_FOLDER}/main.lua`)) : '0', d = compareVersions(version, mine)
+  const mine = versionOf(main.data), version = there.some((f) => f.name === 'main.lua') ? versionOf(await readOrEmpty(port, radio, `${RADIO_FOLDER}/main.lua`)) : '0', d = compareVersions(version, mine)
   if (d) return { state: d > 0 ? 'newer' : 'old', version, mine }
   const { other, missing } = await compareRuntime(port, radio, runtime); return { state: other.length || missing.length ? 'old' : 'same', version, mine }
 }
@@ -97,7 +99,7 @@ async function put(port: RadioPort, radio: string, files: readonly RadioFile[], 
   const folder = (path: string) => path.slice(0, path.lastIndexOf('/')), there = new Map<string, number>()
   for (const f of new Set(files.map((x) => folder(x.path)))) for (const e of await port.list(radio, f)) there.set(`${f}/${e.name}`, e.size)
   const changed: RadioFile[] = []
-  for (const f of files) if (there.get(f.path) !== f.data.length || !equal(await port.read(radio, f.path), f.data)) changed.push(f)
+  for (const f of files) if (there.get(f.path) !== f.data.length || !equal(await readOrEmpty(port, radio, f.path), f.data)) changed.push(f)
   changed.sort((a, b) => Number(a.path === last) - Number(b.path === last))
   // Von Ethos vorübersetzte Fassungen gehören zum alten Lua
   const old = changed.map((f) => f.path.replace(/\.lua$/, '.luac')).filter((x) => x.endsWith('.luac') && there.has(x))

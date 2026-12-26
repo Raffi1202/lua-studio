@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRend
 import { MatButtonModule } from '@angular/material/button'
 import { MatCheckboxModule } from '@angular/material/checkbox'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, WAIT_MAX, alarmWait, withWait, forProject, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, colorsOf, lostAlarm, setLost, missingOnRadio, newStep, packageName, radioFiles, suitePackage, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type Project, type RadioFile, type ValueDef } from '@lua-builder/core'
+import { MODEL_TYPES, WAIT_MAX, alarmWait, withWait, forProject, alarmOrderWrong, alarmRule, alarmValues, WARN_MAX, limitAt, colorsOf, lostAlarm, setLost, missingOnRadio, newStep, packageName, radioFiles, suitePackage, setAlarm, setBelow, formatValue, unitText, valueDef, type AlarmRule, type AlarmStep, type Project, type RadioFile, type ValueDef } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { radioPhotos } from './load-photo'
 import { LUA_BUILDER_RUNTIME } from './providers'
@@ -88,9 +88,9 @@ export class StepAlarms {
     // Unlesbares löscht nichts, nur ein leeres Feld
     if (el.validity.badInput || Math.abs(at) > 1e6 || at < lowest(v) || at > highest(v) || (v.time && el.value.trim() && !Number.isFinite(at))) { el.value = this.shown(v, l.step); return }
     // Zweimal dieselbe Zahl wäre eine Warnung weniger: Eingabe zurücknehmen
-    if (!l.alarm && rule.warns.some((s, i) => i !== l.i && s.at === at)) { el.value = this.shown(v, l.step); return }
+    if (!l.alarm && rule.warns.some((s, i) => i !== l.i && limitAt(v.id, s.at) === limitAt(v.id, at))) { el.value = this.shown(v, l.step); return }
     if (!l.alarm) this.extra.set(null)
-    this.put(rule, l, !Number.isFinite(at) ? null : l.step ? { ...l.step, at } : newStep(p, rule.value, at))
+    this.put(rule, l, !Number.isFinite(at) ? null : l.step ? { ...l.step, at, own: undefined } : newStep(p, rule.value, at))
     // Beim Ordnen kann die Warnung in eine andere Zeile rücken: dieses Feld zeigt dann wieder seine eigene
     const now = this.rows().find((r) => r.def.id === rule.value)?.lines.find((x) => x.alarm === l.alarm && x.i === l.i); el.value = this.shown(v, now?.step ?? null)
   }

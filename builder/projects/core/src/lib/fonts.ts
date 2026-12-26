@@ -44,6 +44,9 @@ export function clip(F: FontSet, text: string, level: number, width: number): st
   // Eine lange Zahl nie abschneiden, «18..» sähe aus wie 18: «1.8k», «112k»
   const [, minus, digits] = /^(-?)(\d{4,})$/.exec(t) ?? []
   if (digits) { const n = Number(digits), k = Math.floor(n / 100 + 0.5), s = `${minus}${Math.floor(k / 10)}.${k % 10}k`; return k < 100 || (k < 1000 && fits(s)) ? s : `${minus}${Math.floor(n / 1000 + 0.5)}k` }
+  // Alarmleiste «Name  Zahl Einheit»: nur der Name wird gekürzt, notfalls steht der Wert allein
+  const [, what, value] = /^(.*?) {2}(-?\d.*)$/.exec(t) ?? []
+  if (value) { const s = `${clip(F, what, level, width - textWidth(F, `  ${value}`, level))}  ${value}`; return fits(s) ? s : clip(F, value, level, width) }
   // «Receiver battery 2» wird «Receiver b.. 2»: die Nummer am Ende unterscheidet zwei gleiche Werte
   const [, name, nr] = /^(.*\D) (\d)$/.exec(t) ?? []
   if (nr) { let s = name.trimEnd(); while (s.length > 1 && textWidth(F, `${s}.. ${nr}`, level) > width) s = s.slice(0, -1).trimEnd(); if (textWidth(F, `${s}.. ${nr}`, level) <= width) return `${s}.. ${nr}` }

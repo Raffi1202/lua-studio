@@ -2,6 +2,7 @@ import { cutText } from './text'
 import { BAR_MIN, GRID, PHASE_FILL, PHASE_MAX, TOP_MAX, barAreas, barSpan, boxOf, firstRow, isFlightPage, listArea, overlaps, phaseLetters, screenLayout, screenOf, type BarId } from './screen'
 import { equipmentQuestions, equipmentValue, withEquipment } from './catalog'
 import { colorsOf } from './colors'
+import { headerOf } from './header'
 import { SIM_PHASES } from './simulate'
 import type { RadioModel } from './ports'
 import type { Area, FlightPhase, Language, LocalText, Page, PhaseBar, Project, Screen, Span, ValueDef } from './types'
@@ -71,7 +72,10 @@ export function setPhaseHeight(project: Project, rows: number): Project {
   const end = old.y + old.h, beside = old.y === firstRow(screenOf(project))
   if (h < old.h) return closeRows(withScreen(project, { phase: { ...old, h, y: beside || old.y >= 0 ? old.y : end - h } }), old)
   for (const y of [old.y, end - h]) if (freeFor(project, { ...old, y, h })) return withScreen(project, { phase: { ...old, y, h } })
-  const open = openRows(project, end, h - old.h); return open ? withScreen(open, { phase: { ...old, y: end - h, h } }) : project
+  // Ragt eine Kachel neben ihr über die Unterkante, kommen die Zeilen weiter oben dazu
+  const tiles = withScreen(project, { phase: null })
+  for (let r = end; r >= old.y; r--) { const open = openRows(tiles, r, h - old.h); if (open) return withScreen(open, { phase: { ...old, y: end - h, h } }) }
+  return project
 }
 /** Einsetzen: über die ganze Breite unter der Alarmleiste. Entfernen: die Kacheln bekommen den Platz zurück. */
 export function showPhase(project: Project, on: boolean): Project {
@@ -146,7 +150,7 @@ export function takePhases(project: Project, names: readonly string[], language:
   return { ...setPhases(project, list.map((name, i) => ({ ...(known.get(phaseKey(name)) ?? renamed(i)), name }))), phasesFromRadio: true }
 }
 /** Zeigt oder sagt dieses Projekt irgendwo die Flugphase? */
-export function usesPhases(project: Project): boolean { return !!screenOf(project).phase || project.pages.some((s) => s.tiles.some((t) => t.value === 'flightPhase')) || phasesSpoken(project) }
+export function usesPhases(project: Project): boolean { return !!screenOf(project).phase || headerOf(project).some((f) => f?.source === 'flightPhase') || project.pages.some((s) => s.tiles.some((t) => t.value === 'flightPhase')) || phasesSpoken(project) }
 /** «take»: von selbst übernehmen; «differs»: eigene Liste, die Funke hat andere Namen; «choose»: unklar, welches Modell gemeint ist */
 export interface PhaseMatch { readonly state: 'same' | 'take' | 'differs' | 'choose' | 'none'; readonly names: readonly string[]; readonly models: readonly string[] }
 /**

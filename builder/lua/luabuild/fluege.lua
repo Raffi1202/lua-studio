@@ -8,26 +8,52 @@ local SICHERN_S = 60     -- s: laufenden Flug ab und zu sichern
 local RUHE_S = 10        -- s: nach dem Flug einmal nachsichern, danach auch am Boden höchstens jede Minute
 local VOLL = {}          -- Pfad -> Liste, schwach: verschwindet mit dem letzten Widget
 setmetatable(VOLL, { __mode = "v" })
+local DB = { signalDb = true, signal2Db = true, rssi24 = true, rssi900 = true }   -- beim Eintrag steht «signalDb.ab»: so viel höher rechnet dBm intern (werte.lua), 0 = dB
 local ZEILE = setmetatable({}, { __mode = "k" })   -- Flug -> { Nummer, Zeile in der Datei }, weg, sobald sich der Flug ändert
 
+-- dBm laufen seit 0.4.1 intern um 140 höher, vorher waren es 120 (werte.lua). Fehlt der Datei die Zeile «ab=140», bekommen ihre Flüge mit
+-- Empfang die Marke ab=120, bis der Sensor zeigt, ob er dBm liefert (nachruecken)
+local EMPF = { signalDb = true, signal2Db = true, rssi24 = true, rssi900 = true }
 local function eintraege(text)
-  local l = {}
+  local l, alt, wartet = {}, not (text or ""):find("ab=140", 1, true), nil
   for z in (text or ""):gmatch("[^\r\n]+") do
-    local e, ganz = {}, true
+    local e, ganz, empf = {}, true, nil
     for k, v in z:gmatch("([%w%.]+)=([^;]*)") do
       if k == "date.last" or k == "clock.last" then e[k] = v
       else
         local x = tonumber(v)
         if x and x > -1e10 and x < 1e10 then e[k] = x else ganz = false end   -- auch gegen inf und nan
+        if alt and EMPF[k:match("^%w+")] then empf = true end
       end
     end
     if e.n and e.n >= 1 and e.n < 1e6 and #l < HOECHST then
       e.n = math.floor(e.n)
       l[#l + 1] = e
+      if empf then e.ab, z = 120, z .. ";ab=120" end
+      wartet = wartet or e.ab
       if ganz and z:find("^n=%d+;") then ZEILE[e] = { e.n, z } end
     end
   end
-  return l
+  return l, wartet
+end
+-- Der Sensor hat sich gemeldet: Bei dBm rücken die alten Werte einmal um 20 nach, wie die Grenzen (M.ruecken in werte.lua)
+local function nachruecken(B, empf)
+  B.alt = nil
+  for _, e in ipairs(B.liste) do
+    if e.ab then
+      e.ab = nil
+      for k, x in pairs(e) do
+        local id = k:match("^(%w+)%.")
+        if EMPF[id] then
+          local an = empf[id == "rssi900" and 2 or 1]
+          if an == nil then an = empf[1] or empf[2] end   -- ein Band ohne Sensor wie das andere
+          if an then e[k] = x + 20 end
+        end
+      end
+      ZEILE[e] = nil
+    end
+  end
+  B.offen, B.rev = true, B.rev + 1
 end
 function M.oeffne(w, F)
   local pfad = w.pfad:gsub("%.txt$", "") .. "-fluege.txt"
@@ -39,7 +65,8 @@ function M.oeffne(w, F)
     if von then q = F.listenDatei(von) end
     if q then text, fehler = F.hole(q) end
     if q and q ~= pfad and text == nil and fehler == nil and F.da(w.pfad) then text, fehler = F.hole(pfad) end   -- schon umbenannt (listeUm), dann ging die Funke aus
-    B = { pfad = pfad, modell = w.pfad, von = von, offen = von and true or nil, unlesbar = fehler, liste = eintraege(text), rev = 0, felder = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
+    B = { pfad = pfad, modell = w.pfad, von = von, offen = von and true or nil, unlesbar = fehler, rev = 0, felder = {}, dbm = {}, herr = setmetatable({}, { __mode = "v" }), alle = setmetatable({}, { __mode = "k" }) }   -- liste: ältester zuerst
+    B.liste, B.alt = eintraege(text)
     -- war der letzte Flug beim Ausschalten noch offen, kann er nach einem kurzen Neustart weitergehen
     local z = B.liste[#B.liste]
     if z and z.t then B.fort = z end
@@ -54,19 +81,20 @@ end
 local function uhr() local ok, t = pcall(os.time) return ok and type(t) == "number" and t or nil end
 -- Der Flugzähler gehört zum Modell: für alle Widgets gleich
 local function zaehler(B, n) for y in pairs(B.alle) do for w in pairs(y.alle or { [y] = true }) do if w.pfad == B.modell then w.dauer.fluege, w.dateiOffen = n, true end end end end
--- Für den Neustart im Flug steht beim Eintrag, solange der Motor läuft: Uhrzeit, Motorlaufzeit, Wh, mAh-Sensor, mAh vor «Auf 0», Laufzeit von Turbine oder Verbrenner und ob er lief
+-- Für den Neustart im Flug steht beim Eintrag, solange der Motor läuft: Uhrzeit, Motorlaufzeit, Wh (b: bei Flugbeginn), mAh-Sensor, mAh vor «Auf 0», Laufzeit von Turbine oder Verbrenner und ob er lief
 local function merke(w, e)
   local j, k = w.laufStand(w)
   if j and (j ~= j or j <= 0) then j = nil end
   if k ~= e.k and e.k then w.fl.merk = true end    -- an- oder abgestellt: gleich sichern
-  e.t, e.z, e.w, e.m, e.v, e.j, e.k, e.g = uhr(), w.zeit, w.wh, w.mahHoch, w.mahVor, j, k, w.gs and w.gs.ml
+  e.t, e.z, e.w, e.b, e.m, e.v, e.j, e.k, e.g = uhr(), w.zeit, w.wh, w.whAb, w.mahHoch, w.mahVor, j, k, w.gs and w.gs.ml
   ZEILE[e] = nil
 end
-local function zu(e) e.t, e.z, e.w, e.m, e.v, e.j, e.k, e.g = nil, nil, nil, nil, nil, nil, nil, nil ZEILE[e] = nil end   -- Motor aus oder Flug abgeschlossen
+local function zu(e) e.t, e.z, e.w, e.b, e.m, e.v, e.j, e.k, e.g = nil, nil, nil, nil, nil, nil, nil, nil, nil ZEILE[e] = nil end   -- Motor aus oder Flug abgeschlossen
 local function weiter(w, f, s)
-  local wh = (w.wh or 0) + (f.w or 0) * ((f.z or 0) >= 10 and 1 + s / f.z or 1)
+  if f.w then w.wh, w.whAlt, w.whDa = math.max(0, (w.wh or 0) - (w.whDa or 0)), nil, nil end   -- f.w enthält die Wh der Flüge davor schon
+  local wh = (w.wh or 0) + (f.w or 0) + ((f.z or 0) >= 10 and math.max(0, (f.w or 0) - (f.b or 0)) / f.z * s or 0)
   if f.w and f.m and w.mahHoch and w.uZuletzt and w.mahHoch >= f.m then wh = f.w + (w.mahHoch - f.m) / 1000 * w.uZuletzt end   -- genauer: der mAh-Zähler lief weiter
-  w.geflogen, w.zeit, w.wh, w.mahVor, w.gezaehlt = true, (f.z or 0) + s, wh, f.v, true
+  w.geflogen, w.zeit, w.wh, w.whAb, w.mahVor, w.gezaehlt = true, (f.z or 0) + s, wh, f.b, f.v, true
   -- Min und Max gehen in der Kachel weiter, soweit sie in der Flugliste stehen
   for k, c in pairs(w.fl and w.fl.felder or {}) do
     local d, x = w.D[c[1]], f[k]
@@ -83,7 +111,7 @@ local function datum(f)
   return ok and type(t) == "string" and t:gsub("[;=]", "") or "--"
 end
 -- Werte des laufenden Flugs nachführen; Rückgabe true, wenn sich etwas geändert hat
-local function fuellen(w, e)
+local function fuellen(w, e, now)
   if w.vorstart then return false end              -- der Antrieb läuft schon für den nächsten Flug (werte.lua)
   -- Segler: Nach der erkannten Landung bleibt der Eintrag stehen, der nächste Start gehört nicht mehr dazu
   if w.sg and w.L.equipment.glider and w.rec == nil then
@@ -93,12 +121,15 @@ local function fuellen(w, e)
       if os.clock() - w.sg.tEnde > 2 or os.clock() < w.sg.tEnde then return false end
     end
   end
+  -- Turbine steht seit einer Minute: ab dann wird am Boden getankt und Akku gewechselt, der Eintrag bleibt stehen
+  if w.tu and not w.L.equipment.glider and w.rec == nil and w.boden and w.tFlieg and now - w.tFlieg > 60 then return false end
   local neu = false
+  if w.anVor then w.fl.spaet = nil end
   for k, f in pairs(w.fl.felder) do
     local d = w.D[f[1]]
     if d then
       local x
-      if f[2] == "last" then x = d.l else x = d.m[f[2]] end
+      if f[2] == "last" then x = d.l elseif not w.fl.spaet then x = d.m[f[2]] end
       if f[1] == "fuelUsed" and w.gs and x and f[2] ~= "min" then if w.rec == false then x = e[k] else x = w.gs.flug end end   -- je Flug, nicht seit dem Tanken
       -- vor «Auf 0» im selben Flug
       if x and w.mahVor and (f[2] == "last" or f[2] == "max") then
@@ -111,10 +142,27 @@ local function fuellen(w, e)
       -- Motor aus und der Tank wird voller: nachgetankt, der Flug behält seinen Rest
       if x and e[k] and f[2] == "last" and not w.anVor and (f[1] == "fuelPct" or f[1] == "fuelMl") and x > e[k] then x = e[k] end
       if x ~= nil and x ~= e[k] then e[k], neu = x, true end
+      if x ~= nil and DB[f[1]] then
+        local a = f[1] .. ".ab"
+        local ab = d.v.ab or e[a] or 0
+        if e[a] ~= ab then e[a], neu = ab, true end
+      end
     end
   end
   if neu then ZEILE[e] = nil end
   return neu
+end
+-- Flüge bis 0.4.0 haben keine Angabe «.ab»: Liefert der Sensor dBm, sind es dieselben, damals 120 höher
+local function nachtragen(w, B)
+  for k, f in pairs(B.felder) do
+    local d = DB[f[1]] and w.D[f[1]]
+    if d and d.v.ab and B.dbm[k] ~= B.liste then
+      local l, a, neu = B.liste, f[1] .. ".ab", false
+      for _, e in ipairs(l) do if e[k] and e[a] == nil then e[a], ZEILE[e], neu = 120, nil, true end end
+      B.dbm[k] = l
+      if neu then B.offen, B.rev = true, B.rev + 1 end
+    end
+  end
 end
 -- nach jeder Leserunde
 function M.lauf(w, now)
@@ -122,9 +170,16 @@ function M.lauf(w, now)
   local echt = os.clock()
   -- das Widget zeigt keine Liste mehr oder läuft seit 3 s nicht mehr (in Ethos gelöscht)
   if B.herr[1] and B.herr[1] ~= w and (B.herr[1].fl ~= B or echt - (B.herrT or echt) > 3) then B.herr[1] = nil end
-  if B.herr[1] == nil then B.herr[1], B.neuS = w, w.gezaehlt and B.akt and w.neuS or B.neuS end
+  if B.herr[1] == nil then
+    B.herr[1], B.neuS = w, w.gezaehlt and (B.akt or B.sperre) and w.neuS or B.neuS
+    -- jedes Widget hat seine eigene Uhr (zeitU): die Zeiten der Liste auf die neue umstellen
+    if B.t then B.t, B.tS = now, B.tS + now - B.t end
+    B.tFort = nil
+  end
   if B.herr[1] ~= w then return end
   B.herrT = echt
+  if B.alt and w.empf then nachruecken(B, w.empf) end
+  nachtragen(w, B)
   -- Neustart im Flug: lief der Motor beim letzten Sichern und läuft er beim ersten Telemetriewert schon, ist es derselbe Flug
   local f = B.fort
   if f and w.gezaehlt then B.fort = nil zu(f)
@@ -138,6 +193,7 @@ function M.lauf(w, now)
         for x in pairs(B.alle) do if x.pfad == B.modell then weiter(x, f, t - f.t) end end
         B.akt, B.ruht, B.t, B.tS, B.neuS, B.rev = f, false, now, now, w.neuS, B.rev + 1
         B.merk = true                              -- gleich sichern: die Uhrzeit für den nächsten Neustart
+        return                                     -- erst in der nächsten Leserunde: jetzt stehen Flugzeit und Wh in den Werten noch auf 0
       else zu(f) B.offen = true end
     elseif now - B.tFort > 8 then B.fort = nil zu(f) B.offen = true end
   end
@@ -147,15 +203,21 @@ function M.lauf(w, now)
     B.sperre = nil
     return
   end
+  if B.sperre and B.neuS ~= w.neuS then B.sperre = nil end   -- bei zwei Antrieben ist der nächste Flug sofort gezählt
   if B.sperre then return end                      -- der laufende Flug wurde gelöscht: bis zum nächsten nichts aufzeichnen
   local e = B.akt
+  -- «Neuer Akku?» ist offen: bis zur Antwort bleibt der Eintrag von vorher stehen, ein inzwischen begonnener Flug zählt weiter
+  local fragt = nil
+  for x in pairs(w.alle or B.alle) do if x.pfad == w.pfad and (x.frage or x.dlg) then fragt = B.fragt or e or true end end
+  B.fragt = fragt
   if e == nil then
     local l, n = B.liste[#B.liste], w.stand(w).fluege or 1
     if l and n <= l.n then n = l.n + 1 zaehler(B, n) end
     e = { n = n, ["date.last"] = datum("%d.%m."), ["clock.last"] = datum("%H:%M") }
     B.akt, B.ruht, B.neuS, B.liste[#B.liste + 1] = e, false, w.neuS, e
+    B.spaet = not w.anVor                          -- dieses Layout kam erst nach der Landung: Min, Max und Ø zeigten nur den Stand am Boden
     while #B.liste > HOECHST do table.remove(B.liste, 1) end
-    fuellen(w, e)
+    fuellen(w, e, now)
     if w.anVor and w.tele then merke(w, e) end
     B.offen, B.t, B.tS, B.rev = true, now, now, B.rev + 1
     return
@@ -163,11 +225,11 @@ function M.lauf(w, now)
   if now - B.t < 1 and not B.merk then return end
   B.t = now
   -- Akkuwechsel: solange der mAh-Sensor von vorn beginnt oder die Telemetrie eben erst kam, gehören die Werte vielleicht schon zum nächsten Flug
-  if not w.tFall and not (w.tTeleDa and now - w.tTeleDa < 3) and fuellen(w, e) then B.rev, B.neu = B.rev + 1, true end
+  if not w.tFall and fragt ~= e and not (w.tTeleDa and now - w.tTeleDa < 3) and fuellen(w, e, now) then B.rev, B.neu = B.rev + 1, true end
   if B.merk then B.neu, B.tS = true, now - 999 end
   B.merk = nil
-  -- Motor im Flug wieder an: nach 30 s sichern, sonst wäre der Flug bei einem Neustart in der nächsten Minute ein neuer
-  if w.anVor and w.tele and e.t == nil then B.neu, B.tS = true, math.min(B.tS, now - SICHERN_S + 30) end
+  -- Motor im Flug wieder an: nach 3 s sichern, sonst wäre der Flug bei einem Neustart in der nächsten Minute ein neuer
+  if w.anVor and w.tele and e.t == nil then B.neu, B.tS = true, math.min(B.tS, now - SICHERN_S + 3) end
   if w.anVor and w.tele then merke(w, e) elseif w.tele and e.t then zu(e) B.neu, B.ruht = true, false end
   -- sichern, sobald der Motor aus ist oder die Telemetrie weg, sonst jede Minute
   local ruht = not w.anVor or not w.tele
@@ -213,7 +275,7 @@ function M.sichern(B, F, sofort)                    -- sofort: aus write
     if q then text, fehler = F.hole(q) end
     if fehler == true then return false end
     if fehler and (B.leer or 0) < 3 then B.leer = (B.leer or 0) + 1 return false end   -- dreimal leer: sie ist es
-    local l = eintraege(text)
+    local l, alt = eintraege(text)
     local n = #l > 0 and l[#l].n or 0
     if n > 0 then
       zu(l[#l])
@@ -221,7 +283,7 @@ function M.sichern(B, F, sofort)                    -- sofort: aus write
       for i, e in ipairs(B.liste) do if B.unlesbar then e.n = n + i l[#l + 1] = e end end
       while #l > HOECHST do table.remove(l, 1) end
       if B.unlesbar then
-        B.liste, B.unlesbar = l, nil
+        B.liste, B.alt, B.unlesbar = l, alt, nil
         B.rev = B.rev + 1
         zaehler(B, l[#l].n)
       end
@@ -234,7 +296,7 @@ function M.sichern(B, F, sofort)                    -- sofort: aus write
   local gut = F.datei(function()
     local z = {}
     for i, e in ipairs(B.liste) do z[i] = zeile(e) end
-    return "# 2\n" .. table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n"
+    return "# 2\nab=140\n" .. table.concat(z, "\n") .. (#z > 0 and "\n" or "") .. "ende=1\n"
   end, B.pfad, sofort)   -- erste und letzte Zeile: siehe speicher.lua
   if gut and B.von then                            -- ab jetzt gilt die eigene Datei
     B.von = nil

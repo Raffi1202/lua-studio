@@ -22,7 +22,7 @@ local JETCAT = { [0x00] = { "Hoehe", "Alt", "UNIT_METER", 0 }, [0x01] = { "Pumpe
   [0x07] = { "Schub N", "Thrust N", nil, 1, "tSchub" }, [0x08] = { "Soll RPM", "Set RPM", "UNIT_RPM", 0 },
   [0x09] = { "Speed", "Speed", "UNIT_KILOMETER_PER_HOUR", 0 }, [0x0A] = { "Welle", "Shaft", "UNIT_RPM", 0, "tWelle" },
   [0x0C] = { "EGT", "EGT", "UNIT_CELSIUS", 0, "tEgt" }, [0x0D] = { "RPM", "RPM", "UNIT_RPM", 0, "tRpm" },
-  [0x0E] = { "ECU V", "ECU V", "UNIT_VOLT", 2, "tEcu" }, [0x0F] = { "Strom 2", "Current 2", "UNIT_AMPERE", 1 },
+  [0x0E] = { "ECU V", "ECU V", "UNIT_VOLT", 2, "tEcu" }, [0x0F] = { "Strom 2", "Curr 2", "UNIT_AMPERE", 1 },
   [0x10] = { "Tank", "Fuel", "UNIT_PERCENT", 0, "tProz" } }
 -- 1 = Xicoy, 2 = JetCat, nil = keine Kennung zum Anlegen
 local function marke(a)

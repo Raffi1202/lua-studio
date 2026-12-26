@@ -53,7 +53,7 @@ test('Funke und Vorschau zeichnen dasselbe', { skip: !LUA && 'Lua 5.4 fehlt' }, 
       const rund = (x) => Math.round(x * 1000) / 1000 + 0.0001234, live = {}
       const ids = new Set([...p.pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...K.partsOf(p, t.value, t.view)])), ...K.headerOf(p).flatMap((f) => (f ? [f.source] : []))])
       for (const id of ids) { const v0 = K.valueDef(id); if (!v0 || r() < 0.12) continue
-        const v = K.withPhases(K.forModels(v0, p.models), p), [lo, hi] = K.rangeOf(v, p.models), x = v.states ? v.states[Math.floor(r() * v.states.length)].value : rund(lo + (hi - lo) * (r() * 1.2 - 0.1)), m = r() < 0.2 ? {} : { min: rund(lo), max: rund(hi), avg: rund((lo + hi) / 2) }
+        const v = K.withPhases(K.forModels(v0, p.models), p), [lo, hi] = K.rangeOf(v, p.models), x = v.states ? v.states[Math.floor(r() * v.states.length)].value : Math.max(/^(rssi|signal2?Db)/.test(id) ? 0 : -1e9, rund(lo + (hi - lo) * (r() * 1.2 - 0.1))), m = r() < 0.2 ? {} : { min: rund(lo), max: rund(hi), avg: rund((lo + hi) / 2) }
         live[id] = { x, m, liste: /^cylinder/.test(id) ? Array.from({ length: Number(p.equipment.cylinders ?? 2) }, () => rund(80 + r() * 100)) : /voltage/i.test(id) ? Array.from({ length: Math.floor(r() * 9) }, () => rund(3.2 + r())) : [], verlauf: Array.from({ length: Math.floor(r() * 45) }, () => rund(lo + (hi - lo) * r())) } }
       const colors = K.colorsOf(p), regel = (id) => K.alarmRule(p, id), phasen = K.phasesOf(p, language), meldung = r() < 0.6 ? { t: 'Zelle  3,31 V', c: farbe(r() < 0.5 ? colors.warn : colors.alarm) } : null, phase = phasen[Math.floor(r() * phasen.length)].name
       const basis = { layout: datei, fonts: d.fonts, w, h, de, live, name: 'Mein Modell W' }
@@ -179,8 +179,8 @@ test('Sensorspeicher der Funke: höchstens 51 Einträge, alte Formate lesbar', {
 test('Ausrüstungsfragen wirken auf der Funke: zweiter Akku, Vergaser, Flugphasen, Poker', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   const akku = (type) => funke('fragen', 'akku2', funkeLayout(['electric'], ['batteryPct', 'battery2Pct'], { batteries: '2', battery2Type: type })).split(' ').map(Number)
   const [a, gleich] = akku('1'), [b, ion] = akku('4'); assert.equal(a, gleich); assert.equal(a, b); assert.ok(ion > a + 10, `${ion} ${a}`)
-  const gas = (engineKind) => funke('fragen', 'vergaser', funkeLayout(['gas'], ['cylinderMax', 'ecuBattery', 'rpm'], { engineKind }))
-  assert.equal(gas('ecu'), 'ecu eins'); assert.equal(gas('carb'), '- zwei')
+  const gas = (engineKind, ...phys) => funke('fragen', 'vergaser', funkeLayout(['gas'], ['cylinderMax', 'ecuBattery', 'rpm'], { engineKind }), ...phys)
+  assert.equal(gas('ecu', '13'), 'ecu zwei'); assert.equal(gas('ecu'), 'ecu eins'); assert.equal(gas('carb'), '- zwei')
   const dlg = (equipment, phases) => { const p = { ...K.newProject('T'), models: ['dlg'], equipment, ...(phases ? { phases } : {}) }; return K.layoutLua(['flightTime', 'launches', 'launchHeight', 'workingTime'].reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project, p)) }
   const phasen = [{ name: 'Speed' }, { name: 'Landung', voice: 2 }, { name: 'Start', voice: 8 }]
   assert.equal(funke('fragen', 'phasen', dlg({}, phasen)), 'gut'); assert.equal(funke('fragen', 'phasen', dlg({ phaseCall: 'no' }, phasen), 'aus'), 'gut')

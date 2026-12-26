@@ -9,7 +9,7 @@ import type { OwnTemplate, Project } from './types'
 export const TEMPLATE_FILE_MAX = 6_000_000
 const KIND = 'lua-builder-vorlage'
 
-const QUESTIONS = new Set([...Object.values(EQUIPMENT).flat(), ...RECEIVER_EQUIPMENT].map((q) => q.id).concat('gliderKindAuto'))
+const QUESTIONS = new Set([...Object.values(EQUIPMENT).flat(), ...RECEIVER_EQUIPMENT].map((q) => q.id).concat('gliderKindAuto', 'gliderCells'))
 /** Nur das Layout: ohne Modellname, Zwischenstände, Funke und die Dateinamen der Bilder */
 function bare(p: Project): Project {
   const { saves: _, synced: __, ...rest } = p, q = tidyPhotos(rest)
@@ -24,7 +24,13 @@ export function freeName(own: OwnTemplate, all: readonly OwnTemplate[]): OwnTemp
   const used = new Set(all.map((o) => o.name)); if (!used.has(own.name)) return own
   const base = own.name.replace(/ \(\d+\)$/, ''); for (let n = 2; ; n++) { const end = ` (${n})`, name = cutText(base, 40 - end.length) + end; if (!used.has(name)) return { ...own, name } }
 }
-/** Vorlage einsetzen, genau so, wie sie gespeichert ist. Name, Zwischenstände und Funke des Projekts bleiben. null = die Bilder haben keinen Platz mehr. */
+/** Von der Funke gelesene Flugphasen gehören zum Modell und bleiben. Farbe und Ansage kommen aus der Vorlage, wo sie den Namen kennt. */
+function keptPhases(project: Project, look: Pick<Project, 'phases'>): Pick<Project, 'phases' | 'phasesFromRadio'> {
+  if (!project.phases || !project.phasesFromRadio) return {}
+  const key = (s: string) => s.trim().toLowerCase(), known = new Map((look.phases ?? []).map((p) => [key(p.name), p]))
+  return { phases: project.phases.map((p) => ({ ...(known.get(key(p.name)) ?? p), name: p.name })), phasesFromRadio: true }
+}
+/** Vorlage einsetzen, genau so, wie sie gespeichert ist. Name, Zwischenstände, Funke und deren Flugphasen bleiben. null = die Bilder haben keinen Platz mehr. */
 export function useTemplate(project: Project, own: OwnTemplate): Project | null {
   const { id: _, name: __, photos, ...look } = own.project, known = project.photos ?? [], ids = new Map<string, string>(), added = [...known]
   for (const f of photos ?? []) {
@@ -32,7 +38,7 @@ export function useTemplate(project: Project, own: OwnTemplate): Project | null 
     ids.set(f.id, id); if (!same) added.push({ ...f, id })
   }
   const pages = look.pages.map((s) => ({ ...s, id: newId('s'), tiles: s.tiles.map((t) => { const { photo, ...rest } = t, id = photo && ids.get(photo); return { ...rest, id: newId('k'), ...(id ? { photo: id } : {}) } }) }))
-  const next: Project = { ...look, pages, id: project.id, name: project.name, ...(project.saves ? { saves: project.saves } : {}), ...(project.synced ? { synced: project.synced } : {}), ...(added.length ? { photos: added } : {}) }
+  const next: Project = { ...look, ...keptPhases(project, look), pages, id: project.id, name: project.name, ...(project.saves ? { saves: project.saves } : {}), ...(project.synced ? { synced: project.synced } : {}), ...(added.length ? { photos: added } : {}) }
   if (photosFit(next)) return next
   const tidy = tidyPhotos(next); return photosFit(tidy) ? tidy : null
 }

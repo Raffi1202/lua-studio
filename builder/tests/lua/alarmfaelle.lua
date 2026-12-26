@@ -7,7 +7,7 @@ local function q(x) return H.q("q", 0x100, 1, nil, x) end
 local function neu(...)
   H.aus() for k in pairs(H.dateien) do H.dateien[k] = nil end
   for _, n in ipairs({ ... }) do H.dateien["layouts/" .. n .. ".lua"] = LAY[n]:gsub('id="[^"]*"', 'id="' .. n .. '"', 1) end
-  for _, s in ipairs({ "akku", "zelle_tief", "verbraucht", "flammabriss", "flugzeit", "empfang", "rx_akku", "kraftstoffdruck" }) do H.dateien["audio/de/" .. s .. ".wav"] = "RIFF" end
+  for _, s in ipairs({ "akku", "zelle_tief", "verbraucht", "flammabriss", "kraftstoff_leer", "stoerung", "flugzeit", "empfang", "rx_akku", "kraftstoffdruck" }) do H.dateien["audio/de/" .. s .. ".wav"] = "RIFF" end
   system.playFile = function(p) log[#log + 1] = { t = H.t, w = wer, p = p:match("([^/]+)%.wav$") } end
   system.playTone, system.playNumber, system.playHaptic = function() log[#log + 1] = { t = H.t, w = wer, p = "ton" } end, function(n) log[#log + 1] = { t = H.t, w = wer, p = "zahl", x = n } end, function() end
   H.tele.an, H.tele.x, H.modell, H.liste, log = true, 1, "a", {}, {}
@@ -40,8 +40,14 @@ fall("Leiste: eine dritte Warnung verdeckt keine andere", function()
   lauf({ w }, 30, function() if w.meldung then da[w.meldung.t:match("^%a+")] = true end end) assert(da.Verbraucht and da.Zelle, "beide wechseln sich ab")
 end)
 fall("Turbine ohne die Kachel «Status»: die Abschaltung meldet sich", function()
-  neu("jet") local w = start("jet") lauf({ w }, 5) gleich(w.D.turbineState, nil, "keine Kachel") assert(w.tu, "Turbine") w.tu.absch = { neu = true, ansage = 1, text = "Flammabriss", t = 0 } lauf({ w }, 1)
+  neu("jet") local w = start("jet") lauf({ w }, 5) gleich(w.D.turbineState, nil, "keine Kachel") assert(w.tu, "Turbine") w.tu.absch = { { neu = true, ansage = 1, text = "Flammabriss", t = 0 } } lauf({ w }, 1)
   gleich(n("flammabriss"), 1, "Ansage") assert(w.meldung and w.meldung.t:find("Flammabriss"), "Leiste")
+end)
+fall("Zwei Turbinen fallen aus: jede wird angesagt, die Leiste wechselt ab", function()
+  neu("jet") local w = start("jet") lauf({ w }, 5) w.tu.n = 2
+  w.tu.absch = { { neu = true, ansage = 2, text = "Kraftstoff leer" }, { neu = true, ansage = 6, text = "T2 2. Turbine ausgef." } }
+  local da = {} lauf({ w }, 40, function() if w.meldung then da[w.meldung.t] = true end end)
+  gleich(n("kraftstoff_leer"), 3, "Ursache") gleich(n("stoerung"), 3, "Folge") assert(da["Turbine  Kraftstoff leer"] and da["Turbine  T2 2. Turbine ausgef."], "Leiste")
 end)
 fall("Flugzeit: nach dem Flug noch zweimal, im Flug weiter; Motorschalter «aus» trotz Strom", function()
   for _, x in ipairs({ false, 1000, -1000 }) do
