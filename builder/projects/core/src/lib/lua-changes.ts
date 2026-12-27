@@ -23,7 +23,7 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
   version: '0.5.1',
   resets: [],
   changed: [
-    c('Fällt im Betrieb ein einzelner Sensor aus, bleibt sein letzter Wert grau stehen, statt dass «--» erscheint.', 'If a single sensor fails during operation, its last value stays in grey instead of “--”.'),
+    c('Fällt im Betrieb ein einzelner Sensor aus, bleibt sein letzter Wert grau stehen, statt dass «--» erscheint. Der Empfang und berechnete Werte wie die Restzeit zeigen weiter «--».', 'If a single sensor fails during operation, its last value stays in grey instead of “--”. Reception and calculated values such as time left still show “--”.'),
   ],
   fixed: [
     c('Turbinen-Werte, die das Lua selbst liest, stehen nach «Sensoren suchen» nicht mehr bei den unbekannten Sensoren.', 'Turbine values the Lua reads itself are no longer listed as unknown sensors after “Find sensors”.', 'jet'),

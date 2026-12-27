@@ -21,7 +21,7 @@ const tidy = ({ name, color, voice }: FlightPhase): FlightPhase => ({ name, ...(
         @if (phases().length < phasesMax) { <button type="button" class="chip" (click)="add()">+ {{ 'LuaBuilder.View.AddPhase' | translate }}</button> }
         @if (radio.canModels) { <button type="button" class="chip" data-help="phase:take" [disabled]="reading()" (click)="fetch()">{{ 'LuaBuilder.View.TakePhases' | translate }}</button> }
         @if (choice(); as l) { <div class="models" role="group" [attr.aria-label]="'LuaBuilder.View.WhichModel' | translate"><span>{{ 'LuaBuilder.View.WhichModel' | translate }}</span>@for (m of l; track $index) { <button type="button" class="chip" (click)="choose(m)">{{ m.name }} <small>({{ m.phases.length }})</small></button> }</div> }
-        @if (reading() && models.busy() === 'accept') { <p class="hint" role="status">{{ 'LuaBuilder.Sensors.Accept' | translate }}</p> } @else if (note(); as m) { <p class="hint" role="status">{{ 'LuaBuilder.View.' + m.key | translate: { name: m.name, list: m.list } }}</p> }<p class="hint">{{ 'LuaBuilder.View.PhaseHint' | translate }}</p></div></div>
+        @if (reading() && models.busy() === 'accept') { <p class="hint" role="status">{{ 'LuaBuilder.Sensors.Accept' | translate }}</p> } @else if (missing() && !radio.ready() && models.fault(); as f) { <p class="hint" role="alert">{{ 'LuaBuilder.Sensors.' + f | translate }}</p> } @else if (note(); as m) { <p class="hint" role="status">{{ 'LuaBuilder.View.' + m.key | translate: { name: m.name, list: m.list } }}</p> }<p class="hint">{{ 'LuaBuilder.View.PhaseHint' | translate }}</p></div></div>
     }`,
 })
 export class PhasePanel {
@@ -42,7 +42,7 @@ export class PhasePanel {
   protected readonly models = inject(RadioModels)
   private readonly sync = inject(PhaseSync)
   protected readonly reading = signal(false)
-  private readonly missing = signal(false)
+  protected readonly missing = signal(false)
   protected readonly choice = computed(() => { const n = this.sync.news(); return n?.state === 'choose' ? n.all : null })
   protected readonly note = computed((): { readonly key: string; readonly name?: string; readonly list?: string } | null => {
     const n = this.sync.news(); if (this.missing() && !n) return { key: 'TakeConnect' }

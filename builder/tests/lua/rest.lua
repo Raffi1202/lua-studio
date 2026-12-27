@@ -1,5 +1,5 @@
 -- Letzte Werte nach dem Ausschalten des Modells: stehen grau da, lösen nichts aus, weichen dem ersten neuen Wert.
--- Aufruf: lua rest.lua <Ordner luabuild> <Layout Elektro> <Layout Verbrenner mit Akku>
+-- Aufruf: lua rest.lua <Ordner luabuild> <Layout Elektro> <Layout Verbrenner mit Akku> <Layout Jet mit Tank>
 local H = dofile((arg[0]:gsub("[^/]*$", "")) .. "funke.lua")(arg[1])
 local n, falsch, LAYOUT = 0, 0, arg[2]
 local function fall(was, f, ohne)
@@ -61,6 +61,20 @@ do                                                 -- ohne Sensoren: bei laufend
     steht(w, "timeLeft", "^%-%-", true) steht(w, "usedMah", "^7", true) steht(w, "current", "^7", true)
     w.frisch = "aus" steht(w, "usedMah", "^%-%-", true) steht(w, "current", "^7", true)
   end, {})
+  LAYOUT = alt
+end
+if arg[4] then                                     -- Tank: fällt nur der ml-Sensor aus, sind die ml grau, die % nicht
+  local alt = LAYOUT LAYOUT = arg[4]
+  fall("ml im Tank", function()
+    H.aus() H.K = nil
+    local s = { tProz = H.q("Fuel", 0x4403, 1, UNIT_PERCENT, 80), tMl = H.q("FuelMl", 0x5221, 1, UNIT_MILLILITER, 1600), tRpm = H.q("RPM", 0x4401, 1, UNIT_RPM, 90000), tEgt = H.q("EGT", 0x4400, 1, UNIT_CELSIUS, 600) }
+    local c = { kraftArt = 1, tank = 2000, hersteller = 12 } H.liste = {} for f, q in pairs(s) do c[f] = q H.liste[#H.liste + 1] = q end
+    local w = H.start(c, true) H.lauf({ w }, 10) local C = w.L.colors
+    local function farbe(muster) for t, f in pairs(kachel(w, "fuelPct")) do if t:find(muster) then return f end end error(muster .. " fehlt: " .. text(kachel(w, "fuelPct"))) end
+    H.gleich(farbe("1600 ml"), C.text, "ml da")
+    s.tMl.an, s.tProz.x = false, 40 H.lauf({ w }, 8) H.gleich(farbe("1600 ml"), C.label, "ml weg") assert(farbe("^40") ~= C.label, "% gilt weiter")
+    s.tMl.an, s.tMl.x = true, 800 H.lauf({ w }, 4) H.gleich(farbe("800 ml"), C.text, "ml wieder da")
+  end)
   LAYOUT = alt
 end
 fall("nach langer Pause beginnt alles neu", function(w, s) s.strom.x = 0 H.lauf({ w }, 15) modell(w, false, 60) s.temp.an, s.temp.x = true, nil modell(w, true, 3) modell(w, false, 3) grau(w) steht(w, "escTemp", "^%-%-", true) end)

@@ -6,7 +6,7 @@ import { RadioState } from './radio-state'
 import { logError, logNote } from './report-log'
 
 interface Links { readonly current: string | null; readonly models: Readonly<Record<string, LinkedModel>>; /** «Alle Kacheln zeigen» */ readonly all?: boolean }
-export type ReadFault = 'refused' | 'silent' | 'gone' | 'busy' | 'old' | 'other'
+export type ReadFault = 'refused' | 'silent' | 'gone' | 'busy' | 'old' | 'noCard' | 'other'
 
 /** Modelle der angeschlossenen Funke mit ihren Sensoren, nur lesend, und welches davon zu welchem Projekt gehört */
 @Injectable()
@@ -65,7 +65,7 @@ export class RadioModels {
     return () => { stop(); if (read && --this.shown === 0) this.watching.set(false); if (--this.watchers === 0) clearTimeout(this.timer) }
   }
   private async look(): Promise<void> {
-    clearTimeout(this.timer); if (this.serial) { const here = await this.serial.present().catch(() => false); this.serialHere.set(here) }
+    clearTimeout(this.timer); if (this.serial) { const here = await this.serial.present().catch(() => false); if (here && !this.serialHere()) this.radio.plugged(); this.serialHere.set(here) }
     if (this.watchers) this.timer = setTimeout(() => void this.look(), 2000)
   }
   private async readDrive(place: string): Promise<void> {
@@ -86,10 +86,11 @@ export class RadioModels {
     this.busy.set('accept'); this.fault.set(null); this.progress.set(0); let c: SerialRadio | null = null
     try {
       c = new SerialRadio(await this.serial.open()); await c.connect(); logNote(`Funke seriell: ${c.board} ${c.firmware}`)
-      const port = await SerialPort.on(c); this.busy.set(null); await this.radio.join(port); return this.radio.ready()
+      const port = await SerialPort.on(c), problem = (await port.find())[0]?.problem; if (problem) throw new Error(problem)
+      this.busy.set(null); await this.radio.join(port); return this.radio.ready()
     } catch (e) {
       const m = e instanceof Error ? e.message : ''; logNote(`Funke seriell: ${m}`); c?.close()
-      this.fault.set((['refused', 'silent', 'gone', 'busy', 'old'].includes(m) ? m : 'other') as ReadFault); return false
+      this.fault.set((['refused', 'silent', 'gone', 'busy', 'old', 'noCard'].includes(m) ? m : 'other') as ReadFault); return false
     } finally { this.busy.set(null) }
   }
   /** Von «Seriell» auf das Laufwerk umschalten, wenn es über «Seriell» nicht geht */

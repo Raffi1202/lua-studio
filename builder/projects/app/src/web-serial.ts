@@ -18,7 +18,7 @@ export class WebSerial implements RadioSerial {
     try { await port.open({ baudRate: 115200 }) } catch { throw new Error('busy') } // ein anderes Programm hält den Anschluss
     const out = port.writable!.getWriter(), reader = port.readable!.getReader(); let ended = false
     let data: (b: Uint8Array) => void = () => undefined, end: () => void = () => undefined
-    const finish = async () => { if (ended) return; ended = true; end(); await reader.cancel().catch(() => undefined); reader.releaseLock(); await out.close().catch(() => undefined); out.releaseLock(); await port.close().catch(() => undefined) }
+    const finish = async () => { if (ended) return; ended = true; end(); await reader.cancel().catch(() => undefined); reader.releaseLock(); await out.abort().catch(() => undefined); out.releaseLock()  /* abort: close wartete auf eine Funke, die nichts mehr abnimmt */; await port.close().catch(() => undefined) }
     const listen = async () => { try { for (;;) { const r = await reader.read(); if (r.done) break; data(r.value) } } catch { /* Kabel weg */ } void finish() }
     return { write: (d) => out.write(d), listen: (d, e) => { data = d; end = e; void listen() }, close: () => void finish(), later: (ms, f) => { const t = setTimeout(f, ms); return () => clearTimeout(t) } }
   }

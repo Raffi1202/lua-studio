@@ -10,7 +10,7 @@ import { modelldatei } from './modelldatei.mjs'
 
 const z = (s) => [...Buffer.from(s), 0], text = (d) => Buffer.from(d.subarray(0, d.indexOf(0))).toString()
 /** Antwortet wie die Firmware: zerstückelt, mit Logzeilen dazwischen, grosse Antworten in mehreren Rahmen */
-function funke({ dateien = {}, antwort = 'ja', schonErlaubt = false, stumm = false, fassung = 11, ordner: extra = [], bruch = null } = {}) {
+function funke({ dateien = {}, antwort = 'ja', schonErlaubt = false, stumm = false, fassung = 11, ordner: extra = [], bruch = null, beschaeftigt = 0, platz = Infinity, tropft = 0 } = {}) {
   let hoerer, ende, erlaubt = schonErlaubt, zu = false; const befehle = [], wege = [], leer = new Set(extra)
   const sende = (b) => { for (let i = 0; i < b.length; i += 7) { const s = b.slice(i, i + 7); setImmediate(() => zu || hoerer(s)) } }
   const melde = (c, d) => sende(K.serialFrame(c, 0, Uint8Array.from(d)))
@@ -20,13 +20,15 @@ function funke({ dateien = {}, antwort = 'ja', schonErlaubt = false, stumm = fal
     befehle.push(c); if (stumm) return
     if (c === 1) { gib(c, s, 0, [fassung, 26, 2, 1, ...z('X18RS'), ...z('EU'), ...z('abc')]); if (antwort === 'ja') setTimeout(() => { erlaubt = true; melde(0xc3, z('Log ç')); melde(0xc2, [1]) }, 20); if (antwort === 'nein') setTimeout(() => melde(0xc2, [0]), 20); return }
     if (!erlaubt) return gib(c, s, -2)
+    if (c >= 0x30 && beschaeftigt-- > 0) return gib(c, s, -5)
     if (c === 0x1b) return gib(c, s, 0)
     if (c === 0x30) { const l = ordner(text(d).replace(/\/$/, '')); return l ? gib(c, s, 0, l.flatMap(([n, g]) => [g === null ? 1 : 0, (g ?? 0) & 255, ((g ?? 0) >> 8) & 255, (g ?? 0) >> 16, 0, ...z(n)])) : gib(c, s, -4) }
-    if (c === 0x31) { const x = dateien[text(d.subarray(4))]; return x ? gib(c, s, 0, [...x]) : gib(c, s, -4) }
+    if (c === 0x31) { const x = dateien[text(d.subarray(4))]; if (x && tropft && x.length > 5000) { let i = 0; const naechster = () => { const t = x.slice(i, i + 1000); i += 1000; sende(K.serialFrame(c | 0x80, s, Uint8Array.from([0, i >= x.length ? 1 : 0, ...t]))); if (i < x.length) setTimeout(naechster, tropft) }; return naechster() } return x ? gib(c, s, 0, [...x]) : gib(c, s, -4) }
     const p = text(d.subarray(c === 0x32 ? 4 : 0)), oben = p.slice(0, p.lastIndexOf('/')); wege.push(p)
     // `bruch`: antwortet nicht mehr, wenn es true sagt
     if (bruch?.(c, p, wege.length)) return
-    if (c === 0x32) { if (!ordner(oben)) return gib(c, s, -4); const at = Buffer.from(d).readUInt32LE(0), alt = at ? dateien[p] : new Uint8Array(); assert.equal(alt.length, at, 'Teile lückenlos'); dateien[p] = Uint8Array.from([...alt, ...d.subarray(4 + p.length + 1)]); return gib(c, s, 0) }
+    if (c === 0x32) { if (!ordner(oben)) return gib(c, s, -4); const at = Buffer.from(d).readUInt32LE(0), neu = d.length - 4 - p.length - 1, belegt = Object.entries(dateien).reduce((n, [f, x]) => n + (f === p && !at ? 0 : x.length), 0); if (belegt + neu > platz) return gib(c, s, -4)
+      const alt = at ? dateien[p] : new Uint8Array(); assert.equal(alt.length, at, 'Teile lückenlos'); dateien[p] = Uint8Array.from([...alt, ...d.subarray(4 + p.length + 1)]); return gib(c, s, 0) }
     if (c === 0x33) { if (!(p in dateien)) return gib(c, s, -4); delete dateien[p]; leer.add(oben); return gib(c, s, 0) }
     if (c === 0x34) { if (!ordner(oben)) return gib(c, s, -4); leer.add(p); return gib(c, s, 0) }
     gib(c, s, -1)
@@ -102,6 +104,18 @@ test('Kabel weg beim Laden: an jeder Stelle erkennbar, nochmals laden räumt auf
   }
   assert.ok(gemischt > 5)
   const u = await anschluss({ dateien: { ...vorher }, bruch: (c, x) => c === 0x32 && x.endsWith('main.lua') }); await assert.rejects(K.updateLua(u.port, u.id, LUA), /cut/); const v = await anschluss({ dateien: u.f.dateien }); assert.deepEqual(await K.interruptedOnRadio(v.port, v.id), ['']); await K.updateLua(v.port, v.id, LUA); assert.deepEqual(await K.interruptedOnRadio(v.port, v.id), []); assert.equal((await K.luaOnRadio(v.port, v.id, LUA)).state, 'same')
+})
+test('Beschäftigt, langsam, voll, Karte gezogen, Kabel wirklich weg', async () => {
+  const p = projekt(), lua = 'SD:/scripts/luabuild/main.lua', b1 = await anschluss({ dateien: { ...DATEN }, beschaeftigt: 4 }); await K.installOnRadio(b1.port, b1.id, p, alles(p)); assert.ok(b1.f.dateien[lua])
+  // Die Antwort dauert länger als die Wartezeit, es kommt aber laufend etwas
+  const t = await anschluss({ dateien: { 'SD:/scripts/luabuild/kern.lua': new Uint8Array(9000).fill(65) }, tropft: 60 }); assert.equal((await t.port.read(t.id, 'luabuild/kern.lua')).length, 9000)
+  // Kein Platz: solange nichts ersetzt ist, bleibt der alte Stand heil und es heisst «voll»
+  const vorher = { ...DATEN, [lua]: b('-- alt'), 'SD:/scripts/luabuild/kern.lua': b('-- alt') }, gross = (d) => Object.values({ ...RADIO, ...d }).reduce((n, x) => n + x.length, 0)
+  const v = await anschluss({ dateien: { ...vorher }, platz: gross(vorher) + 2000 }); await assert.rejects(K.installOnRadio(v.port, v.id, p, alles(p)), /^Error: full$/); assert.deepEqual(Object.keys(v.f.dateien).filter((x) => x.includes('luabuild')).sort(), Object.keys(vorher).filter((x) => x.includes('luabuild')).sort()); assert.equal(Buffer.from(v.f.dateien[lua]).toString(), '-- alt'); assert.deepEqual(await K.interruptedOnRadio(v.port, v.id), [])
+  const n = await anschluss({ dateien: { ...DATEN }, platz: gross(DATEN) + 2000 }); await assert.rejects(K.installOnRadio(n.port, n.id, p, alles(p)), /^Error: full$/); assert.ok((await K.interruptedOnRadio(n.port, n.id)).length, 'erstes Laden halb: erkennbar')
+  // Karte gezogen, die Verbindung steht noch: kein leerer Ordner, sondern ein Fehler
+  const k = await anschluss({ dateien: { ...vorher } }); for (const x of Object.keys(k.f.dateien)) if (x.startsWith('SD:')) delete k.f.dateien[x]; await assert.rejects(K.radioLayouts(k.port, k.id), /other/)
+  const a = await anschluss({ dateien: { ...vorher }, bruch: (c, x) => { if (c === 0x32 && x === 'SD:/scripts/luabuild/kern.lua') { a.f.ab(); return true } } }); await assert.rejects(K.installOnRadio(a.port, a.id, p, alles(p)), /cut/); assert.deepEqual(await a.port.find(), [])
 })
 test('Falsch angekommen, fremde Wege, zu altes Ethos, Fehlerbericht', async () => {
   const p = projekt(), a = await anschluss({ dateien: { ...DATEN } }), g = await anschluss({ dateien: { ...DATEN } }), lies = g.r.read.bind(g.r); g.r.read = async (x) => { const d = await lies(x); return x.endsWith('kern.lua') && d ? d.map((y) => y ^ 1) : d }

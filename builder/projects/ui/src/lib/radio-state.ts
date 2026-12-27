@@ -35,7 +35,9 @@ export class RadioState {
   }
   /** Eben verbundene Funke im Modus «Seriell» gleich zeigen */
   async join(p: SerialPort): Promise<void> { this.wired()?.close(); this.wired.set(p); this.chosen.set(p.id); await this.look() }
-  /** Über «Seriell» schreibt dieses Fenster selbst: es schliesst erst, wenn das fertig ist */
+  /** Nach dem Trennen neu eingesteckt: die Meldung «getrennt» gilt nicht mehr */
+  plugged(): void { this.ejected.set(false) }
+  /** Über «Seriell» schreibt dieses Fenster selbst: es schliesst erst, wenn das fertig ist. Ging es schief, bleibt es offen und sagt es. */
   private leaving = false
   constructor() {
     const hold = (e: BeforeUnloadEvent): void => { const b = this.busy(); if (this.wired() && b && b !== 'eject') { e.preventDefault(); this.leaving = true } }
@@ -156,14 +158,14 @@ export class RadioState {
   private async run(work: Work, f: (id: string) => Promise<void>): Promise<boolean> {
     const r = this.radio(); if (!this.ready() || !r || this.busy()) return false
     this.busy.set(work); this.fault.set(null); this.byHand.set(false); this.progress.set(0); this.loaded.set(null); this.updated.set(false); this.updating.set(work === 'update'); this.target.set(null); this.kept.set(false); this.unread.set(null); this.writing = false; this.round++
-    try { await f(r.id); logNote(`Funke, ${work}: gut`); return true } catch (e) {
+    let good = false; try { await f(r.id); good = true; logNote(`Funke, ${work}: gut`); return true } catch (e) {
       const id = this.target(); if (e === ASK) { this.unread.set(id); return false }
       const m = this.text(e), broke = m === 'gone' || m === 'cut'; logNote(`Funke, ${work}: ${m || 'other'}${this.writing ? ', beim Schreiben' : ''}`)
       if (broke && work === 'update' && this.writing) this.setCut(r.id, (s) => s.add(''))
       else if (broke && work === 'load' && id && this.writing) this.setCut(r.id, (s) => s.add(layoutId({ id })))
       else this.fault.set(m === 'denied' && work !== 'eject' ? 'locked' : PLAIN.includes(m) ? (m as Shown) : broke && work === 'remove' ? 'cutRemove' : m === 'gone' && (work === 'load' || work === 'update') ? 'gone' : 'other')
       return false
-    } finally { this.busy.set(null); if (this.leaving) { this.leaving = false; close() } }
+    } finally { this.busy.set(null); if (this.leaving) { this.leaving = false; if (good) close() } }
   }
   /**
    * Projekt laden. Liegt auf der Funke ein Stand, den dieser PC nicht kennt, bekommt ihn `keep`, bevor er überschrieben wird.

@@ -43,7 +43,7 @@ const readText = (d: Uint8Array): string => { try { return decodeURIComponent([.
 /** Eine Verbindung. Jede neue muss auf der Funke bestätigt werden, darum bleibt sie bis zum Schliessen offen. */
 export class SerialRadio {
   private sequence = 0
-  private readonly open = new Map<number, { readonly parts: Uint8Array[]; readonly done: (status: number | null) => void }>()
+  private readonly open = new Map<number, { readonly parts: Uint8Array[]; readonly more: () => void; readonly done: (status: number | null) => void }>()
   private accepted: boolean | null = null
   private ended = false
   private readonly waiting = new Set<() => void>()
@@ -63,15 +63,15 @@ export class SerialRadio {
   private frame(command: number, sequence: number, data: Uint8Array): void {
     if (sequence === 0) { if (command === CONNECTION && data.length) { this.accepted = data[0] !== 0; this.wake() } return }
     const o = this.open.get(sequence); if (!o || !(command & 0x80) || data.length < 2) return
-    o.parts.push(data.slice(2)); if (data[1] & 1) o.done(data[0] > 127 ? data[0] - 256 : data[0])
+    o.parts.push(data.slice(2)); if (data[1] & 1) o.done(data[0] > 127 ? data[0] - 256 : data[0]); else o.more()
   }
-  /** Status null: keine Antwort oder Kabel weg */
+  /** Status null: keine Antwort oder Kabel weg. Die Uhr beginnt mit jedem Teil der Antwort neu: grosse Dateien dauern. */
   private ask(command: number, data: Uint8Array, ms: number): Promise<{ readonly status: number | null; readonly data: Uint8Array }> {
     this.sequence = (this.sequence % 255) + 1; const s = this.sequence, parts: Uint8Array[] = []
     return new Promise((answer) => {
-      const stop = this.channel.later(ms, () => done(null)), done = (status: number | null) => { stop(); this.open.delete(s); answer({ status, data: joined(parts) }) }
+      let stop = this.channel.later(ms, () => done(null)); const more = () => { stop(); stop = this.channel.later(ms, () => done(null)) }, done = (status: number | null) => { stop(); this.open.delete(s); answer({ status, data: joined(parts) }) }
       if (this.ended) { done(null); return }
-      this.open.set(s, { parts, done }); void this.channel.write(serialFrame(command, s, data)).catch(() => done(null))
+      this.open.set(s, { parts, more, done }); void this.channel.write(serialFrame(command, s, data)).catch(() => done(null))
     })
   }
   /** Eine Frage nach der anderen; ist die Funke gerade beschäftigt, nochmals fragen */

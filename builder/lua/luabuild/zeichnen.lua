@@ -456,7 +456,7 @@ local function zellen(P, F, g, liste, plaetze, gestapelt, aus)
   end
 end
 
-local function tank(P, F, g, marken, menge)
+local function tank(P, F, g, marken, menge, mengeAlt)
   local w, h, C = g.w, g.h, g.C
   local x, y = 16, g.top > 0 and g.top + 6 or 7
   local H = h - y - 8
@@ -483,7 +483,7 @@ local function tank(P, F, g, marken, menge)
   local mitte = y + H / 2 - (beide and s2 * 0.6 or 0)
   local vx, vs = platz(g, 1, lx, lx + lw)
   text(P, F, vx, mitte, g.voll, will, g.ink, vs, lw)
-  if beide then text(P, F, vx, mitte + s * 0.36 + s2 * 0.9, menge, will2, g.text, vs, lw) end
+  if beide then text(P, F, vx, mitte + s * 0.36 + s2 * 0.9, menge, will2, mengeAlt and C.label or g.text, vs, lw) end
 end
 
 local function zylinder(P, F, g, liste, aus, de)
@@ -924,8 +924,9 @@ function Z.kachel(P, F, L, t, w, hh, D, de)
     if art == "battery" or art == "segments" then akku(P, F, g, art == "segments")
     elseif art == "tank" then
       local ml = t.parts and t.parts[1]
-      local mx = ml and (D(ml) or NICHTS).x
-      tank(P, F, g, tankMarken(d.regel, v, C), (mx and not aus.amount) and wert(L.values[ml], mx, de) .. " " .. L.values[ml].u or nil)
+      local dm = ml and D(ml) or NICHTS
+      local mx = dm.x
+      tank(P, F, g, tankMarken(d.regel, v, C), (mx and not aus.amount) and wert(L.values[ml], mx, de) .. " " .. L.values[ml].u or nil, dm.alt)
     elseif art == "cells" then
       local r, Q, s = d.regel, {}, t.scale or NICHTS
       local fuss1, kopf1 = s[1] or 3, s[2] or 4.2   -- je Akkuart

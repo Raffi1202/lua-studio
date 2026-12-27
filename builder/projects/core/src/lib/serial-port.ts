@@ -42,10 +42,13 @@ export class SerialPort implements RadioPort {
     if (radio !== this.id || this.closed || this.problem) throw fail('gone')
     try { return await f() } catch (e) { if (e instanceof Error && ['silent', 'refused', 'gone'].includes(e.message)) { this.close(); throw fail('gone') } throw e }
   }
+  /** Ist der Speicher mit den Skripten noch da? */
+  private async there(): Promise<boolean> { return !!(await this.radio.folder(`${this.at.slice(0, -'/scripts'.length)}/`)) }
   /** Leer, wenn es den Ordner nicht gibt; ist er da und lässt sich nicht lesen, ist das ein Fehler */
   private async folder(path: string): Promise<readonly RadioEntry[]> {
     const l = await this.radio.folder(this.full(path)); if (l) return l.filter((x) => !x.folder)
     for (let up = path; up; ) { const own = base(up); up = up.includes('/') ? parent(up) : ''; const all = await this.radio.folder(up ? this.full(up) : this.at); if (all) { if (all.some((x) => x.folder && x.name.toLowerCase() === own.toLowerCase())) throw fail('other'); return [] } }
+    if (!(await this.there())) throw fail('other')
     return []
   }
   async find(): Promise<readonly RadioInfo[]> { return this.closed ? [] : [{ id: this.id, name: this.radio.board, ...(this.problem ? { problem: this.problem } : {}) }] }
@@ -68,19 +71,24 @@ export class SerialPort implements RadioPort {
     return this.via(radio, async () => {
       if (files.length > MAX.files) throw fail('other')
       let all = 0; for (const f of files) { checked(f.path, FILE); if (f.data.length > MAX.one) throw fail('other'); all += f.data.length } if (all > MAX.all) throw fail('other')
-      const markers = [...new Set(files.map((f) => markerOf(f.path)))], made: string[] = []; let done = 0, begun = false
+      const markers = [...new Set(files.map((f) => markerOf(f.path)))], made: string[] = []; let done = 0, begun = false, full = false
       try {
         for (const o of new Set([...files.map((f) => parent(f.path)), ...markers.map(parent)])) await this.makeFolder(o)
+        // Wird etwas ersetzt, zuerst mit der Merkdatei prüfen, ob der Zuwachs Platz hat: danach gibt es kein Zurück
+        const sizes = new Map<string, number>(); for (const o of new Set(files.map((f) => parent(f.path)))) for (const e of await this.folder(o)) sizes.set(`${o}/${e.name}`, e.size)
+        const more = files.reduce((n, f) => n + (sizes.has(f.path) ? Math.max(0, f.data.length - sizes.get(f.path)!) : f.data.length + 4096), 0), probe = more > 0 && files.some((f) => sizes.has(f.path)) ? markers[0] : null
         for (const m of markers) { if ((await this.folder(parent(m))).some((x) => x.name === base(m))) continue; made.push(m); if (!(await this.radio.write(this.full(m), Uint8Array.of(10)))) throw fail('denied') }
+        if (probe) { if (!(await this.radio.write(this.full(probe), new Uint8Array(more).fill(10)))) { await this.radio.write(this.full(probe), Uint8Array.of(10)); throw fail((await this.there()) ? 'full' : 'other') } if (!(await this.radio.write(this.full(probe), Uint8Array.of(10)))) throw fail('denied') }
         for (const f of files) {
           begun = true; this.seen.delete(f.path)
-          if (!(await this.radio.write(this.full(f.path), f.data, (n) => { done += n; progress?.(all ? done / all : 1) })) || !same(await this.radio.read(this.full(f.path)), f.data)) throw fail('verify')
+          if (!(await this.radio.write(this.full(f.path), f.data, (n) => { done += n; progress?.(all ? done / all : 1) }))) { full = await this.there(); throw fail('full') }
+          if (!same(await this.radio.read(this.full(f.path)), f.data)) throw fail('verify')
           if (!f.path.endsWith('.txt')) this.seen.set(f.path, f.data)
         }
         for (const m of markers) if (!(await this.radio.remove(this.full(m)))) throw fail('other')
       } catch (e) {
         // Ab der ersten Datei sind alte und neue Teile gemischt: Die Merkdateien bleiben liegen
-        if (begun) { if (this.closed || (e instanceof Error && ['silent', 'refused', 'gone'].includes(e.message))) this.close(); throw fail('cut') }
+        if (begun) { if (this.closed || (e instanceof Error && ['silent', 'refused', 'gone'].includes(e.message))) this.close(); throw fail(full ? 'full' : 'cut') }
         for (const m of made) await this.radio.remove(this.full(m)).catch(() => false)
         throw e
       }
@@ -93,10 +101,10 @@ export class SerialPort implements RadioPort {
     })
   }
   /** Einstellungen des Luas je Modell («daten/<Modell>.txt»), nur lesend und nie die Flüge */
-  private async notes(not: RegExp): Promise<readonly RadioEntry[]> { return [...(await this.folder(`${RADIO_FOLDER}/daten`))].filter((x) => x.name.endsWith('.txt') && !not.test(x.name)).sort((a, b) => (a.name < b.name ? -1 : 1)) }
+  private async notes(not: RegExp, left = false): Promise<readonly RadioEntry[]> { const all = await this.folder(`${RADIO_FOLDER}/daten`); return all.filter((x) => (x.name.endsWith('.txt') || (left && /\.txt\.(neu|sof)$/.test(x.name) && !all.some((y) => y.name === x.name.slice(0, -4)))) && !not.test(x.name)).sort((a, b) => (a.name < b.name ? -1 : 1)) }
   diagnose(radio: string): Promise<RadioDiagnosis> {
     return this.via(radio, async () => {
-      const BIG = 20_000, notes = await this.notes(/-fluege\.txt$/), texts: { name: string; text: string }[] = []
+      const BIG = 20_000, notes = await this.notes(/-fluege\.txt(\.(neu|sof))?$/, true), texts: { name: string; text: string }[] = []
       const errors = (await this.folder(RADIO_FOLDER)).filter((x) => x.name === 'fehler.txt')
       for (const [f, at] of [...errors.map((x) => [x, ''] as const), ...notes.slice(0, 100).map((x) => [x, 'daten/'] as const)]) {
         const d = await this.radio.read(this.full(`${RADIO_FOLDER}/${at}${f.name}`)); texts.push({ name: f.name, text: d ? text(d.subarray(0, BIG)) + (d.length > BIG ? '\n… (+)' : '') : '? EIO' })
