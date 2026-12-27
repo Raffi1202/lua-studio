@@ -50,7 +50,7 @@ local function alarme(w, a, t, frage)
   if L == nil or #L.alarms == 0 then return end
   local p = form.addExpansionPanel(t("Alarme", "Alarms"))
   pcall(p.open, p, false)
-  local zeilen = w.tu and #(L.menu or {}) > 1 and ZEILEN - 10 or ZEILEN   -- Turbine und Segler in einem: das übrige Menü ist länger
+  local zeilen = w.tu and (L.equipment.glider or L.equipment.dlg or #(L.menu or {}) > 1) and ZEILEN - 10 or ZEILEN   -- Turbine und Segler in einem: das übrige Menü ist länger
   local liste, stufen = {}, {}                     -- für «Einstellen»: { Name, Nummer }, { id, Stufe }
   local warnung, alarm = t(" Warnung", " warning"), t(" Alarm", " alarm")
   for _, id in ipairs(L.alarms) do

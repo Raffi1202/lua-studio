@@ -285,8 +285,10 @@ local function laden(w)
   local ok, L = pcall(lade, "layouts/" .. id .. ".lua")
   local zuNeu = ok and type(L) == "table" and type(L.format) == "number" and L.format > 1
   if ok and not zuNeu then
-    if type(L) == "table" and type(L.equipment) == "table" and L.equipment.phases == nil and not L.equipment.dlg then   -- Layout vor 0.5.6: die Frage im Menü fehlt noch
-      L.menu = L.menu or {}
+    local da = type(L) ~= "table" or type(L.equipment) ~= "table" or L.equipment.phases ~= nil
+    for _, q in ipairs(not da and L.menu or {}) do da = da or q.id == "phaseCall" end
+    if not da then                                 -- Layout vor 0.5.6: ansagen, und die Frage im Menü ergänzen
+      L.menu, L.equipment.phases = L.menu or {}, true
       L.menu[#L.menu + 1] = { id = "phaseCall", de = "Flugphasen ansagen", en = "Announce flight modes", nowDe = "ja", nowEn = "yes", opts = { { k = "yes", de = "ja", en = "yes" }, { k = "no", de = "nein", en = "no", e = { phases = false } } } }
     end
     local ok2, e = pcall(uebernehmen, w, L)

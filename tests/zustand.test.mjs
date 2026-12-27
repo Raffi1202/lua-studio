@@ -37,7 +37,7 @@ function seite(t, { port = funke({ find: async () => [] }), projekte = [] } = {}
     U.StudioState, U.RadioState, U.RadioModels,
   ], Injector.NULL)
   t.after(() => injector.destroy())
-  return { state: injector.get(U.StudioState), radio: injector.get(U.RadioState), models: injector.get(U.RadioModels), effekte: () => injector.get(EffectScheduler).flush(), gesperrt, name: (id) => JSON.parse(abgelegt.get(id)).name }
+  return { state: injector.get(U.StudioState), radio: injector.get(U.RadioState), models: injector.get(U.RadioModels), effekte: () => injector.get(EffectScheduler).flush(), gesperrt, store, name: (id) => JSON.parse(abgelegt.get(id)).name }
 }
 const umbenennen = (state, id, name) => { state.open(id); state.change((p) => ({ ...p, name })) }
 
@@ -66,6 +66,12 @@ test('Nach dem Löschen wird nachgeholt, ein gesperrtes Projekt hält die andere
   s.gesperrt.delete(c.id); await s.state.delete(b.id)
   assert.equal(s.name(c.id), 'C neu'); assert.equal(s.name(a.id), 'A'); assert.equal(s.state.saveError(), true)
   await s.state.delete(a.id); assert.equal(s.state.saveError(), false, 'nichts mehr offen')
+})
+test('Scheitert ein laufendes Speichern, während das Projekt gelöscht wird, bleibt keine Meldung stehen', async (t) => {
+  const a = K.newProject('A'), s = seite(t, { projekte: [a] }); await s.state.start()
+  const save = s.store.save, remove = s.store.remove; s.store.save = async () => { await warte(60); throw new Error('voll') }; s.store.remove = async (id) => { await warte(120); return remove(id) }
+  umbenennen(s.state, a.id, 'A neu'); await warte(270); await s.state.delete(a.id); s.store.save = save
+  assert.equal(s.state.projects().length, 0); assert.equal(s.state.saveError(), false)
 })
 test('Ein weiterer Bereich, der die Funke zeigt, liest sie nicht nochmals ein', async (t) => {
   let gelesen = 0; const s = seite(t, { port: funke({ list: async () => { gelesen++; return [] } }) })

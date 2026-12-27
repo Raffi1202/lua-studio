@@ -242,11 +242,11 @@ local function phaseSagen(w, name)
   if n == 0 then sage(w, "phase_normal")
   elseif n and sage(w, "flugphase") and system.playNumber then pcall(system.playNumber, n, 0, 0) end
 end
--- Angesagt wird, wenn es nicht abgewählt ist. Layouts vor 0.5.6 sagen es nur beim Wurfgleiter (dlg.phases).
+-- Angesagt wird, wenn es nicht abgewählt ist. In Layouts des Wurfgleiters vor 0.5.6 steht die Wahl in dlg.phases.
 function M.phasen(w)
   local e = w.L.equipment
   if e.phases ~= nil then return e.phases end
-  return not e.dlg or e.dlg.phases == true
+  return e.dlg ~= nil and e.dlg.phases == true
 end
 function M.ansagen(w)
   local t = w.dl

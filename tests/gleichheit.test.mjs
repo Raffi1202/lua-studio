@@ -191,9 +191,15 @@ test('Ausrüstungsfragen wirken auf der Funke: zweiter Akku, Vergaser, Flugphase
   for (const models of [...K.MODEL_TYPES.map((m) => [m.id]), [], ['glider', 'jet']]) {
     const lua = (equipment) => { const p = { ...K.newProject('T'), models, equipment, phases: phasen }; return K.layoutLua(K.addPreset(p, p.pages[0].id, 'flightTime').project) }, an = lua({}), name = models.join('+') || 'ohne'
     assert.equal(funke('fragen', 'phasen', an), 'gut', name); assert.equal(funke('fragen', 'phasen', lua({ phaseCall: 'no' }), 'aus'), 'gut', name); assert.equal(funke('fragen', 'phasenmenue', an), 'gut', name)
-    if (models[0] === 'dlg') continue
+    if (models[0] === 'dlg') { // die Wahl stand in dlg.phases, die Frage war schon im Menü
+      const frueher = (l) => l.replace(/,?phases=(true|false)(?=[,}])/, (x) => { wahl = x.includes('true'); return '' }).replace(/dlg=\{/, () => (wahl ? 'dlg={phases=true,' : 'dlg={')).replace('e={phases=false}', 'e={dlg={phases=false}}').replace('e={phases=true}', 'e={dlg={phases=true}}'); let wahl
+      assert.equal(funke('fragen', 'phasenmenue', frueher(an)), 'gut', 'früherer Wurfgleiter'); assert.equal(funke('fragen', 'phasen', frueher(lua({ phaseCall: 'no' })), 'aus'), 'gut', 'früherer Wurfgleiter, nein'); continue
+    }
     const alt = an.replace(/,?phases=true/, '').replace(/\nmenu=.*/, ''); assert.ok(!alt.includes('phaseCall') && !alt.includes('phases=true'), name); assert.equal(funke('fragen', 'phasenmenue', alt), 'gut', `${name}, altes Layout`)
   }
+  // «Alles frei» mit der Vorlage eines Wurfgleiters: dlg ohne phases und ohne Frage
+  const frei = K.layoutLua({ ...K.applyTemplate({ ...K.newProject('T'), models: ['free'], equipment: {} }, 'dlg-training'), phases: phasen }).replace(/,?phases=true/, '').replace(/\nmenu=.*/, '')
+  assert.ok(frei.includes('dlg={') && !frei.includes('phaseCall') && !frei.includes('phases=true')); assert.equal(funke('fragen', 'phasenmenue', frei), 'gut')
   assert.equal(funke('fragen', 'poker', dlg({ task: '7', pokerTarget: 30, launchDetection: '2', landingDetection: '2' })), 'gut')
 })
 

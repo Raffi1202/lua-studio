@@ -242,7 +242,8 @@ export class StudioState {
   private async catchUp(): Promise<void> {
     for (const id of [...this.unsaved]) {
       const p = this.projects().find((x) => x.id === id)
-      if (p && this.unsaved.has(id) && !this.waiting.has(id)) await this.put(p)
+      if (!p) this.unsaved.delete(id) // inzwischen gelöscht
+      else if (this.unsaved.has(id) && !this.waiting.has(id)) await this.put(p)
     }
     this.saveError.set(this.unsaved.size > 0)
   }
