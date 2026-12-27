@@ -1,7 +1,9 @@
 -- Lua Builder: nach «Sensoren suchen» 20 s lang mithören, was Ethos nicht als Sensor kennt. Das Ergebnis steht in «wahl/fremd_<Modell>.txt»,
--- der Lua Builder zeigt es am PC mit Nummer, Wert und möglichem Gerät. Gelesen wird nur ab 0x1000: darunter und ab 0xF000 kennt Ethos alles.
+-- der Lua Builder zeigt es am PC mit Nummer, Wert und möglichem Gerät. Ab 0xF000 kennt Ethos alles, darunter die Nummern in BEKANNT.
 local DAUER_S, JE_RAHMEN, HOECHSTENS = 20, 16, 60
 local floor = math.floor
+-- Je 16 Nummern unter 0x1000, aus denen Ethos beim Suchen Sensoren macht (alle Nummern gemessen mit Ethos 26.2): keine Meldung, auch wenn noch nie gesucht wurde
+local BEKANNT = "10 11 20 21 22 30 40 41 50 51 60 70 71 72 73 80 82 83 84 85 86 90 91 A0 B0 B1 B2 B3 B4 B5 B6 B7 B8 B9 BA BB BC BD D0 D1 D2 D3 D4 D5 D6 D7 D8 D9 DA DB DC DD DE DF E2 E5 E6 F0 F1 F2 F3 F4 F5 F6 F7 F8 F9"
 local function rufe(q, f)
   if q == nil or type(q[f]) ~= "function" then return nil end
   local ok, v = pcall(q[f], q)
@@ -13,7 +15,7 @@ return function(w, now, A)                         -- A: vom Lua angelegte Senso
   local t = w.lausch
   if not (sport and sport.getSensor and w.pfad) then return false end
   if t.leser == nil then
-    local ok, l = pcall(sport.getSensor, { appIdStart = 0x1000, appIdEnd = 0xEFFF })
+    local ok, l = pcall(sport.getSensor, { appIdStart = 0x0100, appIdEnd = 0xEFFF })
     if not ok or not l then return false end
     t.leser, t.bis, t.R, t.n = l, now + DAUER_S, {}, 0
     return nil
@@ -23,7 +25,7 @@ return function(w, now, A)                         -- A: vom Lua angelegte Senso
       local ok, f = pcall(t.leser.popFrame, t.leser)
       if not ok or not f then break end
       local a, p, x = rufe(f, "appId"), rufe(f, "physId"), rufe(f, "value")
-      if type(a) == "number" and a > 0 and type(x) == "number" and x == x and x > -5e9 and x < 5e9 then
+      if type(a) == "number" and a > 0 and not (a < 0x1000 and BEKANNT:find(string.format("%02X", floor(a) // 16), 1, true)) and type(x) == "number" and x == x and x > -5e9 and x < 5e9 then
         if x >= 0x80000000 then x = x - 0x100000000 end
         a, p = floor(a), type(p) == "number" and floor(p) % 32 or 31
         local r = t.R[a * 64 + p]

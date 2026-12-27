@@ -112,6 +112,7 @@ export class StepAlarms {
     @if (radio.possible) { <lb-radio-lua /> }
     @if (radio.possible) { <lb-radio-load [project]="state.project()!"><ng-container [ngTemplateOutlet]="zip" /></lb-radio-load> } @else { <p class="acts"><ng-container [ngTemplateOutlet]="zip" /></p> }
     <ng-template #zip><button [matButton]="radio.possible ? 'outlined' : 'filled'" type="button" data-help="radio:save" [disabled]="working() || !tiles()" (click)="save()">{{ (asked() && full() ? 'LuaBuilder.Radio.SaveAnyway' : radio.possible ? 'LuaBuilder.Radio.Zip' : 'LuaBuilder.Radio.Save') | translate }}</button></ng-template>
+    @if (radio.possible && tiles() && models.blocked(state.project()!)) { <p class="hint">{{ 'LuaBuilder.Check.ZipOpen' | translate }}</p> }
     @if (asked() && full()) { <p class="err" role="alert">{{ 'LuaBuilder.Radio.Full' | translate: { percent: state.heaviest()!.percent } }}</p> }
     @if (failed()) { <p class="err" role="alert">{{ 'LuaBuilder.Radio.Failed' | translate }}</p> }
     @if (!tiles()) { @if (!radio.possible) { <p class="hint" role="status">{{ 'LuaBuilder.Radio.Empty' | translate }}</p> } } @else if (saved() || !radio.possible) { <p class="hint" role="status">{{ 'LuaBuilder.Radio.How' | translate }}</p> }

@@ -1,4 +1,4 @@
-import { chosenCells, equipmentQuestions, equipmentValue, isPlainButton, libraryGroups, measuredViews, savedAnswer, templatesFor, valueDef } from './catalog'
+import { chosenCells, setCells, equipmentQuestions, equipmentValue, isPlainButton, libraryGroups, measuredViews, savedAnswer, templatesFor, valueDef } from './catalog'
 import { percentFrom } from './battery'
 import { presetOf } from './presets'
 import { alarmRule, alarmValues, applyTemplate, minSize, newId, setEquipment, startCell } from './project'
@@ -11,10 +11,10 @@ export interface KnownModel { readonly sensors: readonly ModelSensor[]; readonly
 
 /**
  * Was vor dem Laden auffällt.
- * cellsHeli: Rotorflight ist nur vorgewählt, ein anderes System nennt keine Zellenzahl. cells, cells2: Zellenzahl fehlt und kein Zellensensor da, laden erst danach. none: das Modell hat noch keine Sensoren. sensor: Kacheln ohne Sensor.
+ * cellsHeli: Rotorflight ist nur vorgewählt, ein anderes System nennt keine Zellenzahl. device: ebenso, aber für Werte, die nur Rotorflight liefert. cells, cells2: Zellenzahl fehlt und kein Zellensensor da, laden erst danach. none: das Modell hat noch keine Sensoren. sensor: Kacheln ohne Sensor.
  * alarm: ausgeschaltete Alarme. motor: Verbrenner ohne Höhensensor braucht den Motorschalter. several: zwei Zellensensoren, der falsche könnte gelten.
  */
-export interface LoadIssue { readonly kind: 'cells' | 'cellsHeli' | 'cells2' | 'none' | 'sensor' | 'alarm' | 'motor' | 'several'; readonly values: readonly string[]; readonly block: boolean; /** Frage der Ausrüstung, die es löst */ readonly question?: string }
+export interface LoadIssue { readonly kind: 'cells' | 'cellsHeli' | 'device' | 'cells2' | 'none' | 'sensor' | 'alarm' | 'motor' | 'several'; readonly values: readonly string[]; readonly block: boolean; /** Frage der Ausrüstung, die es löst */ readonly question?: string }
 const PACK = ['batteryPct', 'cellVoltage', 'packVoltage'], PACK2 = ['battery2Pct', 'cell2Voltage', 'pack2Voltage'], CELL_QUESTIONS = ['cells', 'heliCells', 'gliderCells']
 /** Die Gesamtspannung selbst stimmt immer, nur ihre Alarmgrenze braucht die Zellenzahl: nennen, wenn nichts anderes betroffen ist */
 const named = (l: readonly string[], shown: readonly string[]): readonly string[] => { const s = l.filter((x) => shown.includes(x)), o = s.filter((x) => !x.startsWith('pack')); return o.length ? o : s }
@@ -30,11 +30,14 @@ export function checkBeforeLoad(p: Project, model: KnownModel | null): readonly 
     const told = !!device && String(equipmentValue(device, savedAnswer(p.equipment, 'device'))) === '1'
     const need = (values: readonly string[], field: string) => values.some((id) => shown.includes(id) && (!id.endsWith('Pct') || !(percentFrom(p) === 2 || (percentFrom(p) === 1 && id === 'batteryPct' && has('proz'))))) && !has(field)
     const first = ask.find((q) => CELL_QUESTIONS.includes(q.id)), second = ask.find((q) => q.id === 'cells2')
-    if (first && !(told && savedAnswer(p.equipment, 'device') !== undefined) && chosenCells(p, 'cellVoltage') === null && need(PACK, 'zellen') && has('uGes')) out.push({ kind: told ? 'cellsHeli' : 'cells', values: named(PACK, shown), block: !told, question: first.id })
+    const sure = savedAnswer(p.equipment, 'device') !== undefined, can = !!first || chosenCells(setCells(p, 'cellVoltage', 6), 'cellVoltage') === 6   // ohne eigene Frage gilt die Zahl an der Kachel
+    if (can && !(told && sure) && chosenCells(p, 'cellVoltage') === null && need(PACK, 'zellen') && has('uGes')) out.push({ kind: told ? 'cellsHeli' : 'cells', values: named(PACK, shown), block: !told, question: first?.id })
     if (second && chosenCells(p, 'cell2Voltage') === null && need(PACK2, 'zellen2')) out.push({ kind: 'cells2', values: named(PACK2, shown), block: false, question: second.id })
     if (first && chosenCells(p, 'cellVoltage') === null && cells?.sensor && !cells.byHand && cells.others.length && !second) out.push({ kind: 'several', values: [], block: false, question: first.id })
     const made = madeByLua(p), lacking = valuesWithoutSensor(p, tileValues(p), model.sensors, model.choice), l = tileValues(p).filter((id) => lacking.has(id) && !made.has(id))
     if (l.length) out.push({ kind: 'sensor', values: l, block: false })
+    const only = told && !sure ? tileValues(p).filter((id) => lacking.has(id) && made.has(id)) : []
+    if (only.length && !out.some((i) => i.kind === 'cellsHeli')) out.push({ kind: 'device', values: only, block: false })
     if (p.models.includes('gas') && shown.includes('fuelPressure') && !has('hoehe') && !has('rpm')) out.push({ kind: 'motor', values: ['fuelPressure'], block: false })
   }
   const off = alarmValues(p).filter((id) => p.alarms.some((a) => a.value === id) && empty(alarmRule(p, id)) && !empty(alarmRule({ ...p, alarms: [] }, id)))
@@ -42,7 +45,8 @@ export function checkBeforeLoad(p: Project, model: KnownModel | null): readonly 
   return out
 }
 /** Zellenzahl aus der Kontrolle eintragen */
-export function answerCells(p: Project, issue: LoadIssue, n: number): Project { return issue.question && Number.isInteger(n) && n > 0 ? setEquipment(p, issue.question, n) : p }
+export function answerCells(p: Project, issue: LoadIssue, n: number): Project { if (!Number.isInteger(n) || n < 1) return p
+  return issue.question ? setEquipment(p, issue.question, n) : issue.kind === 'cells' || issue.kind === 'cellsHeli' ? setCells(p, 'cellVoltage', n) : p }
 
 /** Was bei jeder Modellart zuerst auf eine Seite gehört; danach gilt die Reihenfolge der Bibliothek */
 const FIRST = ['batteryPct', 'fuelPct', 'cellVoltage', 'flightTime', 'current', 'usedMah', 'rpm', 'turbineRpm', 'egt', 'altitude', 'vario', 'escTemp', 'linkQuality', 'signalPct', 'signalDb', 'rxBattery', 'bec', 'speed', 'packVoltage', 'power', 'ecuBattery', 'engineTime']

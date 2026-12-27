@@ -1,5 +1,5 @@
 -- Sensoren von Flugreglern, die Ethos nicht selbst anlegt, und das Mithören unbekannter Sensoren
--- Aufruf: geraet.lua <Ordner> <Layout Heli mit Rotorflight> <Layout Elektro ohne Gerät> <Layout Elektro mit openXsensor>
+-- Aufruf: geraet.lua <Ordner> <Layout Heli mit Rotorflight> <Layout Elektro ohne Gerät> <Layout Elektro mit openXsensor> <Layout Heli, Gerät nur vorgewählt>
 local ordner, hier = arg[1], arg[0]:match("^(.*)/")
 local H = dofile(hier .. "/funke.lua")(ordner)
 local gleich = H.gleich
@@ -35,11 +35,25 @@ frisch(arg[2]) w = H.start() local alt, n = model.createSensor, 0 model.createSe
 -- openXsensor: dieselbe Nummer heisst dort etwas anderes
 frisch(arg[4]) w = H.start() H.lauf({ w }, 20, function(_, i) if i % 4 == 0 then H.sende(0x5100, 0x12, 11) H.sende(0x5123, 0x12, 250) H.sende(0x5250, 0x12, 9) end end)
 gleich(#H.angelegt, 2, "openXsensor") gleich(feld(w, "gpsSat"), "oXs Sats", "Satelliten") gleich(feld(w, "mah"), "oXs mAh", "mAh") fehlerlos()
+-- mit 3D-Fix zählt openXsensor 100 dazu: 112 heisst 12
+frisch(arg[4]) w = H.start() local sat = 112 local function oxs(_, i) if i % 4 == 0 then H.sende(0x5100, 0x12, sat) end end H.lauf({ w }, 20, oxs) gleich(feld(w, "gpsSat"), "oXs Sats", "mit Fix") gleich(w.D.satellites.x, 12, "zwölf Satelliten") sat = 7 H.lauf({ w }, 10, oxs) gleich(w.D.satellites.x, 7, "ohne Fix") fehlerlos()
+-- Rotorflight nur vorgewählt: Kontronik und SM-Modellbau senden dieselben Nummern, angelegt wird erst mit der Zellenzahl von Rotorflight
+frisch(arg[5]) w = H.start() H.lauf({ w }, 20, function(_, i) if i % 4 == 0 then H.sende(0x5130, 0x1B, 5) H.sende(0x5250, 0x1B, 900) end end) gleich(#H.angelegt, 0, "fremdes Gerät") gleich(feld(w, "mah"), nil, "kein fremder Verbrauch") fehlerlos()
+frisch(arg[5]) w = H.start() H.lauf({ w }, 20, rf) gleich(#H.angelegt, 4, "Rotorflight erkannt") gleich(feld(w, "mah"), "RF mAh", "mAh vorgewählt") fehlerlos()
+-- grosse Helis: bis 24 Zellen
+frisch(arg[2]) w = H.start() H.lauf({ w }, 15, function(_, i) if i % 4 == 0 then H.sende(0x5260, 0x1B, 16) end end) gleich(w.A.zellen, 16, "16 Zellen") fehlerlos()
+-- der gewählte Sensor fehlt kurz (in Ethos gelöscht und neu gesucht): Rotorflight setzt sich nicht an seine Stelle
+do
+  esc = H.q("ESC consumption", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR, 500)
+  frisch(arg[2]) H.liste = { esc } w = H.start({ mah = esc }, true) H.lauf({ w }, 25, rf) gleich(feld(w, "mah"), "ESC consumption", "gewählt") local k = w.ids.mah assert(k and k:find("^2912:"), "gemerkt")
+  esc.name, esc.appId, H.liste = function() return "---" end, function() return nil end, {} H.lauf({ w }, 15, rf) assert(feld(w, "mah") ~= "RF mAh", "verdrängt") gleich(w.ids.mah, k, "Kennung bleibt")
+  H.liste = { H.q("ESC consumption", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR, 500) } H.lauf({ w }, 60, rf) gleich(w.ids.mah, k, "Kennung nach dem Suchen") gleich(feld(w, "mah"), "ESC consumption", "wieder da") H.dialoge = 0 fehlerlos()   -- nach einer Lücke im Verbrauch fragt das Lua nach dem Akku, auch ohne Gerät
+end
 
 -- Ohne gewähltes Gerät: nichts angelegt; «Sensoren suchen» hört mit und schreibt auf, was Ethos nicht kennt
 frisch(arg[3]) H.liste = { H.q("Strom", 0x0200, 2, UNIT_AMPERE, 5), H.q("Eigener", 0x5210, 3, UNIT_AMPERE, 5) } w = H.start() H.lauf({ w }, 20, rf) gleich(#H.angelegt, 0, "kein Gerät gewählt") gleich(H.menue(w)("Sensoren von Rotorflight"), nil, "keine Zeile")
-local function fremd(_, i) rf(_, i) if i % 4 == 0 then H.sende(0x5210, 3, 5) H.sende(0x5200, 4, 0xFFFFFFFE) end if i == 8 then H.sende(0x6000, 4, 1) end end
+local function fremd(_, i) rf(_, i) if i % 4 == 0 then H.sende(0x5210, 3, 5) H.sende(0x5200, 4, 0xFFFFFFFE) H.sende(0x0420, 27, 77) H.sende(0x0A10, 5, 9) H.sende(0x0210, 6, 1200) end if i == 8 then H.sende(0x6000, 4, 1) end end
 H.menue(w)("Sensoren suchen").knopf.press() H.lauf({ w }, 30, fremd) local t = H.dateien["wahl/fremd_a.txt"] assert(t, "Datei fehlt")
-assert(t:match("^# 1\n") and t:match("\nende=1\n$"), t) for _, x in ipairs({ "21072:27:%d+:%d+", "21088:27:%d+:6", "20992:4:%d+:%-2" }) do assert(t:find("\n" .. x .. "\n"), x .. " fehlt in " .. t) end
-gleich(t:find("\n21008:"), nil, "vorhandener Sensor") gleich(t:find("\n24576:"), nil, "einzelner Rahmen") gleich(w.lausch, nil, "fertig") fehlerlos()
+assert(t:match("^# 1\n") and t:match("\nende=1\n$"), t) for _, x in ipairs({ "21072:27:%d+:%d+", "21088:27:%d+:6", "20992:4:%d+:%-2", "1056:27:%d+:77", "2576:5:%d+:9" }) do assert(t:find("\n" .. x .. "\n"), x .. " fehlt in " .. t) end
+gleich(t:find("\n21008:"), nil, "vorhandener Sensor") gleich(t:find("\n528:"), nil, "Ethos kennt 0x0210, auch vor dem Suchen") gleich(t:find("\n24576:"), nil, "einzelner Rahmen") gleich(w.lausch, nil, "fertig") fehlerlos()
 io.write("gut\n")

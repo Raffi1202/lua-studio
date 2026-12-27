@@ -3259,8 +3259,8 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
   {
    "id": "cells",
    "name": {
-    "de": "Zellenzahl (0 = auto)",
-    "en": "Cell count (0 = auto)"
+    "de": "Zellenzahl (0 = vom Zellensensor)",
+    "en": "Cell count (0 = from cell sensor)"
    },
    "legacy": {
     "electric": "zellenzahl"
@@ -3433,8 +3433,8 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
   {
    "id": "heliCells",
    "name": {
-    "de": "Zellen (0 = automatisch)",
-    "en": "Cells (0 = automatic)"
+    "de": "Zellenzahl (0 = vom Zellensensor)",
+    "en": "Cell count (0 = from cell sensor)"
    },
    "legacy": {
     "heli": "zellen"
@@ -3764,8 +3764,8 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
   {
    "id": "gliderCells",
    "name": {
-    "de": "Zellenzahl (0 = auto)",
-    "en": "Cell count (0 = auto)"
+    "de": "Zellenzahl (0 = vom Zellensensor)",
+    "en": "Cell count (0 = from cell sensor)"
    },
    "legacy": {},
    "kind": "number",

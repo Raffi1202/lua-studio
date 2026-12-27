@@ -14,6 +14,7 @@ const NAMES: readonly (readonly [device: string, from: number, to: number, de: s
   ['Rotorflight', 0x5122, 0x5122, 'Scharf', 'Armed'], ['Rotorflight', 0x5125, 0x5125, 'Governor', 'Governor'], ['Rotorflight', 0x5121, 0x5121, 'Flugmodus', 'Flight mode'], ['Rotorflight', 0x5210, 0x5210, 'Kurs', 'Heading'],
   ['Betaflight', 0x5250, 0x5250, 'Verbraucht mAh', 'Used mAh'], ['Betaflight', 0x5230, 0x5230, 'Nickwinkel', 'Pitch angle'], ['Betaflight', 0x5240, 0x5240, 'Rollwinkel', 'Roll angle'],
   ['openXsensor', 0x5123, 0x5123, 'Verbraucht mAh', 'Used mAh'], ['openXsensor', 0x5100, 0x5100, 'Satelliten', 'Satellites'], ['openXsensor', 0x5120, 0x5121, 'Nick- und Rollwinkel', 'Pitch and roll angle'], ['openXsensor', 0x5102, 0x5104, 'Richtung und Distanz', 'Direction and distance'],
+  ['Betaflight', 0x0420, 0x0420, 'Distanz zum Startpunkt', 'Distance to home'], ['INAV', 0x0420, 0x0420, 'Distanz zum Startpunkt', 'Distance to home'], ['SportECU', 0x0a10, 0x0a10, 'Restkraftstoff ml', 'Fuel left ml'],
   ['ArduPilot', 0x5000, 0x500d, 'Passthrough', 'Passthrough'], ['JetCat', 0x5000, 0x5010, 'Turbine', 'Turbine'], ['Xicoy', 0x4400, 0x4406, 'Turbine', 'Turbine'],
   ['Kontronik', 0x5100, 0x5160, 'Reglerwert', 'ESC value'], ['SM-Modellbau', 0x5200, 0x5270, 'UniSens-E / GPS-Logger', 'UniSens-E / GPS-Logger'], ['FrSky SBEC', 0x1060, 0x1060, 'Eingangsspannung', 'Input voltage'], ['FrSky Xact', 0x6800, 0x680f, 'Servo', 'Servo'],
 ]

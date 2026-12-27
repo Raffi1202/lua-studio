@@ -18,7 +18,7 @@ import { CARD_STYLES } from './styles'
     @else {
       @if (list(); as l) { <select [attr.aria-label]="'LuaBuilder.Sensors.Model' | translate" (change)="models.pick($any($event.target).value || null)">
         <option value="" [selected]="!models.model()">{{ 'LuaBuilder.Sensors.NoModel' | translate }}</option>
-        @for (m of l; track m.key) { <option [value]="m.key" [disabled]="!m.ok" [selected]="models.model()?.key === m.key">{{ m.name }}{{ m.ok ? '' : ' (' + ('LuaBuilder.Sensors.' + (m.old ? 'OldFormat' : 'Unreadable') | translate) + ')' }}</option> }
+        @for (m of l; track m.path) { <option [value]="m.path" [disabled]="!m.ok" [selected]="models.model()?.path === m.path">{{ m.name }}{{ m.ok ? '' : ' (' + ('LuaBuilder.Sensors.' + (m.old ? 'OldFormat' : 'Unreadable') | translate) + ')' }}</option> }
       </select> }
       @if (models.model(); as m) { <span class="count">{{ 'LuaBuilder.Sensors.Count' | translate: { count: m.sensors.length } }}, {{ 'LuaBuilder.Sensors.At' | translate: { time: time(m.at) } }}</span> }
       @if (here()) { <button mat-stroked-button type="button" data-help="model:read" (click)="models.read()">{{ (models.all() ? 'LuaBuilder.Sensors.Again' : 'LuaBuilder.Sensors.Read') | translate }}</button> }
@@ -33,7 +33,7 @@ export class ModelPanel {
   protected readonly here = computed(() => this.radio.ready() || this.models.serialHere())
   /** Die gelesenen Modelle; ohne Funke wenigstens das schon gewählte */
   protected readonly list = computed(() => {
-    const m = this.models.model(), read = (this.models.all() ?? []).map((x) => ({ key: x.key, name: x.name, path: x.path, ok: !!x.sensors, old: x.old })), all = m && !read.some((x) => x.key === m.key) ? [{ key: m.key, name: m.name, path: m.path, ok: true, old: false }, ...read] : read
+    const m = this.models.model(), read = (this.models.all() ?? []).map((x) => ({ key: x.key, name: x.name, path: x.path, ok: !!x.sensors, old: x.old })), all = m && !read.some((x) => x.path === m.path) ? [{ key: m.key, name: m.name, path: m.path, ok: true, old: false }, ...read] : read
     // Zwei Modelle mit gleichem Namen: der Dateiname sagt, welches
     return all.length ? all.map((x) => (all.some((y) => y !== x && y.name === x.name) ? { ...x, name: `${x.name} · ${x.path}` } : x)) : null
   })

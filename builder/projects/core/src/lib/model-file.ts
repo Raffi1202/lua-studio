@@ -58,15 +58,18 @@ export function readModelFile(d: Uint8Array): ModelContent | null {
   if (d[6] !== 2 || d[7] < MINOR_FROM || d[7] > MINOR_TO || !(d[12] & 1)) return null
   if (v.getUint32(8, true) !== d.length - HEAD || v.getUint16(14, true) !== crc16(d.subarray(HEAD))) return null
   const n = d[HEAD + 2], name = text(d.subarray(HEAD + 3, HEAD + 3 + n)); if (name === null) return null
-  // Die Sensoren stehen am Stück. Es gilt die längste Folge, zufällige Treffer davor oder danach stehen allein.
-  let best: ModelSensor[] = [], run: ModelSensor[] = [], last = 0
+  // Die Sensoren stehen am Stück, direkt davor ihre Zahl (u16). Ohne passende Zahl ist es keine Sensorliste, sondern ein zufälliger Treffer.
+  const runs: { readonly sensor: ModelSensor; readonly count: number }[][] = []; let last = 0
   for (let o = HEAD + 3 + n; o + KEY < d.length; ) {
     const s = sensorAt(d, v, o); if (!s) { o++; continue }
-    if (run.length && o - last > GAP) run = []
-    run.push(s.sensor); if (run.length > best.length) best = run
+    if (!runs.length || o - last > GAP) runs.push([])
+    runs.at(-1)!.push({ sensor: s.sensor, count: v.getUint16(o - 2, true) })
     o = last = s.end
   }
-  return { name, sensors: best }
+  let best: readonly ModelSensor[] = []
+  for (const r of runs) for (let i = 0; i < r.length; i++) { const c = r[i].count; if (c > best.length && c <= r.length - i) best = r.slice(i, i + c).map((x) => x.sensor) }
+  // Eine lange Folge ohne passende Zahl: Aufbau anders als bekannt
+  return best.length || runs.every((r) => r.length < 3) ? { name, sensors: best } : null
 }
 
 /** Name in einer Datei von Ethos 1.x; ihre Sensoren sind anders abgelegt. Ethos schreibt sie neu, sobald man das Modell lädt. */

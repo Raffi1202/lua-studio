@@ -70,6 +70,11 @@ test('Kontrolle vor dem Laden', () => {
   assert.deepEqual(kontrolle(bau(['electric'], {}, 'current', 'usedMah'), [...REGLER, S('ESC consumption', 0xb60, 1, 5)]), []); assert.deepEqual(kontrolle(bau(['electric'], {}, 'batteryPct'), [...REGLER, S('Fuel', 0x600, 0, 25)]), []); assert.deepEqual(kontrolle(bau(['electric'], {}, 'packVoltage'), REGLER), ['cells!'])
   // Rotorflight nennt die Zellenzahl selbst und legt den Verbrauch an
   assert.deepEqual(kontrolle(bau(['heli'], { device: '1' }, 'cellVoltage', 'usedMah', 'pidProfile'), REGLER), []); assert.deepEqual(kontrolle(bau(['heli'], {}, 'cellVoltage', 'usedMah'), REGLER), ['cellsHeli']); assert.deepEqual(kontrolle(bau(['heli'], { heliCells: 6 }, 'cellVoltage'), REGLER), []); assert.deepEqual(kontrolle(bau(['heli'], { device: '0' }, 'cellVoltage', 'usedMah'), REGLER), ['cells!', 'sensor'])
+  assert.deepEqual(kontrolle(bau(['heli'], {}, 'cellVoltage', 'usedMah'), [...REGLER, ZELLEN]), ['device']); assert.deepEqual(kontrolle(bau(['heli'], { device: '0' }, 'usedMah'), [...REGLER, ZELLEN]), ['sensor']); assert.deepEqual(kontrolle(bau(['heli'], {}, 'current'), [...REGLER, ZELLEN]), [])
+  // Ohne eigene Frage nach der Zellenzahl gilt dieselbe Sperre, die Antwort landet an der Kachel
+  for (const [art, a] of [[['free'], {}], [['gas'], {}], [['glider'], { gliderKind: '1' }]]) {
+    const q = bau(art, a, 'cellVoltage'), l = K.checkBeforeLoad(q, { sensors: REGLER, choice: {} }), z = l.find((x) => x.kind === 'cells'); assert.ok(z?.block, art[0]); const r = K.answerCells(q, z, 4); assert.equal(K.chosenCells(r, 'cellVoltage'), 4, art[0]); assert.ok(!kontrolle(r, REGLER).includes('cells!'), art[0])
+  }
   // Xicoy und JetCat kommen vom Lua, der Kraftstoffdruck nicht
   assert.deepEqual(kontrolle(bau(['jet'], {}, 'turbineRpm', 'egt', 'fuelPct'), [S('VFR', 0xf010, 0, 25)]), []); assert.deepEqual(kontrolle(bau(['electric'], {}, 'altitude'), [ZELLEN]), ['sensor'])
   const zwei = [ZELLEN, { ...ZELLEN, physId: 5 }]; assert.deepEqual(kontrolle(p, [...REGLER, ...zwei]), ['several']); assert.deepEqual(kontrolle(p, [...REGLER, ...zwei], { zellen: K.sensorKey(zwei[1]) }), [])

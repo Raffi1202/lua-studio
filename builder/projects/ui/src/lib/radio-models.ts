@@ -104,17 +104,18 @@ export class RadioModels {
     // Schon verbundene Modelle nachführen. Der Name muss stimmen: «model01» gibt es auf jeder Funke.
     for (const [id, l] of Object.entries(this.links())) {
       let models = l.models
-      for (const m of all) { const old = models[m.key]; if (old && m.sensors && old.name === m.name) models = { ...models, [m.key]: { ...old, sensors: m.sensors, unknown: m.unknown, at: Date.now() } } }
+      for (const m of all) { const old = models[m.key]; if (old && m.sensors && old.name === m.name && old.path === m.path) models = { ...models, [m.key]: { ...old, sensors: m.sensors, unknown: m.unknown, at: Date.now() } } }
       if (models !== l.models) this.put(id, { ...l, models })
     }
   }
-  pick(key: string | null): void {
+  /** Nach dem Pfad: «Extra 330» und «Extra_330» haben denselben Schlüssel */
+  pick(path: string | null): void {
     const id = this.state.openId(); if (!id) return
-    const l = this.links()[id] ?? { current: null, models: {} }, m = this.all()?.find((x) => x.key === key), old = key ? l.models[key] : undefined
+    const l = this.links()[id] ?? { current: null, models: {} }, m = this.all()?.find((x) => x.path === path), key = m?.key ?? Object.values(l.models).find((x) => x.path === path)?.key, old = key ? l.models[key] : undefined
     if (!key) { this.put(id, { ...l, current: null }); return }
     if (!m?.sensors) { if (old) this.put(id, { ...l, current: key }); return }
     // Anderes Modell unter demselben Dateinamen: seine Wahl gilt nicht weiter
-    const same = old && old.name === m.name, next: LinkedModel = { key, path: m.path, name: m.name, sensors: m.sensors, unknown: m.unknown, at: Date.now(), stamp: same ? old.stamp : newId('w'), choice: same ? old.choice : {} }
+    const same = old && old.name === m.name && old.path === m.path, next: LinkedModel = { key, path: m.path, name: m.name, sensors: m.sensors, unknown: m.unknown, at: Date.now(), stamp: same ? old.stamp : newId('w'), choice: same ? old.choice : {} }
     this.put(id, { ...l, current: key, models: { ...l.models, [key]: next } }); this.fill()
   }
   choose(field: string, to: string): void { const id = this.state.openId(), l = this.links()[id ?? ''], m = this.model(); if (id && l && m) { const n = choose(m, field, to); if (n !== m) this.put(id, { ...l, models: { ...l.models, [m.key]: n } }) } }

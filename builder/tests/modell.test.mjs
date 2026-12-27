@@ -23,8 +23,10 @@ test('Was nicht sicher stimmt, gilt als nicht lesbar', () => {
   assert.equal(mit((d) => { d[400] ^= 1 }), null, 'Prüfsumme'); assert.equal(K.readModelFile(gut.subarray(0, 500)), null, 'abgeschnitten'); assert.equal(mit((d) => { d[0] = 0 }), null, 'keine Datei von Ethos')
   for (const fassung of [[1, 6], [2, 19], [2, 30], [3, 0]]) assert.equal(K.readModelFile(modelldatei('A', { fassung })), null, fassung.join('.'))
   assert.equal(K.readModelFile(modelldatei('A', { modell: false })), null, 'Einstellungen der Funke'); assert.equal(K.readModelFile(new Uint8Array()), null)
+  // Die Zahl vor den Sensoren muss stimmen: ein einzelner Treffer ohne sie ist kein Sensor, eine lange Folge ohne sie nicht lesbar
+  assert.deepEqual(K.readModelFile(modelldatei('Leer', { sensoren: sensor('Pump', 0x0b50), zahl: 0 })), { name: 'Leer', sensors: [] }); assert.equal(K.readModelFile(modelldatei('A', { zahl: 40 })), null)
   // Zufällige Bytes in einer gültigen Hülle: nie ein Absturz
-  let z = 7; for (let i = 0; i < 300; i++) { const b = Buffer.alloc(200); for (let k = 0; k < 200; k++) { z = (z * 1103515245 + 12345) & 0x7fffffff; b[k] = z >> 16 } assert.ok(K.readModelFile(modelldatei('Z', { sensoren: b }))) }
+  let z = 7; for (let i = 0; i < 300; i++) { const b = Buffer.alloc(200); for (let k = 0; k < 200; k++) { z = (z * 1103515245 + 12345) & 0x7fffffff; b[k] = z >> 16 } assert.doesNotThrow(() => K.readModelFile(modelldatei('Z', { sensoren: b }))) }
 })
 test('Der Schlüssel eines Modells ist derselbe wie im Lua', { skip: !LUA54 }, () => {
   const namen = ['MOTOR/Extra 330', 'Größe_1-2', 'a.b/ö', 'x'], lua = readFileSync(new URL('../lua/luabuild/speicher.lua', import.meta.url), 'utf8').match(/^local function dateiZu.*$/m)[0]

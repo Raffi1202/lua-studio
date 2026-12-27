@@ -157,6 +157,8 @@ const wahl = (id, lua, s, o = {}) => {
   return { ...q, kind: 'number', initial: o.initial ?? e.werk, min: e.min, max: e.max, step: o.step || 1, unit: e.einheit || '', ...(o.when ? { when: o.when } : {}), ...(o.hint ? { hint: o.hint } : {}) }
 }
 const t = (de, en) => ({ de, en })
+// 0 heisst nicht «errechnet»: ohne Zellensensor bleiben Zelle und Akku % leer
+const ZELLEN = t('Zellenzahl (0 = vom Zellensensor)', 'Cell count (0 = from cell sensor)')
 const opt = (l) => l.map(([value, de, en]) => ({ value, name: t(de, en || de) }))
 const HERST = L.jet.einstellungen.find((e) => e.s === 'hersteller').auswahl, VS = L.jet.einstellungen.find((e) => e.s === 'vs_ecu').auswahl
 // Turbinen: Hersteller mit eigener Telemetrie, dazu alle, die über den VSpeak-Converter kommen (Wert «vspeak:<Nr.>»)
@@ -166,13 +168,13 @@ const turbinen = [
   ...HERST.filter((h) => /von Hand/.test(h.name.de)).map((h) => ({ value: 'maker:' + h.wert, name: h.name })),
 ]
 const equipment = {
-  electric: [wahl('batteryType', 'electric', 'akkuart'), wahl('cells', 'electric', 'zellenzahl'), wahl('capacity', 'electric', 'kapaz', { step: 100, initial: 0, hint: t('Bei 0 kommt Akku % aus der Zellenspannung. Für Verbraucht % die Kapazität deines Akkus eintragen.', 'With 0, battery % comes from the cell voltage. For used %, enter the capacity of your battery.') }),
+  electric: [wahl('batteryType', 'electric', 'akkuart'), wahl('cells', 'electric', 'zellenzahl', { name: ZELLEN }), wahl('capacity', 'electric', 'kapaz', { step: 100, initial: 0, hint: t('Bei 0 kommt Akku % aus der Zellenspannung. Für Verbraucht % die Kapazität deines Akkus eintragen.', 'With 0, battery % comes from the cell voltage. For used %, enter the capacity of your battery.') }),
     { id: 'batteries', name: t('Antriebsakkus', 'Flight batteries'), kind: 'choice', initial: '1', options: opt([['1', '1'], ['2', '2']]), legacy: { electric: 'z2modus' } },
     wahl('battery2Type', 'electric', 'akkuart2', { when: ['batteries', '2'] }), wahl('cells2', 'electric', 'zellenzahl2', { when: ['batteries', '2'] })],
-  heli: [wahl('heliBatteryType', 'heli', 'akkutyp'), wahl('heliCells', 'heli', 'zellen'), wahl('heliCapacity', 'heli', 'kapaz', { step: 100, name: t('Kapazität', 'Capacity') })],
+  heli: [wahl('heliBatteryType', 'heli', 'akkutyp'), wahl('heliCells', 'heli', 'zellen', { name: ZELLEN }), wahl('heliCapacity', 'heli', 'kapaz', { step: 100, name: t('Kapazität', 'Capacity') })],
   jet: [{ id: 'turbine', name: t('Turbine / ECU', 'Turbine / ECU'), kind: 'choice', initial: 'maker:0', options: turbinen, legacy: { jet: 'hersteller' } },
     wahl('ecuBatteryType', 'jet', 'ecu_art'), wahl('ecuCells', 'jet', 'ecu_zellen'), wahl('jetTank', 'jet', 'tank', { step: 100 })],
-  glider: [wahl('gliderKind', 'glider', 'modell'), wahl('releaseSource', 'glider', 'ak_quelle'), { ...wahl('batteryType', 'electric', 'akkuart', { when: ['gliderKind', '2'] }), id: 'gliderBatteryType', legacy: { glider: 'a1Typ' } }, { ...wahl('cells', 'electric', 'zellenzahl', { when: ['gliderKind', '2'] }), id: 'gliderCells', legacy: {} }, wahl('gliderCapacity', 'glider', 'kap', { step: 100, when: ['gliderKind', '2'] }),
+  glider: [wahl('gliderKind', 'glider', 'modell'), wahl('releaseSource', 'glider', 'ak_quelle'), { ...wahl('batteryType', 'electric', 'akkuart', { when: ['gliderKind', '2'] }), id: 'gliderBatteryType', legacy: { glider: 'a1Typ' } }, { ...wahl('cells', 'electric', 'zellenzahl', { name: ZELLEN, when: ['gliderKind', '2'] }), id: 'gliderCells', legacy: {} }, wahl('gliderCapacity', 'glider', 'kap', { step: 100, when: ['gliderKind', '2'] }),
     { id: 'rxSupply', name: t('Empfänger läuft über', 'Receiver runs on'), kind: 'choice', initial: '1', options: opt([['1', 'eigenen Akku direkt', 'own battery directly'], ['2', 'eigenen Akku mit BEC', 'own battery with BEC'], ['3', 'BEC am Antriebsakku', 'BEC on the flight battery']]), legacy: {} },
     { id: 'rxPack', name: t('Empfängerakku', 'Receiver battery'), kind: 'choice', when: ['rxSupply', '1'], initial: '1:2', options: opt([['1:2', '2S LiPo'], ['2:2', '2S LiHV'], ['3:2', '2S LiFe'], ['4:2', '2S Li-Ion'], ['1:1', '1S LiPo'], ['5:4', '4 Zellen NiMH', '4 cells NiMH'], ['5:5', '5 Zellen NiMH', '5 cells NiMH']]), legacy: {} },
     { id: 'rxBecPack', name: t('Akku vor dem BEC', 'Battery before the BEC'), kind: 'choice', when: ['rxSupply', '2'], initial: '1:3', options: opt([['1:2', '2S LiPo'], ['1:3', '3S LiPo'], ['1:4', '4S LiPo'], ['2:2', '2S LiHV'], ['2:3', '3S LiHV'], ['3:3', '3S LiFe'], ['3:4', '4S LiFe'], ['4:2', '2S Li-Ion'], ['4:3', '3S Li-Ion'], ['4:4', '4S Li-Ion']]), legacy: {} },
