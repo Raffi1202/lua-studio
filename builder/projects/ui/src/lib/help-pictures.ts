@@ -10,8 +10,12 @@ const fig = (picture: string, ...notes: [string, string][]): HelpFigure => ({ pi
 /** Ablauf über mehrere Bilder: die Rahmen zählen weiter */
 const steps = (...l: HelpFigure[]): readonly HelpFigure[] => l.map((f, i) => ({ ...f, first: 1 + l.slice(0, i).reduce((n, x) => n + x.notes.length, 0) }))
 const PROJECTS = fig('app-projects', ['Neues Projekt anlegen', 'Create a new project'])
-const MODEL = fig('app-model', ['Name des Projekts', 'Name of the project'], ['Modellart anklicken, mehrere gehen', 'Click the model type, several are possible'], ['Weiter zum nächsten Schritt', 'On to the next step'])
+const MODEL = fig('app-model', ['Name des Projekts', 'Name of the project'], ['Modellart anklicken, mehrere gehen', 'Click the model type, several are possible'], ['Dein Modell auf der Funke', 'Your model on the radio'], ['Weiter zum nächsten Schritt', 'On to the next step'])
 const EQUIPMENT = fig('app-equipment', ['Angaben zu deinem Modell', 'Details of your model'], ['Öffnet dieses Wiki', 'Opens this wiki'])
+const SENSORS = fig('app-sensors', ['Der Wert', 'The value'], ['Sein Sensor, «Automatisch» oder von Hand', 'Its sensor, “Automatic” or by hand'], ['Hier steht, ob etwas fehlt', 'Shows whether something is missing'])
+const UNKNOWN = fig('app-unknown', ['Nummer, ID und letzter Wert', 'Number, ID and last value'], ['Geräte, zu denen die Nummer passt', 'Devices the number matches'])
+const TEMPLATE = fig('app-template', ['Aus den Sensoren deines Modells', 'From the sensors of your model'], ['Fertige Seiten', 'Ready-made pages'])
+const CHECK = fig('app-check', ['Rot sperrt das Laden, hier gleich eintragen', 'Red locks loading, enter it right here'], ['Hinweis, Laden geht trotzdem', 'A hint, loading still works'], ['Wird frei, sobald nichts Rotes mehr dasteht', 'Becomes active once nothing red is left'])
 const BUILD = fig('app-build', ['Kacheln zum Hinzufügen', 'Tiles to add'], ['Gewählte Kachel, ziehen verschiebt sie', 'Selected tile, drag to move it'], ['Ecke ziehen ändert die Grösse', 'Drag the corner to resize'], ['Einstellungen der Kachel', 'Settings of the tile'], ['Weitere Seite', 'Another page'])
 const TILE = fig('app-tile', ['Unter «Meine» speichern', 'Save under “Mine”'], ['Kachel von der Seite nehmen', 'Remove the tile from the page'], ['Darstellung wählen', 'Choose the display type'], ['Titel aus, an oder eigener Text', 'Title off, on or your own text'], ['Min, Max oder Ø klein darunter', 'Min, max or Ø small below'], ['Eigene Farbe', 'Own colour'], ['Farbiger Strich am Rand', 'Coloured stripe at the edge'])
 const ALARMS = fig('app-alarms', ['Grenze', 'Limit'], ['Farbe', 'Colour'], ['Ton', 'Sound'], ['Ansage', 'Speech'], ['Vibration', 'Vibration'], ['Weitere Warnung', 'Another warning'], ['Priorität', 'Priority'])
@@ -28,20 +32,22 @@ const BATTERY = fig('radio-battery', ['Woraus Akku % gerechnet wird', 'What batt
 
 /** Bilder je Eintrag des Wikis */
 export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
-  'start:1': [PROJECTS],
-  'start:2': [MODEL, EQUIPMENT],
-  'start:3': [fig('app-template', ['Fertige Seite anklicken', 'Click a ready-made page'])],
-  'start:4': [BUILD],
+  'start:1': steps(fig('radio-model2', ['Auf der zweiten Seite «Telemetrie» öffnen', 'Open “Telemetry” on the second page']), fig('radio-telemetry', ['Die drei Punkte antippen', 'Tap the three dots']), fig('radio-discover', ['«Sensoren suchen» wählen', 'Choose “Discover new sensors”'])),
+  'start:2': steps(PROJECTS, MODEL, SENSORS),
+  'start:3': steps(TEMPLATE, BUILD),
+  'start:4': [ALARMS],
+  'start:5': [SIM],
+  'start:6': steps(CHECK, SAVE, fig('radio-plus', ['«+» legt einen neuen Bildschirm an', '“+” creates a new screen']), fig('radio-widget', ['«Widget» antippen und «Lua Builder» wählen', 'Tap “Widget” and choose “Lua Builder”'])),
+  'start:7': [fig('radio-live')],
+  'start:8': [MENU_TOP],
+  'start:9': MENU,
+  'eq:band': [EQUIPMENT], 'template': [TEMPLATE], 'template:suggest': [TEMPLATE], 'build:fit': [BUILD], 'sensors:list': [SENSORS], 'sensors:unknown': [UNKNOWN], 'radio:before': [CHECK], 'model:radio': [MODEL],
   'build:library': [BUILD],
   'tile:own': [TILE],
   'build:settings': [fig('app-settings', ['Öffnet die Einstellungen', 'Opens the settings'], ['Anzeige, Kopfleiste oder Farben', 'Display, top bar or colours'], ['Vollbild oder kleineres Feld', 'Full screen or smaller field'], ['Breite der Alarmleiste', 'Width of the alarm bar'], ['Striche aller Kacheln', 'Stripes of all tiles'])],
   'bar:header': [fig('app-header', ['Kopfleiste antippen', 'Click the top bar'], ['Für jeden Platz einen Wert wählen', 'Choose a value for each place'])],
   'bar:phase': [fig('app-phase', ['Ziehen verschiebt sie, an den Rändern ändert sich die Grösse', 'Drag to move it, drag the edges to resize'], ['Textgrösse', 'Text size'], ['Name und Farbe jeder Flugphase', 'Name and colour of each flight mode'])],
   'colors': [fig('app-colors', ['Fertige Farbsätze', 'Ready-made colour sets'], ['Jede Farbe einzeln', 'Each colour individually'])],
-  'start:5': [ALARMS],
-  'start:6': [SIM],
-  'start:7': [SAVE],
-  'start:8': [fig('radio-widget', ['Das Widget heisst immer «Lua Builder»', 'The widget is always called “Lua Builder”']), ...MENU],
   'project:new': [PROJECTS], 'project:name': [MODEL], 'model:type': [MODEL], 'eq:batteryType': [EQUIPMENT],
   'alarm:limit': [ALARMS], 'alarm:prio': [ALARMS], 'sim:open': [SIM],
   'radio:load': [SAVE], 'radio:lua': [LUAUPDATE], 'radio:list': [ONRADIO], 'radio:edit': [ONRADIO], 'radio:install': [SUITE],

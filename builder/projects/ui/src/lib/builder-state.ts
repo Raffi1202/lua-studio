@@ -73,12 +73,15 @@ export class BuilderState {
   private places: Record<string, Place> = {}
   private session = ''
   private readonly ready = signal(false)
+  /** Die Anleitung wird einmal angeboten, solange es noch kein Projekt gibt */
+  readonly guideSeen = signal(false)
+  readonly offerGuide = computed(() => this.ready() && !this.storeError() && !this.projects().length && !this.unreadable() && !this.guideSeen())
   constructor() {
     effect(() => {
       const id = this.openId(), place = { step: this.step(), page: this.pageId() }
       if (!this.ready() || this.storeError()) return // sonst ginge verloren, wo zuletzt gearbeitet wurde
       if (id) this.places = { ...this.places, [id]: place }
-      const known = new Set(this.projects().map((p) => p.id)), text = JSON.stringify({ project: id, places: Object.fromEntries(Object.entries(this.places).filter(([k]) => known.has(k))) })
+      const known = new Set(this.projects().map((p) => p.id)), text = JSON.stringify({ project: id, places: Object.fromEntries(Object.entries(this.places).filter(([k]) => known.has(k))), ...(this.guideSeen() || known.size ? { guide: true } : {}) })
       if (text !== this.session) this.store.saveSession?.((this.session = text)).catch(() => undefined)
     })
   }
@@ -110,7 +113,8 @@ export class BuilderState {
   /** Dort weitermachen, wo zuletzt gearbeitet wurde */
   private async resume(): Promise<void> {
     try {
-      const s = JSON.parse((await this.store.loadSession?.()) ?? 'null') as { project?: string; places?: Record<string, Place>; step?: Step; page?: string } | null
+      const s = JSON.parse((await this.store.loadSession?.()) ?? 'null') as { project?: string; places?: Record<string, Place>; step?: Step; page?: string; guide?: boolean } | null
+      if (s?.guide === true) this.guideSeen.set(true)
       if (s?.places && typeof s.places === 'object') this.places = { ...s.places }
       else if (s?.project && s.step) this.places = { [s.project]: { step: s.step, page: s.page ?? null } }
       const p = this.projects().find((x) => x.id === s?.project)
