@@ -226,35 +226,46 @@ end
 
 -- Wechsel der Flugphase, bei jeder Modellart, und Zielzeit des Wurfgleiters (aus DLG). Sie bremsen keinen Alarm.
 -- Ansage und Wörter, an denen sie einen Namen erkennt. Der Platz ist die Nummer der eigenen Wahl (PHASE_VOICES am PC): nur hinten anfügen, 8 heisst «aus».
-local PHASEN = { { "phase_start", "start", "launch" }, { "phase_zoom", "zoom" }, { "phase_speed", "speed", "schnell", " fast " }, { "phase_thermik", "therm" },
-  { "phase_strecke", "strecke", "cruise", " reise", "distan" }, { "phase_landung", "land" }, { "phase_normal", "normal" }, {},
-  { "phase_durchstart", "durchstart", "go around" }, { "phase_handstart", "handstart", "hand launch" }, { "phase_winde", "winden", "winde", "winch", "winch launch" },
-  { "phase_gummi", "gummi", "gummistart", "bungee", "bungee launch", "flitsche" }, { "phase_katapult", "katapult", "catapult" }, { "phase_schlepp", "schlepp", "aerotow", " tow" },
-  { "phase_anflug", "anflug", "approach" }, { "phase_rollen", "taxi", " rollen " }, { "phase_fahrwerk", "fahrwerk", "landing gear", " gear" },
-  { "phase_butterfly", "butterfly", "krähe", " crow" }, { "phase_bremse", "brems", "brake", "spoiler", "störklapp" }, { "phase_klappen", "klappe", "flap" },
-  { "phase_startklappen", "startklapp", "start klapp", "takeoff flap", "take off flap" }, { "phase_landeklappen", "landeklapp", "lande klapp", "landing flap" },
-  { "phase_woelbung", "wölb", "wölbklapp", "camber" }, { "phase_reflex", "reflex" }, { "phase_steigen", "steig", "climb" },
-  { "phase_sinken", "sinken", "sinkflug", "abstieg", "descen" }, { "phase_gleiten", "gleit", "glide" }, { "phase_segeln", "segeln", "segelflug", "soar", "float" },
-  { "phase_kreisen", "kreisen", "kreisflug", "circl" }, { "phase_thermik_links", "thermik links", "thermal left" },
-  { "phase_thermik_rechts", "thermik rechts", "thermal right" }, { "phase_suche", "suche", "search" }, { "phase_hang", " hang ", "hangflug", "slope" },
-  { "phase_ping", " ping " }, { "phase_wind", " wind ", "starkwind", "windy" }, { "phase_langsam", "langsam", "slow" },
-  { "phase_sparen", " eco", "sparflug", "sparen" }, { "phase_wettbewerb", "wettbewerb", "competition", "contest" }, { "phase_motor", "motor", "power", "engine" },
-  { "phase_motor_aus", "motor aus", "motor off", "engine off" }, { "phase_vollgas", "vollgas", "full throttle" },
-  { "phase_nachbrenner", "nachbrenner", "afterburner" }, { "phase_rennen", "rennen", " race", "racing" }, { "phase_rundflug", "rundflug", "platzrunde", "circuit" },
-  { "phase_sport", "sport" }, { "phase_scale", "scale", "vorbild" }, { "phase_schulung", "schul", "training", "trainer", "beginner" },
-  { "phase_trimmflug", "trimm", " trim " }, { "phase_testflug", "testfl", " test" }, { "phase_kunstflug", "kunstflug", "aerobat", "akro", "acro" },
-  { "phase_3d", " 3d" }, { "phase_messer", "messer", "knife" }, { "phase_ruecken", "rücken", "invert" }, { "phase_torque", "torque", "torquen" },
-  { "phase_snap", "snap" }, { "phase_schweben", "schweb", "hover" }, { "phase_autorotation", "autorot" }, { "phase_gas_halten", "gas halten", "throttle hold" },
-  { "phase_drehzahl1", "drehzahl 1", "idle up 1", "idle 1", "idle1", "idleup1" }, { "phase_drehzahl2", "drehzahl 2", "idle up 2", "idle 2", "idle2", "idleup2" },
-  { "phase_drehzahl3", "drehzahl 3", "idle up 3", "idle 3", "idle3", "idleup3" }, { "phase_stabil", "stabil", "level" }, { "phase_horizont", "horizon" },
-  { "phase_winkel", "winkel", "angle" }, { "phase_manuell", "manuel", "manual" }, { "phase_automatik", "automati", " auto " },
-  { "phase_position", "position", "loiter" }, { "phase_hoehe", "höhe halten", "altitude hold", "alt hold" },
-  { "phase_heimkehr", "heimkehr", "rückkehr", "return", " rth " }, { "phase_uebergang", "übergang", "transition" }, { "phase_notfall", "notfall", "emergency" } }
--- Das längste Wort gewinnt: «Landeklappen» sind keine Landung. Leerzeichen im Wort: nur am Wortrand
+local PHASEN = {
+  { "phase_start", "start", "launch", "takeoff", "take off", r = 1 }, { "phase_zoom", "zoom", r = 1 }, { "phase_speed", "speed", "schnell", " fast ", r = 1 },
+  { "phase_thermik", "therm", r = 1 }, { "phase_strecke", "strecke", "cruise", " reise", "distan", "überland", "ueberland", r = 1 }, { "phase_landung", "land", r = 1 },
+  { "phase_normal", "normal" }, {}, { "phase_durchstart", "durchstart", "go around", "goaround", r = 2 },
+  { "phase_handstart", "handstart", "hand start", "hand launch", r = 2 }, { "phase_winde", "winden", "winde", "winch", r = 2 },
+  { "phase_gummi", "gummi", "bungee", "flitsche", r = 2 }, { "phase_katapult", "katapult", "catapult", r = 2 }, { "phase_schlepp", "schlepp", "aerotow", " tow", r = 2 },
+  { "phase_anflug", "anflug", "approach", r = 2 }, { "phase_rollen", "taxi", "rollen am" }, { "phase_fahrwerk", "fahrwerk", "landing gear", " gear", r = 2 },
+  { "phase_butterfly", "butterfly", "krähe", "kraehe", " crow" }, { "phase_bremse", "brems", "bremsklapp", "brake", "spoiler", "störklapp", "stoerklapp" },
+  { "phase_klappen", "klappe", "flap" }, { "phase_startklappen", "startklapp", "start klapp", "takeoff flap", "take off flap", r = 2 },
+  { "phase_landeklappen", "landeklapp", "lande klapp", "landing flap", r = 2 }, { "phase_woelbung", "wölb", "wölbklapp", "woelb", "woelbklapp", "camber" },
+  { "phase_reflex", "reflex" }, { "phase_steigen", "steig", "climb" }, { "phase_sinken", "sinken", "sinkflug", "abstieg", "descen" },
+  { "phase_gleiten", "gleit", "glide" }, { "phase_segeln", "segeln", "segelflug", "soar", "float" }, { "phase_kreisen", "kreisen", "kreisflug", "circl" },
+  { "phase_thermik_links", "thermik links", "thermal left", r = 2 }, { "phase_thermik_rechts", "thermik rechts", "thermal right", r = 2 },
+  { "phase_suche", "suche", "search" }, { "phase_hang", " hang ", "hangflug", "slope" }, { "phase_ping", " ping " },
+  { "phase_wind", " wind ", "starkwind", "windy", " windig" }, { "phase_langsam", "langsam", "slow" }, { "phase_sparen", " eco", "sparflug", "sparen" },
+  { "phase_wettbewerb", "wettbewerb", "competition", "contest" }, { "phase_motor", "motor", "power", "engine" },
+  { "phase_motor_aus", "motor aus", "motoraus", "motor off", "motoroff", "motor stop", "engine off", "engine stop", "power off", "power aus", "ohne motor", "kein motor", "no motor", "gas aus", "throttle cut", "throttle off", aus = true },
+  { "phase_vollgas", "vollgas", "full throttle" }, { "phase_nachbrenner", "nachbrenner", "afterburner" }, { "phase_rennen", "rennen", " race", "racing" },
+  { "phase_rundflug", "rundflug", "platzrunde", "circuit" }, { "phase_sport", " sport" }, { "phase_scale", "scale", "vorbild" },
+  { "phase_schulung", "schul", "training", "trainer", "beginner" }, { "phase_trimmflug", "trimm", " trim " }, { "phase_testflug", "testfl", " test" },
+  { "phase_kunstflug", "kunstflug", "aerobat", "akro", "acro" }, { "phase_3d", " 3d", " 3 d " }, { "phase_messer", "messer", "knife" },
+  { "phase_ruecken", "rückenfl", "rueckenfl", " rücken ", "invert" }, { "phase_torque", "torque", "torquen" }, { "phase_snap", "snap" },
+  { "phase_schweben", "schweb", "hover" }, { "phase_autorotation", "autorot", "auto rot" }, { "phase_gas_halten", "gas halten", "throttle hold", " th hold", "< hold >" },
+  { "phase_drehzahl1", "drehzahl 1", "drehzahl1", "idle up 1", "idle up1", "idleup 1", "idleup1", "idle 1", "idle1" },
+  { "phase_drehzahl2", "drehzahl 2", "drehzahl2", "idle up 2", "idle up2", "idleup 2", "idleup2", "idle 2", "idle2" },
+  { "phase_drehzahl3", "drehzahl 3", "drehzahl3", "idle up 3", "idle up3", "idleup 3", "idleup3", "idle 3", "idle3" }, { "phase_stabil", "stabi", "level" },
+  { "phase_horizont", "horizon" }, { "phase_winkel", "winkel", " angle" }, { "phase_manuell", "manuel", "manual" }, { "phase_automatik", "automati", " auto " },
+  { "phase_position", "position", "poshold", "pos hold", "loiter" }, { "phase_hoehe", "höhe halten", "hoehe halten", "altitude hold", "alt hold", "althold" },
+  { "phase_heimkehr", "heimkehr", "rückkehr", "rueckkehr", "return", " rth ", " rtl " }, { "phase_uebergang", "übergang", "uebergang", "transition" },
+  { "phase_notfall", "notfall", "emergency" } }
+-- Zuerst zählt der Rang r, dann das längste Wort: «Landung Wind» bleibt eine Landung, «Landeklappen» sind keine. Leerzeichen im Wort: nur am Wortrand, < >: nur der ganze Name.
+-- Mit «aus» im Namen nie das Gegenteil sagen: «Butterfly aus» bekommt die Nummer.
 local function ansageZu(klein)
-  local s, wav, lang = " " .. klein:gsub("[-_]", " ") .. " ", nil, 0
+  local s, wav, best = "< " .. klein:gsub("[-_]", " ") .. " >", nil, 0
+  local aus = s:find(" aus ", 1, true) or s:find(" off ", 1, true) or s:find(" ohne ", 1, true) or s:find(" kein", 1, true)
   for _, p in ipairs(PHASEN) do
-    for i = 2, #p do if #p[i] > lang and s:find(p[i], 1, true) then wav, lang = p[1], #p[i] end end
+    if p.r or p.aus or not aus then
+      local rang = (p.r or 0) * 100
+      for i = 2, #p do if rang + #p[i] > best and s:find(p[i], 1, true) then wav, best = p[1], rang + #p[i] end end
+    end
   end
   return wav
 end

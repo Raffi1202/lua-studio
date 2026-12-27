@@ -16,8 +16,8 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
   version: '0.5.7',
   resets: [],
   changed: [
-    c('63 neue Ansagen für Flugphasen, zum Beispiel Butterfly, Landeanflug, Thermik links, Kunstflug, Schwebeflug und Motor aus. Das Lua erkennt sie am Namen der Flugphase; bisher sagte es dort «Flugphase» und die Nummer.', '63 new announcements for flight modes, for example butterfly, approach, thermal left, aerobatics, hover and motor off. The Lua recognises them by the name of the flight mode; until now it said “flight mode” and the number there.'),
-    c('Passen mehrere Wörter zum Namen, gilt das längste: «Startklappen» wird nicht mehr als «Start» angesagt.', 'If several words match the name, the longest one counts: “Landing flaps” is no longer announced as “Landing”.'),
+    c('63 neue Ansagen für Flugphasen, zum Beispiel Butterfly, Landeanflug, Thermik links, Kunstflug, Schwebeflug und Motor aus. Das Lua erkennt sie am Namen der Flugphase; bisher sagte es dort «Flugphase» und die Nummer oder nur ein allgemeineres Wort wie «Thermik».', '63 new announcements for flight modes, for example butterfly, approach, thermal left, aerobatics, hover and motor off. The Lua recognises them by the name of the flight mode; until now it said “flight mode” and the number there, or only a more general word such as “thermal”.'),
+    c('Genauere Namen gehen vor: «Startklappen» wird nicht mehr als «Start» angesagt, «Kreisel» nicht mehr als «Strecke».', 'More precise names take priority: “Landing flaps” is no longer announced as “Landing”.'),
   ],
   fixed: [],
 }, {
