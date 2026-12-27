@@ -27,9 +27,15 @@ elseif fall == "phasen" then
   w = H.start() H.lauf({ w }, 25) hoere("", "beim Einschalten nichts")
   phase("Speed", 3) if arg[4] == "aus" then phase("Landung", 4) hoere("", "abgewählt") io.write("gut") return end
   hoere("phase_speed", "nach dem Namen") phase("Reise", 4) hoere("phase_strecke", "anderes Wort")
-  phase("Butterfly", 5) hoere("flugphase 5", "unbekannter Name: Nummer wie in Ethos") phase("Grund", 0) hoere("phase_normal", "erste Phase")
+  phase("Quax", 5) hoere("flugphase 5", "unbekannter Name: Nummer wie in Ethos") phase("Grund", 0) hoere("phase_normal", "erste Phase")
   phase("landung ", 1) hoere("phase_zoom", "eigene Wahl, Leerzeichen am Rand") phase("Start", 2) hoere("", "eigene Wahl: aus") H.lauf({ w }, 20) hoere("", "ohne Wechsel still")
   local zwei = H.start() H.lauf({ w, zwei }, 25) gesagt = {} H.phase.text = "Speed" H.lauf({ w, zwei }, 2) hoere("phase_speed", "zwei Widgets, eine Ansage") fehlerlos()
+elseif fall == "phasenworte" then                  -- arg[4]: je Zeile «Name=Datei»; jeder Name findet seine Ansage
+  H.liste = { vfr } H.phase.text, H.phase.x = "Grund", 1
+  for datei in arg[4]:gmatch("=([%w_]+)") do H.dateien["audio/de/" .. datei .. ".wav"] = "x" end
+  w = H.start() H.lauf({ w }, 25) gesagt = {}
+  for name, datei in arg[4]:gmatch("([^\n=]+)=([^\n]+)") do H.phase.text, H.phase.x = name, 7 H.lauf({ w }, 2) hoere(datei, name) end
+  fehlerlos()
 elseif fall == "phasenmenue" then                  -- im Widget-Menü ab- und wieder anwählen; die Wahl bleibt nach dem Neustart
   H.liste = { vfr } H.phase.text, H.phase.x = "Thermik", 2
   local function phase(t) H.phase.text = t H.lauf({ w }, 2) end

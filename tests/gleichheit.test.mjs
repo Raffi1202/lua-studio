@@ -100,6 +100,7 @@ function listenLayout(mehr = []) {
   const p = K.addTile({ ...K.newProject('T'), models: ['electric'] }, null, 'flights', 'list').project
   return K.layoutLua(['usedMah', 'current', 'flightTime', ...mehr].reduce((q, v) => { const r = K.addPreset(q, q.pages.at(-1).id, v); return r.project ?? r }, p))
 }
+const LUABUILD = fileURLToPath(new URL('../lua/luabuild', import.meta.url))
 const funke = (name, ...mehr) => execFileSync(LUA, [fileURLToPath(new URL(`./lua/${name}.lua`, import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url)), ...mehr], { encoding: 'utf8' }).trim()
 test('Werte von Flugreglern, die Ethos nicht als Sensor anlegt: das Lua legt sie an, je nach gewähltem Gerät; Unbekanntes wird notiert', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   assert.equal(funke('geraet', funkeLayout(['heli'], ['usedMah', 'pidProfile', 'rateProfile', 'batteryPct', 'cellVoltage', 'governor'], { device: '1' }), funkeLayout(['electric'], ['current', 'usedMah']), funkeLayout(['electric'], ['usedMah', 'satellites'], { device: '3' }), funkeLayout(['heli'], ['usedMah', 'pidProfile', 'rateProfile', 'batteryPct', 'cellVoltage', 'governor']), funkeLayout(['jet'], ['turbineRpm', 'fuelMl', 'turbineState'])), 'gut')
@@ -187,6 +188,16 @@ test('Ausrüstungsfragen wirken auf der Funke: zweiter Akku, Vergaser, Flugphase
   const dlg = (equipment, phases) => { const p = { ...K.newProject('T'), models: ['dlg'], equipment, ...(phases ? { phases } : {}) }; return K.layoutLua(['flightTime', 'launches', 'launchHeight', 'workingTime'].reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project, p)) }
   const phasen = [{ name: 'Speed' }, { name: 'Landung', voice: 2 }, { name: 'Start', voice: 8 }]
   assert.equal(funke('fragen', 'phasen', dlg({}, phasen)), 'gut'); assert.equal(funke('fragen', 'phasen', dlg({ phaseCall: 'no' }, phasen), 'aus'), 'gut')
+  // Auswahl am PC und Liste auf der Funke: gleiche Nummern, jede Ansage liegt in beiden Sprachen vor und findet sich über ihren eigenen Namen
+  const ansagen = readFileSync(join(LUABUILD, 'alarm.lua'), 'utf8').match(/local PHASEN = [^]*?\n-- /)[0].match(/\{ "phase_\w+"|\{\}/g).map((x) => x.match(/phase_\w+/)?.[0])
+  assert.equal(ansagen.length, K.PHASE_VOICES.length - 1); assert.equal(ansagen[7], undefined); assert.equal(new Set(ansagen).size, ansagen.length)
+  for (const a of ansagen) if (a) for (const s of ['de', 'en']) assert.ok(existsSync(join(LUABUILD, 'audio', s, a + '.wav')), `${s} ${a}`)
+  assert.deepEqual(K.PHASE_VOICE_CHOICES.flatMap((g) => g.voices.map((v) => v.id)), K.PHASE_VOICES.map((_, i) => i)); for (const v of K.PHASE_VOICE_CHOICES.flatMap((g) => g.voices)) assert.equal(v.name, K.PHASE_VOICES[v.id])
+  const namen = ansagen.flatMap((a, i) => (a ? [K.PHASE_VOICES[i + 1].de, `${K.PHASE_VOICES[i + 1].en} 2`.replace(/(\d) 2$/, '$1')].map((n) => `${n}=${a}`) : []))
+  const worte = { Landeklappen: 'landeklappen', 'Start-Klappen': 'startklappen', 'THERMIK_LINKS': 'thermik_links', Thermik2: 'thermik', Krähe: 'butterfly', RÜCKENFLUG: 'ruecken', F3D: null, 'Seite 3D': '3d', 'Idle-Up 2': 'drehzahl2', 'Motor AUS': 'motor_aus', 'Speed Motor': 'speed', Hang: 'hang', Change: null, Kreisel: null, Windenstart: 'winde', Handstart: 'handstart', Autorotation: 'autorotation', Auto: 'automatik' }
+  assert.equal(funke('fragen', 'phasenworte', dlg({}, [{ name: 'X' }]), [...namen, ...Object.entries(worte).map(([n, a]) => `${n}=${a ? 'phase_' + a : 'flugphase 7'}`)].join('\n')), 'gut')
+  // eigene Wahl mit einer neuen Nummer gilt vor dem Namen
+  assert.equal(funke('fragen', 'phasenworte', dlg({}, [{ name: 'Speed', voice: 18 }]), `Speed=${ansagen[17]}`), 'gut')
   // Bei jeder Modellart, gemischt und ohne; ein Layout vor 0.5.6 nennt die Ansage noch nicht
   for (const models of [...K.MODEL_TYPES.map((m) => [m.id]), [], ['glider', 'jet']]) {
     const lua = (equipment) => { const p = { ...K.newProject('T'), models, equipment, phases: phasen }; return K.layoutLua(K.addPreset(p, p.pages[0].id, 'flightTime').project) }, an = lua({}), name = models.join('+') || 'ohne'

@@ -13,6 +13,14 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.5.7',
+  resets: [],
+  changed: [
+    c('63 neue Ansagen für Flugphasen, zum Beispiel Butterfly, Landeanflug, Thermik links, Kunstflug, Schwebeflug und Motor aus. Das Lua erkennt sie am Namen der Flugphase; bisher sagte es dort «Flugphase» und die Nummer.', '63 new announcements for flight modes, for example butterfly, approach, thermal left, aerobatics, hover and motor off. The Lua recognises them by the name of the flight mode; until now it said “flight mode” and the number there.'),
+    c('Passen mehrere Wörter zum Namen, gilt das längste: «Startklappen» wird nicht mehr als «Start» angesagt.', 'If several words match the name, the longest one counts: “Landing flaps” is no longer announced as “Landing”.'),
+  ],
+  fixed: [],
+}, {
   version: '0.5.6',
   resets: [],
   changed: [

@@ -1,7 +1,7 @@
 {
   "name": "lua-studio-v2",
   "productName": "Lua Studio V2",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Baukasten für eigene Ethos-Anzeigen auf FrSky-Funken",
   "author": "Raffi1202",
