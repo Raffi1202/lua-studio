@@ -591,7 +591,7 @@ local FAELLT = { batteryPct = true, battery2Pct = true, rxBatteryPct = true, cel
 for id in pairs(STILL) do FAELLT[id] = true end
 -- Werte eines ganzen Flugs: mit «Aus» bleibt stehen, was zuletzt da stand (w.flugW, unabhängig vom Layout)
 M.FLUG = { engineTime = true, altitudeMax = true, releaseHeight = true, thermalGain = true, thermalTime = true, phaseTime = true, trip = true }
--- Nach dem Ausschalten des Modells bleibt der letzte Wert grau stehen (kern.lua, anzeige). Nicht beim Empfang: ohne Verbindung täuschte er
+-- Nach dem Ausschalten des Modells oder dem Ausfall eines Sensors bleibt der letzte Wert grau stehen (kern.lua, anzeige). Nicht beim Empfang: ohne Verbindung täuschte er
 local OHNE_REST = { activeReceiver = true }
 for _, id in ipairs({ "signalDb", "signal2Db", "signalPct", "linkQuality", "rssi24", "rssi900", "vfr24", "vfr900", "rxVfr", "rx1SignalPct", "rx2SignalPct" }) do OHNE_REST[id] = true end
 local function setze(w, id, x, nurJetzt)          -- nurJetzt: anzeigen, aber nicht in Min, Max, Ø
@@ -602,10 +602,11 @@ local function setze(w, id, x, nurJetzt)          -- nurJetzt: anzeigen, aber ni
     if w.rec ~= false then h[id] = x else x = h[id] or id == "engineTime" and x and 0 or nil end
   end
   if d == nil then return end                      -- dieses Layout zeigt den Wert nicht
+  local war = d.x
   d.x = x
   if x ~= nil and w.tele and not d.v.st and not OHNE_REST[id] and not (d.v.u == "V" and STILL[id] and x <= STILL[id]) then
     -- 2 bis 4 s alt: beim Abstecken fällt die Spannung erst auf 0, bevor die Telemetrie weg ist
-    if d.rest == nil then d.rest = x elseif w.restTakt then d.rest = d.rest1 or x end
+    if d.rest == nil or war == nil then d.rest, d.rest1 = x, nil elseif w.restTakt then d.rest = d.rest1 or x end
     if w.restTakt then d.rest1 = x end
   end
   if w.rec == false then return end                -- Aufzeichnung per Schalter ist aus: Min, Max, Ø und der letzte Wert bleiben stehen

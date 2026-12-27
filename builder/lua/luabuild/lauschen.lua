@@ -39,8 +39,8 @@ return function(w, now, A)                         -- A: vom Lua angelegte Senso
   for _, q in ipairs(ok and type(l) == "table" and l or {}) do local a = rufe(q, "appId") if type(a) == "number" then da[floor(a)] = true end end
   for i in pairs(A) do da[i // 64] = true end
   if w.he then da[0x5122], da[0x5125] = true, true end   -- Scharf und Governor liest heli.lua selbst
-  local k = {}
-  for i, r in pairs(t.R) do if r.n >= 3 and not da[r.a] then k[#k + 1] = i end end   -- einzelne Rahmen können gestört sein
+  local tu, k = w.tu and w.tu.diag or {}, {}       -- was turbine.lua selbst liest, zeigt das Lua schon an
+  for i, r in pairs(t.R) do if r.n >= 3 and not da[r.a] and not (tu[i] and tu[i][5] > 0) then k[#k + 1] = i end end   -- einzelne Rahmen können gestört sein
   table.sort(k)
   local z = { "# 1" }
   for _, i in ipairs(k) do local r = t.R[i] z[#z + 1] = string.format("%d:%d:%d:%d", r.a, r.p, r.n, floor(r.x)) end

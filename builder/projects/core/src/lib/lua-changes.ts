@@ -13,6 +13,15 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.5.1',
+  resets: [],
+  changed: [
+    c('Fällt im Betrieb ein einzelner Sensor aus, bleibt sein letzter Wert grau stehen, statt dass «--» erscheint.', 'If a single sensor fails during operation, its last value stays in grey instead of “--”.'),
+  ],
+  fixed: [
+    c('Turbinen-Werte, die das Lua selbst liest, stehen nach «Sensoren suchen» nicht mehr bei den unbekannten Sensoren.', 'Turbine values the Lua reads itself are no longer listed as unknown sensors after “Find sensors”.', 'jet'),
+  ],
+}, {
   version: '0.5.0',
   resets: [],
   changed: [

@@ -311,11 +311,16 @@ local function fotos(w)
   if weg then collectgarbage() end
 end
 
--- Was gezeichnet wird. Ist das Modell aus, steht statt des Strichs der letzte Wert da, grau (alt). Alarme, Ansagen, Flugliste und
--- Akku-Rechnung sehen ihn nie: sie lesen w.D. Fällt bei laufender Telemetrie nur ein Sensor aus, bleibt der Strich.
+-- Was gezeichnet wird. Ist das Modell aus oder fällt nur ein Sensor aus, steht statt des Strichs der letzte Wert da, grau (alt). Alarme,
+-- Ansagen, Flugliste und Akku-Rechnung sehen ihn nie: sie lesen w.D. Bei laufender Telemetrie bleibt der Strich, wo er etwas sagt:
+-- bei berechneten Werten, die gerade nicht gelten, und beim Akku, solange offen ist, ob ein neuer drin ist.
+local NUR_AUS = { timeLeft = true, climbAverage = true, altitudeMax = true, releaseHeight = true, thermalGain = true, thermalTime = true, phaseTime = true,
+  launchHeight = true, launchBest = true, launches = true, workingTime = true, engineTime = true, trip = true }
+local AKKU = { batteryPct = true, usedMah = true, usedPct = true }
 local function anzeige(w, id)
   local d = w.D[id]
-  if d == nil or w.tele or d.x ~= nil or d.text or d.rest == nil then return d end
+  if d == nil or d.x ~= nil or d.text or d.rest == nil then return d end
+  if w.tele and (NUR_AUS[id] or d.wart or AKKU[id] and (w.frage or w.dlg or w.frisch)) then return d end
   local a = d.zeig or {}
   d.zeig, a.x, a.v, a.m, a.regel, a.liste, a.verlauf, a.alt = a, d.rest, d.v, d.m, d.regel, d.restL, d.verlauf, true
   return a

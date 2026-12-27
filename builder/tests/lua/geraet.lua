@@ -1,5 +1,5 @@
 -- Sensoren von Flugreglern, die Ethos nicht selbst anlegt, und das Mithören unbekannter Sensoren
--- Aufruf: geraet.lua <Ordner> <Layout Heli mit Rotorflight> <Layout Elektro ohne Gerät> <Layout Elektro mit openXsensor> <Layout Heli, Gerät nur vorgewählt>
+-- Aufruf: geraet.lua <Ordner> <Layout Heli mit Rotorflight> <Layout Elektro ohne Gerät> <Layout Elektro mit openXsensor> <Layout Heli, Gerät nur vorgewählt> <Layout Turbine>
 local ordner, hier = arg[1], arg[0]:match("^(.*)/")
 local H = dofile(hier .. "/funke.lua")(ordner)
 local gleich = H.gleich
@@ -56,4 +56,8 @@ local function fremd(_, i) rf(_, i) if i % 4 == 0 then H.sende(0x5210, 3, 5) H.s
 H.menue(w)("Sensoren suchen").knopf.press() H.lauf({ w }, 30, fremd) local t = H.dateien["wahl/fremd_a.txt"] assert(t, "Datei fehlt")
 assert(t:match("^# 1\n") and t:match("\nende=1\n$"), t) for _, x in ipairs({ "21072:27:%d+:%d+", "21088:27:%d+:6", "20992:4:%d+:%-2", "1056:27:%d+:77", "2576:5:%d+:9" }) do assert(t:find("\n" .. x .. "\n"), x .. " fehlt in " .. t) end
 gleich(t:find("\n21008:"), nil, "vorhandener Sensor") gleich(t:find("\n528:"), nil, "Ethos kennt 0x0210, auch vor dem Suchen") gleich(t:find("\n24576:"), nil, "einzelner Rahmen") gleich(w.lausch, nil, "fertig") fehlerlos()
+-- Turbine: was das Lua selbst liest, ist nicht unbekannt; dieselbe Nummer mit unmöglichem Wert und fremde Nummern schon
+frisch(arg[6]) H.liste = {} w = H.start() local function turbine(_, i) if i % 4 == 0 then H.sende(0x0A10, 0x1B, 777) H.sende(0x4401, 0x1B, 90000) H.sende(0x4400, 0x1B, 5000) H.sende(0x5111, 0x1B, 9) end end
+H.lauf({ w }, 5, turbine) H.menue(w)("Sensoren suchen").knopf.press() H.lauf({ w }, 30, turbine) t = H.dateien["wahl/fremd_a.txt"] assert(t, "Datei fehlt")
+gleich(t:find("\n2576:"), nil, "SportECU") gleich(t:find("\n17409:"), nil, "Xicoy Drehzahl") assert(t:find("\n17408:"), t) assert(t:find("\n20753:"), t)
 io.write("gut\n")

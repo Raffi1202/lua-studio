@@ -23,8 +23,8 @@ test('Akku % auf der Funke: Spannung, Berechnungsart, Tabelle, Verzögerung, Flu
   const t = K.setPercentFrom(K.setCurve(['batteryPct', 'packVoltage', 'cellVoltage'].reduce((q, v) => { const x = K.alarmRule(q, v); return x ? K.setAlarm(q, K.withWait(x, 3)) : q }, p), EIGEN), 4); assert.ok(r)
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/prozent.lua', import.meta.url)), LUA, K.layoutLua(p), K.layoutLua(t)], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
 })
-test('Modell aus: die letzten Werte bleiben grau stehen', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
-  const q = mit('current', 'escTemp', 'usedMah', 'batteryPct', 'cellVoltage', 'signalPct'), z = K.addPreset(q, q.pages.at(-1).id, 'packVoltage', { view: 'cells', stats: ['min'] }), p = z.project; assert.ok(z.tileId); const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/rest.lua', import.meta.url)), LUA, K.layoutLua(p)], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
+test('Modell aus oder Sensor ausgefallen: die letzten Werte bleiben grau stehen', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
+  const q = mit('current', 'escTemp', 'usedMah', 'batteryPct', 'cellVoltage', 'signalPct'), z = K.addPreset(q, q.pages.at(-1).id, 'packVoltage', { view: 'cells', stats: ['min'] }), p = z.project; assert.ok(z.tileId); const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/rest.lua', import.meta.url)), LUA, K.layoutLua(p), K.layoutLua({ ...mit('timeLeft', 'usedMah', 'current', 'signalPct'), models: ['gas', 'electric'] })], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
 })
 test('Berechnungsart und Tabelle nur, wo danach gefragt wird', () => {
   const q = K.setCurve(K.setPercentFrom(mit('batteryPct'), 3), EIGEN), d = K.layoutData({ ...q, models: ['jet'] }).equipment; assert.equal(d.percent, undefined); assert.equal(d.curve, undefined); assert.equal(K.layoutData(q).equipment.percent, 3)

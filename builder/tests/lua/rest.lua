@@ -1,14 +1,15 @@
 -- Letzte Werte nach dem Ausschalten des Modells: stehen grau da, lösen nichts aus, weichen dem ersten neuen Wert.
--- Aufruf: lua rest.lua <Ordner luabuild> <Layout Elektro>
+-- Aufruf: lua rest.lua <Ordner luabuild> <Layout Elektro> <Layout Verbrenner mit Akku>
 local H = dofile((arg[0]:gsub("[^/]*$", "")) .. "funke.lua")(arg[1])
 local n, falsch, LAYOUT = 0, 0, arg[2]
-local function fall(was, f)
+local function fall(was, f, ohne)
   for k in pairs(H.dateien) do H.dateien[k] = nil end
   H.dateien["layouts/lb-1.lua"], H.tele.an, H.tele.x, H.modell = LAYOUT, true, 1, "a"
   local s = { uGes = H.q("VFAS", 0x0210, 1, UNIT_VOLT, 12.0), strom = H.q("Current", 0x0200, 1, UNIT_AMPERE, 20), mah = H.q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 500), temp = H.q("Temp", 0x0B70, 1, UNIT_CELSIUS, 61),
     zellen = H.q("Cells", 0x0300, 1, UNIT_VOLT, 12), hoehe = H.q("Alt", 0x0100, 1, UNIT_METER, 0), vfr = H.q("VFR", 0xF010, 1, UNIT_PERCENT, 97), rssi = H.q("RSSI", 0xF101, 1, nil, 80) }
   s.zellen.z = { 4.01, 3.99, 4.0 }
   local c = { kapaz = 2200 } H.liste = {} for f, q in pairs(s) do c[f] = q H.liste[#H.liste + 1] = q end
+  if ohne then c = {} H.liste = {} end
   local w = H.start(c, true) H.lauf({ w }, 10)
   local ok, e = pcall(f, w, s)
   n = n + 1 if not ok then falsch = falsch + 1 io.write(was, ": ", tostring(e), "\n") end
@@ -43,7 +44,25 @@ fall("Zellen als Einzelwerte", function(w, s) modell(w, false) grau(w) H.gleich(
   local _, l = kachel(w, "packVoltage") local g = 0 for _, x in ipairs(l) do if x[1] < 3 and x[6] == w.gr then g = g + 1 end end if g < 3 then error("nur " .. g .. " graue Balken") end end)
 fall("neue Werte lösen die alten ab", function(w, s) modell(w, false) s.strom.x, s.temp.x = 3, 20 modell(w, true) steht(w, "current", "^3", false) steht(w, "escTemp", "^20", false) end)
 fall("beim Abstecken fällt die Spannung zuerst auf 0", function(w, s) for _, u in ipairs({ 6, 3, 0 }) do s.uGes.x, s.zellen.z = u, { u / 3, u / 3, u / 3 } H.lauf({ w }, 0.5) end modell(w, false) grau(w) steht(w, "packVoltage", "^12", true) steht(w, "cellVoltage", "^3,99", true) end)
-fall("ein ausgefallener Sensor zeigt bei laufender Telemetrie den Strich", function(w, s) s.temp.an = false H.lauf({ w }, 5) if not kachel(w, "escTemp")["--"] then error("kein Strich") end modell(w, false) grau(w) steht(w, "escTemp", "^61", true) end)
+fall("ein ausgefallener Sensor steht bei laufender Telemetrie grau da", function(w, s)
+  modell(w, false) grau(w) modell(w, true) steht(w, "escTemp", "^61", false)
+  s.temp.x = 250 H.lauf({ w }, 6) s.temp.an = false H.lauf({ w }, 6)
+  steht(w, "escTemp", "^250", true) steht(w, "current", "^20", false) H.gleich(w.D.escTemp.x, nil, "die Rechnung sieht ihn nicht")
+  local kam H.lauf({ w }, 60, function() kam = kam or w.meldung and w.meldung.t:find("250") end) H.gleich(kam, nil, "Meldung aus altem Wert")
+  s.temp.an, s.temp.x = true, 40 H.lauf({ w }, 3) steht(w, "escTemp", "^40", false)
+  s.temp.an = false H.lauf({ w }, 6) steht(w, "escTemp", "^40", true) modell(w, false) steht(w, "escTemp", "^40", true)
+end)
+fall("ausgefallener Empfang bleibt ein Strich", function(w, s) modell(w, false) grau(w) modell(w, true) s.vfr.an, s.rssi.an = false, false H.lauf({ w }, 6) steht(w, "signalPct", "^%-%-", true) end)
+do                                                 -- ohne Sensoren: bei laufender Telemetrie grau, ausser wo der Strich etwas sagt
+  local alt = LAYOUT LAYOUT = arg[3]
+  fall("Restzeit und offener Akku", function(w)
+    modell(w, false) grau(w) modell(w, true) local D = w.D
+    for _, id in ipairs({ "timeLeft", "usedMah", "current" }) do H.gleich(D[id].x, nil, id) D[id].rest = 7 end
+    steht(w, "timeLeft", "^%-%-", true) steht(w, "usedMah", "^7", true) steht(w, "current", "^7", true)
+    w.frisch = "aus" steht(w, "usedMah", "^%-%-", true) steht(w, "current", "^7", true)
+  end, {})
+  LAYOUT = alt
+end
 fall("nach langer Pause beginnt alles neu", function(w, s) s.strom.x = 0 H.lauf({ w }, 15) modell(w, false, 60) s.temp.an, s.temp.x = true, nil modell(w, true, 3) modell(w, false, 3) grau(w) steht(w, "escTemp", "^%-%-", true) end)
 fall("«Auf 0» löscht sie", function(w) modell(w, false) grau(w) H.menue(w)("Verbrauch, Flugzeit, Min/Max").knopf.press() H.dialog.buttons[1].action() H.lauf({ w }, 2) steht(w, "current", "^%-%-", true) end)
 fall("im Menü anderer Sensor oder andere Zellenzahl: der alte Wert gilt nicht mehr", function(w)
