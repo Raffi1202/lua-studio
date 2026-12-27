@@ -13,6 +13,14 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.5.9',
+  resets: [],
+  changed: [],
+  fixed: [
+    c('Flugphasen: Namen wie «Thermik aus» oder «Kein Start» sagen nicht mehr das Gegenteil an, dort kommt die Nummer. «Motor ausgeschaltet» wird als «Motor aus» angesagt.', 'Flight modes: names such as “Thermal off” or “No launch” no longer announce the opposite, they give the number. “Engine kill” is announced as “Motor off”.'),
+    c('Fällt ein Zylinderfühler aus, sagt das Lua es jetzt an. Bisher kam nur ein Ton.', 'If a cylinder sensor fails, the Lua now announces it. Until now there was only a tone.', 'gas'),
+  ],
+}, {
   version: '0.5.8',
   resets: [],
   changed: [],

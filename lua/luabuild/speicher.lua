@@ -2,7 +2,8 @@
 -- alles andere in daten/<Modell>.txt: Layout, Zahlen, Schalter, Zähler. Aufbau wie in den anderen Luas (Speicher-Aufbau Linie).
 local M = {}
 local FORMAT = 4
--- Reihenfolge der Sensoren im Speicher. Neue kommen ans Ende, dann FORMAT erhöhen und die alte Anzahl hier behalten.
+-- Reihenfolge der Sensoren im Speicher. Neue kommen ans Ende, dann FORMAT erhöhen und die alte Anzahl hier behalten. Mit 54 sind beide Masken
+-- (je BITS) voll: Der nächste Sensor braucht eine dritte.
 M.SENS = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
   "rxvfr", "zellen2", "bec2", "rxNr",
   "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",                                                                                 -- FORMAT 2: Turbine

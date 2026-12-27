@@ -243,7 +243,7 @@ local PHASEN = {
   { "phase_suche", "suche", "search" }, { "phase_hang", " hang ", "hangflug", "slope" }, { "phase_ping", " ping " },
   { "phase_wind", " wind ", "starkwind", "windy", " windig" }, { "phase_langsam", "langsam", "slow" }, { "phase_sparen", " eco", "sparflug", "sparen" },
   { "phase_wettbewerb", "wettbewerb", "competition", "contest" }, { "phase_motor", "motor", "power", "engine" },
-  { "phase_motor_aus", "motor aus ", "motoraus ", "motor off ", "motoroff ", "motor stop", "motor cut", "motor gestoppt", "motor abgestellt", "motorless", "without motor", "ohne motor", "kein motor", "no motor", "no power", "engine off ", "engine stop", "engine cut", "engine out ", "power off ", "power aus ", "gas aus ", "throttle cut", "throttle off ", aus = true },
+  { "phase_motor_aus", "motor aus ", "motoraus ", "motor off ", "motoroff ", "motor stop", "motor cut", "motor gestoppt", "motor abgestellt", "motor ausgeschaltet", "motor abgeschaltet", "motor kill", "engine kill", "poweroff ", "motorless", "without motor", "ohne motor", "kein motor", "no motor", "no power", "engine off ", "engine stop", "engine cut", "engine out ", "power off ", "power aus ", "gas aus ", "throttle cut", "throttle off ", aus = true },
   { "phase_vollgas", "vollgas", "full throttle" }, { "phase_nachbrenner", "nachbrenner", "afterburner" }, { "phase_rennen", " rennen", " race", "racing" },
   { "phase_rundflug", "rundflug", "platzrunde", "circuit" }, { "phase_sport", " sport" }, { "phase_scale", "scale", "vorbild" },
   { "phase_schulung", "schul", "training", "trainer", "beginner" }, { "phase_trimmflug", "trimm", " trim " }, { "phase_testflug", "testfl", " test" },
@@ -263,10 +263,15 @@ local WEITERE = {
   { "phase_speed", " fast " }, { "phase_winde", "windenstart", "winden start", "winde start", "winch launch", "winch start", r = 2 },
   { "phase_schlepp", "schleppstart", "schlepp start", "aerotow launch", "aerotow start", r = 2 }, { "phase_fahrwerk", "landing gear", r = 2 },
   { "phase_langsam", "slow speed", "low speed", r = 2 }, { "phase_bremse", "speed brake", "speedbrake", r = 2 } }
--- Steht eines davon im Namen, sagt nur «Motor aus» etwas anderes als die Nummer: nie das Gegenteil ansagen
+-- Steht eines davon im Namen, gelten nur «Motor aus» und die Wörter mit Rang, und diese nicht, wenn die Verneinung gleich daneben steht:
+-- «No flaps landing» ist eine Landung, «Thermik aus» und «Kein Start» bekommen die Nummer. Nie das Gegenteil ansagen.
 local NEIN = { " aus ", " off ", " ohne ", " kein", " no ", " not ", " nicht ", "without", "less ", "unstab", "instab", "eingefahren", "eingeklappt" }
 -- Es zählt der Rang r, dann das längste Wort: «Landung Wind» bleibt eine Landung, «Landeklappen» sind keine. Im Rang 1 stehen die Wörter
 -- von früher, dort gilt wie damals das erste. Leerzeichen im Wort: nur am Wortrand, < >: nur der ganze Name.
+local DAVOR, DANACH = { ohne = 1, kein = 1, keine = 1, keinen = 1, no = 1, ["not"] = 1, nicht = 1, without = 1 }, { aus = 1, off = 1, nicht = 1 }
+local function verneint(s, von, bis)
+  return DAVOR[s:sub(1, von - 1):match("(%S+)%s+%S*$") or ""] or DANACH[s:sub(bis + 1):match("^%S*%s+(%S+)") or ""]
+end
 local function ansageZu(klein)
   local s, wav, best, nein = "< " .. klein:gsub("%p", " ") .. " >", nil, 0, false
   for _, x in ipairs(NEIN) do nein = nein or s:find(x, 1, true) ~= nil end
@@ -276,7 +281,8 @@ local function ansageZu(klein)
       if r > 0 or p.aus or not nein then
         for i = 2, #p do
           local n = r == 1 and 100 or r * 100 + #p[i]
-          if n > best and s:find(p[i], 1, true) then wav, best = p[1], n end
+          local von, bis = nil, nil if n > best then von, bis = s:find(p[i], 1, true) end
+          if von and (p.aus or not nein or not verneint(s, von, bis)) then wav, best = p[1], n end
         end
       end
     end

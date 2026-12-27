@@ -643,7 +643,7 @@ local function einsteigen(w)
   end
 end
 -- Zähler und Merkwerte aus dem gemeinsamen Stand übernehmen
-local function uebernehmen(w, s)
+local function standUebernehmen(w, s)
   w.dauer, w.gelesen = {}, {}
   for k, v in pairs(s) do w.dauer[k], w.gelesen[k] = v, v end
 end
@@ -1485,7 +1485,7 @@ function K.menue(w)
       w.layout, w.L, w.leer, w.bild, w.job, w.tLade, w.seite = id, nil, nil, nil, nil, 0, 1
       w.nSort = nil                                -- das neue Layout braucht vielleicht andere Felder: Selbstgefundenes neu verteilen
       if w.pfad then                               -- das neue Layout zählt vielleicht anderes: vom Stand des Modells aus
-        uebernehmen(w, stand(w))
+        standUebernehmen(w, stand(w))
         if not w.gezaehlt then einsteigen(w) end
       end
       dreckig(w)
@@ -1552,7 +1552,7 @@ function einsetzen(w, n, F)
     n.cfg.gasInv, n.cfg.uhrN, n.cfg.grenzen, n.cfg.wahl, n.leerF = mit.cfg.gasInv, mit.cfg.uhrN, mit.cfg.grenzen, mit.cfg.wahl, {}
     for f in pairs(mit.leerF or {}) do n.leerF[f] = true end
     n.herkunft, n.listeVon, n.geholt = mit.herkunft, mit.listeVon, nil
-    uebernehmen(n, stand(mit))
+    standUebernehmen(n, stand(mit))
   else
     nr = nr or 1
     for k, x in pairs(HAND[pfad] or {}) do n.cfg[k] = x or nil end   -- vor dem Modellwechsel gestellt und noch nicht in der Datei
