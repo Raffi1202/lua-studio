@@ -2,13 +2,12 @@
 // Eigenes Programm «Lua Studio V2»: zeigt die gebaute Oberfläche in einem Fenster. Kein Node-Zugriff in der Oberfläche, nur die Funke (preload.cjs).
 const { app, BrowserWindow, ipcMain, shell } = require('electron')
 const path = require('path')
-const { funkenZugriff, artVon } = require('./funke.cjs')
+const { funkenZugriff, artVon, istFunke } = require('./funke.cjs')
 app.setName('Lua Studio V2')
 app.setPath('userData', process.env.LUA_STUDIO_DATEN || path.join(app.getPath('appData'), 'Lua Builder'))
 if (!app.requestSingleInstanceLock()) app.exit(0)
 let fenster = null
-// USB-Kennung aller FrSky-Sender mit Ethos
-const ANSCHLUSS = ['serial', 'hid'], istFunke = (g) => Number(g?.vendorId ?? g?.vendor_id) === 1155 && Number(g?.productId ?? g?.product_id) === 22352
+const ANSCHLUSS = ['serial', 'hid']
 function oeffnen() {
   fenster = new BrowserWindow({ width: 1360, height: 880, minWidth: 760, minHeight: 560, title: 'Lua Studio V2', backgroundColor: '#f4f7fa', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.cjs') } })
   fenster.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' } })

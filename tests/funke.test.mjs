@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as K from '../dist/core/fesm2022/lua-studio-core.mjs'
-const { funkenZugriff, artVon } = createRequire(import.meta.url)('../electron/funke.cjs')
+const { funkenZugriff, artVon, istFunke } = createRequire(import.meta.url)('../electron/funke.cjs')
 
 const LUA54 = [process.env.LUA, '/opt/homebrew/opt/lua@5.4/bin/lua', '/usr/bin/lua5.4', '/usr/local/bin/lua'].find((p) => p && existsSync(p))
 const ID = Buffer.from('0102030405ab', 'hex'), PNG = 'data:image/png;base64,iVBORw0KGgo='
@@ -235,4 +235,11 @@ test('Vor dem Aktualisieren steht, was sich ändert: nur Neueres und nur zu den 
   const heli = K.luaChanges('0.2.0', nummer, ['heli']), alle = K.luaChanges('0.2.0', nummer, null), text = (l) => l.changed.map((x) => x.text.de).join(' ')
   assert.match(text(heli), /Kopfdrehzahl/); assert.doesNotMatch(text(heli), /Turbinenwerte|Landung/); assert.ok(alle.changed.length > heli.changed.length); assert.match(text(alle), /Turbinenwerte/)
   assert.deepEqual(K.luaChanges(nummer, nummer, null), { resets: [], changed: [], fixed: [] })
+})
+
+test('Freigabe am USB: nur die FrSky-Funke, auf dem Mac nach Nummern, unter Windows nach der Gerätekennung', () => {
+  const ja = [{ vendor_id: 1155, product_id: 22352, name: 'FrSky X18RS Serial Port' }, { vendorId: 1155, productId: 22352 }, { name: 'USB Serial Device', device_instance_id: 'USB\\VID_0483&PID_5750&MI_00\\6&1A2B3C&0&0000' }, { device_instance_id: 'usb\\vid_0483&pid_5750\\335C3353' }]
+  const nein = [undefined, {}, { name: 'COM5', token: 'x' }, { vendor_id: 1155, product_id: 22336 }, { vendor_id: 6790, product_id: 22352 }, { device_instance_id: 'USB\\VID_0483&PID_5740\\1' }, { device_instance_id: 'USB\\VID_1A86&PID_55D3\\VID_0483&PID_5750' }, { device_instance_id: 'USB\\VID_0483&PID_57501\\1' }, { bluetooth_device_path: 'D0:3E' }]
+  for (const g of ja) assert.equal(istFunke(g), true, JSON.stringify(g))
+  for (const g of nein) assert.equal(istFunke(g), false, JSON.stringify(g))
 })

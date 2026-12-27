@@ -207,4 +207,6 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
     }),
   }
 }
-module.exports = { funkenZugriff, artVon }
+/** Ist das Gerät ein FrSky-Sender mit Ethos? Unter Windows nennt Electron bei seriellen Anschlüssen keine Nummern, nur die Gerätekennung «USB\VID_0483&PID_5750…». */
+const istFunke = (g) => (Number(g?.vendorId ?? g?.vendor_id) === 0x0483 && Number(g?.productId ?? g?.product_id) === 0x5750) || /^USB\\VID_0483&PID_5750(?![0-9A-F])/i.test(g?.device_instance_id ?? '')
+module.exports = { funkenZugriff, artVon, istFunke }
