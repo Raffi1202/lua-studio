@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { colorsOf, removeSave, restoreState, saveState, screenOf, type Project, type ProjectSave } from '@lua-studio/core'
+import { colorsOf, removeSave, restoreState, screenOf, type Project, type ProjectSave } from '@lua-studio/core'
 import { StudioState, STEPS, type Step } from './studio-state'
 import { PagePreview } from './page-preview'
 import { StepEquipment, StepModel, StepTemplate } from './step-start'
@@ -25,7 +25,7 @@ import { CARD_STYLES } from './styles'
   imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator, HelpPanel, HelpTip, RadioList, RadioLua, RadioLoad],
   styles: [CARD_STYLES, `
     :host { display: block; padding: 20px; color: var(--fs-text-primary, #1B2844); font-family: Roboto, Helvetica, Arial, sans-serif; font-size: 15px; }
-    .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; } .head h2 { margin: 0; } h2:focus { outline: none; } .head input { font-weight: 500; font-size: 16px; width: 240px; } .push { margin-left: auto; }
+    .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; } .head h2 { margin: 0; } h2:focus { outline: none; } .head input { font-weight: 500; font-size: 16px; width: 240px; } .push { margin-left: auto; } .right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .steps { display: flex; gap: 6px; margin: 0 0 20px; padding: 0; list-style: none; flex-wrap: wrap; } .steps li { flex: 1; min-width: 84px; }
     .steps button { width: 100%; font: 500 14px/1.3 inherit; font-family: inherit; font-size: clamp(12px, 1.6vw, 14px); padding: 8px 2px; border: 0; border-bottom: 3px solid #d3dbe5; background: none; color: var(--fs-text-secondary, #5A7292); cursor: pointer; } .steps .past { border-color: var(--fs-success-fg, #0E8040); } .steps .now { border-color: var(--fs-brand, #2563EB); color: var(--fs-text-primary, #1B2844); }
     .foot { display: flex; justify-content: space-between; margin-top: 22px; } .ok { color: var(--fs-success-fg, #0E8040); font-size: 14px; } .saves { margin-bottom: 18px; } .saves .hint { margin: 10px 0 0; } .save { display: grid; gap: 6px; padding: 10px; background: var(--fs-bg-card, #fff); border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); font-size: 14px; } .err { color: var(--fs-error-fg, #DC2626); font-size: 14px; } .radio { margin-top: 32px; } .project { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--fs-bg-card, #fff); border: 2px solid transparent; border-radius: 8px; box-shadow: 0 1px 3px rgba(27, 40, 68, .16); font-size: 14px; } .project:hover { border-color: var(--fs-text-muted, #9AB0CA); } .open { display: grid; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; } .acts { display: flex; flex-wrap: wrap; gap: 4px 0; --mat-button-text-horizontal-padding: 7px; --mat-button-outlined-horizontal-padding: 8px; } .acts button { min-width: 0; } .ask { display: grid; gap: 8px; } .count { color: var(--fs-text-secondary, #5A7292); font-size: 13px; font-weight: 400; }`],
@@ -38,13 +38,12 @@ import { CARD_STYLES } from './styles'
   @if (state.dropped()) { <div class="note" role="status">{{ (state.dropped() === 1 ? 'LuaStudio.DroppedOne' : 'LuaStudio.Dropped') | translate: { count: state.dropped() } }}</div> }
   @if (state.project(); as p) {
     <div class="head"><button mat-stroked-button type="button" data-help="project:list" (click)="state.open(null)">{{ 'LuaStudio.Projects' | translate }}</button>
-      <input [value]="p.name" maxlength="40" data-help="project:name" [attr.aria-label]="'LuaStudio.ProjectName' | translate" (focus)="named = p.name" (input)="rename($event, false)" (change)="rename($event, true)" />
+      <input [value]="p.name" maxlength="40" data-help="project:name" [attr.aria-label]="'LuaStudio.ProjectName' | translate" (focus)="named = state.project()!.name" (input)="rename($event, false)" (change)="rename($event, true)" />
       <button mat-stroked-button type="button" data-help="project:undo" [disabled]="!state.canUndo()" (click)="state.undo()">{{ 'LuaStudio.Undo' | translate }}</button>
       @if (hasTiles()) { <button mat-flat-button type="button" data-help="sim:open" (click)="simulate.set(true)">{{ 'LuaStudio.Sim.Open' | translate }}</button> }
-      <button mat-stroked-button type="button" data-help="project:save" (click)="keep()">{{ 'LuaStudio.Saves.Save' | translate }}</button>
-      @if (p.saves?.length) { <button mat-stroked-button type="button" data-help="project:saves" [attr.aria-expanded]="showSaves()" (click)="showSaves.set(!showSaves())">{{ 'LuaStudio.Saves.List' | translate: { count: p.saves!.length } }}</button> }
+      <button mat-stroked-button type="button" data-help="project:save" (click)="store()">{{ 'LuaStudio.Saves.Save' | translate }}</button>
       @if (kept()) { <span class="ok" role="status">{{ 'LuaStudio.Saves.Done' | translate }}</span> }
-      <button mat-button type="button" class="push" data-help="project:delete" [disabled]="loading(p)" (click)="asking(p)">{{ 'LuaStudio.DeleteProject' | translate }}</button><button mat-stroked-button type="button" data-help="project:help" (click)="help.set(true)">{{ 'LuaStudio.Help.Title' | translate }}</button></div>
+      <span class="right push">@if (p.saves?.length) { <button mat-button type="button" data-help="project:saves" [attr.aria-expanded]="showSaves()" (click)="showSaves.set(!showSaves())">{{ 'LuaStudio.Saves.List' | translate: { count: p.saves!.length } }}</button> }<button mat-button type="button" data-help="project:delete" [disabled]="loading(p)" (click)="asking(p)">{{ 'LuaStudio.DeleteProject' | translate }}</button><button mat-stroked-button type="button" data-help="project:help" (click)="help.set(true)">{{ 'LuaStudio.Help.Title' | translate }}</button></span></div>
     @if (ask() === p.id) { <div class="note" role="alert"><span>{{ 'LuaStudio.DeleteAsk' | translate: { name: p.name } }}</span><button mat-flat-button type="button" [disabled]="loading(p)" (click)="remove(p)">{{ 'LuaStudio.Yes' | translate }}</button><button mat-button type="button" data-first (click)="closed(p)">{{ 'LuaStudio.No' | translate }}</button></div> }
     @if (showSaves() && p.saves?.length) { <div class="saves" data-help="project:saves"><div class="cards wide">@for (s of p.saves; track s.id) { <div class="save"><lb-page-preview [tiles]="s.state.pages[0].tiles" [colors]="colors(s.state)" [screen]="screen(s.state)" [title]="s.state.name" [project]="s.state" /><b>{{ time(s) }}</b><span class="count">{{ s.state.pages.length }} {{ (s.state.pages.length === 1 ? 'LuaStudio.Build.Page' : 'LuaStudio.Radio.Pages') | translate }}</span><span>@if (askSave() === s.id) { <button mat-flat-button type="button" (click)="drop(s)">{{ 'LuaStudio.Saves.RemoveYes' | translate }}</button><button mat-button type="button" (click)="askSave.set(null)">{{ 'LuaStudio.No' | translate }}</button> } @else { <button mat-stroked-button type="button" (click)="restore(s)">{{ 'LuaStudio.Saves.Restore' | translate }}</button><button mat-button type="button" (click)="askSave.set(s.id)">{{ 'LuaStudio.Saves.Remove' | translate }}</button> }</span></div> }</div><p class="hint">{{ 'LuaStudio.Saves.Hint' | translate }}</p></div> }
     @if (phases.news(); as n) { @if (n.state === 'take') { <div class="note" role="status"><span>{{ 'LuaStudio.View.PhasesNew' | translate: { name: n.models.join(', '), list: n.names.join(', ') } }}</span><button mat-button type="button" (click)="phases.seen()">{{ 'LuaStudio.View.PhasesOk' | translate }}</button></div> } }
@@ -85,7 +84,8 @@ export class StudioPage {
   protected readonly kept = signal(false)
   private keptTimer?: ReturnType<typeof setTimeout>
   protected time(s: ProjectSave): string { return new Date(s.at).toLocaleString(this.state.language() === 'de' ? 'de-CH' : 'en-GB', { dateStyle: 'medium', timeStyle: 'medium' }) }
-  protected keep(): void { this.state.change((p) => saveState(p, Date.now())); this.kept.set(true); clearTimeout(this.keptTimer); this.keptTimer = setTimeout(() => this.kept.set(false), 2500) }
+  protected async store(): Promise<void> { clearTimeout(this.keptTimer); this.kept.set(await this.state.saveNow()); if (!this.kept()) { this.host.nativeElement.scrollIntoView(); return } // oben steht, was los ist
+    this.keptTimer = setTimeout(() => this.kept.set(false), 2500) }
   protected restore(s: ProjectSave): void { this.state.change((p) => restoreState(p, s.id, Date.now())); this.state.tileId.set(null); this.showSaves.set(false) }
   protected drop(s: ProjectSave): void { this.state.change((p) => removeSave(p, s.id)) }
   constructor() {
@@ -96,8 +96,12 @@ export class StudioPage {
     addEventListener('pagehide', save)
     inject(DestroyRef).onDestroy(() => { clearTimeout(this.keptTimer); removeEventListener('pagehide', save); removeEventListener('error', wrong); removeEventListener('unhandledrejection', wrong); save() })
   }
-  /** Cmd/Ctrl+Z; in einem Textfeld nimmt es wie gewohnt das Getippte zurück. Bildwahl und Regler haben kein eigenes Rückgängig. */
+  /** Cmd/Ctrl+S speichert, Cmd/Ctrl+Z nimmt zurück; in einem Textfeld nimmt es wie gewohnt das Getippte zurück. Bildwahl und Regler haben kein eigenes Rückgängig. */
   protected key(e: KeyboardEvent): void {
+    if (e.key.toLowerCase() === 's' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && this.state.project()) {
+      e.preventDefault(); const field = document.activeElement as HTMLElement | null; field?.blur?.(); field?.focus?.() // was noch getippt wird, gilt erst nach dem Verlassen des Feldes
+      void this.store(); return
+    }
     if (e.key.toLowerCase() !== 'z' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || this.simulate() || this.help() || !this.state.canUndo()) return
     const el = e.target as HTMLElement | null; if (el?.closest?.('textarea, input:not([type=checkbox]):not([type=color]):not([type=radio]):not([type=file]):not([type=range])')) return
     e.preventDefault(); this.state.undo()

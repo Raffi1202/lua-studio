@@ -18,7 +18,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Kopfleiste | vier Plätze: Modellname, Uhrzeit, Seite, Senderakku oder ein Messwert, als Zahl oder Balken |
 | Fenster | Normal oder Kompakt |
 | Farben | fertige Sätze oder jede Farbe frei |
-| Zwischenstände | bis 20 je Projekt, zurückholen |
+| Ältere Fassungen | bis 20 je Projekt, zurückholen |
 | Empfang | je Zeile: zeigen, Name, Farbe, rechts klein nichts, Min oder RSSI |
 | Alarmleiste | immer da, immer oben; Breite wählbar, der Platz daneben ist für Kacheln frei |
 | Flugphasenleiste | wie jede Kachel aus der Auswahl einsetzen und entfernen; im Raster überallhin verschiebbar, auf vollen Seiten machen die Kacheln Platz; Breite, Höhe, Textgrösse, Farbe je Flugphase |

@@ -232,6 +232,11 @@ export class StudioState {
     clearTimeout(this.waiting.get(p.id))
     this.waiting.set(p.id, setTimeout(() => void this.write(p), 250))
   }
+  /** «Speichern»: sofort schreiben, statt kurz zu warten. Rückgabe: liegt der jetzige Stand in der Ablage? */
+  async saveNow(): Promise<boolean> {
+    const p = this.project(); if (!p) return false
+    clearTimeout(this.waiting.get(p.id)); await this.write(p); return !this.unsaved.has(p.id)
+  }
   /** Projekte, deren letzter Stand nicht gespeichert werden konnte */
   private readonly unsaved = new Set<string>()
   private async write(p: Project): Promise<void> {

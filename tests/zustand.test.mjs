@@ -49,6 +49,13 @@ test('Gescheitertes Speichern bleibt gemeldet und wird nachgeholt', async (t) =>
   s.gesperrt.clear(); umbenennen(s.state, b.id, 'B zwei'); await warte(350)
   assert.equal(s.name(a.id), 'A neu'); assert.equal(s.name(b.id), 'B zwei'); assert.equal(s.state.saveError(), false)
 })
+test('«Speichern» schreibt sofort und meldet nur gespeichert, wenn es stimmt', async (t) => {
+  const a = K.newProject('A'), s = seite(t, { projekte: [a] }); await s.state.start(); umbenennen(s.state, a.id, 'A neu')
+  assert.equal(await s.state.saveNow(), true); assert.equal(s.name(a.id), 'A neu'); assert.equal(s.state.project().saves, undefined, 'keine zusätzliche Fassung')
+  s.gesperrt.add(a.id); umbenennen(s.state, a.id, 'A drei'); assert.equal(await s.state.saveNow(), false); assert.equal(s.state.saveError(), true)
+  s.gesperrt.clear(); assert.equal(await s.state.saveNow(), true); assert.equal(s.name(a.id), 'A drei'); assert.equal(s.state.saveError(), false)
+  s.state.open(null); assert.equal(await s.state.saveNow(), false)
+})
 test('Beim Schliessen wird auch ein zuvor gescheiterter Stand geschrieben', async (t) => {
   const a = K.newProject('A'), s = seite(t, { projekte: [a] }); await s.state.start()
   s.gesperrt.add(a.id); umbenennen(s.state, a.id, 'A neu'); await warte(350)
