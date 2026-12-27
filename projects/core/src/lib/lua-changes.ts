@@ -13,6 +13,13 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.5.8',
+  resets: [],
+  changed: [],
+  fixed: [
+    c('Flugphasen: «Motor ausgefahren» wird nicht mehr als «Motor aus» angesagt, und bei Namen wie «No flaps» oder «Klappen (aus)» kommt die Nummer statt des Gegenteils.', 'Flight modes: “Motor offen” is no longer announced as “Motor off”, and names such as “No flaps” or “Flaps (off)” give the number instead of the opposite.'),
+  ],
+}, {
   version: '0.5.7',
   resets: [],
   changed: [
