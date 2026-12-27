@@ -71,18 +71,21 @@ export class SerialPort implements RadioPort {
     return this.via(radio, async () => {
       if (files.length > MAX.files) throw fail('other')
       let all = 0; for (const f of files) { checked(f.path, FILE); if (f.data.length > MAX.one) throw fail('other'); all += f.data.length } if (all > MAX.all) throw fail('other')
-      const markers = [...new Set(files.map((f) => markerOf(f.path)))], made: string[] = []; let done = 0, begun = false, full = false
+      const markers = [...new Set(files.map((f) => markerOf(f.path)))], made: string[] = []; let done = 0, work = 2 * all, begun = false, full = false
+      const step = (n: number): void => { done += n; progress?.(work ? Math.min(1, done / work) : 1) }
       try {
         for (const o of new Set([...files.map((f) => parent(f.path)), ...markers.map(parent)])) await this.makeFolder(o)
         // Wird etwas ersetzt, zuerst mit der Merkdatei prüfen, ob der Zuwachs Platz hat: danach gibt es kein Zurück
         const sizes = new Map<string, number>(); for (const o of new Set(files.map((f) => parent(f.path)))) for (const e of await this.folder(o)) sizes.set(`${o}/${e.name}`, e.size)
         const more = files.reduce((n, f) => n + (sizes.has(f.path) ? Math.max(0, f.data.length - sizes.get(f.path)!) : f.data.length + 4096), 0), probe = more > 0 && files.some((f) => sizes.has(f.path)) ? markers[0] : null
+        if (probe) work += more // Platztest, Schreiben und Nachlesen zählen alle
         for (const m of markers) { if ((await this.folder(parent(m))).some((x) => x.name === base(m))) continue; made.push(m); if (!(await this.radio.write(this.full(m), Uint8Array.of(10)))) throw fail('denied') }
-        if (probe) { if (!(await this.radio.write(this.full(probe), new Uint8Array(more).fill(10)))) { await this.radio.write(this.full(probe), Uint8Array.of(10)); throw fail((await this.there()) ? 'full' : 'other') } if (!(await this.radio.write(this.full(probe), Uint8Array.of(10)))) throw fail('denied') }
+        if (probe) { if (!(await this.radio.write(this.full(probe), new Uint8Array(more).fill(10), step))) { await this.radio.write(this.full(probe), Uint8Array.of(10)); throw fail((await this.there()) ? 'full' : 'other') } if (!(await this.radio.write(this.full(probe), Uint8Array.of(10)))) throw fail('denied') }
         for (const f of files) {
           begun = true; this.seen.delete(f.path)
-          if (!(await this.radio.write(this.full(f.path), f.data, (n) => { done += n; progress?.(all ? done / all : 1) }))) { full = await this.there(); throw fail('full') }
+          if (!(await this.radio.write(this.full(f.path), f.data, step))) { full = await this.there(); throw fail('full') }
           if (!same(await this.radio.read(this.full(f.path)), f.data)) throw fail('verify')
+          step(f.data.length)
           if (!f.path.endsWith('.txt')) this.seen.set(f.path, f.data)
         }
         for (const m of markers) if (!(await this.radio.remove(this.full(m)))) throw fail('other')

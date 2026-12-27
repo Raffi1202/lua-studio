@@ -54,7 +54,9 @@ export class RadioState {
   readonly place = computed(() => { const r = this.radio(); return r && !r.problem ? `${r.id} ${r.drive ?? ''}` : null })
   readonly layouts = signal<readonly OnRadio[] | null>(null)
   readonly busy = signal<Work | null>(null)
+  /** Wie weit das Laden oder Aktualisieren ist, in Prozent; geht nie zurück */
   readonly progress = signal(0)
+  private step(part: number): void { this.progress.update((n) => Math.max(n, Math.floor(part * 100))) }
   /** Fehler beim Laden, Löschen oder Trennen */
   readonly fault = signal<Shown | null>(null)
   /** Fehler beim Lesen der Liste */
@@ -178,7 +180,7 @@ export class RadioState {
       // Ein neueres Lua auf der Funke bleibt, es zeigt auch dieses Layout
       const lua = await luaOnRadio(this.port!, radio, await this.runtime()); replaced = lua?.state === 'old'
       if (!this.luaCut() && lua?.state === 'newer') data = data.filter((f) => f.path.startsWith(`${RADIO_FOLDER}/layouts/`) || f.path.startsWith(`${RADIO_FOLDER}/wahl/`))
-      await installOnRadio(this.port!, radio, project, data, (n) => { if (!this.writing) { this.writing = true; begun() } this.progress.set(Math.round(n * 100)) }); id = radio
+      await installOnRadio(this.port!, radio, project, data, (n, writing) => { if (writing && !this.writing) { this.writing = true; begun() } this.step(n) }); id = radio
     })
     if (ok) { this.loaded.set(mark); this.setCut(id, (s) => { s.delete(''); s.delete(layoutId(project)) }); this.updated.set(replaced) }
     if (this.ready()) await this.read(this.radio()!.id, id ? layoutId(project) : undefined)
@@ -187,7 +189,7 @@ export class RadioState {
   /** Nur das Lua auf der Funke ersetzen; Layouts, Einstellungen, Sensoren und Flüge bleiben */
   async update(): Promise<void> {
     let id = ''
-    const ok = await this.run('update', async (radio) => { await updateLua(this.port!, radio, await this.runtime(), (n) => { this.writing = true; this.progress.set(Math.round(n * 100)) }); id = radio })
+    const ok = await this.run('update', async (radio) => { await updateLua(this.port!, radio, await this.runtime(), (n, writing) => { this.writing ||= writing; this.step(n) }); id = radio })
     if (ok) { this.setCut(id, (s) => s.delete('')); this.updated.set(true) }
     if (this.ready()) await this.read(this.radio()!.id)
   }

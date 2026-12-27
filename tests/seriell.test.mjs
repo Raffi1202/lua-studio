@@ -89,6 +89,12 @@ test('Laden: Ordner anlegen, schreiben, nachlesen; danach ist dasselbe da wie ü
     await K.removeFromRadio(a.port, a.id, id); assert.equal(Object.keys(a.f.dateien).some((x) => x.includes(id)), false); assert.ok(a.f.dateien['SD:/scripts/luabuild/main.lua'])
   }
 })
+test('Balken beim Aktualisieren: Vergleich, Platztest, Schreiben und Nachlesen zählen alle, ohne langen Stillstand', async () => {
+  const neu = [...LUA, ...Array.from({ length: 40 }, (_, i) => ({ path: `audio/de/neu${i}.wav`, data: new Uint8Array(3000).fill(i) }))], a = await anschluss({ dateien: { ...DATEN, 'SD:/scripts/luabuild/main.lua': b('-- alt'), 'SD:/scripts/luabuild/kern.lua': b('-- kern'), 'SD:/scripts/luabuild/audio/de/akku.wav': b('w'.repeat(5000)) } }), stand = [[0, false, 0]]
+  await K.updateLua(a.port, a.id, neu, (n, s) => stand.push([n, s, a.f.befehle.length])); const ganz = a.f.befehle.length
+  assert.deepEqual(stand.at(-1).slice(0, 2), [1, true]); assert.ok(stand.every(([n, s], i) => !i || (n >= stand[i - 1][0] && s >= stand[i - 1][1])), 'nie zurück')
+  for (let i = 1; i < stand.length; i++) { assert.ok(stand[i][0] - stand[i - 1][0] < 0.1, `Sprung bei ${stand[i][0]}`); assert.ok(stand[i][2] - stand[i - 1][2] < ganz / 5, `Stillstand bei ${stand[i][0]}`) }
+})
 test('Speicherort der Skripte wie am Laufwerk; Funke ohne Karte und ohne Namen für den eingebauten Speicher', async () => {
   const p = projekt(), wo = async (dateien) => { const f = funke({ dateien }), r = new K.SerialRadio(f.kanal); await r.connect(); const port = await K.SerialPort.on(r), [i] = await port.find(); if (i.problem) return i.problem; await K.installOnRadio(port, i.id, p, alles(p)); return Object.keys(f.dateien).find((n) => n.endsWith('/luabuild/main.lua')) }
   assert.equal(await wo({ ...RADIO }), 'SD:/scripts/luabuild/main.lua'); assert.equal(await wo({ ...RADIO, 'RADIO:/radio.bin': einst(false) }), 'RADIO:/scripts/luabuild/main.lua')

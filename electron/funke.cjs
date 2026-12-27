@@ -181,11 +181,11 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
         for (const n of neu) {
           const h = await beharrlich(() => fs.open(`${n.ziel}.neu`, 'w')); try { await h.writeFile(n.daten); await h.sync() } finally { await h.close() }
           if (!(await beharrlich(() => fs.readFile(`${n.ziel}.neu`))).equals(n.daten)) throw fehler('verify')
-          fertig += n.daten.length; stand?.(alle ? fertig / alle : 1)
+          fertig += n.daten.length; stand?.(alle ? (0.9 * fertig) / alle : 0.9)
         }
       } catch (e) { for (const n of neu) if (!vorher.has(`${n.ziel}.neu`)) await loesche(`${n.ziel}.neu`).catch(() => undefined); throw e }
       // Ab hier liegt alles geprüft bereit; bricht das Tauschen ab, sind alte und neue Teile gemischt
-      try { for (const n of neu) await beharrlich(() => fs.rename(`${n.ziel}.neu`, n.ziel)) } catch (e) { console.error('Funke: Tauschen abgebrochen', e); throw fehler('cut') }
+      try { let da = 0; for (const n of neu) { await beharrlich(() => fs.rename(`${n.ziel}.neu`, n.ziel)); stand?.(++da === neu.length ? 1 : 0.9 + (0.1 * da) / neu.length) } } catch (e) { console.error('Funke: Tauschen abgebrochen', e); throw fehler('cut') }
       for (const n of neu) for (const x of [n.ziel, `${n.ziel}.neu`]) await fs.rm(path.join(path.dirname(x), `._${path.basename(x)}`), { force: true }).catch(() => undefined)
       // Begleitdateien eines früheren Abbruchs
       for (const o of new Set(neu.map((n) => path.dirname(n.ziel)))) { const da = await fs.readdir(o).catch(() => []); for (const n of da) if (/^\._.+\.neu$/.test(n) && !da.includes(n.slice(2))) await fs.rm(path.join(o, n), { force: true }).catch(() => undefined) }

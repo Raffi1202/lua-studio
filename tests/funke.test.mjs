@@ -209,7 +209,8 @@ test('Lua aktualisieren: nur das Programm wird ersetzt, alles andere bleibt Byte
   const vorher = rest(); assert.equal(Object.keys(vorher).length, 13)
   assert.equal((await K.luaOnRadio(x.port, id, neu)).state, 'old')
   let pfade = null; const mit = { ...x.port, write: (i, d, s) => { pfade = d.map((y) => y.path); return x.port.write(i, d, s) } }, teile = []
-  writeFileSync(join(x.w, O, 'kern.luac'), 'alt'); await K.updateLua(mit, id, neu, (n) => teile.push(n)); assert.equal(teile.at(-1), 1)
+  writeFileSync(join(x.w, O, 'kern.luac'), 'alt'); await K.updateLua(mit, id, neu, (n, schreibt) => teile.push([n, schreibt])); assert.deepEqual(teile.at(-1), [1, true])
+  assert.ok(teile[0][0] > 0 && !teile[0][1], 'der Vergleich zählt schon mit, gilt aber nicht als Schreiben'); assert.ok(teile.every(([n, s], i) => !i || (n >= teile[i - 1][0] && s >= teile[i - 1][1])), 'nie zurück')
   assert.deepEqual(pfade, ['luabuild/kern.lua', 'luabuild/neu.lua', 'luabuild/main.lua'], 'gleiche Ansagen nicht nochmals, main.lua zuletzt'); assert.ok(!x.da(`${O}/kern.luac`)); assert.deepEqual(rest(), vorher)
   assert.equal((await K.luaOnRadio(x.port, id, neu)).state, 'same'); pfade = null; await K.updateLua(mit, id, neu); assert.equal(pfade, null, 'zweites Mal schreibt nichts')
   // Nummern werden als Zahlen verglichen; gleiche Nummer mit anderem Inhalt oder fehlenden Teilen gilt als älter
