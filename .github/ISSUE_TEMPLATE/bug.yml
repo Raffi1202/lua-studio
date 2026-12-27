@@ -1,0 +1,51 @@
+name: Bug report / Fehler
+description: Something does not work as described in the help (etwas funktioniert nicht wie in der Hilfe beschrieben)
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please do not attach personal data. Deutsch geht auch.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Lua Studio V2
+      description: in the file name, e.g. Lua-Studio-V2-0.1.7-win-x64.exe (steht im Dateinamen)
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: e.g. Windows 11 · Mac with Apple silicon
+    validations:
+      required: true
+  - type: input
+    id: radio
+    attributes:
+      label: Radio and Ethos version / Funke und Ethos-Version
+      description: e.g. X18RS, Ethos 26.2.0
+    validations:
+      required: true
+  - type: input
+    id: sensors
+    attributes:
+      label: Receiver and sensors / Empfänger und Sensoren
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Schritte
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result / Erwartet und tatsächlich
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Error report / Fehlerbericht
+      description: In the program under Help, save the error report and attach the ZIP file here (im Programm unter Hilfe speichern und hier anhängen)

@@ -1,0 +1,19 @@
+name: Feature request / Wunsch
+description: An idea or wish for Lua Studio V2 (Idee oder Wunsch)
+title: "[Wish] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: wish
+    attributes:
+      label: What would you like? / Was wünschst du dir?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why? What would it help with? / Wozu?
+  - type: input
+    id: radio
+    attributes:
+      label: Radio and Ethos version / Funke und Ethos-Version
