@@ -22,8 +22,9 @@ function M.lesen(w, now, zahl, s, setze)
       if a == GOV then t.g, t.tG = x, now elseif a == ARM then t.a, t.tA = x, now end
     end
   end
-  -- Schweigt ein eigener Sensor 30 s, obwohl Telemetrie da ist, kann er gelöscht und neu angelegt sein: nochmals suchen
-  for _, k in ipairs({ "qG", "qA" }) do
+  -- In Ethos gelöscht (Name «---», keine AppID mehr) oder 30 s still, obwohl Telemetrie da ist: nochmals suchen
+  for k, id in pairs({ qG = GOV, qA = ARM }) do
+    if t[k] and (rufe(t[k], "appId") ~= id or rufe(t[k], "name") == "---") then t[k] = nil end
     local still = t[k] and w.tele and rufe(t[k], "state") == false
     t[k .. "T"] = still and (t[k .. "T"] or now) or nil
     if still and now - t[k .. "T"] >= 30 then t[k], t[k .. "T"] = nil, nil end

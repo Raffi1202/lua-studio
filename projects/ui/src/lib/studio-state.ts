@@ -169,16 +169,17 @@ export class StudioState {
   radioWord(): string { return this.translate.instant('LuaStudio.OnRadio.Radio') }
   async delete(id: string): Promise<void> {
     const pending = this.waiting.has(id); clearTimeout(this.waiting.get(id)); this.waiting.delete(id)
+    const open = this.unsaved.delete(id) || pending // vor dem Löschen: sonst könnte das Nachholen es wieder anlegen
     try { await this.store.remove(id) } catch (e) {
       logError(e, 'Ablage, löschen')
-      // Das Projekt bleibt: eine eben gemachte Änderung trotzdem speichern
-      const p = this.projects().find((x) => x.id === id); if (pending && p) await this.write(p)
+      // Das Projekt bleibt: eine noch nicht gespeicherte Änderung trotzdem speichern
+      const p = this.projects().find((x) => x.id === id); if (open && p) await this.write(p)
       this.saveError.set(true); return
     }
-    this.unsaved.delete(id)
     if (this.openId() === id) this.open(null)
     this.past.update((m) => { const n = new Map(m); n.delete(id); return n })
     this.projects.update((l) => l.filter((p) => p.id !== id))
+    await this.catchUp() // vielleicht ist jetzt wieder Platz
   }
   /** Frühere Stände je Projekt, der neueste zuletzt; nur bis zum Schliessen des Programms */
   private readonly past = signal<ReadonlyMap<string, readonly Project[]>>(new Map())
@@ -235,14 +236,23 @@ export class StudioState {
   private readonly unsaved = new Set<string>()
   private async write(p: Project): Promise<void> {
     this.waiting.delete(p.id)
+    if (await this.put(p)) await this.catchUp()
+  }
+  /** Liegen gebliebene Stände je einmal nachholen */
+  private async catchUp(): Promise<void> {
+    for (const id of [...this.unsaved]) {
+      const p = this.projects().find((x) => x.id === id)
+      if (p && this.unsaved.has(id) && !this.waiting.has(id)) await this.put(p)
+    }
+    this.saveError.set(this.unsaved.size > 0)
+  }
+  private async put(p: Project): Promise<boolean> {
     try {
       // Unter dieser Kennung liegt ein unlesbares Projekt: es bekommt zuerst eine eigene
       const lost = this.unread.get(p.id); if (lost !== undefined) { await this.store.save(newId('p'), lost); this.unread.delete(p.id) }
       await this.store.save(p.id, JSON.stringify(p)); this.unsaved.delete(p.id)
-    } catch (e) { logError(e, 'Ablage, speichern'); this.unsaved.add(p.id); this.saveError.set(true); return }
-    this.saveError.set(this.unsaved.size > 0)
-    // Jetzt geht es wieder: auch den nächsten liegen gebliebenen Stand nachholen
-    const next = this.projects().find((x) => this.unsaved.has(x.id) && !this.waiting.has(x.id)); if (next) await this.write(next)
+    } catch (e) { logError(e, 'Ablage, speichern'); this.unsaved.add(p.id); this.saveError.set(true); return false }
+    return true
   }
   /** Beim Verlassen der Seite: ausstehende und zuvor gescheiterte Änderungen sofort schreiben */
   flush(): void {

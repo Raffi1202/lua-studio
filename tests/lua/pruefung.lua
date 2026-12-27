@@ -45,7 +45,7 @@ local function lauf(von, bis)
 end
 lauf(1, 40)
 gleich(D.governor, 4, "Governor") gleich(D.armed, 1, "Scharf")
-for _, q in ipairs(alt) do W.weg(q) q.an = false end
+for _, q in ipairs(alt) do W.weg(q) end
 W.sensor("Gov", 0x5125, 1, 0, 4) W.sensor("Arm", 0x5122, 1, 0, 1)
 D = {}
 lauf(41, 140)

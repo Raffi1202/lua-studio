@@ -59,6 +59,14 @@ test('Scheitert das Löschen, bleibt die letzte Änderung erhalten', async (t) =
   s.gesperrt.add('löschen'); umbenennen(s.state, a.id, 'A neu'); await s.state.delete(a.id)
   assert.equal(s.state.projects().length, 1); assert.equal(s.name(a.id), 'A neu'); assert.equal(s.state.saveError(), true)
 })
+test('Nach dem Löschen wird nachgeholt, ein gesperrtes Projekt hält die anderen nicht auf', async (t) => {
+  const [a, b, c] = ['A', 'B', 'C'].map((n) => K.newProject(n)), s = seite(t, { projekte: [a, b, c] }); await s.state.start()
+  s.gesperrt.add(a.id).add(c.id)
+  umbenennen(s.state, a.id, 'A neu'); await warte(350); umbenennen(s.state, c.id, 'C neu'); await warte(350)
+  s.gesperrt.delete(c.id); await s.state.delete(b.id)
+  assert.equal(s.name(c.id), 'C neu'); assert.equal(s.name(a.id), 'A'); assert.equal(s.state.saveError(), true)
+  await s.state.delete(a.id); assert.equal(s.state.saveError(), false, 'nichts mehr offen')
+})
 test('Ein weiterer Bereich, der die Funke zeigt, liest sie nicht nochmals ein', async (t) => {
   let gelesen = 0; const s = seite(t, { port: funke({ list: async () => { gelesen++; return [] } }) })
   const ende = [s.radio.watch()]; t.after(() => ende.forEach((f) => f())); await warte(100); const einmal = gelesen; assert.ok(einmal > 0)
