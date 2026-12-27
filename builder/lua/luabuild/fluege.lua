@@ -81,15 +81,16 @@ end
 local function uhr() local ok, t = pcall(os.time) return ok and type(t) == "number" and t or nil end
 -- Der Flugzähler gehört zum Modell: für alle Widgets gleich
 local function zaehler(B, n) for y in pairs(B.alle) do for w in pairs(y.alle or { [y] = true }) do if w.pfad == B.modell then w.dauer.fluege, w.dateiOffen = n, true end end end end
--- Für den Neustart im Flug steht beim Eintrag, solange der Motor läuft: Uhrzeit, Motorlaufzeit, Wh (b: bei Flugbeginn), mAh-Sensor, mAh vor «Auf 0», Laufzeit von Turbine oder Verbrenner und ob er lief
+-- Für den Neustart im Flug steht beim Eintrag, solange der Motor läuft: Uhrzeit, Motorlaufzeit, Wh (b: bei Flugbeginn), mAh-Sensor, mAh vor «Auf 0» oder einem Neustart des Reglers (p: dessen Nullpunkt), Laufzeit von Turbine oder Verbrenner und ob er lief
 local function merke(w, e)
   local j, k = w.laufStand(w)
   if j and (j ~= j or j <= 0) then j = nil end
   if k ~= e.k and e.k then w.fl.merk = true end    -- an- oder abgestellt: gleich sichern
   e.t, e.z, e.w, e.b, e.m, e.v, e.j, e.k, e.g = uhr(), w.zeit, w.wh, w.whAb, w.mahHoch, w.mahVor, j, k, w.gs and w.gs.ml
+  e.p = w.mahHoch and math.max(w.dauer.mahNull or 0, w.mahPlus or 0) or nil
   ZEILE[e] = nil
 end
-local function zu(e) e.t, e.z, e.w, e.b, e.m, e.v, e.j, e.k, e.g = nil, nil, nil, nil, nil, nil, nil, nil, nil ZEILE[e] = nil end   -- Motor aus oder Flug abgeschlossen
+local function zu(e) e.p, e.t, e.z, e.w, e.b, e.m, e.v, e.j, e.k, e.g = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil ZEILE[e] = nil end   -- Motor aus oder Flug abgeschlossen
 -- Ø über Neustart und Layoutwechsel: der bisherige Teil des Flugs zählt mit seiner Flugzeit mit (setze in werte.lua)
 local function schnittAb(w, d, e, x)
   d.flug, d.n, d.summe = e, 0, 0
@@ -99,7 +100,7 @@ local function weiter(w, f, s)
   if f.w then w.wh, w.whAlt, w.whDa = math.max(0, (w.wh or 0) - (w.whDa or 0)), nil, nil end   -- f.w enthält die Wh der Flüge davor schon
   local wh = (w.wh or 0) + (f.w or 0) + ((f.z or 0) >= 10 and math.max(0, (f.w or 0) - (f.b or 0)) / f.z * s or 0)
   if f.w and f.m and w.mahHoch and w.uZuletzt and w.mahHoch >= f.m then wh = f.w + (w.mahHoch - f.m) / 1000 * w.uZuletzt end   -- genauer: der mAh-Zähler lief weiter
-  w.geflogen, w.zeit, w.wh, w.whAb, w.mahVor, w.gezaehlt = true, (f.z or 0) + s, wh, f.b, f.v, true
+  w.geflogen, w.zeit, w.wh, w.whAb, w.mahVor, w.mahBis, w.gezaehlt = true, (f.z or 0) + s, wh, f.b, f.v, f.p, true
   -- Min und Max gehen in der Kachel weiter, soweit sie in der Flugliste stehen
   for k, c in pairs(w.fl and w.fl.felder or {}) do
     local d, x = w.D[c[1]], f[k]
@@ -159,7 +160,8 @@ local function fuellen(haupt, e, now)
       end
       if f[2] == "last" then x = d.l elseif not w.fl.spaet then x = d.m[f[2]] end
       if f[1] == "fuelUsed" and w.gs and x and f[2] ~= "min" then if w.rec == false then x = e[k] else x = w.gs.flug end end   -- je Flug, nicht seit dem Tanken
-      -- vor «Auf 0» im selben Flug
+      -- vor «Auf 0» oder einem Neustart des Reglers im selben Flug; der Höchstwert der Kachel stammt vielleicht noch von vorher
+      if x and (w.mahVor or 0) > 0 and f[2] == "max" and (f[1] == "usedMah" or f[1] == "usedPct") then x = d.l end
       if x and w.mahVor and frisch and (f[2] == "last" or f[2] == "max") then
         if f[1] == "usedMah" then x = x + w.mahVor
         elseif f[1] == "usedPct" and w.A.kapaz > 0 then x = x + w.mahVor / w.A.kapaz * 100 end

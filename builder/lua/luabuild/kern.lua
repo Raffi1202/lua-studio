@@ -849,7 +849,7 @@ local function akkuFrage(w, now)
   end
   dlg.fertig = fertig
   local ok, d = pcall(form.openDialog, { title = de and "Neuer Akku?" or "New battery?",
-    message = (de and "Verbraucht bisher: %d mAh" or "Used so far: %d mAh"):format(floor(max(0, (w.mahHoch or 0) - (D.mahNull or 0)) + 0.5)),
+    message = (de and "Aus diesem Akku bisher: %d mAh" or "Used from this battery: %d mAh"):format(floor(max(0, (w.mahHoch or 0) - (D.mahNull or 0)) + 0.5)),
     wakeup = function() dlg.t, dlg.u = w.zeitU or now, os.clock() end,
     buttons = { { label = de and "Neu, auf 0" or "New, to 0", action = function() return fertig(true) end }, { label = de and "Derselbe" or "Same one", action = function() return fertig(false) end } } })
   if ok and d then dlg.d, w.dlg = d, dlg end

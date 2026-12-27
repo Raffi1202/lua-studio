@@ -221,7 +221,7 @@ function M.ohneRest(w) for _, d in pairs(w.D) do d.rest, d.rest1, d.restL, d.res
 function M.neu(w)
   for _, d in pairs(w.D) do d.m, d.n, d.summe, d.l, d.vorX, d.vorN, d.verlauf = {}, 0, 0, nil, nil, nil, d.verlauf and {} or nil d.rest, d.rest1, d.restL, d.restL1, d.warte = nil, nil, nil, nil, nil end
   w.mahStill, w.mahFalte, w.mahDa = 0, 0, nil
-  w.mahVor, w.flugW, w.flugAb, w.oeAus, w.ruheProz, w.whAb = nil, nil, nil, nil, nil, nil   -- whAb: Wh bei Flugbeginn, nil = 0
+  w.mahVor, w.mahBis, w.flugW, w.flugAb, w.oeAus, w.ruheProz, w.whAb = nil, nil, nil, nil, nil, nil, nil   -- whAb: Wh bei Flugbeginn, nil = 0
   w.anker, w.ankerAlt, w.tRuhe, w.wh, w.zVoll, w.zeit, w.gezaehlt, w.zFalsch, w.zGes = nil, nil, nil, 0, nil, 0, nil, nil, nil
   w.neuA = (w.neuA or 0) + 1                        -- neuer Akku (alarm.lua), neuS zählt auch die Flüge
   w.neuS, w.anWeg, w.leistVor, w.vorstart, w.start, w.geflogen = (w.neuS or 0) + 1, nil, nil, nil, nil, nil
@@ -932,6 +932,11 @@ local function sicherNeu(w)
 end
 -- Der Startwert für Akku % gehört zum alten Akku
 local function neuerAnker(w) local d = w.dauer d.ankP, d.ankM, d.mahV, d.whP, w.whAlt, w.ankGelesen, w.dateiOffen = nil, nil, nil, nil, nil, true, true end
+-- Der Regler begann im laufenden Flug von vorn: was die Kachel verliert, behält der Eintrag in der Flugliste (mahVor, fluege.lua)
+local function flugMah(w, plus)
+  local n = w.dauer.mahNull or 0
+  if w.gezaehlt then w.mahVor = max(0, (w.mahVor or 0) + max(n, plus or 0) - max(n, w.mahPlus or 0)) end
+end
 -- Antwort «Neu» auf die Rückfrage
 function M.akkuNeu(w, lauf)
   if w.mahHoch == nil then w.neuWunsch = w.frisch ~= nil or nil return end   -- dieses Widget wartet noch auf die Spannung: die Antwort gilt auch dort
@@ -1210,6 +1215,7 @@ function M.lesen(w, now, dt)
   local zurueck = w.mahRueck                       -- der Sensor meldete nur kurz 0 und steht in einem Sprung wieder wie zuvor: kein Neustart des Reglers
   if zurueck and now - zurueck.t > 120 then w.mahRueck = nil
   elseif zurueck and roh and roh >= zurueck.roh - 1 and roh - (w.mahSens or 0) > max(20, zurueck.roh / 2) and (w.mahSens or 0) <= zurueck.ab + 5 then
+    flugMah(w, zurueck.plus)
     w.mahPlus, w.mahHoch, w.mahRueck, w.dateiOffen = zurueck.plus, roh + (zurueck.plus or 0), nil, true
     d.mahP, d.mahR = floor((zurueck.plus or 0) + 0.5), floor(roh)
   end
@@ -1292,7 +1298,9 @@ function M.lesen(w, now, dt)
         if tief then
           local vor = hoch - (w.mahPlus or 0)
           w.mahRueck = { ab = w.rohFall, roh = vor, plus = w.mahPlus, t = now }
-          w.mahPlus = w.rohFall <= vor / 2 and hoch or hoch - w.rohFall   -- nur ein Stück gefallen: von dort weiter
+          local plus = w.rohFall <= vor / 2 and hoch or hoch - w.rohFall   -- nur ein Stück gefallen: von dort weiter
+          flugMah(w, plus)
+          w.mahPlus = plus
           d.mahP, d.mahR, w.tMahR, w.dateiOffen = floor(w.mahPlus + 0.5), floor(sensor), now, true if w.fl then w.fl.merk = true end
           roh = sensor + w.mahPlus
           w.mahHoch = roh
@@ -1798,6 +1806,10 @@ function M.lesen(w, now, dt)
   -- Die Kachel zeigt den Zähler des Reglers. Was vor dessen Neustart lief (mahPlus), zählt nur für Akku % weiter (Wunsch 27.12.2026)
   w.mahSum = mah                                   -- Verbrauch aus diesem Akku, für die Tests
   local mahZ = mah and max(0, min(mah, roh - (w.mahPlus or 0))) or nil
+  if mah and w.mahBis then                         -- die Funke war im Flug aus: begann der Regler dabei von vorn, fehlt dem Eintrag das davor
+    if w.gezaehlt then w.mahVor = (w.mahVor or 0) + max(0, max(d.mahNull or 0, w.mahPlus or 0) - w.mahBis) end
+    w.mahBis = nil
+  end
   if kap then kap = mahZ / A.kapaz * 100 end
   setze(w, "usedMah", mahZ) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "headSpeed", kopf or not w.gs and rpm or nil) setze(w, "escTemp", s("temp"))
   setze(w, "altitude", gps and hS or hoehe) setze(w, "vario", vario) setze(w, "speed", speed)

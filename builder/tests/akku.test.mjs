@@ -148,3 +148,8 @@ test('Fehlersuche 26.12.: Zellensensoren, Kraftstoff, 900 MHz, Ah, derselbe Sens
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/jagd.lua', import.meta.url)), LUA, mk(['electric'], {}, 'batteryPct', 'cellVoltage', 'packVoltage'), mk(['electric'], { cells: '6' }, 'batteryPct', 'cellVoltage', 'packVoltage', 'usedMah'),
     mk(['gas'], { gasTank: '500' }, 'fuelPct', 'fuelMl', 'rpm'), mk(['electric'], {}, 'rssi24', 'rssi900', 'vfr24', 'vfr900', 'signalPct', 'signalDb'), mk(['heli', 'gas'], {}, 'rpm', 'headSpeed')], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
 })
+test('Regler mit eigenem Zähler: die Kachel zeigt ihn nach dem Umstecken, die Flugliste verliert nichts', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
+  const a = ['usedMah', 'usedPct', 'batteryPct', 'current'].reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project ?? q, { ...K.newProject('T'), models: ['electric'], values: { ...K.newProject('T').values, cells: '6', capacity: '5000' } }), p = K.addTile(a, null, 'flights', 'list').project
+  const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/regler.lua', import.meta.url)), LUA, K.layoutLua(p)], { encoding: 'utf8' })
+  assert.match(aus, /gut\n$/)
+})
