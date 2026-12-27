@@ -1,80 +1,44 @@
 {
-  "name": "lua-v2",
-  "productName": "Lua V2",
-  "version": "0.18.1",
-  "description": "PC app (Mac/Windows) for FrSky Ethos Lua widgets: radio live over USB, set up layout, limits and symbols per model",
-  "main": "src/main/main.js",
+  "name": "lua-studio-v2",
+  "productName": "Lua Studio V2",
+  "version": "0.1.0",
   "private": true,
+  "description": "Baukasten für eigene Ethos-Anzeigen auf FrSky-Funken",
   "author": "Raffi1202",
   "license": "GPL-3.0-or-later",
-  "homepage": "https://github.com/Raffi1202/lua-v2",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/Raffi1202/lua-v2.git"
-  },
+  "main": "electron/main.cjs",
   "scripts": {
-    "start": "electron .",
-    "test": "node --test test/*.test.js",
-    "test:format": "node --test test/format.test.js",
-    "test:simulator": "node test/simulator-ablauf.js",
-    "test:steuerung": "node test/steuerung-ablauf.js",
-    "test:oberflaeche": "node test/oberflaeche-ablauf.js",
-    "bauen:mac": "electron-builder --mac -c.directories.output=$HOME/Library/Caches/lua-v2-bau",
-    "bauen:win": "electron-builder --win",
-    "anleitung": "electron bau/anleitung-pdf.js",
-    "beschreibungen": "node bau/beschreibungen-holen.js"
+    "daten": "node tools/katalog-erzeugen.mjs",
+    "kern": "ng build core",
+    "hilfebilder": "node tools/hilfebilder-erzeugen.mjs",
+    "oberflaeche": "npm run hilfebilder && ng build ui",
+    "laufzeit": "node tools/laufzeit-erzeugen.mjs",
+    "programm": "npm run laufzeit && ng build app",
+    "bauen": "npm run kern && npm run oberflaeche && npm run programm",
+    "test": "node --test tests/*.test.mjs",
+    "start": "electron ."
   },
   "dependencies": {
-    "serialport": "13.0.0"
+    "@angular/animations": "20.3.4",
+    "@angular/cdk": "20.2.8",
+    "@angular/common": "20.3.4",
+    "@angular/compiler": "20.3.4",
+    "@angular/core": "20.3.4",
+    "@angular/forms": "20.3.4",
+    "@angular/material": "20.2.8",
+    "@angular/platform-browser": "20.3.4",
+    "@angular/router": "20.3.4",
+    "@fontsource/roboto": "^5.3.1",
+    "@ngx-translate/core": "17.0.0",
+    "rxjs": "7.8.2",
+    "tslib": "^2.8.0"
   },
   "devDependencies": {
+    "@angular/build": "20.3.4",
+    "@angular/cli": "20.3.4",
+    "@angular/compiler-cli": "20.3.4",
     "electron": "45.2.3",
-    "electron-builder": "26.18.0"
-  },
-  "build": {
-    "appId": "io.github.raffi1202.lua-v2",
-    "productName": "Lua V2",
-    "copyright": "© 2026 Raffi1202",
-    "electronFuses": {
-      "runAsNode": false,
-      "enableNodeCliInspectArguments": false
-    },
-    "artifactName": "Lua-V2-${version}-${os}-${arch}.${ext}",
-    "files": [
-      "src/**/*",
-      "package.json"
-    ],
-    "afterSign": "bau/adhoc-signieren.js",
-    "directories": {
-      "output": "dist"
-    },
-    "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ],
-      "category": "public.app-category.utilities",
-      "identity": null,
-      "icon": "bau/logo/icon.icns"
-    },
-    "win": {
-      "target": [
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "bau/logo/icon.ico"
-    },
-    "linux": {
-      "icon": "bau/logo/icon.png"
-    }
+    "ng-packagr": "20.3.0",
+    "typescript": "5.9.3"
   }
 }

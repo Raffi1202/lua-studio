@@ -20,7 +20,6 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: builder
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,11 +31,11 @@ jobs:
       - run: node tools/programm-packen.mjs ${{ matrix.ziel }}
       - name: ZIP je System
         run: |
-          mkdir -p ../ablage && v=$(node -p "require('./package.json').version")
-          packen() { cp "dist-programm/fertig/Lua-Studio-V2-$v-$1" ../ablage/ && (cd ../ablage && zippen "Lua Studio V2 $v - $2.zip" "Lua-Studio-V2-$v-$1" && rm "Lua-Studio-V2-$v-$1"); }
+          mkdir -p ablage && v=$(node -p "require('./package.json').version")
+          packen() { cp "dist-programm/fertig/Lua-Studio-V2-$v-$1" ablage/ && (cd ablage && zippen "Lua Studio V2 $v - $2.zip" "Lua-Studio-V2-$v-$1" && rm "Lua-Studio-V2-$v-$1"); }
           zippen() { if [ "$RUNNER_OS" = Windows ]; then 7z a -tzip "$@"; else zip -q "$@"; fi; }
           if [ "$RUNNER_OS" = Windows ]; then packen win-x64.exe Windows; else packen mac-arm64.dmg "Mac Apple-Chip"; packen mac-x64.dmg "Mac Intel"; fi
-          ls -l ../ablage
+          ls -l ablage
       - uses: actions/upload-artifact@v4
         with:
           name: Lua-Studio-V2-${{ matrix.name }}

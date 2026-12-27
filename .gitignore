@@ -3,24 +3,15 @@
 ._*
 
 # Pakete und Bauergebnisse
-node_modules/
-dist/
-
-# Bildschirmfotos und Testausgaben (Bilder der Doku ausgenommen)
-test/ausgabe/
-*.png
-!docs/bilder/*.png
-!wiki/bilder/*.png
-!.github/paypal-*.png
-
-# Übergabedatei: nur lokal, nie auf GitHub (User 20.11.2026)
-STAND.md
-
-# Lua Studio V2 (Angular)
+node_modules
+node_modules.nosync/
 .angular/
-builder/dist/
-builder/node_modules
-builder/node_modules.nosync/
-builder/projects/app/src/laufzeit.data.ts
-builder/projects/ui/src/lib/help-pictures.data.ts
-builder/dist-programm/
+dist/
+dist-programm/
+
+# Bei jedem Bauen neu erzeugt
+projects/app/src/laufzeit.data.ts
+projects/ui/src/lib/help-pictures.data.ts
+
+# Übergabedatei: nur lokal, nie auf GitHub
+STAND.md
