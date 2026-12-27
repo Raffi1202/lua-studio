@@ -185,7 +185,7 @@ export function layoutLua(project: Project): string {
   const name = plain(project.name).replace(/[^\x20-\x7eÄÖÜäöüßéèàç]/g, '?')
   return `-- Lua Builder: ${name || 'Layout'}\nreturn ${lua(layoutData(project), '\n')}\n`
 }
-/** Das Projekt selbst, damit es sich von der Funke wieder öffnen lässt: ohne Zwischenstände und ohne Bilder, die keine Kachel zeigt. Gleiche Projekte geben denselben Text. Nur ASCII. */
+/** Das Projekt selbst, damit es sich von der Funke wieder öffnen lässt: ohne ältere Fassungen und ohne Bilder, die keine Kachel zeigt. Gleiche Projekte geben denselben Text. Nur ASCII. */
 export function projectFile(project: Project): string {
   const { saves: _, synced: __, ...p } = project, clean = readProject(tidyPhotos(p))?.project ?? p
   return JSON.stringify(clean).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)

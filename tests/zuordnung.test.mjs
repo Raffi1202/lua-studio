@@ -80,4 +80,9 @@ test('Kontrolle vor dem Laden', () => {
   const zwei = [ZELLEN, { ...ZELLEN, physId: 5 }]; assert.deepEqual(kontrolle(p, [...REGLER, ...zwei]), ['several']); assert.deepEqual(kontrolle(p, [...REGLER, ...zwei], { zellen: K.sensorKey(zwei[1]) }), [])
   const aus = K.setAlarm(p, { ...K.alarmRule(p, 'cellVoltage'), warns: [], alarm: null }); assert.deepEqual(kontrolle(aus, [...REGLER, ZELLEN]), ['alarm']); assert.deepEqual(kontrolle(K.resetAlarm(aus, 'cellVoltage'), [...REGLER, ZELLEN]), [])
   assert.deepEqual(kontrolle(bau(['gas'], {}, 'fuelPressure'), [S('Fuel press', 0x5302, null, 51)]).includes('motor'), true)
+  // Nur Spannung: das Lua merkt nicht, dass geflogen wird. Mit Strom schon.
+  const spannung = S('LiPo', 0x0300, null, 1)
+  assert.equal(kontrolle(bau(['electric'], {}, 'cellVoltage'), [spannung]).includes('flight'), true)
+  assert.equal(kontrolle(bau(['electric'], {}, 'cellVoltage'), [spannung, S('Current', 0x0200, null, 2)]).includes('flight'), false)
+  assert.equal(kontrolle(bau(['glider'], {}, 'cellVoltage'), [spannung]).includes('flight'), false)
 })

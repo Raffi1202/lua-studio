@@ -12,9 +12,9 @@ export interface KnownModel { readonly sensors: readonly ModelSensor[]; readonly
 /**
  * Was vor dem Laden auffällt.
  * cellsHeli: Rotorflight ist nur vorgewählt, ein anderes System nennt keine Zellenzahl. device: ebenso, aber für Werte, die nur Rotorflight liefert. cells, cells2: Zellenzahl fehlt und kein Zellensensor da, laden erst danach. none: das Modell hat noch keine Sensoren. sensor: Kacheln ohne Sensor.
- * alarm: ausgeschaltete Alarme. motor: Verbrenner ohne Höhensensor braucht den Motorschalter. several: zwei Zellensensoren, der falsche könnte gelten.
+ * alarm: ausgeschaltete Alarme. motor: Verbrenner ohne Höhensensor braucht den Motorschalter. flight: ohne Strom, Drehzahl und Höhe erkennt das Lua den Flug nicht und meldet Ausfälle nicht. several: zwei Zellensensoren, der falsche könnte gelten.
  */
-export interface LoadIssue { readonly kind: 'cells' | 'cellsHeli' | 'device' | 'cells2' | 'none' | 'sensor' | 'alarm' | 'motor' | 'several'; readonly values: readonly string[]; readonly block: boolean; /** Frage der Ausrüstung, die es löst */ readonly question?: string }
+export interface LoadIssue { readonly kind: 'cells' | 'cellsHeli' | 'device' | 'cells2' | 'none' | 'sensor' | 'alarm' | 'motor' | 'flight' | 'several'; readonly values: readonly string[]; readonly block: boolean; /** Frage der Ausrüstung, die es löst */ readonly question?: string }
 const PACK = ['batteryPct', 'cellVoltage', 'packVoltage'], PACK2 = ['battery2Pct', 'cell2Voltage', 'pack2Voltage'], CELL_QUESTIONS = ['cells', 'heliCells', 'gliderCells']
 /** Die Gesamtspannung selbst stimmt immer, nur ihre Alarmgrenze braucht die Zellenzahl: nennen, wenn nichts anderes betroffen ist */
 const named = (l: readonly string[], shown: readonly string[]): readonly string[] => { const s = l.filter((x) => shown.includes(x)), o = s.filter((x) => !x.startsWith('pack')); return o.length ? o : s }
@@ -39,6 +39,7 @@ export function checkBeforeLoad(p: Project, model: KnownModel | null): readonly 
     const only = told && !sure ? tileValues(p).filter((id) => lacking.has(id) && made.has(id)) : []
     if (only.length && !out.some((i) => i.kind === 'cellsHeli')) out.push({ kind: 'device', values: only, block: false })
     if (p.models.includes('gas') && shown.includes('fuelPressure') && !has('hoehe') && !has('rpm')) out.push({ kind: 'motor', values: ['fuelPressure'], block: false })
+    if (p.models.some((m) => m === 'electric' || m === 'heli') && !p.models.some((m) => ['glider', 'dlg', 'jet', 'gas'].includes(m)) && !told && PACK.some((id) => shown.includes(id)) && (has('uGes') || has('zellen')) && !has('strom') && !has('rpm') && !has('hoehe')) out.push({ kind: 'flight', values: [], block: false })
   }
   const off = alarmValues(p).filter((id) => p.alarms.some((a) => a.value === id) && empty(alarmRule(p, id)) && !empty(alarmRule({ ...p, alarms: [] }, id)))
   if (off.length) out.push({ kind: 'alarm', values: off, block: false })

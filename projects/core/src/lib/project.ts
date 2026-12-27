@@ -360,13 +360,13 @@ export function readRule(data: unknown): AlarmRule {
 export const MAX_SAVES = 20
 const stateOf = (p: Project): ProjectState => { const { saves: _, photos: __, synced: ___, ...state } = p; return state }
 const same = (a: ProjectState, b: ProjectState) => JSON.stringify(a) === JSON.stringify(b)
-/** Jetzigen Stand festhalten. Ist er schon der neueste Zwischenstand, bleibt alles gleich. Mehr als 20 werden nicht behalten. */
+/** Jetzigen Stand festhalten. Ist er schon die neueste ältere Fassung, bleibt alles gleich. Mehr als 20 werden nicht behalten. */
 export function saveState(project: Project, at: number): Project {
   const state = stateOf(project), saves = project.saves ?? []
   if (saves[0] && same(saves[0].state, state)) return project
   return { ...project, saves: [{ id: newId('z'), at, state }, ...saves].slice(0, MAX_SAVES) }
 }
-/** Zwischenstand zurückholen. Der jetzige Stand wird vorher selbst festgehalten, damit nichts verloren geht. */
+/** Ältere Fassung zurückholen. Der jetzige Stand wird vorher selbst festgehalten, damit nichts verloren geht. */
 export function restoreState(project: Project, saveId: string, at: number): Project {
   const save = project.saves?.find((s) => s.id === saveId)
   if (!save || same(save.state, stateOf(project))) return project
@@ -380,13 +380,13 @@ export function restoreState(project: Project, saveId: string, at: number): Proj
 export const NAME_MAX = 40
 /** Mehr Seiten nimmt eine fremde Datei nicht mit */
 const PAGES_MAX = 1000
-/** Kopie als eigenes Projekt, auf der Funke also ein eigenes Layout. Zwischenstände bleiben beim Original. */
+/** Kopie als eigenes Projekt, auf der Funke also ein eigenes Layout. Ältere Fassungen bleiben beim Original. */
 export function copyProject(project: Project, name: string, taken: readonly string[] = []): Project {
   const { saves: _, synced: __, ...rest } = project, cut = (end: string) => cutText(name, NAME_MAX - end.length).trimEnd() + end
   let free = cut(''); for (let i = 2; taken.includes(free); i++) free = cut(` ${i}`)
   return tidyPhotos({ ...rest, id: newId('p'), name: free })
 }
-/** Zusammen haben beide Stände vielleicht mehr Bilder, als die Ablage fasst: dann gehen die ältesten Zwischenstände, nie der neueste */
+/** Zusammen haben beide Stände vielleicht mehr Bilder, als die Ablage fasst: dann gehen die ältesten Fassungen, nie die neueste */
 function shed(p: Project): Project {
   let q = p; const over = (x: Project) => !photosFit(x)
   if (over(q)) q = tidyPhotos(q)
@@ -394,25 +394,25 @@ function shed(p: Project): Project {
   return q
 }
 const allPhotos = (a: Project, b: Project) => { const l = [...(a.photos ?? []), ...(b.photos ?? []).filter((x) => !a.photos?.some((y) => y.id === x.id))]; return l.length ? { photos: l } : {} }
-/** Stand von der Funke übernehmen. Der Stand vom PC bleibt als Zwischenstand, samt allen Bildern. */
+/** Stand von der Funke übernehmen. Der Stand vom PC bleibt als ältere Fassung, samt allen Bildern. */
 export function replaceProject(old: Project, next: Project, at: number): Project {
   const { saves: _, ...rest } = next
   return shed({ ...rest, id: old.id, saves: saveState(old, at).saves!, ...allPhotos(next, old) })
 }
-/** Fremden Stand desselben Projekts als Zwischenstand aufheben, bevor er auf der Funke überschrieben wird */
+/** Fremden Stand desselben Projekts als ältere Fassung aufheben, bevor er auf der Funke überschrieben wird */
 export function keepOther(project: Project, other: Project, at: number): Project {
   const state = { ...stateOf(other), id: project.id }
   if (project.saves?.some((s) => same(s.state, state))) return project
   return shed({ ...project, saves: [{ id: newId('z'), at, state }, ...(project.saves ?? [])].slice(0, MAX_SAVES), ...allPhotos(project, other) })
 }
-/** Rückgängig: der frühere Inhalt gilt wieder. Zwischenstände und die Kennzahl der Funke gehören nicht dazu, sie bleiben von jetzt. null = die Bilder haben zusammen keinen Platz. */
+/** Rückgängig: der frühere Inhalt gilt wieder. Ältere Fassungen und die Kennzahl der Funke gehören nicht dazu, sie bleiben von jetzt. null = die Bilder haben zusammen keinen Platz. */
 export function undoTo(now: Project, old: Project): Project | null {
   const p: Project = { ...stateOf(old), id: now.id, ...(now.saves ? { saves: now.saves } : {}), ...(now.synced ? { synced: now.synced } : {}), ...allPhotos(old, now) }
   if (photosFit(p)) return p
   const tidy = tidyPhotos(p); return photosFit(tidy) ? tidy : null
 }
 export function photosFit(p: Project): boolean { return (p.photos ?? []).reduce((n, f) => n + f.data.length, 0) <= PHOTO_LIMIT.all }
-/** Hat sich am Inhalt etwas geändert, nicht nur an den Zwischenständen? */
+/** Hat sich am Inhalt etwas geändert, nicht nur an den älteren Fassungen? */
 export function changedContent(a: Project, b: Project): boolean { return !same(stateOf(a), stateOf(b)) }
 export function removeSave(project: Project, saveId: string): Project { return { ...project, saves: (project.saves ?? []).filter((s) => s.id !== saveId) } }
 

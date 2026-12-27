@@ -190,9 +190,9 @@ export interface Project {
   readonly percent?: PercentSetup
   /** Kennzahl des Stands, den dieser PC zuletzt auf die Funke geladen oder von ihr geholt hat; nach einem Unterbruch zwei, durch einen Punkt getrennt */
   readonly synced?: string
-  /** Zwischenstände, der neueste zuerst */
+  /** Ältere Fassungen, die neueste zuerst */
   readonly saves?: readonly ProjectSave[]
 }
-/** Fotos stehen nur einmal am Projekt, nicht in jedem Zwischenstand */
+/** Fotos stehen nur einmal am Projekt, nicht in jeder älteren Fassung */
 export type ProjectState = Omit<Project, 'saves' | 'photos' | 'synced'>
 export interface ProjectSave { readonly id: string; readonly at: number; readonly state: ProjectState }

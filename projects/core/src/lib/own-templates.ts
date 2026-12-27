@@ -10,7 +10,7 @@ export const TEMPLATE_FILE_MAX = 6_000_000
 const KIND = 'lua-builder-vorlage'
 
 const QUESTIONS = new Set([...Object.values(EQUIPMENT).flat(), ...RECEIVER_EQUIPMENT, ...VOICE_EQUIPMENT].map((q) => q.id).concat('gliderKindAuto', 'gliderCells'))
-/** Nur das Layout: ohne Modellname, Zwischenstände, Funke und die Dateinamen der Bilder */
+/** Nur das Layout: ohne Modellname, ältere Fassungen, Funke und die Dateinamen der Bilder */
 function bare(p: Project): Project {
   const { saves: _, synced: __, ...rest } = p, q = tidyPhotos(rest)
   const equipment = Object.fromEntries(Object.entries(q.equipment).filter(([k]) => QUESTIONS.has(k)))
@@ -30,7 +30,7 @@ function keptPhases(project: Project, look: Pick<Project, 'phases'>): Pick<Proje
   const key = (s: string) => s.trim().toLowerCase(), known = new Map((look.phases ?? []).map((p) => [key(p.name), p]))
   return { phases: project.phases.map((p) => ({ ...(known.get(key(p.name)) ?? p), name: p.name })), phasesFromRadio: true }
 }
-/** Vorlage einsetzen, genau so, wie sie gespeichert ist. Name, Zwischenstände, Funke und deren Flugphasen bleiben. null = die Bilder haben keinen Platz mehr. */
+/** Vorlage einsetzen, genau so, wie sie gespeichert ist. Name, ältere Fassungen, Funke und deren Flugphasen bleiben. null = die Bilder haben keinen Platz mehr. */
 export function useTemplate(project: Project, own: OwnTemplate): Project | null {
   const { id: _, name: __, photos, ...look } = own.project, known = project.photos ?? [], ids = new Map<string, string>(), added = [...known]
   for (const f of photos ?? []) {

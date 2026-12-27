@@ -43,7 +43,7 @@ export async function radioProject(port: RadioPort, radio: string, layout: Pick<
   const data = await readOrEmpty(port, radio, `${LAYOUTS}/${layout.id}.json`)
   try { const raw: unknown = JSON.parse(ascii(data)), r = readProject(raw); if (!r || layoutId(r.project) !== layout.id) return null; const { saves: _, synced: __, ...project } = r.project; return { project, dropped: r.dropped || (lost(raw, JSON.parse(projectFile(project))) ? 1 : 0) } } catch { return null }
 }
-/** Derselbe Stand? Zwischenstände zählen nicht. */
+/** Derselbe Stand? Ältere Fassungen zählen nicht. */
 export function sameProject(a: Project, b: Project): boolean { return projectFile(a) === projectFile(b) }
 
 /** Kennzahl eines Stands, um ihn später wiederzuerkennen */

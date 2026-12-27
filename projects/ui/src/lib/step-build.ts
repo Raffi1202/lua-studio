@@ -234,7 +234,7 @@ export class StepBuild {
   protected readonly photoOf = photoOf
   protected readonly pageNumber = computed(() => (this.state.project()?.pages.findIndex((s) => s.id === this.state.page()?.id) ?? 0) + 1)
   protected readonly photoError = signal<{ readonly tile: string | null; readonly name: string; readonly why: 'BadFile' | 'TooBig' | 'SavedBig' | 'Freed' } | null>(null)
-  /** Halten Zwischenstände Bilder fest, hilft es nicht, eine Kachel zu leeren */
+  /** Halten ältere Fassungen Bilder fest, hilft es nicht, eine Kachel zu leeren */
   private tooBig(p: Project): 'TooBig' | 'SavedBig' { return savedOnlyPhotos(p) ? 'SavedBig' : 'TooBig' }
   protected readonly rowMax = ROW_NAME
   protected readonly sensorCells = SENSOR_CELLS

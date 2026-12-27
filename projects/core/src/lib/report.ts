@@ -47,7 +47,7 @@ export function reportText(r: ReportInput): string {
   part(t('Ablauf im Programm', 'Program log'), r.log)
   return out.join('\r\n') + '\r\n'
 }
-/** Das Projekt für den Bericht, ohne Bilder und Zwischenstände */
+/** Das Projekt für den Bericht, ohne Bilder und ältere Fassungen */
 export function reportProject(p: Project): string { const { saves: _, photos: __, synced: ___, ...rest } = p; return JSON.stringify(rest, null, 1) }
 export function reportFiles(r: ReportInput): readonly RadioFile[] {
   const text = utf8('\ufeff' + reportText(r))

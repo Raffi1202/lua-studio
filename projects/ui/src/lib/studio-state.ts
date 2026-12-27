@@ -136,7 +136,7 @@ export class StudioState {
   }
   /** «Bearbeiten»: gleich zum Bauen; was noch leer ist, dort, wo es stehen blieb */
   edit(id: string): void { this.open(id); if (this.project()?.pages.some((s) => s.tiles.length)) this.step.set('build') }
-  /** Projekt von der Funke hier öffnen. Gibt es davon schon einen Stand, bleibt er als Zwischenstand erhalten. */
+  /** Projekt von der Funke hier öffnen. Gibt es davon schon einen Stand, bleibt er als ältere Fassung erhalten. */
   take(p: Project, dropped = 0): void {
     const old = this.projects().find((x) => x.id === p.id), next = { ...(old ? replaceProject(old, p, Date.now()) : p), synced: projectMark(p) }
     if (old) { this.remember(old, next); this.taken.set(old, next.synced) }
@@ -151,7 +151,7 @@ export class StudioState {
     const next = copyProject(p, `${base.slice(0, NAME_MAX - word.length - 1).trimEnd()} ${word}`, this.projects().map((x) => x.name))
     this.projects.update((l) => [next, ...l]); this.edit(next.id); this.save(next)
   }
-  /** Stand der Funke, der gleich überschrieben wird, unter den Zwischenständen aufheben */
+  /** Stand der Funke, der gleich überschrieben wird, unter den älteren Fassungen aufheben */
   async keepOther(id: string, other: Project): Promise<void> {
     this.patch(id, (p) => keepOther(p, other, Date.now()))
     // Erst weiter, wenn er wirklich gespeichert ist

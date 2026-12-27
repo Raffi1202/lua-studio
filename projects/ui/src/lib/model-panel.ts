@@ -21,6 +21,7 @@ import { CARD_STYLES } from './styles'
         @for (m of l; track m.path) { <option [value]="m.path" [disabled]="!m.ok" [selected]="models.model()?.path === m.path">{{ m.name }}{{ m.ok ? '' : ' (' + ('LuaStudio.Sensors.' + (m.old ? 'OldFormat' : 'Unreadable') | translate) + ')' }}</option> }
       </select> }
       @if (models.model(); as m) { <span class="count">{{ 'LuaStudio.Sensors.Count' | translate: { count: m.sensors.length } }}, {{ 'LuaStudio.Sensors.At' | translate: { time: time(m.at) } }}</span> }
+      @if (here() && models.all() && !list()) { <span>{{ 'LuaStudio.Sensors.Nothing' | translate }}</span> }
       @if (here()) { <button mat-stroked-button type="button" data-help="model:read" (click)="models.read()">{{ (models.all() ? 'LuaStudio.Sensors.Again' : 'LuaStudio.Sensors.Read') | translate }}</button> }
     }
   </div>

@@ -1,7 +1,7 @@
 import type { LocalText } from '@lua-studio/core'
 
 interface Side { readonly marks: readonly (readonly number[])[]; readonly data: string }
-/** Bild mit Rahmen in Prozent (links, oben, Breite, Höhe) und Inhalt als WebP in Base64 */
+/** Bild mit Rahmen in Prozent (links, oben, Breite, Höhe; 1 = Nummer unten rechts) und Inhalt als WebP in Base64 */
 export interface HelpPictureData { readonly w: number; readonly h: number; readonly de: Side; readonly en: Side }
 /** Bild zu einem Eintrag; notes[i] erklärt den Rahmen first + i */
 export interface HelpFigure { readonly picture: string; readonly notes: readonly LocalText[]; readonly first: number }
