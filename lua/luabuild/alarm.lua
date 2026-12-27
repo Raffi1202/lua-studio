@@ -263,17 +263,21 @@ local WEITERE = {
   { "phase_speed", " fast " }, { "phase_winde", "windenstart", "winden start", "winde start", "winch launch", "winch start", r = 2 },
   { "phase_schlepp", "schleppstart", "schlepp start", "aerotow launch", "aerotow start", r = 2 }, { "phase_fahrwerk", "landing gear", r = 2 },
   { "phase_langsam", "slow speed", "low speed", r = 2 }, { "phase_bremse", "speed brake", "speedbrake", r = 2 } }
--- Steht eines davon im Namen, gelten nur «Motor aus» und die Wörter mit Rang, und diese nicht, wenn die Verneinung gleich daneben steht:
--- «No flaps landing» ist eine Landung, «Thermik aus» und «Kein Start» bekommen die Nummer. Nie das Gegenteil ansagen.
-local NEIN = { " aus ", " off ", " ohne ", " kein", " no ", " not ", " nicht ", "without", "less ", "unstab", "instab", "eingefahren", "eingeklappt" }
+-- Steht eines davon im Namen, gelten nur «Motor aus» und die Wörter mit Rang. Ist das beste davon selbst verneint, kommt die Nummer und nicht
+-- das nächstbeste Wort: «Landing Gear off» ist keine Landung, «No flaps landing» schon. Nie das Gegenteil ansagen.
+local NEIN = { " aus ", " off ", " ohne ", " kein", " no ", " not ", " nicht ", "without", "less ", "unstab", "instab", "eingefahren", "eingeklappt", "ausgeschaltet", "abgeschaltet", "deaktiviert", "disabled" }
 -- Es zählt der Rang r, dann das längste Wort: «Landung Wind» bleibt eine Landung, «Landeklappen» sind keine. Im Rang 1 stehen die Wörter
 -- von früher, dort gilt wie damals das erste. Leerzeichen im Wort: nur am Wortrand, < >: nur der ganze Name.
-local DAVOR, DANACH = { ohne = 1, kein = 1, keine = 1, keinen = 1, no = 1, ["not"] = 1, nicht = 1, without = 1 }, { aus = 1, off = 1, nicht = 1 }
+local DAVOR = { ohne = 1, kein = 1, keine = 1, keinen = 1, no = 1, nicht = 1, without = 1 }   -- ohne «not»: «Not-Landung»
+local DANACH = { aus = 1, off = 1, nicht = 1, ausgeschaltet = 1, abgeschaltet = 1, deaktiviert = 1, disabled = 1 }
+local FUELL = { modus = 1, mode = 1, phase = 1 }
 local function verneint(s, von, bis)
-  return DAVOR[s:sub(1, von - 1):match("(%S+)%s+%S*$") or ""] or DANACH[s:sub(bis + 1):match("^%S*%s+(%S+)") or ""]
+  local wort, rest = s:sub(bis + 1):match("^%S*%s+(%S+)(.*)")
+  if FUELL[wort] then wort = rest:match("%S+") end
+  return DANACH[wort or ""] or DAVOR[s:sub(1, s:find("%S", von) - 1):match("(%S+)%s+%S*$") or ""]
 end
 local function ansageZu(klein)
-  local s, wav, best, nein = "< " .. klein:gsub("%p", " ") .. " >", nil, 0, false
+  local s, wav, best, nein, zu = "< " .. klein:gsub("%p", " ") .. " >", nil, 0, false, nil
   for _, x in ipairs(NEIN) do nein = nein or s:find(x, 1, true) ~= nil end
   for _, liste in ipairs({ PHASEN, WEITERE }) do
     for _, p in ipairs(liste) do
@@ -282,11 +286,12 @@ local function ansageZu(klein)
         for i = 2, #p do
           local n = r == 1 and 100 or r * 100 + #p[i]
           local von, bis = nil, nil if n > best then von, bis = s:find(p[i], 1, true) end
-          if von and (p.aus or not nein or not verneint(s, von, bis)) then wav, best = p[1], n end
+          if von then wav, best, zu = p[1], n, nein and not p.aus and verneint(s, von, bis) end
         end
       end
     end
   end
+  if zu then return nil end
   return wav
 end
 local function phaseSagen(w, name)
