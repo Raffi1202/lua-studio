@@ -4,7 +4,9 @@ const { app, BrowserWindow, ipcMain, shell } = require('electron')
 const path = require('path')
 const { funkenZugriff, artVon, istFunke } = require('./funke.cjs')
 app.setName('Lua Studio V2')
-app.setPath('userData', process.env.LUA_STUDIO_DATEN || path.join(app.getPath('appData'), 'Lua Builder'))
+// Eigene Ordner für Daten und Laufwerke gibt es nur beim Entwickeln und Testen
+const nurTest = (name) => (app.isPackaged ? null : process.env[name] || null)
+app.setPath('userData', nurTest('LUA_STUDIO_DATEN') ?? path.join(app.getPath('appData'), 'Lua Builder'))
 if (!app.requestSingleInstanceLock()) app.exit(0)
 let fenster = null
 const ANSCHLUSS = ['serial', 'hid']
@@ -21,7 +23,7 @@ function oeffnen() {
   fenster.on('close', (e) => { if (funke.beschaeftigt()) { e.preventDefault(); void funke.fertig().then(() => { if (fenster && !fenster.isDestroyed()) fenster.close() }) } })
   fenster.loadFile(path.join(__dirname, '../dist/app/browser/index.html'))
 }
-const funke = funkenZugriff({ wurzel: process.env.LUA_STUDIO_LAUFWERKE || null })
+const funke = funkenZugriff({ wurzel: nurTest('LUA_STUDIO_LAUFWERKE') })
 ipcMain.handle('funke', async (e, was, ...args) => {
   if (!fenster || e.sender !== fenster.webContents || e.senderFrame !== fenster.webContents.mainFrame || !['find', 'list', 'read', 'write', 'remove', 'eject', 'diagnose', 'models', 'modelFiles'].includes(was)) return { fehler: 'other' }
   if (was === 'write') { const kanal = String(args[2]); args[2] = (x) => { if (/^funke-stand-\d+$/.test(kanal) && !e.sender.isDestroyed()) e.sender.send(kanal, x) } }

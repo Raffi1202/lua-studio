@@ -3,7 +3,7 @@
   "productName": "Lua Studio V2",
   "copyright": "© 2026 Raffi1202",
   "electronVersion": "45.2.3",
-  "electronFuses": { "runAsNode": false, "enableNodeCliInspectArguments": false },
+  "electronFuses": { "runAsNode": false, "enableNodeCliInspectArguments": false, "enableNodeOptionsEnvironmentVariable": false, "onlyLoadAppFromAsar": true },
   "artifactName": "Lua-Studio-V2-${version}-${os}-${arch}.${ext}",
   "files": ["electron/**/*", "dist/app/**/*", "package.json", "LICENSE", "Lizenzen.txt"],
   "afterSign": "./bau/adhoc-signieren.js",

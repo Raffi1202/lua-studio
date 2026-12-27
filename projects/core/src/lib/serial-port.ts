@@ -29,7 +29,7 @@ export class SerialPort implements RadioPort {
   static async on(radio: SerialRadio): Promise<SerialPort> {
     if (!radio.writable) throw new Error('old')
     const local = await radio.local(), id = (await radio.read(`${local}/radio.cpuid`)) ?? (await radio.read('SD:/sdcard.cpuid')), hex = id && id.length && id.length <= 64 ? [...id].map((b) => b.toString(16).padStart(2, '0')).join('') : `seriell-${radio.board}`
-    // Wie am Laufwerk: ab Ethos 0.2.19 steht der Speicherort im letzten Byte der Einstellungen
+    // Wie am Laufwerk: ab Fassung 2.19 der Einstellungsdatei steht der Speicherort in ihrem letzten Byte
     const e = await radio.read(`${local}/radio.bin`), card = !!(await radio.folder('SD:/')), known = !!e && e.length > 8
     const onCard = known ? (e[5] > 0 || e[6] > 2 || (e[6] === 2 && e[7] >= 19)) && (e[e.length - 1] & 32) !== 0 : card && (!!(await radio.folder(`SD:/scripts/${RADIO_FOLDER}`)) || !(await radio.folder(`${local}/scripts/${RADIO_FOLDER}`)))
     return new SerialPort(radio, hex, `${onCard ? 'SD:' : local}/scripts`, onCard, known ? [...e.subarray(5, 8)].join('.') : '', onCard && !card ? 'noCard' : undefined)

@@ -22,6 +22,12 @@ const fehler = (art) => Object.assign(new Error(art), { art })
 const artVon = (e) => e.art ?? ({ ENOSPC: 'full', EDQUOT: 'full', EPERM: 'denied', EACCES: 'denied', EROFS: 'denied', EBUSY: 'denied', ENOENT: 'gone', ENXIO: 'gone', EIO: 'gone', ENODEV: 'gone', ENOTCONN: 'gone' }[e.code] ?? 'other')
 const ausfuehren = (programm, args, ms = 8000) => new Promise((fertig) => execFile(programm, args, { timeout: ms, maxBuffer: 2e7, windowsHide: true }, (e, aus) => fertig(e ? null : String(aus))))
 
+/** Funken in der Ausgabe von ioreg. 1155 ist STMicroelectronics allgemein: Bootloader (DFU), Flugregler und ST-Link sind keine Funken. */
+const KEINE_FUNKE = [57105, 22336, 14152, 14155, 14158, 14159, 14163]
+const funkenAmUsb = (text) => text.split('+-o ').filter((x) => /"USB Vendor Name" = "FrSky"/.test(x) || (/"idVendor" = 1155\b/.test(x) && !KEINE_FUNKE.includes(Number(/"idProduct" = (\d+)/.exec(x)?.[1])))).map((x) => /"USB Product Name" = "FrSky ([A-Za-z0-9 +-]+?)(?: Interface)?"/.exec(x)?.[1] ?? '')
+/** Buchstaben der Netzlaufwerke in der Ausgabe von «net use» */
+const netzlaufwerke = (text) => new Set([...(text ?? '').matchAll(/\b([A-Z]):\s+\\\\/gi)].map((x) => x[1].toUpperCase()))
+
 function funkenZugriff({ wurzel = null, plattform = process.platform, starte = ausfuehren } = {}) {
   // Ein totes Netzlaufwerk darf nichts aufhalten: Solange die letzte Frage offen ist, warten alle auf dieselbe Antwort, höchstens 1,5 s
   const offen = new Map()
@@ -33,12 +39,13 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
   async function amUsb() {
     if (wurzel || plattform !== 'darwin') return ['']
     const text = await starte('/usr/sbin/ioreg', ['-p', 'IOUSB', '-l', '-w0'], 3000); if (text === null) return ['']
-    return text.split('+-o ').filter((x) => /"USB Vendor Name" = "FrSky"/.test(x) || /"idVendor" = 1155\b/.test(x)).map((x) => /"USB Product Name" = "FrSky ([A-Za-z0-9 +-]+?)(?: Interface)?"/.exec(x)?.[1] ?? '')
+    return funkenAmUsb(text)
   }
+  let netz = new Set(), netzUm = -Infinity
   async function orte() {
     if (!wurzel && plattform === 'win32') {
-      // Netzlaufwerke gar nicht erst anfassen: vier, die nicht antworten, hielten sonst jeden Dateizugriff auf
-      const netz = new Set([...((await starte('net.exe', ['use'], 3000)) ?? '').matchAll(/\b([A-Z]):\s+\\\\/gi)].map((x) => x[1].toUpperCase()))
+      // Netzlaufwerke gar nicht erst anfassen: vier, die nicht antworten, hielten sonst jeden Dateizugriff auf. Gesucht wird alle 2 s, danach gefragt alle 30 s.
+      if (performance.now() - netzUm > 30000) { netzUm = performance.now(); netz = netzlaufwerke(await starte('net.exe', ['use'], 3000)) }
       return Array.from({ length: 23 }, (_, i) => String.fromCharCode(68 + i)).filter((b) => !netz.has(b)).map((b) => `${b}:\\`)
     }
     const w = wurzel ?? '/Volumes'
@@ -65,7 +72,7 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
       f.name = funken.size === 1 && namen.length === 1 ? namen[0] : ''
       let aufSd = true
       if (f.radio) {
-        // Wie die FrSky Suite: ab Ethos 0.2.19 steht der Speicherort der Skripte im letzten Byte der Einstellungen
+        // Wie die FrSky Suite: ab Fassung 2.19 der Einstellungsdatei (Byte 5 bis 7) steht der Speicherort der Skripte in ihrem letzten Byte
         const e = await fs.readFile(path.join(f.radio, 'radio.bin')).catch(() => null)
         if (e && e.length > 8) aufSd = (e[5] > 0 || e[6] > 2 || (e[6] === 2 && e[7] >= 19)) && (e[e.length - 1] & 32) !== 0
         else aufSd = !!f.sd && ((await da(path.join(f.sd, 'scripts', 'luabuild'))) || !(await da(path.join(f.radio, 'scripts', 'luabuild'))))
@@ -209,4 +216,4 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
 }
 /** Ist das Gerät ein FrSky-Sender mit Ethos? Unter Windows nennt Electron bei seriellen Anschlüssen keine Nummern, nur die Gerätekennung «USB\VID_0483&PID_5750…». */
 const istFunke = (g) => (Number(g?.vendorId ?? g?.vendor_id) === 0x0483 && Number(g?.productId ?? g?.product_id) === 0x5750) || /^USB\\VID_0483&PID_5750(?![0-9A-F])/i.test(g?.device_instance_id ?? '')
-module.exports = { funkenZugriff, artVon, istFunke }
+module.exports = { funkenZugriff, artVon, istFunke, funkenAmUsb, netzlaufwerke }

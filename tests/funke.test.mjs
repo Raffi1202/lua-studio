@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as K from '../dist/core/fesm2022/lua-studio-core.mjs'
-const { funkenZugriff, artVon, istFunke } = createRequire(import.meta.url)('../electron/funke.cjs')
+const { funkenZugriff, artVon, istFunke, funkenAmUsb, netzlaufwerke } = createRequire(import.meta.url)('../electron/funke.cjs')
 
 const LUA54 = [process.env.LUA, '/opt/homebrew/opt/lua@5.4/bin/lua', '/usr/bin/lua5.4', '/usr/local/bin/lua'].find((p) => p && existsSync(p))
 const ID = Buffer.from('0102030405ab', 'hex'), PNG = 'data:image/png;base64,iVBORw0KGgo='
@@ -243,4 +243,16 @@ test('Freigabe am USB: nur die FrSky-Funke, auf dem Mac nach Nummern, unter Wind
   const nein = [undefined, {}, { name: 'COM5', token: 'x' }, { vendor_id: 1155, product_id: 22336 }, { vendor_id: 6790, product_id: 22352 }, { device_instance_id: 'USB\\VID_0483&PID_5740\\1' }, { device_instance_id: 'USB\\VID_1A86&PID_55D3\\VID_0483&PID_5750' }, { device_instance_id: 'USB\\VID_0483&PID_57501\\1' }, { bluetooth_device_path: 'D0:3E' }]
   for (const g of ja) assert.equal(istFunke(g), true, JSON.stringify(g))
   for (const g of nein) assert.equal(istFunke(g), false, JSON.stringify(g))
+})
+
+test('Mac: Funke am USB erkannt, Bootloader, Flugregler und ST-Link nicht', () => {
+  const geraet = (o) => `+-o Gerät@1  <class IOUSBHostDevice>\n    {\n${Object.entries(o).map(([k, v]) => `      "${k}" = ${typeof v === 'number' ? v : `"${v}"`}`).join('\n')}\n    }\n`
+  const dfu = geraet({ idVendor: 1155, idProduct: 57105, 'USB Product Name': 'DFU in FS Mode', 'USB Vendor Name': 'STMicroelectronics' }), regler = geraet({ idVendor: 1155, idProduct: 22336, 'USB Product Name': 'STM32 Virtual ComPort' }), stlink = geraet({ idVendor: 1155, idProduct: 14155 })
+  assert.deepEqual(funkenAmUsb(dfu + regler + stlink + geraet({ idVendor: 1452, idProduct: 1 })), [])
+  assert.deepEqual(funkenAmUsb(dfu + geraet({ idVendor: 1155, idProduct: 22352, 'USB Product Name': 'FrSky X18RS Interface', 'USB Vendor Name': 'FrSky' })), ['X18RS'])
+  assert.deepEqual(funkenAmUsb(geraet({ idVendor: 1155, idProduct: 22314 })), [''])
+})
+test('Windows: Netzlaufwerke werden erkannt', () => {
+  assert.deepEqual([...netzlaufwerke('Status       Lokal     Remote                    Netzwerk\r\n-----\r\nOK           N:        \\\\nas\\daten               Microsoft Windows Network\r\nNicht verfgb z:        \\\\alt\\x\r\nOK                     \\\\nas\\ohne\r\n')], ['N', 'Z'])
+  assert.equal(netzlaufwerke(null).size, 0)
 })
