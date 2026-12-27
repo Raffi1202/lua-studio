@@ -1,5 +1,5 @@
 import type { ProjectStore } from '@lua-builder/core'
-const PREFIX = 'lua-builder.project.', TILES = 'lua-builder.tiles', TEMPLATES = 'lua-builder.templates', TIME = 'zeit:'
+const PREFIX = 'lua-builder.project.', TILES = 'lua-builder.tiles', TEMPLATES = 'lua-builder.templates', MODELS = 'lua-builder.models', TIME = 'zeit:'
 /** Kopie im localStorage: «@Stempel@Text». Ohne Stempel stammt sie aus einer älteren Fassung (Stempel 0). */
 const split = (raw: string): [number, string] => { const m = /^@(\d+)@/.exec(raw); return m ? [Number(m[1]), raw.slice(m[0].length)] : [0, raw] }
 
@@ -16,7 +16,7 @@ export class LocalStore implements ProjectStore {
     for (const wait of [200, 600, 1500]) { if (db) break; await new Promise((r) => setTimeout(r, wait)); db = await this.open() }
     // Zurückgestellte Uhr: neue Stempel liegen trotzdem immer über den alten
     if (db) await this.run(db, 'readonly', (s) => s.getAll(IDBKeyRange.bound(TIME, TIME + '\uffff'))).then((all) => { for (const n of all) this.last = Math.max(this.last, Number(n) || 0) }).catch(() => undefined)
-    if (db) for (const k of Object.keys(localStorage).filter((x) => x.startsWith(PREFIX) || x === TILES || x === TEMPLATES)) await this.take(db, k).catch(() => undefined)
+    if (db) for (const k of Object.keys(localStorage).filter((x) => x.startsWith(PREFIX) || x === TILES || x === TEMPLATES || x === MODELS)) await this.take(db, k).catch(() => undefined)
     return db
   }
   private open(): Promise<IDBDatabase | null> {
@@ -59,6 +59,8 @@ export class LocalStore implements ProjectStore {
   saveTiles(text: string) { return this.put(TILES, text) }
   loadTemplates() { return this.get(TEMPLATES) }
   saveTemplates(text: string) { return this.put(TEMPLATES, text) }
+  loadModels() { return this.get(MODELS) }
+  saveModels(text: string) { return this.put(MODELS, text) }
   async loadSession() { return localStorage.getItem('lua-builder.session') }
   async saveSession(text: string) { localStorage.setItem('lua-builder.session', text) }
 }

@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, booleanAttribute, computed, inject, input, linkedSignal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, booleanAttribute, DestroyRef, computed, inject, input, linkedSignal, signal } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
 import { heaviestPage, projectFile, projectMark, radioFiles, type Project } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { radioPhotos } from './load-photo'
 import { LUA_BUILDER_RUNTIME } from './providers'
+import { RadioModels } from './radio-models'
 import { RadioState } from './radio-state'
 import { CARD_STYLES } from './styles'
 
@@ -12,7 +13,9 @@ import { CARD_STYLES } from './styles'
 @Component({
   selector: 'lb-radio-load', imports: [TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [CARD_STYLES, `:host { display: grid; gap: 8px; } p { margin: 0; } .acts { display: flex; flex-wrap: wrap; gap: 8px 12px; } .err { color: var(--fs-error-fg, #DC2626); font-size: 14px; } .ok { color: var(--fs-success-fg, #0E8040); font-size: 14px; } .info { background: var(--fs-info-bg, #e6f7ff); border: 1px solid var(--fs-info-border, #91caff); border-radius: 8px; padding: 12px 14px; font-size: 14px; } progress { width: 100%; max-width: 240px; vertical-align: middle; accent-color: var(--fs-brand, #2563EB); }`],
-  template: `<p class="acts"><button mat-flat-button type="button" data-help="radio:load" disabledInteractive [disabled]="!!radio.busy() || !tiles() || !radio.ready()" [attr.aria-label]="named() ? (label() | translate) + ': ' + project().name : null" (click)="load()">{{ label() | translate }}</button><ng-content /></p>
+  template: `<p class="acts"><button mat-flat-button type="button" data-help="radio:load" disabledInteractive [disabled]="!!radio.busy() || models.switching() || !!models.busy() || !tiles() || !(radio.ready() || models.serialHere())" [attr.aria-label]="named() ? (label() | translate) + ': ' + project().name : null" (click)="load()">{{ label() | translate }}</button><ng-content /></p>
+    @if (models.switching() && asking()) { <p class="hint" role="status">{{ 'LuaBuilder.Radio.Switching' | translate }}</p> }
+    @if (stuck() && !radio.ready()) { <p class="err" role="alert">{{ 'LuaBuilder.Radio.Stuck' | translate }}</p> }
     @if (mine() || cut()) {
       @if (mine() && radio.busy() === 'load') { <p class="hint" role="status">{{ 'LuaBuilder.Radio.Loading' | translate }} @if (radio.progress()) { <progress max="100" [value]="radio.progress()" [attr.aria-label]="'LuaBuilder.Radio.Loading' | translate"></progress> } @else { <progress [attr.aria-label]="'LuaBuilder.Radio.Loading' | translate"></progress> }</p> }
       @if (cut()) { <p class="err" role="alert">{{ 'LuaBuilder.OnRadio.cutLoad' | translate }}</p> }
@@ -29,6 +32,7 @@ export class RadioLoad {
   /** In einer Liste nennt der Knopf für Vorleseprogramme auch das Projekt */
   readonly named = input(false, { transform: booleanAttribute })
   protected readonly radio = inject(RadioState)
+  protected readonly models = inject(RadioModels)
   private readonly state = inject(BuilderState)
   private readonly runtime = inject(LUA_BUILDER_RUNTIME)
   protected readonly tiles = computed(() => this.project().pages.some((s) => s.tiles.length))
@@ -42,11 +46,18 @@ export class RadioLoad {
   protected readonly unread = computed(() => this.radio.unread() === this.project().id)
   protected readonly cut = computed(() => this.radio.isCut(this.project()))
   /** Geladen, und ob seither etwas geändert wurde */
-  protected readonly done = computed(() => { const l = this.radio.loaded(); return l && this.mine() ? (projectFile(this.project()) === l ? 'Loaded' : 'LoadedOld') : null })
+  protected readonly done = computed(() => { const l = this.radio.loaded(); return l && this.mine() ? (this.mark(this.project()) === l ? 'Loaded' : 'LoadedOld') : null })
+  /** Dieser Knopf hat das Umschalten ausgelöst; `stuck`: es ging nicht von selbst */
+  protected readonly asking = signal(false)
+  protected readonly stuck = signal(false)
+  private mark(p: Project): string { return projectFile(p) + this.models.mark(p) }
+  constructor() { inject(DestroyRef).onDestroy(this.models.watch(false)) }
   protected async load(): Promise<void> {
-    const p = this.project(); if (this.radio.busy() || !this.tiles() || !this.radio.ready()) return
+    const p = this.project(); if (this.radio.busy() || this.models.switching() || !this.tiles()) return
     if (this.full() && !this.asked() && !this.unread()) { this.asked.set(true); return }
-    this.asked.set(false)
-    if (await this.radio.load(p, async () => radioFiles(await this.runtime(), p, await radioPhotos(p)), (other) => this.state.keepOther(p.id, other), () => this.state.syncing(p.id, projectMark(p)))) this.state.synced(p.id, projectMark(p))
+    this.asked.set(false); this.stuck.set(false)
+    // Im Modus «Seriell» gibt es kein Laufwerk: die Funke zuerst umschalten
+    if (!this.radio.ready()) { this.asking.set(true); try { if (!this.models.serialHere() || !(await this.models.toDrive())) { this.stuck.set(true); return } } finally { this.asking.set(false) } }
+    if (await this.radio.load(p, async () => [...radioFiles(await this.runtime(), p, await radioPhotos(p)), ...this.models.files(p)], (other) => this.state.keepOther(p.id, other), () => this.state.syncing(p.id, projectMark(p)), this.mark(p))) this.state.synced(p.id, projectMark(p))
   }
 }

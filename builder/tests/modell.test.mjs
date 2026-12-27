@@ -40,8 +40,26 @@ test('Modelldateien von RADIO und SD-Karte: Unterordner ja, Verweise und Fremdes
   symlinkSync(join(w, 'GEHEIM'), join(w, 'SD/models/verweis')); symlinkSync(join(w, 'GEHEIM/fremd.bin'), join(w, 'SD/models/v.bin'))
   const port = funkenZugriff({ wurzel: w }), [f] = await port.find(), l = await port.modelFiles(f.id)
   assert.deepEqual(l.map((x) => x.path), ['MOTOR/Extra.bin', 'MOTOR/Extra.bin', 'alt.bin'])
-  assert.deepEqual(K.modelsOnRadio(l).map((m) => [m.path, m.key, m.name, m.sensors?.length ?? null]), [['alt', 'alt', 'alt', null], ['MOTOR/Extra', 'MOTOR_Extra', 'Extra neu', 1]])
+  assert.deepEqual(K.modelsOnRadio(l).map((m) => [m.path, m.key, m.name, m.sensors?.length ?? null, m.old]), [['MOTOR/Extra', 'MOTOR_Extra', 'Extra neu', 1, false], ['alt', 'alt', 'Uralt', null, true]])
   for (const x of ['../models/alt.bin', 'models/alt.bin', 'luabuild/../../models/alt.bin']) { await assert.rejects(port.write(f.id, [{ path: x, data: new Uint8Array(1) }])); await assert.rejects(port.remove(f.id, [x])) }
   // Funke ohne Modellordner
   rmSync(join(w, 'RADIO/models'), { recursive: true }); rmSync(join(w, 'SD/models'), { recursive: true }); assert.deepEqual(await port.modelFiles(f.id), [])
+})
+
+test('Kennung wie im Lua: Zellen und GPS melden den Teilwert 255, selbst angelegte Sensoren keinen (gemessen Ethos 26.2.1)', () => {
+  const s = (kind, appId, subId) => K.sensorKey({ kind, name: 'x', unit: 0, appId, physId: 3, band: 0, subId })
+  assert.deepEqual([s('sport', 0x300, null), s('sport', 0xb50, 1), s('diy', 0x4400, 0), s('crsf', 0, null)], ['768:3:255:0', '2896:3:1:0', '17408:3:-1:0', 'n:x'])
+})
+test('Wahl der Sensoren: Nummern steigen, Datei für die Funke, nur Gültiges bleibt', () => {
+  const leer = { key: 'MOTOR_Extra', path: 'MOTOR/Extra', name: 'Extra 330', sensors: [], at: 1, stamp: 'ab1', choice: {} }, p = { id: 'pabc' }
+  assert.equal(K.choiceFile(p, leer), null); assert.equal(K.choose(leer, 'strom', 'auto'), leer); assert.equal(K.choose(leer, 'quatsch', '-'), leer)
+  let m = K.choose(K.choose(leer, 'strom', '2896:3:1:0'), 'hoehe', '-'); m = K.choose(m, 'strom', 'auto'); assert.deepEqual(m.choice, { strom: { to: 'auto', nr: 3 }, hoehe: { to: '-', nr: 2 } }); assert.deepEqual(K.choiceOf(m), { hoehe: '-' })
+  const f = K.choiceFile(p, m); assert.match(f.path, /^luabuild\/wahl\/lb-[0-9a-z]{7}_MOTOR_Extra\.txt$/); assert.equal(new TextDecoder().decode(f.data), '# 1\nstempel=ab1\nmodell=Extra 330\nstrom@3=auto\nhoehe@2=-\nende=1\n')
+  assert.deepEqual(K.readLinked(JSON.parse(JSON.stringify(m))), m); for (const x of [null, 3, {}, { ...m, key: '../x' }, { ...m, stamp: 'a\nb' }]) assert.equal(K.readLinked(x), null)
+  assert.deepEqual(K.readLinked({ ...m, choice: { strom: { to: 'a\nende=1', nr: 1 }, hoehe: { to: '-', nr: 1 } } }).choice, { hoehe: { to: '-', nr: 1 } })
+})
+test('Ausrüstung aus den Sensoren: nur Sicheres und nur, was noch offen ist', () => {
+  const s = (appId, band = 0, kind = 'sport') => ({ kind, name: 'x', unit: 0, appId, physId: 24, band, subId: 0 }), jet = { models: ['jet'], equipment: {} }
+  assert.deepEqual(K.recognised(jet, [s(0xf010), s(0xf010, 1), s(0x4400, 0, 'diy'), s(0x4401, 0, 'diy')]), [{ id: 'band', value: '24+900' }, { id: 'turbine', value: 'maker:2' }])
+  assert.deepEqual(K.recognised({ ...jet, equipment: { band: '24', turbine: 'maker:1' } }, [s(0xf010, 1), s(0x4400), s(0x4401)]), []); assert.deepEqual(K.recognised(jet, []), []); assert.deepEqual(K.recognised(jet, [s(0x4400), s(0x4401), s(0x500c), s(0x500d)]), [])
 })

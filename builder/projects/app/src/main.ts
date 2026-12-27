@@ -5,6 +5,7 @@ import { TranslateService, provideTranslateService } from '@ngx-translate/core'
 import { logError, provideLuaBuilder } from '@lua-builder/ui'
 import type { RadioPort } from '@lua-builder/core'
 import { LocalStore } from './local-store'
+import { webSerial } from './web-serial'
 
 /** Eigenes Programm: dünne Hülle, die den Lua Builder genauso einbindet wie später die Suite */
 @Component({
@@ -25,6 +26,6 @@ bootstrapApplication(App, {
     provideTranslateService({ fallbackLang: 'en' }),
     provideRouter([{ path: '', loadChildren: () => import('@lua-builder/ui').then((m) => m.LUA_BUILDER_ROUTES) }], withHashLocation()),
     { provide: ErrorHandler, useValue: { handleError: (e: unknown) => logError(e, 'Programm') } },
-    provideLuaBuilder({ about: async () => (await (globalThis as { luaBuilderAbout?: () => Promise<string> }).luaBuilderAbout?.()) ?? navigator.userAgent, store: () => new LocalStore(), radio: () => (globalThis as { luaBuilderRadio?: RadioPort }).luaBuilderRadio ?? null, runtime: async () => (await import('./laufzeit.data')).LAUFZEIT.map(([path, data]) => ({ path, data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) })) }),
+    provideLuaBuilder({ about: async () => (await (globalThis as { luaBuilderAbout?: () => Promise<string> }).luaBuilderAbout?.()) ?? navigator.userAgent, store: () => new LocalStore(), radio: () => (globalThis as { luaBuilderRadio?: RadioPort }).luaBuilderRadio ?? null, serial: () => ((globalThis as { luaBuilderRadio?: RadioPort }).luaBuilderRadio ? webSerial() : null), runtime: async () => (await import('./laufzeit.data')).LAUFZEIT.map(([path, data]) => ({ path, data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) })) }),
   ],
 }).catch((e) => console.error(e))

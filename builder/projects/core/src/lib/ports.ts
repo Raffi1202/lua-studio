@@ -79,4 +79,7 @@ export interface ProjectStore {
   /** Eigene Vorlagen; fehlen die beiden, gibt es «Meine Vorlagen» nicht */
   loadTemplates?(): Promise<string | null>
   saveTemplates?(text: string): Promise<void>
+  /** Modelle der Funke je Projekt mit den am PC gewählten Sensoren; bleiben auf diesem PC. Fehlen die beiden, gilt die Wahl nur bis zum Schliessen */
+  loadModels?(): Promise<string | null>
+  saveModels?(text: string): Promise<void>
 }

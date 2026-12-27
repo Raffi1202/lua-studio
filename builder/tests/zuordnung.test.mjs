@@ -30,7 +30,7 @@ function fall(z, mitWahl) {
   return { p, sensors, choice }
 }
 async function vergleiche(faelle) {
-  const text = `return {${faelle.map((f) => `{layout=${lua(K.layoutLua(f.p))},wahl=${Object.keys(f.choice).length ? lua(K.choiceFile(f.p, 'm', f.choice, 'x1').text) : 'nil'},sensoren={${f.sensors.map((s) => `{${lua(s.name)},${s.appId},${s.physId},${s.subId ?? -1},${s.band},${s.unit}}`).join(',')}}}`).join(',')}}`
+  const text = `return {${faelle.map((f) => `{layout=${lua(K.layoutLua(f.p))},wahl=${Object.keys(f.choice).length ? lua(new TextDecoder().decode(K.choiceFile(f.p, { key: 'm', name: 'm', stamp: 'x1', choice: Object.fromEntries(Object.entries(f.choice).map(([k, to]) => [k, { to, nr: 1 }])) }).data)) : 'nil'},sensoren={${f.sensors.map((s) => `{${lua(s.name)},${s.appId},${s.physId},${s.appId ? K.sensorKey(s).split(':')[2] : -1},${s.band},${s.unit}}`).join(',')}}}`).join(',')}}`
   const aus = await new Promise((ok, no) => { const c = execFile(LUA54, [fileURLToPath(new URL('lua/zuordnung.lua', import.meta.url)), LUA], { maxBuffer: 5e7 }, (e, o, err) => (e ? no(new Error(err || e.message)) : ok(o))); c.stdin.end(text) })
   const zeilen = aus.trimEnd().split('\n'), mal = []; assert.equal(zeilen.length, faelle.length); let n = 0
   faelle.forEach((f, i) => {

@@ -13,7 +13,7 @@ for _, f in ipairs(faelle) do
   W.neuesModell("m", { { speicher = {} } })
   local nr = {}
   for i, s in ipairs(f.sensoren) do
-    local q = W.sensor(s[1], s[2] > 0 and s[2] or nil, s[2] > 0 and s[3] or nil, s[6], 1, s[2] > 0 and s[4] >= 0 and s[4] or nil)
+    local q = W.sensor(s[1], s[2] > 0 and s[2] or nil, s[2] > 0 and s[3] or nil, s[6], 1, s[2] > 0 and s[4] >= 0 and s[4] or nil)   -- 255 und nil: siehe subOf in sensors.ts
     if s[2] <= 0 then q.appId, q.physId = nil, nil end
     if s[2] > 0 and s[4] < 0 then q.subId = function() return nil end end   -- wie Ethos: ohne Teilwert kommt nil
     q.band = s[2] > 0 and function() return s[5] end or nil

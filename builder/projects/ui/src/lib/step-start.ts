@@ -3,8 +3,11 @@ import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
 import { MODEL_TYPES, TEMPLATES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, setEquipment, screenOf, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, freeName, misfits, removeMisfits, valueDef, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
+import { ModelPanel } from './model-panel'
 import { PagePreview } from './page-preview'
 import { PercentPanel } from './percent-panel'
+import { RadioModels } from './radio-models'
+import { SensorPanel } from './sensor-panel'
 import { logError } from './report-log'
 import { CARD_STYLES } from './styles'
 
@@ -12,16 +15,18 @@ import { CARD_STYLES } from './styles'
 const wrongTiles = (state: BuilderState): string => { const p = state.project(); return p ? [...new Set(misfits(p).map((t) => state.text(valueDef(t.value)!.name)))].join(', ') : '' }
 
 @Component({
-  selector: 'lb-step-model', imports: [TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
+  selector: 'lb-step-model', imports: [ModelPanel, TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
   template: `<h2>{{ 'LuaBuilder.Model.Title' | translate }}</h2><p class="hint">{{ 'LuaBuilder.Model.Hint' | translate }}</p>
   <div class="cards">@for (m of types; track m.id) {
     <button type="button" class="card word" data-help="model:type" [class.on]="has(m.id)" [attr.aria-pressed]="has(m.id)" (click)="toggle(m.id)">
       <span class="name">{{ state.text(m.name) }}</span>
     </button> }</div>
-  @if (wrong(); as l) { <div class="note" role="status"><span>{{ 'LuaBuilder.Model.Misfit' | translate }} {{ l }}</span><button mat-flat-button type="button" data-help="model:misfit" (click)="state.change(drop)">{{ 'LuaBuilder.Model.MisfitDrop' | translate }}</button></div> }`,
+  @if (wrong(); as l) { <div class="note" role="status"><span>{{ 'LuaBuilder.Model.Misfit' | translate }} {{ l }}</span><button mat-flat-button type="button" data-help="model:misfit" (click)="state.change(drop)">{{ 'LuaBuilder.Model.MisfitDrop' | translate }}</button></div> }
+  @if (models.possible) { <lb-model-panel /> }`,
 })
 export class StepModel {
   protected readonly state = inject(BuilderState)
+  protected readonly models = inject(RadioModels)
   protected readonly wrong = computed(() => wrongTiles(this.state))
   protected readonly drop = removeMisfits
   protected readonly types = MODEL_TYPES
@@ -30,7 +35,7 @@ export class StepModel {
 }
 
 @Component({
-  selector: 'lb-step-equipment', imports: [PercentPanel, TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
+  selector: 'lb-step-equipment', imports: [PercentPanel, SensorPanel, TranslatePipe, MatButtonModule], changeDetection: ChangeDetectionStrategy.OnPush, styles: CARD_STYLES,
   template: `<h2 class="gap">{{ 'LuaBuilder.Equipment.Title' | translate }}</h2>
   @for (g of groups(); track g.id) { @if (groups().length > 1) { <h3>{{ state.text(g.name) }}</h3> } <div class="group">@for (q of g.questions; track q.id) {
     <fieldset [attr.data-help]="'eq:' + q.id" [class.compact]="q.compact"><legend>{{ state.text(q.name) }}</legend>
@@ -41,7 +46,7 @@ export class StepModel {
     </fieldset>
   }</div> }
   @if (wrong(); as l) { <div class="note" role="status"><span>{{ 'LuaBuilder.Model.Misfit' | translate }} {{ l }}</span><button mat-flat-button type="button" data-help="model:misfit" (click)="state.change(drop)">{{ 'LuaBuilder.Model.MisfitDrop' | translate }}</button></div> }
-  <lb-percent />`,
+  <lb-percent /><lb-sensor-panel />`,
 })
 export class StepEquipment {
   protected readonly state = inject(BuilderState)

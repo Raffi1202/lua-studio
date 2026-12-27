@@ -523,7 +523,7 @@ local function wahlHolen(w)
   pcall(f.close, f)
   local gibt = {}
   for _, k in ipairs(GELOESCHT) do gibt[k] = true end
-  local n = okr and lade("wahl.lua")(w, "" .. s, gibt, ALLE, kennung)
+  local n = okr and lade("wahl.lua")(w, "" .. s, gibt, ALLE, kennung, SP().OHNE)
   if n then
     if system.getSources and CATEGORY_TELEMETRY_SENSOR then holen(w) end
     w.neuAn = true

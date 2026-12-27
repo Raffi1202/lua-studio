@@ -351,7 +351,7 @@ function M.ausText(w, text, ohneSaetze)
     local x = { ids = ids[a], ersatz = {}, selbst = {} }
     for f in (Z["ers" .. a] or ""):gmatch("%w+") do x.ersatz[f] = x.ids[f] and true or nil end
     for f in (Z["von" .. a] or ""):gmatch("%w+") do x.selbst[f] = true end
-    x.st = (Z["st" .. a] or ""):match("^[%w,]+$")  -- Stempel der vom PC übernommenen Sensorwahl (wahl.lua)
+    x.st = (Z["st" .. a] or ""):match("^[%w,%.]+$")  -- Stempel der vom PC übernommenen Sensorwahl (wahl.lua)
     if nr == 1 or next(x.ids) or next(x.selbst) or x.st then w.saetze[nr] = x end   -- «von» steht oft vor der ersten Kennung da
   end
   for _, f in ipairs(M.OHNE) do c[f] = c[f] or quelleAus(Z["q_" .. f] or "") end   -- berechneter Sensor ohne Kennung

@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core'
-import { RADIO_FOLDER, installOnRadio, interruptedOnRadio, layoutId, luaChanges, luaOnRadio, projectFile, radioLayouts, radioProject, removeFromRadio, unknownOnRadio, updateLua, type Project, type RadioFault, type RadioFile, type RadioInfo, type RadioLayout, type RadioLua, type RadioModel } from '@lua-builder/core'
+import { RADIO_FOLDER, installOnRadio, interruptedOnRadio, layoutId, luaChanges, luaOnRadio, projectFile, radioLayouts, radioProject, removeFromRadio, unknownOnRadio, updateLua, type Project, type RadioFault, type RadioFile, type RadioInfo, type RadioLayout, type RadioLua, type RadioModel, type RadioModelFile } from '@lua-builder/core'
 import { LUA_BUILDER_RADIO, LUA_BUILDER_RUNTIME } from './providers'
 import { logError, logNote } from './report-log'
 
@@ -33,7 +33,7 @@ export class RadioState {
   readonly fault = signal<Shown | null>(null)
   /** Fehler beim Lesen der Liste */
   readonly readFault = signal<Shown | null>(null)
-  /** Zuletzt geladener Stand, als Text der Projektdatei */
+  /** Zuletzt geladener Stand, als Text der Projektdatei samt Wahl der Sensoren */
   readonly loaded = signal<string | null>(null)
   /** Projekt, dem das letzte Laden galt, und ob dabei ein fremder Stand der Funke aufgehoben wurde */
   readonly target = signal<string | null>(null)
@@ -123,6 +123,9 @@ export class RadioState {
     } catch (e) { if (round === this.round) { this.shown = null; const m = this.text(e); this.readFault.set(m === 'gone' || PLAIN.includes(m) ? (m as Shown) : 'other') } }
   }
   readonly canModels = !!this.port?.models
+  readonly canModelFiles = !!this.port?.modelFiles
+  /** Modelldateien von Ethos, nur lesend; null: keine Funke bereit oder nicht lesbar */
+  async modelFiles(): Promise<readonly RadioModelFile[] | null> { const r = this.radio(); return r && this.ready() ? this.port!.modelFiles!(r.id).catch((e: unknown) => { this.text(e); return null }) : null }
   /** Modelle auf der Funke mit ihren Flugphasen, nur lesend; null: keine Funke bereit oder nicht lesbar */
   async models(): Promise<readonly RadioModel[] | null> { const r = this.radio(); return r && this.ready() ? this.port!.models!(r.id).catch((e: unknown) => { this.text(e); return null }) : null }
   private text(e: unknown): string { const m = e instanceof Error ? e.message : ''; if (m !== 'gone' && m !== 'cut' && !PLAIN.includes(m)) logError(e, 'Funke'); return m }
@@ -142,16 +145,16 @@ export class RadioState {
    * Projekt laden. Liegt auf der Funke ein Stand, den dieser PC nicht kennt, bekommt ihn `keep`, bevor er überschrieben wird.
    * Lässt er sich nicht lesen, wird mit `unread` zuerst gefragt; `sure` ist die Antwort darauf. `begun` läuft, bevor das erste Mal geschrieben wird. Rückgabe: ist es drauf?
    */
-  async load(project: Project, files: () => Promise<readonly RadioFile[]>, keep: (other: Project) => Promise<void>, begun: () => void): Promise<boolean> {
+  async load(project: Project, files: () => Promise<readonly RadioFile[]>, keep: (other: Project) => Promise<void>, begun: () => void, mark = projectFile(project)): Promise<boolean> {
     let id = '', replaced = false; const sure = this.unread() === project.id
     const ok = await this.run('load', async (radio) => {
       this.target.set(project.id); let data = await files(); const other = await unknownOnRadio(this.port!, radio, project); if (other === 'unread') { if (!sure) throw ASK } else if (other) { await keep(other); this.kept.set(true) }
       // Ein neueres Lua auf der Funke bleibt, es zeigt auch dieses Layout
       const lua = await luaOnRadio(this.port!, radio, await this.runtime()); replaced = lua?.state === 'old'
-      if (!this.luaCut() && lua?.state === 'newer') data = data.filter((f) => f.path.startsWith(`${RADIO_FOLDER}/layouts/`))
+      if (!this.luaCut() && lua?.state === 'newer') data = data.filter((f) => f.path.startsWith(`${RADIO_FOLDER}/layouts/`) || f.path.startsWith(`${RADIO_FOLDER}/wahl/`))
       await installOnRadio(this.port!, radio, project, data, (n) => { if (!this.writing) { this.writing = true; begun() } this.progress.set(Math.round(n * 100)) }); id = radio
     })
-    if (ok) { this.loaded.set(projectFile(project)); this.setCut(id, (s) => { s.delete(''); s.delete(layoutId(project)) }); this.updated.set(replaced) }
+    if (ok) { this.loaded.set(mark); this.setCut(id, (s) => { s.delete(''); s.delete(layoutId(project)) }); this.updated.set(replaced) }
     if (this.ready()) await this.read(this.radio()!.id, id ? layoutId(project) : undefined)
     return ok
   }

@@ -68,8 +68,11 @@ export function readModelFile(d: Uint8Array): ModelContent | null {
   return { name, sensors: best }
 }
 
-/** Modell auf der Funke; `sensors` null: Datei nicht lesbar, etwa seit Ethos 1.x nie mehr geöffnet */
-export interface ModelOnRadio { /** Pfad ohne «.bin», wie ihn Ethos dem Lua nennt */ readonly path: string; /** Dateiname, unter dem das Lua seine Einstellungen führt */ readonly key: string; readonly name: string; readonly sensors: readonly ModelSensor[] | null }
+/** Name in einer Datei von Ethos 1.x; ihre Sensoren sind anders abgelegt. Ethos schreibt sie neu, sobald man das Modell lädt. */
+function oldName(d: Uint8Array): string | null { return d.length > HEAD + 4 && String.fromCharCode(...d.subarray(0, 4)) === 'FRSK' && d[6] === 1 && d[12] & 1 && d[HEAD + 2] <= 40 ? text(d.subarray(HEAD + 3, HEAD + 3 + d[HEAD + 2])) : null }
+
+/** Modell auf der Funke; `sensors` null: Datei nicht lesbar, `old`: seit Ethos 1.x nie mehr geöffnet */
+export interface ModelOnRadio { /** Pfad ohne «.bin», wie ihn Ethos dem Lua nennt */ readonly path: string; /** Dateiname, unter dem das Lua seine Einstellungen führt */ readonly key: string; readonly name: string; readonly sensors: readonly ModelSensor[] | null; readonly old: boolean }
 /** Wie `dateiZu` in speicher.lua: jedes Byte ausser Buchstaben, Ziffern und «-» wird zu «_» */
 export function modelKey(path: string): string { let s = ''; for (const b of utf8(path.replace(/\.bin$/i, ''))) { const c = String.fromCharCode(b); s += /[A-Za-z0-9-]/.test(c) ? c : '_' } return s }
 /** Alle Modelle, nach Namen. Liegt dasselbe auf RADIO und der SD-Karte, gilt das zuletzt geänderte. */
@@ -77,7 +80,7 @@ export function modelsOnRadio(files: readonly RadioModelFile[]): readonly ModelO
   const by = new Map<string, RadioModelFile>()
   for (const f of files) { const o = by.get(f.path); if (!o || (f.time ?? 0) > (o.time ?? 0)) by.set(f.path, f) }
   return [...by.values()].map((f) => {
-    const path = f.path.replace(/\.bin$/i, ''), m = readModelFile(f.data)
-    return { path, key: modelKey(path), name: m?.name.trim() || path.slice(path.lastIndexOf('/') + 1), sensors: m?.sensors ?? null }
+    const path = f.path.replace(/\.bin$/i, ''), m = readModelFile(f.data), old = m ? null : oldName(f.data)
+    return { path, key: modelKey(path), name: (m?.name ?? old)?.trim() || path.slice(path.lastIndexOf('/') + 1), sensors: m?.sensors ?? null, old: old !== null }
   }).sort((a, b) => a.name.localeCompare(b.name) || (a.path < b.path ? -1 : 1))
 }

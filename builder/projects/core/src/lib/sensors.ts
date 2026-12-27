@@ -1,4 +1,5 @@
-import { layoutData, layoutId } from './export'
+import { equipmentQuestions, savedAnswer } from './catalog'
+import { RADIO_FOLDER, layoutData, layoutId, utf8 } from './export'
 import type { ModelSensor } from './model-file'
 import { SENSOR_DATA } from './sensors.data'
 import type { LocalText, Project } from './types'
@@ -54,8 +55,10 @@ function needs(s: Setup): { readonly wanted: ReadonlyMap<string, readonly (reado
   return { wanted, extra }
 }
 
+/** Teilwert, wie ihn Ethos dem Lua nennt (gemessen 26.2.1): keiner bei selbst angelegten Sensoren, 255 bei Zellen, GPS und Datum */
+const subOf = (s: ModelSensor): number | null => (s.kind === 'diy' ? null : s.subId ?? 255)
 /** Kennung wie `kennung` im Lua; ein Sensor ohne AppID (berechnet, ELRS) gilt über seinen Namen */
-export function sensorKey(s: ModelSensor): string { return s.appId > 0 ? `${s.appId}:${s.physId}:${s.subId ?? -1}:${s.band}` : `n:${s.name}` }
+export function sensorKey(s: ModelSensor): string { return s.appId > 0 ? `${s.appId}:${s.physId}:${subOf(s) ?? -1}:${s.band}` : `n:${s.name}` }
 
 interface Item { readonly s: ModelSensor; readonly name: string; readonly key: string | null; taken: boolean; engine: boolean; ml: boolean; readonly esc: number | null }
 const has = (name: string, parts: readonly string[] | undefined): boolean => !!parts?.some((p) => name.includes(p))
@@ -71,8 +74,8 @@ function suits(key: string, unit: number): boolean {
 }
 function keyOf(s: ModelSensor, table: readonly Known[]): string | null {
   if (!s.appId) return null
-  let first: string | null = null
-  for (const [from, to, sub, key] of table) if (s.appId >= from && s.appId <= to) { if (s.subId !== null) { if (sub === null || sub === s.subId) return key } else { first ??= key; if (suits(key, s.unit)) return key } }
+  let first: string | null = null; const own = subOf(s)
+  for (const [from, to, sub, key] of table) if (s.appId >= from && s.appId <= to) { if (own !== null) { if (sub === null || sub === own) return key } else { first ??= key; if (suits(key, s.unit)) return key } }
   return first
 }
 
@@ -170,8 +173,37 @@ export function valuesWithoutSensor(project: Project, ids: readonly string[], se
   return out
 }
 
-/** Datei «wahl/<Layout>_<Modell>.txt» für die Funke; null, wenn nichts gewählt ist. Der Stempel sorgt dafür, dass sie dort nur einmal gilt. */
-export function choiceFile(project: Pick<Project, 'id'>, key: string, choice: SensorChoice, stamp: string): { readonly path: string; readonly text: string } | null {
-  const rows = Object.entries(choice).filter(([k, v]) => SENSOR_FIELDS.includes(k) && /^(-|auto|n:[^\r\n]+|\d+:\d+:-?\d+:-?\d+)$/.test(v)); if (!rows.length || !/^[A-Za-z0-9_-]{1,120}$/.test(key) || !/^[0-9A-Za-z]{1,24}$/.test(stamp)) return null
-  return { path: `luabuild/wahl/${layoutId(project)}_${key}.txt`, text: `# 1\nstempel=${stamp}\n${rows.map(([k, v]) => `${k}=${v}\n`).join('')}ende=1\n` }
+/** Wahl je Feld mit ihrer Nummer: Auf der Funke gilt eine Zeile nur, solange ihre Nummer dort noch nicht übernommen ist */
+export interface NumberedChoice { readonly to: string; readonly nr: number }
+/** Modell, für das am PC Sensoren zugewiesen werden. Es bleibt beim Projekt auf diesem PC und geht nie in geteilte Dateien. */
+export interface LinkedModel { readonly key: string; readonly path: string; readonly name: string; readonly sensors: readonly ModelSensor[]; readonly at: number; /** Kennzahl der Datei auf der Funke */ readonly stamp: string; readonly choice: Readonly<Record<SensorField, NumberedChoice>> }
+export function choiceOf(m: Pick<LinkedModel, 'choice'>): SensorChoice { return Object.fromEntries(Object.entries(m.choice).filter(([, c]) => c.to !== 'auto').map(([k, c]) => [k, c.to])) }
+/** `to`: Kennung eines Sensors, «-» für keinen, «auto» für die Suche des Luas */
+export function choose(m: LinkedModel, field: SensorField, to: string): LinkedModel {
+  const old = m.choice[field]; if (!SENSOR_FIELDS.includes(field) || (old?.to ?? 'auto') === to) return m
+  return { ...m, choice: { ...m.choice, [field]: { to, nr: Math.max(0, ...Object.values(m.choice).map((c) => c.nr)) + 1 } } }
+}
+const TO = /^(-|auto|n:[^\r\n]{1,60}|\d{1,6}:-?\d{1,3}:-?\d{1,3}:-?\d{1,3})$/, KEY = /^[A-Za-z0-9_-]{1,120}$/, STAMP = /^[0-9A-Za-z]{1,24}$/
+/** Datei «wahl/<Layout>_<Modell>.txt» für die Funke; null, wenn nichts gewählt ist */
+export function choiceFile(project: Pick<Project, 'id'>, m: Pick<LinkedModel, 'key' | 'name' | 'stamp' | 'choice'>): { readonly path: string; readonly data: Uint8Array } | null {
+  const rows = Object.entries(m.choice).filter(([k, c]) => SENSOR_FIELDS.includes(k) && TO.test(c.to)); if (!rows.length || !KEY.test(m.key) || !STAMP.test(m.stamp)) return null
+  return { path: `${RADIO_FOLDER}/wahl/${layoutId(project)}_${m.key}.txt`, data: utf8(`# 1\nstempel=${m.stamp}\nmodell=${m.name.replace(/[\r\n]/g, ' ').trim()}\n${rows.map(([k, c]) => `${k}@${c.nr}=${c.to}\n`).join('')}ende=1\n`) }
+}
+/** Gespeicherte Angaben prüfen; was nicht stimmt, fällt weg */
+export function readLinked(data: unknown): LinkedModel | null {
+  const o = data as Partial<Record<keyof LinkedModel, unknown>> | null, text = (x: unknown, n: number): x is string => typeof x === 'string' && x.length <= n, whole = (x: unknown): x is number => Number.isInteger(x) && Math.abs(x as number) < 1e15
+  if (!o || typeof o !== 'object' || !text(o.key, 120) || !KEY.test(o.key) || !text(o.path, 300) || !text(o.name, 80) || !Array.isArray(o.sensors) || !whole(o.at) || !text(o.stamp, 24) || !STAMP.test(o.stamp) || typeof o.choice !== 'object' || !o.choice) return null
+  const sensors = o.sensors.slice(0, 200).filter((s: ModelSensor) => s && ['sport', 'calculated', 'diy', 'crsf'].includes(s.kind) && text(s.name, 80) && [s.unit, s.appId, s.physId, s.band].every(whole) && (s.subId === null || whole(s.subId))).map((s: ModelSensor): ModelSensor => ({ kind: s.kind, name: s.name, unit: s.unit, appId: s.appId, physId: s.physId, band: s.band, subId: s.subId }))
+  const choice = Object.fromEntries(Object.entries(o.choice as Record<string, Partial<NumberedChoice> | null>).filter(([k, c]) => SENSOR_FIELDS.includes(k) && c && text(c.to, 80) && TO.test(c.to) && whole(c.nr) && c.nr! > 0).map(([k, c]) => [k, { to: c!.to!, nr: c!.nr! }]))
+  return { key: o.key, path: o.path, name: o.name, sensors, at: o.at, stamp: o.stamp, choice }
+}
+
+/** Antworten zur Ausrüstung, die aus den Sensoren sicher hervorgehen und noch nicht gegeben sind: Funkband und Turbine */
+export function recognised(project: Pick<Project, 'models' | 'equipment'>, sensors: readonly ModelSensor[]): readonly { readonly id: string; readonly value: string }[] {
+  const ask = equipmentQuestions(project), open = (id: string) => ask.some((q) => q.id === id) && savedAnswer(project.equipment, id) === undefined, out: { id: string; value: string }[] = []
+  const link = sensors.filter((s) => s.kind === 'sport' && (s.appId === 0xf010 || (s.appId === 0xf101 && s.subId !== 1))), low = link.some((s) => !s.band), high = link.some((s) => s.band > 0)
+  if (link.length && open('band')) out.push({ id: 'band', value: low && high ? '24+900' : high ? '900' : '24' })
+  const id = (n: number) => sensors.some((s) => s.appId === n), xicoy = id(0x4400) && id(0x4401), jetcat = id(0x500c) && id(0x500d)
+  if (xicoy !== jetcat && open('turbine')) out.push({ id: 'turbine', value: xicoy ? 'maker:2' : 'maker:1' })
+  return out
 }
