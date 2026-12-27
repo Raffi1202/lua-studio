@@ -167,7 +167,7 @@ elseif fall == "rueckfrage" then                    -- Spannung bleibt gleich: d
   local function weg(s) H.tele.an, H.tele.x = false, 0 H.lauf(ws, s) m.x = 0 H.tele.an, H.tele.x = true, 1 end
   local function neu(n) for k in pairs(H.dateien) do if k:find("^daten/") then H.dateien[k] = nil end end H.aus() m.x, H.dialoge, H.dialog, H.antwort = 0, 0, nil, nil for k = 1, n do ws[k] = H.start(cfg, true) end ws[n + 1] = nil lauf(10) lauf(60, 54) lauf(20) weg(60) end
   local function mah(soll, was) for k, w in ipairs(ws) do nah(w.mahSum, soll, 3, was .. ", Widget " .. k) end end
-  neu(2) lauf(6) gleich(H.dialoge, 1, "eine Frage für beide Widgets") gleich(H.dialog.title, "Neuer Akku?", "Titel") gleich(H.dialog.message, "Verbraucht bisher: 900 mAh", "Text") mah(900, "bis zur Antwort")
+  neu(2) lauf(6) gleich(H.dialoge, 1, "eine Frage für beide Widgets") gleich(H.dialog.title, "Neuer Akku?", "Titel") gleich(H.dialog.message, "Aus diesem Akku bisher: 900 mAh", "Text") mah(900, "bis zur Antwort")
   H.offen = nil H.dialog.buttons[1].action() lauf(3) mah(0, "Neu") nah(ws[1].D.batteryPct.x, 100, 1, "voll") lauf(60, 54) mah(900, "danach") gleich(H.dialoge, 1, "nicht nochmals") gleich(ws[1].dauer.fluege, 2, "zweiter Flug")
   neu(2) lauf(6) H.offen = nil H.dialog.buttons[2].action() lauf(30) mah(900, "Derselbe") lauf(20, 54) mah(1200, "Derselbe, weiter") gleich(H.dialoge, 1, "nicht nochmals")
   neu(1) lauf(6) H.offen = nil lauf(30) mah(900, "mit RTN geschlossen") gleich(H.dialoge, 1, "nicht nochmals") weg(60) lauf(6) gleich(H.dialoge, 2, "beim nächsten Wechsel wieder")
