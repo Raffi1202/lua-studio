@@ -23,7 +23,7 @@ const artVon = (e) => e.art ?? ({ ENOSPC: 'full', EDQUOT: 'full', EPERM: 'denied
 const ausfuehren = (programm, args, ms = 8000) => new Promise((fertig) => execFile(programm, args, { timeout: ms, maxBuffer: 2e7, windowsHide: true }, (e, aus) => fertig(e ? null : String(aus))))
 
 /** Funken in der Ausgabe von ioreg. 1155 ist STMicroelectronics allgemein: Bootloader (DFU), Flugregler und ST-Link sind keine Funken. */
-const KEINE_FUNKE = [57105, 22336, 14152, 14155, 14158, 14159, 14163]
+const KEINE_FUNKE = [57105, 22336, 14152, 14154, 14155, 14158, 14159, 14162, 14163]
 const funkenAmUsb = (text) => text.split('+-o ').filter((x) => /"USB Vendor Name" = "FrSky"/.test(x) || (/"idVendor" = 1155\b/.test(x) && !KEINE_FUNKE.includes(Number(/"idProduct" = (\d+)/.exec(x)?.[1])))).map((x) => /"USB Product Name" = "FrSky ([A-Za-z0-9 +-]+?)(?: Interface)?"/.exec(x)?.[1] ?? '')
 /** Buchstaben der Netzlaufwerke in der Ausgabe von «net use» */
 const netzlaufwerke = (text) => new Set([...(text ?? '').matchAll(/\b([A-Z]):\s+\\\\/gi)].map((x) => x[1].toUpperCase()))
@@ -44,8 +44,8 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
   let netz = new Set(), netzUm = -Infinity
   async function orte() {
     if (!wurzel && plattform === 'win32') {
-      // Netzlaufwerke gar nicht erst anfassen: vier, die nicht antworten, hielten sonst jeden Dateizugriff auf. Gesucht wird alle 2 s, danach gefragt alle 30 s.
-      if (performance.now() - netzUm > 30000) { netzUm = performance.now(); netz = netzlaufwerke(await starte('net.exe', ['use'], 3000)) }
+      // Netzlaufwerke gar nicht erst anfassen: vier, die nicht antworten, hielten sonst jeden Dateizugriff auf. Gesucht wird alle 2 s, danach gefragt alle 30 s, ohne Antwort nach 10 s wieder.
+      if (performance.now() - netzUm > 30000) { const text = await starte('net.exe', ['use'], 3000); netzUm = performance.now() - (text === null ? 20000 : 0); if (text !== null) netz = netzlaufwerke(text) }
       return Array.from({ length: 23 }, (_, i) => String.fromCharCode(68 + i)).filter((b) => !netz.has(b)).map((b) => `${b}:\\`)
     }
     const w = wurzel ?? '/Volumes'
