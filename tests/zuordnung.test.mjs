@@ -85,4 +85,9 @@ test('Kontrolle vor dem Laden', () => {
   assert.equal(kontrolle(bau(['electric'], {}, 'cellVoltage'), [spannung]).includes('flight'), true)
   assert.equal(kontrolle(bau(['electric'], {}, 'cellVoltage'), [spannung, S('Current', 0x0200, null, 2)]).includes('flight'), false)
   assert.equal(kontrolle(bau(['glider'], {}, 'cellVoltage'), [spannung]).includes('flight'), false)
+  assert.equal(kontrolle(bau(['free'], {}, 'cellVoltage'), [spannung]).includes('flight'), true)
+  // Höhensensor da, aber keine Kachel dafür: das Lua sucht ihn nicht
+  const hoehe = S('Altitude', 0x0100, null, 9), nurKachel = kontrolle(bau(['electric'], {}, 'cellVoltage'), [spannung, hoehe])
+  assert.ok(nurKachel.includes('flightTile') && !nurKachel.includes('flight'))
+  assert.ok(!kontrolle(bau(['electric'], {}, 'cellVoltage', 'altitude'), [spannung, hoehe]).some((x) => x.startsWith('flight')))
 })

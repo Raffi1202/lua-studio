@@ -6,11 +6,11 @@ Program and Lua have their own numbers: the program in `package.json`, the Lua i
 
 - **Connecting:** the program now only asks for “Serial” on the radio. “Ethos Suite” remains as a way out if loading over “Serial” does not work.
 - **Step 6:** as long as no radio is connected, the program says next to “Load onto the radio” what to do. A click on the grey button no longer shows a wrong message.
-- **Check before loading:** new note for models with only a voltage sensor, because the Lua cannot tell there that you are flying.
+- **Check before loading:** new note if the Lua cannot tell that you are flying, because it only reads the voltage. It says whether the sensor or only the tile is missing.
 - **Fix, flight modes:** names such as “Thermal off” or “No launch” no longer announce the opposite.
 - **Fix, gas engine:** a failed cylinder sensor is announced by voice.
 - **Fix, Mac:** flight controllers and devices in update mode are no longer taken for a radio.
-- Deutsch: Auf der Funke wählt man nur noch «Seriell», «Ethos Suite» bleibt als Ausweg. Schritt 6 sagt beim Ladeknopf, was zu tun ist. Neuer Hinweis für Modelle nur mit Spannungssensor. «Thermik aus» und «Kein Start» sagen nicht mehr das Gegenteil an. Ausgefallener Zylinderfühler wird angesagt. Flugregler am Mac gelten nicht mehr als Funke.
+- Deutsch: Auf der Funke wählt man nur noch «Seriell», «Ethos Suite» bleibt als Ausweg. Schritt 6 sagt beim Ladeknopf, was zu tun ist. Neuer Hinweis, wenn das Lua nur die Spannung liest und darum den Flug nicht erkennt: Es fehlt der Sensor oder nur die Kachel. «Thermik aus» und «Kein Start» sagen nicht mehr das Gegenteil an. Ausgefallener Zylinderfühler wird angesagt. Flugregler am Mac gelten nicht mehr als Funke.
 
 ## 0.1.6 (27 Dec 2026) – Lua 0.5.8
 
