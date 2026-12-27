@@ -15,3 +15,6 @@ projects/ui/src/lib/help-pictures.data.ts
 
 # Übergabedatei: nur lokal, nie auf GitHub
 STAND.md
+
+# Tests: nur lokal
+/tests/
