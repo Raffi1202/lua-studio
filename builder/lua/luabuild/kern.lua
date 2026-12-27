@@ -323,6 +323,7 @@ local function anzeige(w, id)
   if w.tele and (NUR_AUS[id] or d.wart or AKKU[id] and (w.frage or w.dlg or w.frisch)) then return d end
   local a = d.zeig or {}
   d.zeig, a.x, a.v, a.m, a.regel, a.liste, a.verlauf, a.alt = a, d.rest, d.v, d.m, d.regel, d.restL, d.verlauf, true
+  a.text, a.grau = d.restText, true
   return a
 end
 

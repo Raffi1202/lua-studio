@@ -13,6 +13,13 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.5.2',
+  resets: [],
+  changed: [
+    c('Turbine Status: Kommen keine Daten mehr oder ist das Modell aus, bleibt der letzte Zustand grau stehen.', 'Turbine status: if no more data arrives or the model is off, the last state stays in grey.', 'jet'),
+  ],
+  fixed: [],
+}, {
   version: '0.5.1',
   resets: [],
   changed: [

@@ -256,7 +256,7 @@ local function kopfTeil(f, L, S)
   local treffer, teil = lageFarbe(x, S.regel(f.s), C), anteil(v, x)
   local c = (x == nil or alt) and C.label or treffer or (v.tx and teil <= 0.25 and C.alarm) or (f.bar and C.ok) or C.text
   local t
-  if d and d.text and not alt and (laenge(d.text) <= 14 or f.s == "flightPhase") and not d.text:find("|", 1, true) then t = d.text   -- dasselbe Wort wie in der Kachel (AUS, Name der Flugphase)
+  if d and d.text and (not alt or d.grau) and (laenge(d.text) <= 14 or f.s == "flightPhase") and not d.text:find("|", 1, true) then t = d.text   -- dasselbe Wort wie in der Kachel (AUS, Name der Flugphase)
   elseif v.st then
     t = KEIN
     for _, s in ipairs(v.st) do if s[1] == x then t = de and s[2] or s[3] end end

@@ -60,4 +60,12 @@ gleich(t:find("\n21008:"), nil, "vorhandener Sensor") gleich(t:find("\n528:"), n
 frisch(arg[6]) H.liste = {} w = H.start() local function turbine(_, i) if i % 4 == 0 then H.sende(0x0A10, 0x1B, 777) H.sende(0x4401, 0x1B, 90000) H.sende(0x4400, 0x1B, 5000) H.sende(0x5111, 0x1B, 9) end end
 H.lauf({ w }, 5, turbine) H.menue(w)("Sensoren suchen").knopf.press() H.lauf({ w }, 30, turbine) t = H.dateien["wahl/fremd_a.txt"] assert(t, "Datei fehlt")
 gleich(t:find("\n2576:"), nil, "SportECU") gleich(t:find("\n17409:"), nil, "Xicoy Drehzahl") assert(t:find("\n17408:"), t) assert(t:find("\n20753:"), t)
+-- Turbine Status: der letzte Zustand bleibt grau stehen, auch ohne Modell, und weicht dem ersten neuen
+do
+  local function status() for i, k in ipairs(w.L.pages[1].tiles) do if k.value == "turbineState" then local z = {} for _, x in ipairs(w.bild.t[i]) do if x[1] == 3 then z[#z + 1] = { x[4], x[6] } end end table.sort(z, function(a, b) return a[1] < b[1] end) return z end end error("Kachel fehlt") end
+  local function wort(t) for _, x in ipairs(status()) do if x[1] == t then return x[2] end end error("«" .. t .. "» fehlt") end
+  local function ecu(st) return function(_, i) if i % 4 == 0 then H.sende(0x4401, 0x1B, 90000) H.sende(0x4400, 0x1B, 600) H.sende(0x4406, 0x1B, st) end end end
+  frisch(arg[6]) H.liste = {} w = H.start() H.lauf({ w }, 6) local grau = wort("--") H.lauf({ w }, 8, ecu(7)) assert(wort("Läuft") ~= grau, "farbig") H.lauf({ w }, 15) gleich(wort("Läuft"), grau, "ECU weg") gleich(w.D.turbineState.x, nil, "die Rechnung sieht ihn nicht")
+  H.lauf({ w }, 8, ecu(11)) assert(wort("Abkühlen"), "neuer Zustand") H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 15) gleich(wort("Abkühlen"), grau, "Modell aus") H.tele.an, H.tele.x = true, 1
+end
 io.write("gut\n")

@@ -443,7 +443,11 @@ function M.lesen(w, now, dt, s, setze)
   setze("turbineRpm", v.rpm) setze("shaftRpm", v.welle) setze("egt", v.egt) setze("fuelPct", v.proz) setze("fuelMl", rest)
   setze("fuelFlow", v.fluss) setze("pump", v.pumpe) setze("thrust", v.schub) setze("ecuBattery", v.ecu) setze("ecuCurrent", v.strom)
   setze("engineTime", t.zeit) setze("turbineRuns", w.dauer.laeufe or 0) setze("turbineState", g)
-  if D.turbineState then D.turbineState.text = text end
+  if D.turbineState then
+    local z = D.turbineState
+    z.text = text
+    if g ~= nil and tele then z.rest, z.restText = g, text end   -- fällt die ECU aus, steht der letzte Zustand grau da (kern.lua, anzeige)
+  end
   if D.ecuBattery then D.ecuBattery.alarm = v.ecu and v.ecu >= 1 and v.ecu or false end   -- ECU-Akku noch nicht angesteckt
   if D.engineTime then D.engineTime.alarm = tele and D.engineTime.x or false end
   -- JetCat liefert Höhe und Speed, Xicoy das Gas: Ersatz, wenn kein eigener Sensor da ist
