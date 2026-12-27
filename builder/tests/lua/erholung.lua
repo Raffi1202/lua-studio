@@ -71,7 +71,7 @@ function S.neu(o)
     else G.leer() G.funkweg(s, 0, 0) akku() end
   end
   function G.funkeNeu(s, a, vz) G.ws = {} H.K, H.offen = nil, nil collectgarbage() collectgarbage() H.t = 5 G.lauf(s, a, vz) G.stumm() G.start() end
-  function G.x(j) local d = G.ws[j or 1].D.usedMah return d and d.x end
+  function G.x(j) return G.ws[j or 1].mahSum end
   function G.p(j) local d = G.ws[j or 1].D.batteryPct return d and d.x end
   function G.fl() return G.ws[1].dauer.fluege or 0 end
   function G.flug(mah, a) a = a or 0.008 * o.kap G.lauf(math.min(15, mah * 3.6 / a), a, 4) if mah * 3.6 / a > 15 then G.lauf(mah * 3.6 / a - 15, a, 0.1) end end

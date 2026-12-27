@@ -13,6 +13,13 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.5.3',
+  resets: [],
+  changed: [
+    c('Verbraucht und Verbraucht %: Die Kachel zeigt den Wert des Reglers und zählt nach dem Ausstecken nichts mehr dazu. Auch der Alarm darauf rechnet so. Akku % zählt mit demselben Akku weiter.', 'Used and used %: the tile shows the value of the ESC and adds nothing after unplugging. The alarm on it works the same way. Battery % goes on with the same battery.'),
+  ],
+  fixed: [],
+}, {
   version: '0.5.2',
   resets: [],
   changed: [

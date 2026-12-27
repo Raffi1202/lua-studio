@@ -109,14 +109,14 @@ elseif fall == "regler" then                        -- der Regler startet im Flu
   local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 24), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { u, i, m }
   local function flieg(w, s, a) i.x = a H.lauf({ w }, s, function() m.x = m.x + a * 0.05 / 3.6 end) end
   local w = H.start({ uGes = u, strom = i, mah = m }, true) flieg(w, 10, 0) u.x = 22 flieg(w, 100, 60) local p = w.D.batteryPct.x m.x = 0 flieg(w, 10, 60)
-  nah(w.D.batteryPct.x, p - 3.3, 1, "Akku % im Flug") nah(w.D.usedMah.x, 1833, 25, "mAh im Flug") gleich(w.dauer.fluege, 1, "ein Flug") flieg(w, 20, 0) u.x, m.x = 25.2, 0 flieg(w, 10, 0) nah(w.D.usedMah.x, 0, 1, "neuer Akku") nah(w.D.batteryPct.x, 100, 1, "voll")
+  nah(w.D.batteryPct.x, p - 3.3, 1, "Akku % im Flug") nah(w.mahSum, 1833, 25, "mAh im Flug") gleich(w.dauer.fluege, 1, "ein Flug") flieg(w, 20, 0) u.x, m.x = 25.2, 0 flieg(w, 10, 0) nah(w.mahSum, 0, 1, "neuer Akku") nah(w.D.batteryPct.x, 100, 1, "voll")
 elseif fall == "ruhe" then                          -- halb leerer Akku: Motor an, bevor 2 s Ruhe gemessen sind, oder 2,5 A Ruhestrom. Nie «voll»
   for _, x in ipairs({ { 1, 0 }, { 60, 2.5 } }) do H.dateien["daten/a.txt"] = nil local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 22.2), q("Current", 0x0200, 1, UNIT_AMPERE, x[2]), q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 0)
     H.liste = { u, i, m } local w = H.start({ uGes = u, strom = i, mah = m }, true) H.lauf({ w }, x[1]) i.x, u.x = 60, 21 H.lauf({ w }, 5) assert(w.D.batteryPct.x < 25, "nicht voll: " .. tostring(w.D.batteryPct.x)) w = nil H.aus() end
 elseif fall == "schnitt" then                       -- Ø des Flugs ohne die Zeit am Boden davor und danach
   local i = q("Current", 0x0200, 1, UNIT_AMPERE, 0.5) H.liste = { i } local w = H.start({ strom = i }, true) H.lauf({ w }, 300) i.x = 40 H.lauf({ w }, 120) i.x = 0.5 H.lauf({ w }, 200) nah(w.D.current.m.avg, 40, 2.5, "Ø")
 elseif fall == "einheit" then                       -- Zähler in Ah, Kraftstoffdruck in PSI
-  local m, d = q("Used", 0x0B50, 1, UNIT_AMPERE_HOUR, 2), q("Pressure", 0x0D30, 4, UNIT_PSI, 21.7557) H.liste = { m, d } local w = H.start({ mah = m, druck = d }, true) H.lauf({ w }, 5) m.x = 3 H.lauf({ w }, 5) nah(w.D.usedMah.x, 3000, 5, "mAh aus Ah") nah(w.D.fuelPressure.x, 1.5, 0.01, "bar")
+  local m, d = q("Used", 0x0B50, 1, UNIT_AMPERE_HOUR, 2), q("Pressure", 0x0D30, 4, UNIT_PSI, 21.7557) H.liste = { m, d } local w = H.start({ mah = m, druck = d }, true) H.lauf({ w }, 5) m.x = 3 H.lauf({ w }, 5) nah(w.mahSum, 3000, 5, "mAh aus Ah") nah(w.D.fuelPressure.x, 1.5, 0.01, "bar")
 elseif fall == "zweitank" then                      -- zwei Turbinen: % und ml von der mit dem kleinsten Rest, «Tank voll» gilt für beide
   local function s(a, b) return function(_, n) if n % 5 == 0 then for k, ml in ipairs({ a, b }) do local x, p = 0x5000 + (k - 1) * 256, k == 1 and 0x1B or 0x0D H.sende(x + 13, p, 0) H.sende(x + 12, p, 30) H.sende(x + 4, p, 0) H.sende(x + 5, p, ml) H.sende(x + 16, p, ml // 20) end end end end
   local w = H.start({}, true) H.lauf({ w }, 1) H.lauf({ w }, 10, s(1600, 1400)) nah(w.D.fuelMl.x, 1400, 1, "ml") nah(w.D.fuelPct.x, 70, 1, "%")
@@ -137,13 +137,13 @@ elseif fall:sub(1, 4) == "mah_" then                -- der Regler startete im Fl
   local function flieg(w, s, a) i.x = a H.lauf({ w }, s, function() m.x = m.x + a * 0.05 / 3.6 end) end
   local function akku(w, s) H.tele.an, H.tele.x = false, 0 H.lauf({ w }, s) m.x, u.x = 0, 25.2 H.tele.an, H.tele.x = true, 1 end
   local w = H.start(cfg, true) flieg(w, 10, 0) flieg(w, 100, 54) m.x = 0
-  if fall == "mah_landung" then flieg(w, 4, 1) flieg(w, 10, 0) akku(w, 60) flieg(w, 20, 0) nah(w.D.usedMah.x, 0, 1, "neuer Akku") nah(w.D.batteryPct.x, 100, 1, "voll")
+  if fall == "mah_landung" then flieg(w, 4, 1) flieg(w, 10, 0) akku(w, 60) flieg(w, 20, 0) nah(w.mahSum, 0, 1, "neuer Akku") nah(w.D.batteryPct.x, 100, 1, "voll")
   else
-    flieg(w, 100, 54) nah(w.D.usedMah.x, 3000, 40, "ein Akku")
-    if fall == "mah_neustart" then w = nil H.aus() w = H.start(cfg, true) flieg(w, 20, 54) nah(w.D.usedMah.x, 3300, 40, "nach dem Neustart der Funke") gleich(w.dauer.fluege, 1, "ein Flug")
-      flieg(w, 20, 0) akku(w, 60) flieg(w, 10, 0) nah(w.D.usedMah.x, 0, 1, "neuer Akku danach")
-      flieg(w, 100, 54) m.x = 0 flieg(w, 50, 54) w = nil H.aus() m.x, u.x = 0, 25.2 w = H.start(cfg, true) flieg(w, 10, 0) nah(w.D.usedMah.x, 0, 1, "Akku bei ausgeschalteter Funke gewechselt")
-    else H.modell = "b" m.x = 0 H.K.lies(w) for k, x in pairs(cfg) do w.cfg[k] = x end w.autoOffen = false H.lauf({ w }, 10) nah(w.D.usedMah.x or 0, 0, 1, "anderes Modell") end
+    flieg(w, 100, 54) nah(w.mahSum, 3000, 40, "ein Akku")
+    if fall == "mah_neustart" then w = nil H.aus() w = H.start(cfg, true) flieg(w, 20, 54) nah(w.mahSum, 3300, 40, "nach dem Neustart der Funke") gleich(w.dauer.fluege, 1, "ein Flug")
+      flieg(w, 20, 0) akku(w, 60) flieg(w, 10, 0) nah(w.mahSum, 0, 1, "neuer Akku danach")
+      flieg(w, 100, 54) m.x = 0 flieg(w, 50, 54) w = nil H.aus() m.x, u.x = 0, 25.2 w = H.start(cfg, true) flieg(w, 10, 0) nah(w.mahSum, 0, 1, "Akku bei ausgeschalteter Funke gewechselt")
+    else H.modell = "b" m.x = 0 H.K.lies(w) for k, x in pairs(cfg) do w.cfg[k] = x end w.autoOffen = false H.lauf({ w }, 10) nah(w.mahSum or 0, 0, 1, "anderes Modell") end
   end
 elseif fall == "luft" then                          -- der Regler startet im Gleitflug neu: 90 s nach dem Motor, während einer Lücke im Empfang, oder der Sensor meldet nur kurz 0. Immer derselbe Akku und derselbe Flug
   local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 25.2), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B50, 1, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { u, i, m, hoehe, vario }
@@ -153,12 +153,12 @@ elseif fall == "luft" then                          -- der Regler startet im Gle
   local function gleit(w, s) vario.x = -1 H.lauf({ w }, s, function() hoehe.x = hoehe.x - 0.05 end) end
   for art = 1, w0 do
     for k in pairs(H.dateien) do if k:find("^daten/") then H.dateien[k] = nil end end hoehe.x, m.x, u.x = 0, 0, 25.2
-    local w = H.start(cfg, true) H.lauf({ w }, 10) motor(w, 110, 50) u.x = 23.4 nah(w.D.usedMah.x, 1528, 20, "vorher") local soll = 1528
+    local w = H.start(cfg, true) H.lauf({ w }, 10) motor(w, 110, 50) u.x = 23.4 nah(w.mahSum, 1528, 20, "vorher") local soll = 1528
     if art == 1 then gleit(w, 90) m.x = 0 gleit(w, 10)
     elseif art == 2 then gleit(w, 10) H.tele.an, H.tele.x = false, 0 gleit(w, 15) m.x = 0 H.tele.an, H.tele.x = true, 1 gleit(w, 10)
     elseif art == 3 then local alt = m.x m.x = 0 gleit(w, 4) m.x = alt gleit(w, 10)
     else gleit(w, 10) m.x = 0 gleit(w, 30) w = nil H.aus() w = H.start(cfg, true) gleit(w, 10) end   -- Funke neu, der Zähler steht noch auf 0
-    nah(w.D.usedMah.x, soll, 25, "Fall " .. art) gleich(w.dauer.fluege, 1, "ein Flug, Fall " .. art) w = nil H.aus()
+    nah(w.mahSum, soll, 25, "Fall " .. art) gleich(w.dauer.fluege, 1, "ein Flug, Fall " .. art) w = nil H.aus()
   end
 elseif fall == "rueckfrage" then                    -- Spannung bleibt gleich: das Lua fragt nach. Bis zur Antwort läuft der Verbrauch weiter
   local u, i, m = q("VFAS", 0x0210, 1, UNIT_VOLT, 25.2), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR, 0) H.liste = { u, i, m }
@@ -166,7 +166,7 @@ elseif fall == "rueckfrage" then                    -- Spannung bleibt gleich: d
   local function lauf(s, a) i.x = a or 0 H.lauf(ws, s, function() m.x = m.x + i.x * 0.05 / 3.6 end) end
   local function weg(s) H.tele.an, H.tele.x = false, 0 H.lauf(ws, s) m.x = 0 H.tele.an, H.tele.x = true, 1 end
   local function neu(n) for k in pairs(H.dateien) do if k:find("^daten/") then H.dateien[k] = nil end end H.aus() m.x, H.dialoge, H.dialog, H.antwort = 0, 0, nil, nil for k = 1, n do ws[k] = H.start(cfg, true) end ws[n + 1] = nil lauf(10) lauf(60, 54) lauf(20) weg(60) end
-  local function mah(soll, was) for k, w in ipairs(ws) do nah(w.D.usedMah.x, soll, 3, was .. ", Widget " .. k) end end
+  local function mah(soll, was) for k, w in ipairs(ws) do nah(w.mahSum, soll, 3, was .. ", Widget " .. k) end end
   neu(2) lauf(6) gleich(H.dialoge, 1, "eine Frage für beide Widgets") gleich(H.dialog.title, "Neuer Akku?", "Titel") gleich(H.dialog.message, "Verbraucht bisher: 900 mAh", "Text") mah(900, "bis zur Antwort")
   H.offen = nil H.dialog.buttons[1].action() lauf(3) mah(0, "Neu") nah(ws[1].D.batteryPct.x, 100, 1, "voll") lauf(60, 54) mah(900, "danach") gleich(H.dialoge, 1, "nicht nochmals") gleich(ws[1].dauer.fluege, 2, "zweiter Flug")
   neu(2) lauf(6) H.offen = nil H.dialog.buttons[2].action() lauf(30) mah(900, "Derselbe") lauf(20, 54) mah(1200, "Derselbe, weiter") gleich(H.dialoge, 1, "nicht nochmals")
@@ -174,7 +174,7 @@ elseif fall == "rueckfrage" then                    -- Spannung bleibt gleich: d
   neu(1) lauf(6) assert(not H.dialog.zu, "offen") lauf(5, 54) gleich(H.dialog.zu, true, "der Motor schliesst das Feld") lauf(20) mah(975, "Motor an: derselbe") gleich(H.dialoge, 1, "danach keine Frage")
   neu(1) lauf(0.5) lauf(5, 54) lauf(20) gleich(H.dialoge, 0, "Motor läuft schon: keine Frage")
   neu(1) lauf(6) local alt = H.modell H.modell = "b" H.K.lies(ws[1]) gleich(H.dialog.zu, true, "anderes Modell") H.modell = alt
-  neu(1) lauf(6) H.offen = nil H.dialog.buttons[1].action() lauf(5) H.aus() ws = { H.start(cfg, true) } lauf(10) nah(ws[1].D.usedMah.x, 0, 1, "Neu, Funke neu gestartet")
+  neu(1) lauf(6) H.offen = nil H.dialog.buttons[1].action() lauf(5) H.aus() ws = { H.start(cfg, true) } lauf(10) nah(ws[1].mahSum, 0, 1, "Neu, Funke neu gestartet")
   neu(1) lauf(6) H.offen = nil lauf(30) H.aus() m.x = 0 ws = { H.start(cfg, true) } lauf(1.5) H.menue(ws[1])("Verbrauch, Flugzeit, Min/Max").knopf.press() for _, b in ipairs(H.dialog.buttons) do if b.label == "Auf 0" then b.action() end end H.offen = nil lauf(10) mah(0, "Auf 0 im Menü gleich nach dem Einschalten")
   local f = form.openDialog form.openDialog = nil neu(1) lauf(10) mah(0, "ohne Rückfrage entscheidet die Pause") form.openDialog = f
 elseif fall == "ausfall" then                      -- die Telemetrie reisst im Flug ab oder die ECU verstummt. Am Boden ausgesteckt bleibt es still. arg 4: Modell
@@ -238,7 +238,7 @@ elseif fall == "schnellwechsel" then                -- neuer Akku in 30 s, der M
   local u, i, m, sw = q("VFAS", 0x0210, 1, UNIT_VOLT, 25.2), q("Current", 0x0200, 1, UNIT_AMPERE, 0), q("Used", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR, 0), q("SA", nil, nil, nil, -1024, 5) H.liste = { u, i, m }
   local function flieg(w, s, a) i.x = a H.lauf({ w }, s, function() m.x = m.x + a * 0.05 / 3.6 end) end
   local w = H.start({ uGes = u, strom = i, mah = m, swMotor = sw }, true) flieg(w, 1, 0) if not w.anVor then sw.x = 1024 end flieg(w, 100, 54) flieg(w, 10, 0)
-  H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 30) m.x, u.x = 0, 25.2 H.tele.an, H.tele.x = true, 1 flieg(w, 10, 0) nah(w.D.usedMah.x, 0, 1, "neuer Akku")
+  H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 30) m.x, u.x = 0, 25.2 H.tele.an, H.tele.x = true, 1 flieg(w, 10, 0) nah(w.mahSum, 0, 1, "neuer Akku")
 elseif fall == "maxspaet" then                      -- Neustart im Flug, der Sensor meldet sich erst nach 1 s: Max und Min bleiben
   local v, i = q("Speed", 0x0A00, 1, UNIT_KILOMETER_PER_HOUR, 0), q("Current", 0x0200, 1, UNIT_AMPERE, 0) H.liste = { v, i } local cfg = { speed = v, strom = i }
   local w = H.start(cfg, true) H.lauf({ w }, 10) i.x, v.x = 30, 180 H.lauf({ w }, 60) v.x = 60 H.lauf({ w }, 60) w = nil H.aus() v.an = false w = H.start(cfg, true) H.lauf({ w }, 1) v.an = true H.lauf({ w }, 15) nah(w.D.speed.m.max, 180, 1, "Max")

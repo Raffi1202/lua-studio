@@ -91,4 +91,15 @@ fall("kein Alarm aus alten Werten", function(w, s)
   modell(w, false, 6) local kam H.lauf({ w }, 60, function() kam = kam or w.meldung end) H.gleich(kam and kam.t, nil, "Meldung") grau(w) steht(w, "escTemp", "250", true)
 end)
 fall("die Rechnung sieht sie nicht", function(w) modell(w, false) for _, id in ipairs({ "current", "escTemp", "usedMah", "packVoltage", "batteryPct", "cellVoltage" }) do H.gleich(w.D[id].x, nil, id) end end)
+-- Regler mit eigenem Zähler (YGE): nach dem Umstecken beginnt er bei 0, die Kachel auch. Akku % zählt mit demselben Akku weiter
+fall("Verbraucht zeigt den Regler", function(w, s)
+  s.strom.x = 0 H.lauf({ w }, 5) H.gleich(w.D.usedMah.x, 500, "vorher")
+  local vor = w.D.batteryPct.x
+  for i = 1, 2 do
+    modell(w, false, 20) s.mah.x = 0 modell(w, true, 12) H.gleich(w.D.usedMah.x, 0, "nach dem Umstecken " .. i)
+    s.mah.x, s.strom.x = 100, 20 H.lauf({ w }, 5) H.gleich(w.D.usedMah.x, 100, "Regler " .. i) steht(w, "usedMah", "^100", false)
+    H.nah(w.D.batteryPct.x, vor - i * 100 / 22, 2 * i, "Akku % " .. i)   -- der Zähler steht 5 s bei 20 A, das Lua zählt sie mit
+    s.strom.x = 0 H.lauf({ w }, 5)
+  end
+end)
 io.write(falsch == 0 and "gut " .. n .. "\n" or falsch .. " von " .. n .. " falsch\n")

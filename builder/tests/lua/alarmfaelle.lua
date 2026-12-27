@@ -124,15 +124,15 @@ fall("Unter 30 mAh: LiFe und NiMH", function()
   for _, x in ipairs({ { 3, 19.8 }, { 5, 7.5 } }) do
     neu("mah") local u, m, i = q(x[2]), q(0), q(0) local w = start("mah", { uGes = u, mah = m, strom = i, akkuart = x[1], zellenzahl = 6 }) lauf({ w }, 20) gleich(w.A.typ, x[1], "Akkuart")
     i.x = 5 for k = 1, 20 do m.x = k lauf({ w }, 0.5) end i.x = 0 lauf({ w }, 20)
-    u.an, m.an, i.an, H.tele.an, H.tele.x = false, false, false, false, 0 lauf({ w }, 40) u.an, m.an, i.an, H.tele.an, H.tele.x = true, true, true, true, 1 m.x = 0 lauf({ w }, 20) gleich(w.D.usedMah.x, 20, "Akkuart " .. x[1])
+    u.an, m.an, i.an, H.tele.an, H.tele.x = false, false, false, false, 0 lauf({ w }, 40) u.an, m.an, i.an, H.tele.an, H.tele.x = true, true, true, true, 1 m.x = 0 lauf({ w }, 20) gleich(w.mahSum, 20, "Akkuart " .. x[1])
   end
 end)
 fall("Unter 30 mAh: derselbe Akku zählt ohne Frage weiter, ein voller beginnt bei 0", function()
   for _, x in ipairs({ { 23.0, 20 }, { 25.2, 0 } }) do
     neu("mah") local u, m, i = q(23), q(0), q(0) local w = start("mah", { uGes = u, mah = m, strom = i }) w.cfg.zellenzahl = 6 lauf({ w }, 20)
-    i.x = 5 for k = 1, 20 do m.x = k lauf({ w }, 0.5) end i.x = 0 lauf({ w }, 20) gleich(w.D.usedMah.x, 20, "vorher")
+    i.x = 5 for k = 1, 20 do m.x = k lauf({ w }, 0.5) end i.x = 0 lauf({ w }, 20) gleich(w.mahSum, 20, "vorher")
     u.an, m.an, i.an, H.tele.an, H.tele.x = false, false, false, false, 0 lauf({ w }, 40) u.an, m.an, i.an, H.tele.an, H.tele.x = true, true, true, true, 1 u.x, m.x = x[1], 0
-    local d = H.dialoge lauf({ w }, 20) gleich(w.D.usedMah.x, x[2], "bei " .. x[1] .. " V") gleich(H.dialoge, d, "keine Frage")
+    local d = H.dialoge lauf({ w }, 20) gleich(w.mahSum, x[2], "bei " .. x[1] .. " V") gleich(H.dialoge, d, "keine Frage")
   end
 end)
 io.write("gut ", zahl, "\n")

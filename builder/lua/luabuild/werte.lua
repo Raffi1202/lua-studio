@@ -315,7 +315,7 @@ function einzeln(w, was)
   if w.tSprung and w.mahRoh then w.mahHoch, w.tSprung = w.mahRoh, nil end   -- ein Sprung wird eben geprüft: der Knopf meint den neuen Stand
   if w.mahHoch == nil and w.frisch then w.nullWunsch = true return true end   -- gleich nach dem Einschalten: gilt, sobald der Stand da ist
   if w.mahHoch == nil then return false end
-  if w.gezaehlt then w.mahVor = (w.mahVor or 0) + max(0, w.mahHoch - (w.dauer.mahNull or 0)) end   -- nur im laufenden Flug
+  if w.gezaehlt then w.mahVor = (w.mahVor or 0) + max(0, w.mahHoch - max(w.dauer.mahNull or 0, w.mahPlus or 0)) end   -- nur im laufenden Flug
   w.dauer.mahNull = floor(w.mahHoch + 0.5)
   if w.fl then w.fl.merk = true end                -- die mAh davor gleich mit sichern, falls die Funke neu startet
   M.ankerMit(w)
@@ -1795,7 +1795,11 @@ function M.lesen(w, now, dt)
     mah = max(0, roh - (d.mahNull or 0))
     kap = kap and mah / A.kapaz * 100
   end
-  setze(w, "usedMah", mah) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "headSpeed", kopf or not w.gs and rpm or nil) setze(w, "escTemp", s("temp"))
+  -- Die Kachel zeigt den Zähler des Reglers. Was vor dessen Neustart lief (mahPlus), zählt nur für Akku % weiter (Wunsch 27.12.2026)
+  w.mahSum = mah                                   -- Verbrauch aus diesem Akku, für die Tests
+  local mahZ = mah and max(0, min(mah, roh - (w.mahPlus or 0))) or nil
+  if kap then kap = mahZ / A.kapaz * 100 end
+  setze(w, "usedMah", mahZ) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "headSpeed", kopf or not w.gs and rpm or nil) setze(w, "escTemp", s("temp"))
   setze(w, "altitude", gps and hS or hoehe) setze(w, "vario", vario) setze(w, "speed", speed)
   setze(w, "flightTime", w.zeit or 0) setze(w, "flights", d.fluege or 0)
   local mot, st = anM, D_st(w, "motorState")
@@ -1883,7 +1887,7 @@ function M.lesen(w, now, dt)
   -- Der mAh-Zähler steht, obwohl Strom fliesst: Die Alarme rechnen wie Akku % mit dem Strom weiter
   local fehlt = mah and not offen and (w.mahFalte or 0) >= max(50, A.kapaz * 0.05) and w.mahFalte + (w.mahStill or 0) or nil
   if fehlt then
-    if D.usedMah then D.usedMah.alarm = mah + fehlt end
+    if D.usedMah then D.usedMah.alarm = mahZ + fehlt end
     if D.usedPct and kap then D.usedPct.alarm = kap + fehlt / A.kapaz * 100 end
   end
   nurImFlug(w, "rpm", now) nurImFlug(w, "headSpeed", now) nurImFlug(w, "speed", now)

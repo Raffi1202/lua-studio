@@ -155,7 +155,7 @@ fall("«Akku % aus: Verbrauch»: ein später mAh-Sensor wird noch zugewiesen", f
 end)
 fall("mAh: ein kurzer Ausreisser bleibt nicht im Verbrauch, ein Neustart des Reglers schon", function()
   local w, u, i, m = elektro(6, 4.0, { zellenzahl = 6, kapaz = 5000 }) lauf(w, 10) i.x = 40 lauf(w, 30, function(t) m.x = math.floor(t * 11) end)
-  m.x = m.x + 150 lauf(w, 0.5) m.x = m.x - 150 lauf(w, 5) nah(w.D.usedMah.x, 330, 1, "nach dem Ausreisser") m.x = 0 lauf(w, 5, function(t) m.x = math.floor(t * 11) end) nah(w.D.usedMah.x, 385, 12, "nach dem Neustart")
+  m.x = m.x + 150 lauf(w, 0.5) m.x = m.x - 150 lauf(w, 5) nah(w.mahSum, 330, 1, "nach dem Ausreisser") m.x = 0 lauf(w, 5, function(t) m.x = math.floor(t * 11) end) nah(w.mahSum, 385, 12, "nach dem Neustart")
 end)
 fall("Zähler, der nie auf 0 geht: 600 Ah sind noch ein Wert", function()
   local w, u, i, m = elektro(6, 4.0, { zellenzahl = 6 }) m.x = 600000 lauf(w, 10) nah(w.D.usedMah.x, 600000, 1, "Verbraucht")

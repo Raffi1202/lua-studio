@@ -58,7 +58,7 @@ local function welt(o)
   end
   function G.akku(p) G.leer, G.zahl, G.sack = KAP * (100 - (p or 100)) / 100, 0, 0 end
   function G.funke(s) G.w = nil H.aus() G.lauf(s, 0) G.start() end
-  G.verbraucht = function() return G.w.D.usedMah and G.w.D.usedMah.x end
+  G.verbraucht = function() return G.w.mahSum end
   G.proz = function() return G.w.D.batteryPct and G.w.D.batteryPct.x end
   return G
 end
