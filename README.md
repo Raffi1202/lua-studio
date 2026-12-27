@@ -6,7 +6,7 @@ This project is open source and free. If you like it, you can support it with a 
 
 <a href="https://paypal.me/RaphaelHunziker"><img src=".github/paypal-donate.png" alt="Donate with PayPal" width="200"></a>
 
-> **Download for Windows:** [latest release](https://github.com/Raffi1202/lua-studio-v2/releases/latest) · all versions: [CHANGELOG.md](CHANGELOG.md)
+> **Download for Windows and Mac:** [latest release](https://github.com/Raffi1202/lua-studio-v2/releases/latest) · all versions: [CHANGELOG.md](CHANGELOG.md)
 
 Program for Windows and Mac: build your own telemetry displays for FrSky radios with Ethos and load them onto the radio by USB. One Lua widget for all model types: Electric, Heli, Jet, Glider, DLG and Gas Engine.
 
@@ -25,7 +25,7 @@ Program for Windows and Mac: build your own telemetry displays for FrSky radios 
 
 ## Quick start
 
-1. Download the ZIP file from the [latest release](https://github.com/Raffi1202/lua-studio-v2/releases/latest), unpack it and start the program. It is not signed: on Windows choose “Run anyway”, on Mac “Open anyway”.
+1. Download the file for your computer from the [latest release](https://github.com/Raffi1202/lua-studio-v2/releases/latest): `Windows.zip`, `mac-arm64.dmg` (Mac with Apple chip) or `mac-x64.dmg` (Mac with Intel). Unpack the ZIP file, or open the DMG and drag the program to Applications. Then start it. It is not signed: on Windows choose “Run anyway”, on Mac “Open anyway”.
 2. Create a project and go through the six steps: model type, equipment, template, build, alarms, radio.
 3. Connect the radio by USB and choose **Serial** on it.
 4. In step 6 press **Load onto the radio** and wait until “Loaded” appears.

@@ -6,7 +6,7 @@ Dieses Projekt ist Open Source und kostenlos. Wenn es dir gefällt, kannst du es
 
 <a href="https://paypal.me/RaphaelHunziker"><img src=".github/paypal-spenden.png" alt="Spenden mit PayPal" width="200"></a>
 
-> **Download für Windows:** [neuester Release](https://github.com/Raffi1202/lua-studio-v2/releases/latest) · alle Versionen: [CHANGELOG.md](CHANGELOG.md)
+> **Download für Windows und Mac:** [neuester Release](https://github.com/Raffi1202/lua-studio-v2/releases/latest) · alle Versionen: [CHANGELOG.md](CHANGELOG.md)
 
 Programm für Windows und Mac: eigene Telemetrie-Anzeigen für FrSky-Funken mit Ethos zusammenstellen und per USB auf die Funke laden. Ein Lua-Widget für alle Modellarten: Electric, Heli, Jet, Glider, DLG und Gas Engine.
 
@@ -25,7 +25,7 @@ Programm für Windows und Mac: eigene Telemetrie-Anzeigen für FrSky-Funken mit 
 
 ## Schnellstart
 
-1. ZIP-Datei vom [neuesten Release](https://github.com/Raffi1202/lua-studio-v2/releases/latest) herunterladen, entpacken und das Programm starten. Es ist nicht signiert: unter Windows «Trotzdem ausführen», auf dem Mac «Dennoch öffnen» wählen.
+1. Datei für deinen Computer vom [neuesten Release](https://github.com/Raffi1202/lua-studio-v2/releases/latest) herunterladen: `Windows.zip`, `mac-arm64.dmg` (Mac mit Apple-Chip) oder `mac-x64.dmg` (Mac mit Intel). ZIP-Datei entpacken oder DMG öffnen und das Programm in «Programme» ziehen. Dann starten. Es ist nicht signiert: unter Windows «Trotzdem ausführen», auf dem Mac «Dennoch öffnen» wählen.
 2. Projekt anlegen und die sechs Schritte durchgehen: Modellart, Ausrüstung, Vorlage, Bauen, Alarme, Funke.
 3. Funke per USB anschliessen und auf der Funke **Seriell** wählen.
 4. In Schritt 6 **Auf die Funke laden** drücken und warten, bis «Geladen» dasteht.
