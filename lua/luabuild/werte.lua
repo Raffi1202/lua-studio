@@ -335,7 +335,7 @@ end
 function M.ausruestung(w)
   local e, c, V = w.L and w.L.equipment or {}, w.cfg, w.L and w.L.values or {}
   local art, zahl, art2, zahl2 = akkus(w)
-  -- Eigene Tabelle Zellenspannung -> % aus dem Builder: sie gehört zu dessen Akkuart. prozArt: 1 automatisch, 2 Sensor, 3 Verbrauch, 4 Zellenspannung
+  -- Eigene Tabelle Zellenspannung -> % vom PC: sie gehört zu dessen Akkuart. prozArt: 1 automatisch, 2 Sensor, 3 Verbrauch, 4 Zellenspannung
   local vom, typ2, zellen2 = e.type or 1, art2 > 0 and art2 or e.type2 or nil, zahl2 > 0 and zahl2 or e.cells2 or nil
   local typ, eigen = art > 0 and art or vom, type(e.curve) == "table" and #e.curve >= 4 and e.curve or nil
   return { typ = typ, kenn = typ == vom and eigen or typ, kenn2 = (typ2 or typ) == vom and eigen or typ2 or typ, prozArt = (c.prozArt or 0) > 0 and c.prozArt or e.percent or 1, zellen = zahl > 0 and zahl or e.cells or w.ge and w.ge.zellen or nil,
@@ -463,7 +463,7 @@ local function eigene(L, o, k, x)
   elseif art == (r.below and "m" or "n") then      -- dreht das Studio die Seite um, gilt nichts Eigenes mehr
     if o.meld[s] then melden(o, s, o.meld[s]) o.meld[s] = nil end
     local vom = meldung(s)
-    -- auch die Grenze muss noch die des Studios sein: sonst schwiege eine Warnung, die er inzwischen dazwischen gesetzt hat
+    -- auch die Grenze muss noch die des Studios sein: sonst schwiege eine Warnung, die inzwischen dazwischen gesetzt wurde
     if x and vom == x[1] and gleich(o.roh[s] or s.at, x[3]) and x[2] >= 0 and x[2] <= 15 then o.meld[s] = vom melden(o, s, floor(x[2])) return true end
   elseif art == (r.below and "u" or "o") then
     if o.um[s] then setze1(o, s, "at", o.um[s]) o.um[s] = nil end
@@ -505,7 +505,7 @@ function M.einzeln(w, k)
   if k:find(":[1-5][uo]$") then ordne(w.L, w.L.vorher, k:match("^%w+")) end
   w.bild, w.job = nil, nil
 end
--- Andere Angaben im Widget-Menü als im Builder: Bereiche, Säulen und Vorgabe-Grenzen folgen, 0 stellt das Studio wieder her.
+-- Andere Angaben im Widget-Menü als am PC: Bereiche, Säulen und Vorgabe-Grenzen folgen, 0 stellt jene vom PC wieder her.
 -- Die Grenzen je Akkuart (rules.cellVoltage.types) rechnet das Studio; bei eigenen Grenzen und in alten Layouts fehlen sie, dann bleibt es dabei.
 function M.anpassen(w)
   local L, c, o = w.L, w.cfg, w.L.vorher

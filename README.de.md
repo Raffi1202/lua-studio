@@ -10,7 +10,7 @@ Programm für Windows und Mac: eigene Telemetrie-Anzeigen für FrSky-Sender mit 
 | `lua/luabuild` | das Lua für die Funke |
 | `tests` | Tests für Programm und Lua |
 | `tools` | Skripte für Katalog, Hilfebilder und EXE/DMG |
-| `docs` | [Aufbau](docs/Aufbau.md), Entscheide, Belastungstest |
+| `docs` | [Aufbau](docs/Aufbau.md) |
 
 | Aufgabe | Befehl |
 |---|---|

@@ -834,7 +834,7 @@ test('Alarm bei Telemetrie-Ausfall: Einstellung', () => {
 })
 
 test('Eigene Vorlagen: speichern, einsetzen, weitergeben', () => {
-  const bild = (id, n = 10) => ({ id, name: 'Raphael privat.jpg', data: 'data:image/png;base64,' + id + 'A'.repeat(n), w: 10, h: 10 })
+  const bild = (id, n = 10) => ({ id, name: 'Ferien privat.jpg', data: 'data:image/png;base64,' + id + 'A'.repeat(n), w: 10, h: 10 })
   let p = K.applyTemplate({ ...K.newProject('Mein Geheimname'), models: ['electric'] }, 'electric-sport'); p = K.setLost(K.addPage(p).project, { sound: false }); p = { ...p, photos: [bild('f1'), bild('f2')], synced: 'x' }
   p = { ...p, pages: p.pages.map((s, i) => (i === 2 ? { ...s, tiles: [{ id: 'k9', value: K.PHOTO_VALUE ?? 'photo', view: 'photo', x: 0, y: 0, w: 6, h: 6, photo: 'f1' }] } : s)) }; p = K.readProject(K.saveState(p, 1)).project; assert.equal(p.pages[2].tiles.length, 1)
   const o = K.ownTemplate(p, ' Sport '), text = K.templateFile(o); assert.equal(o.name, 'Sport'); assert.equal(o.project.photos.length, 1)

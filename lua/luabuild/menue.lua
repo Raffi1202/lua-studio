@@ -81,7 +81,7 @@ local function alarme(w, a, t, frage)
       end
     end
   end
-  if mehr then form.addStaticText(form.addLine(t("Weitere Grenzen", "More limits"), p), nil, t("in Lua Studio V2", "in Lua Studio V2")) end
+  if mehr then form.addStaticText(form.addLine(t("Weitere Grenzen", "More limits"), p), nil, "in Lua Studio V2") end
   -- Melden: oben die Warnung wählen, die Zeilen darunter zeigen und ändern sie (Ethos frischt sie auf, gemessen 26.2.1)
   local x = stufen[1]
   local function schalten(name, bit, um)           -- um: das Bit heisst «aus», die Zeile «ein»

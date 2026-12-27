@@ -10,7 +10,7 @@ Program for Windows and Mac: build your own telemetry displays for FrSky radios 
 | `lua/luabuild` | the Lua for the radio |
 | `tests` | tests for program and Lua |
 | `tools` | scripts that create catalogue, help pictures and EXE/DMG |
-| `docs` | [structure](docs/Aufbau.md), decisions, load test (German) |
+| `docs` | [structure](docs/Aufbau.md) (German) |
 
 | Task | Command |
 |---|---|
