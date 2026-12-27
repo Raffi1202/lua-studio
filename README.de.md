@@ -6,11 +6,15 @@ Dieses Projekt ist Open Source und kostenlos. Wenn es dir gefällt, kannst du es
 
 <a href="https://paypal.me/RaphaelHunziker"><img src=".github/paypal-spenden.png" alt="Spenden mit PayPal" width="200"></a>
 
+> **Download für Windows:** [neuester Release](https://github.com/Raffi1202/lua-studio-v2/releases/latest) · alle Versionen: [CHANGELOG.md](CHANGELOG.md)
+
 Programm für Windows und Mac: eigene Telemetrie-Anzeigen für FrSky-Funken mit Ethos zusammenstellen und per USB auf die Funke laden. Ein Lua-Widget für alle Modellarten: Electric, Heli, Jet, Glider, DLG und Gas Engine.
 
-| Bauen | Simulieren |
-|---|---|
-| ![Schritt 4: Kacheln auf der Seite](projects/ui/hilfe/de/app-build.webp) | ![Simulation mit Beispielwerten](projects/ui/hilfe/de/app-sim.webp) |
+![Anzeige auf der Funke, 800 × 480 (Ethos-Simulator)](projects/ui/hilfe/de/radio-live.webp)
+
+![Schritt 4: Kacheln anordnen](projects/ui/hilfe/de/app-build.webp)
+
+![Schritt 5: Warnungen und Alarme](projects/ui/hilfe/de/app-alarms.webp)
 
 - **Kacheln:** frei anordnen, Grösse und Farbe wählen, mehrere Seiten, eigene Bilder, hell oder dunkel.
 - **Vorlagen:** fertige Seiten, auch passend zu den Sensoren deines Modells.
@@ -21,7 +25,7 @@ Programm für Windows und Mac: eigene Telemetrie-Anzeigen für FrSky-Funken mit 
 
 ## Schnellstart
 
-1. ZIP-Datei entpacken und das Programm starten. Es ist nicht signiert: unter Windows «Trotzdem ausführen», auf dem Mac «Dennoch öffnen» wählen.
+1. ZIP-Datei vom [neuesten Release](https://github.com/Raffi1202/lua-studio-v2/releases/latest) herunterladen, entpacken und das Programm starten. Es ist nicht signiert: unter Windows «Trotzdem ausführen», auf dem Mac «Dennoch öffnen» wählen.
 2. Projekt anlegen und die sechs Schritte durchgehen: Modellart, Ausrüstung, Vorlage, Bauen, Alarme, Funke.
 3. Funke per USB anschliessen und auf der Funke **Seriell** wählen.
 4. In Schritt 6 **Auf die Funke laden** drücken und warten, bis «Geladen» dasteht.
@@ -45,27 +49,19 @@ Die Anleitung mit Bildern steht im Programm unter **Hilfe**.
 |---|---|
 | Anleitung und Hilfe | im Programm unter Hilfe |
 | Versionen | [CHANGELOG.md](CHANGELOG.md) |
-| Aufbau und FrSky Suite | [docs/Aufbau.md](docs/Aufbau.md) |
+| Quellcode: Aufbau und Bauen | [docs/Aufbau.md](docs/Aufbau.md) |
 | Fehler und Wünsche | GitHub › Issues › New issue |
 
-## Quellcode
+## Verwandte Projekte
 
-| Ordner | Inhalt |
+| Projekt | Was es macht |
 |---|---|
-| `projects/core` | Katalog, Projekt, Alarme, Zeichnung (reines TypeScript) |
-| `projects/ui` | Seiten und Assistent als Angular-Bibliothek, einbaubar in die FrSky Suite |
-| `projects/app`, `electron` | das Programm selbst |
-| `lua/luabuild` | das Lua für die Funke |
-| `tests` | Tests für Programm und Lua |
-| `tools`, `bau` | Skripte und Symbole zum Bauen und Packen |
-
-| Aufgabe | Befehl |
-|---|---|
-| Einrichten | `npm install` |
-| Bauen | `npm run bauen` |
-| Testen | `npm test` (nach dem Bauen, braucht Lua 5.4) |
-| Starten | `npm start` |
-| EXE und DMG | Actions › Bauen › Run workflow |
+| [Electric](https://github.com/Raffi1202/electric-lua) | Ethos-Widget für Elektroflugzeuge |
+| [Heli](https://github.com/Raffi1202/heli-lua) | Ethos-Widget für Helis mit Telemetrie |
+| [Jet](https://github.com/Raffi1202/jet-lua) | Ethos-Widget für Turbinen |
+| [Glider](https://github.com/Raffi1202/glider-lua) | Ethos-Widget für Segler |
+| [DLG](https://github.com/Raffi1202/dlg-lua) | Ethos-Widget für Wurfgleiter |
+| [Gas Engine ECU / Carb](https://github.com/Raffi1202/gas-engine-lua) | Ethos-Widgets für Benzinmotoren |
 
 ## Lizenz
 

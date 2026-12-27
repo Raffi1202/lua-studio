@@ -8,6 +8,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | `@lua-studio/ui` | Seite und Assistent als Angular-Bibliothek |
 | `projects/app`, `electron/` | eigenes Programm, dünne Hülle um die beiden Pakete; `electron/funke.cjs` liest und schreibt die Funke über das USB-Laufwerk |
 | `lua/luabuild` | das Lua für die Funke, für alle Projekte gleich; die Gestaltung liegt je Projekt als Datei in `layouts/` |
+| `tools`, `bau` | Skripte und Symbole zum Bauen und Packen |
 
 ## Was es kann
 
@@ -49,16 +50,15 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 | Mehrere Projekte | jedes hat seine Datei; Auswahl im Widget-Menü unter «Layout» |
 | Auslastung | Befehle je Bild, gemessen; Grenze von Ethos 20'000 |
 
-`tests/gleichheit.test.mjs` vergleicht Vorschau und Funke Strich für Strich (braucht Lua 5.4).
-
 ## Starten
 
 ```
 npm install
 npm run bauen
-npm test
 npm start
 ```
+
+EXE und DMG baut GitHub: Actions › Bauen › Run workflow.
 
 ## In die Suite einhängen
 

@@ -6,11 +6,15 @@ This project is open source and free. If you like it, you can support it with a 
 
 <a href="https://paypal.me/RaphaelHunziker"><img src=".github/paypal-donate.png" alt="Donate with PayPal" width="200"></a>
 
+> **Download for Windows:** [latest release](https://github.com/Raffi1202/lua-studio-v2/releases/latest) · all versions: [CHANGELOG.md](CHANGELOG.md)
+
 Program for Windows and Mac: build your own telemetry displays for FrSky radios with Ethos and load them onto the radio by USB. One Lua widget for all model types: Electric, Heli, Jet, Glider, DLG and Gas Engine.
 
-| Build | Simulate |
-|---|---|
-| ![Step 4: tiles on the page](projects/ui/hilfe/en/app-build.webp) | ![Simulation with sample values](projects/ui/hilfe/en/app-sim.webp) |
+![Display on the radio, 800 × 480 (Ethos simulator)](projects/ui/hilfe/en/radio-live.webp)
+
+![Step 4: arrange the tiles](projects/ui/hilfe/en/app-build.webp)
+
+![Step 5: warnings and alarms](projects/ui/hilfe/en/app-alarms.webp)
 
 - **Tiles:** place, resize and colour them freely, several pages, own pictures, light or dark.
 - **Templates:** ready-made pages, also made from the sensors of your model.
@@ -21,7 +25,7 @@ Program for Windows and Mac: build your own telemetry displays for FrSky radios 
 
 ## Quick start
 
-1. Unpack the ZIP file and start the program. It is not signed: on Windows choose “Run anyway”, on Mac “Open anyway”.
+1. Download the ZIP file from the [latest release](https://github.com/Raffi1202/lua-studio-v2/releases/latest), unpack it and start the program. It is not signed: on Windows choose “Run anyway”, on Mac “Open anyway”.
 2. Create a project and go through the six steps: model type, equipment, template, build, alarms, radio.
 3. Connect the radio by USB and choose **Serial** on it.
 4. In step 6 press **Load onto the radio** and wait until “Loaded” appears.
@@ -45,27 +49,19 @@ The guide with pictures is in the program under **Help**.
 |---|---|
 | Guide and help | in the program under Help |
 | Versions | [CHANGELOG.md](CHANGELOG.md) |
-| Structure and FrSky Suite | [docs/Aufbau.md](docs/Aufbau.md) (German) |
+| Source code: structure and building | [docs/Aufbau.md](docs/Aufbau.md) (German) |
 | Bugs and wishes | GitHub › Issues › New issue |
 
-## Source code
+## Related projects
 
-| Folder | Content |
+| Project | What it does |
 |---|---|
-| `projects/core` | catalogue, project, alarms, drawing (TypeScript only) |
-| `projects/ui` | pages and assistant as an Angular library, can be built into the FrSky Suite |
-| `projects/app`, `electron` | the program itself |
-| `lua/luabuild` | the Lua for the radio |
-| `tests` | tests for program and Lua |
-| `tools`, `bau` | scripts and icons for building and packing |
-
-| Task | Command |
-|---|---|
-| Set up | `npm install` |
-| Build | `npm run bauen` |
-| Test | `npm test` (after building, needs Lua 5.4) |
-| Start | `npm start` |
-| EXE and DMG | Actions › Bauen › Run workflow |
+| [Electric](https://github.com/Raffi1202/electric-lua) | Ethos widget for electric planes |
+| [Heli](https://github.com/Raffi1202/heli-lua) | Ethos widget for helicopters with telemetry |
+| [Jet](https://github.com/Raffi1202/jet-lua) | Ethos widget for turbines |
+| [Glider](https://github.com/Raffi1202/glider-lua) | Ethos widget for gliders |
+| [DLG](https://github.com/Raffi1202/dlg-lua) | Ethos widget for discus launch gliders |
+| [Gas Engine ECU / Carb](https://github.com/Raffi1202/gas-engine-lua) | Ethos widgets for gas engines |
 
 ## License
 
