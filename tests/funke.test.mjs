@@ -46,7 +46,7 @@ test('Laden, ansehen, bearbeiten, löschen', async (t) => {
   let p = projekt('Größe «1»'); p = K.addPhoto(p, { id: 'f1', name: 'Bild', w: 1, h: 1, data: PNG }); p = K.addPhoto(p, { id: 'unbenutzt', name: 'Bild', w: 1, h: 1, data: PNG }); p = { ...p, pages: p.pages.map((s, i) => (i ? s : { ...s, tiles: s.tiles.map((k, j) => (j ? k : { ...k, photo: 'f1' })) })) }; p = K.saveState(p, 5)
   const teile = []; await K.installOnRadio(x.port, id, p, alles(p, 2), (n) => teile.push(n)); assert.equal(teile.at(-1), 1)
   assert.equal(x.da('ETHOS_SD/scripts/luabuild/main.luac'), false, 'alte Übersetzung weg'); assert.equal(x.lies('ETHOS_SD/scripts/luabuild/main.lua'), '-- main')
-  let l = await K.radioLayouts(x.port, id); assert.deepEqual(l.map((a) => [a.name, a.editable]), [['Flügel ß', false], ['Größe «1»', true]].map(([n, e]) => [n === 'Größe «1»' ? l.find((a) => a.id === K.layoutId(p)).name : n, e]))
+  let l = await K.radioLayouts(x.port, id); assert.deepEqual(l.map((a) => [a.name, a.editable]), [['Flügel ß', false], ['Größe "1"', true]], 'Anführungszeichen, die die Schrift der Funke kennt')
   const mein = l.find((a) => a.id === K.layoutId(p)), { project: zurueck } = await K.radioProject(x.port, id, mein)
   assert.equal(zurueck.name, 'Größe «1»'); assert.equal(zurueck.saves, undefined); assert.deepEqual(zurueck.photos.map((f) => f.id), ['f1']); assert.ok(K.sameProject(p, zurueck)); assert.deepEqual(zurueck.pages, p.pages); assert.ok(!K.sameProject(p, { ...zurueck, name: 'x' }))
   assert.equal(await K.radioProject(x.port, id, l.find((a) => a.id === 'lb-0000001')), null)

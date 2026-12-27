@@ -2,8 +2,7 @@
 -- Diese Datei meldet nur das Widget an. Die Arbeit steckt in kern.lua und wird erst beim ersten Gebrauch geladen.
 local NAME = "Lua Studio V2"  -- Anzeigename in Ethos und Vorsatz aller Meldungen
 local KEY = "luabld"        -- Schlüssel des Widgets: a-z/0-9, höchstens 7 Zeichen (Ethos)
-local VERSION = "0.5.4"     -- die Versionsnummer steht nur hier
-local INFO = "Lua Studio V2: your own telemetry pages for FrSky radios with Ethos."
+local VERSION = "0.5.5"     -- die Versionsnummer steht nur hier
 -- Speicher (21.11.2026): Den Kern halten nur die Widget-Instanzen fest (w.kern). Hier steht er nur in einer
 -- schwachen Tabelle. Verwirft Ethos beim Modellwechsel alle Instanzen, gibt die Müllabfuhr den ganzen Kern samt
 -- Gestaltung und Bildern frei, ohne close-Ereignis. Mehrere Instanzen teilen sich denselben Kern.
@@ -60,7 +59,7 @@ local function kern(w)
     local f, e = loadfile("kern.lua")
     if not f then error(e, 0) end
     K = f()
-    K.VERSION, K.NAME, K.INFO, K.ANGELEGT, K.OFFEN, K.melde, K.ETHOS = VERSION, NAME, INFO, ANGELEGT, OFFEN, melde, ethos()
+    K.VERSION, K.NAME, K.ANGELEGT, K.OFFEN, K.melde, K.ETHOS = VERSION, NAME, ANGELEGT, OFFEN, melde, ethos()
     LAGER.k = K
   end
   if type(w) == "table" and w.kern == nil and w.cfg ~= nil then w.kern = K end

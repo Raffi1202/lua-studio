@@ -22,6 +22,12 @@ function M.lesen(w, now, zahl, s, setze)
       if a == GOV then t.g, t.tG = x, now elseif a == ARM then t.a, t.tA = x, now end
     end
   end
+  -- Schweigt ein eigener Sensor 30 s, obwohl Telemetrie da ist, kann er gelöscht und neu angelegt sein: nochmals suchen
+  for _, k in ipairs({ "qG", "qA" }) do
+    local still = t[k] and w.tele and rufe(t[k], "state") == false
+    t[k .. "T"] = still and (t[k .. "T"] or now) or nil
+    if still and now - t[k .. "T"] >= 30 then t[k], t[k .. "T"] = nil, nil end
+  end
   -- eigene Sensoren: die Liste in Stücken zu 20 durchsehen, alle 30 s neu
   if (t.qG == nil or t.qA == nil) and system.getSources and CATEGORY_TELEMETRY_SENSOR and (t.l or now - (t.tL or -100) >= 30) then
     if t.l == nil then

@@ -72,6 +72,8 @@ export class RadioModels {
     if (this.busy()) return
     this.busy.set('reading'); this.progress.set(0); this.fault.set(null)
     try { const files = await this.radio.modelFiles((n) => this.progress.set(Math.round(n * 100))); if (place === this.radio.place()) { if (files) this.take(files); else this.fault.set('other') } } finally { this.busy.set(null) }
+    // Während des Lesens kam das andere Laufwerk oder eine andere Funke: das Gelesene gilt nicht, nochmals von dort
+    const now = this.radio.place(); if (now && now !== place) { this.lastPlace = now; await this.readDrive(now) }
   }
   /** Auf Knopfdruck: vom Laufwerk oder über «Seriell». Dort fragt die Funke zuerst auf ihrem Bildschirm. */
   async read(): Promise<void> {

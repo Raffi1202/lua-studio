@@ -25,8 +25,7 @@ export class WebSerial implements RadioSerial {
   async toDrive(): Promise<boolean> {
     const d = (await this.nav.hid?.getDevices().catch(() => []))?.find((x) => x.vendorId === VENDOR && x.productId === PRODUCT); if (!d) return false
     // Die Funke meldet sich beim Umschalten ab: Ein Fehler beim Schliessen heisst nicht, dass es nicht ging
-    try { if (!d.opened) await d.open(); await d.sendReport(0, TO_DRIVE) } catch { return false }
-    await d.close().catch(() => undefined); return true
+    try { if (!d.opened) await d.open(); await d.sendReport(0, TO_DRIVE); return true } catch { return false } finally { await d.close().catch(() => undefined) }
   }
 }
 /** null: dieses Gerät kann es nicht, etwa die Seite in einem Browser ohne Web Serial */

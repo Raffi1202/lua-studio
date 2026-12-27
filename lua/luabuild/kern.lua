@@ -529,7 +529,7 @@ local function wahlHolen(w)
   pcall(f.close, f)
   local gibt = {}
   for _, k in ipairs(GELOESCHT) do gibt[k] = true end
-  local n = okr and lade("wahl.lua")(w, "" .. s, gibt, ALLE, kennung, SP().OHNE)
+  local n = okr and lade("wahl.lua")(w, s, gibt, ALLE, kennung, SP().OHNE)
   if n then
     if system.getSources and CATEGORY_TELEMETRY_SENSOR then holen(w) end
     w.neuAn = true
@@ -1173,7 +1173,10 @@ local function frage(w, titel, text, ja, tat)
   pcall(form.openDialog, { title = titel, message = text, buttons = {
     { label = ja, action = function()
       local h = w.hinweis
-      if w.L == L and w.dauer == D then pcall(tat) end
+      if w.L == L and w.dauer == D then
+        local gut, f = pcall(tat)
+        if not gut then melde("Knopf", f) end
+      end
       if w.hinweis ~= h and w.hinweis then w.hinweis.vor = true end   -- Antwort auf den Knopf: kurz auch vor einem Alarm, sonst sähe man sie nie
       return true
     end },
@@ -1467,7 +1470,7 @@ function K.menue(w)
         x.whAlt, x.whDa, x.dauer.whP = nil, nil, nil
         WERTE.ankerMit(x)
         WERTE.flugNull(x)
-        if x.rec ~= nil and x.sg then x.SEGL.beginnt(x) elseif x.sg and x.L.equipment.glider and not x.L.equipment.dlg then x.SEGL.null(x) end
+        if x.rec ~= nil and x.sg then x.SEGL.beginnt(x) elseif x.sg and x.L and x.L.equipment.glider and not x.L.equipment.dlg then x.SEGL.null(x) end
         if x.dl then WERTE.zurueck(x, "starts") end
         dreckig(x)
       end end

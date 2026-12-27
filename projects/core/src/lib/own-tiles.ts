@@ -1,8 +1,7 @@
-import { findFree, fits, newId, withTile, type AddResult } from './project'
+import { findFree, fits, newId, readProject, withTile, type AddResult } from './project'
 import { GRID, TOP_MAX, screenOf } from './screen'
 import { cutText } from './text'
 import { addPhoto, photoFits, photoOf, readPhotos } from './photo'
-import { readProject } from './project'
 import type { OwnTile, Project, Tile } from './types'
 
 /** Gestaltete Kachel für alle Projekte festhalten, samt ihrem Bild */

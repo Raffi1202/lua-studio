@@ -2,7 +2,7 @@ import { becTwice, resetOf, searchValues } from './catalog'
 import { ONLY_TEXT } from './draw'
 import { VALUES } from './catalog.data'
 import { screenOf } from './screen'
-import { START_SIZE, findFree, minSize, startCell, withTile, type AddResult } from './project'
+import { START_SIZE, findFree, minSize, cellOf, withTile, type AddResult } from './project'
 import type { LocalText, Project, Stat, Tile, ValueDef, ViewKind } from './types'
 
 /** Themen, nach denen die Bibliothek geordnet ist */
@@ -71,7 +71,7 @@ export function searchShelves(text: string, project?: Pick<Project, 'models' | '
 }
 /** Fertige Kachel einsetzen; wird es eng, in Mindestgrösse, sonst auf eine neue Seite. Die Flugliste bekommt immer eine ganze Seite. */
 export function addPreset(project: Project, pageId: string, value: string, preset: Preset = presetOf(value)): AddResult {
-  const { view, stats, off, hideTitle } = preset, page = project.pages.find((s) => s.id === pageId) ?? project.pages[0], cell = startCell(project)
+  const { view, stats, off, hideTitle } = preset, page = project.pages.find((s) => s.id === pageId) ?? project.pages[0], cell = cellOf(project)
   const look: Pick<Tile, 'value' | 'view' | 'stats' | 'off' | 'hideTitle'> = { value, view, ...(stats.length ? { stats } : {}), ...(off ? { off } : {}), ...(hideTitle ? { hideTitle } : {}) }, [mw, mh] = minSize(look, cell)
   const big = START_SIZE[view], size = { w: Math.max(big[0], mw), h: Math.max(big[1], mh) }
   return withTile(project, page.id, { ...look, ...size }, findFree(page, view, cell, size, screenOf(project)) ?? (view === 'list' ? null : findFree(page, view, cell, { w: mw, h: mh }, screenOf(project))))

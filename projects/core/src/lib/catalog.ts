@@ -201,9 +201,9 @@ const SECOND_LINK: readonly string[] = ['signal2Db', 'rx2SignalPct']
 /** Werte, die es nur auf diesem Funkband gibt */
 const BAND: Readonly<Record<string, string>> = { rssi24: '24', vfr24: '24', rssi900: '900', vfr900: '900' }
 export const SECOND_BATTERY: readonly string[] = ['battery2Pct', 'cell2Voltage', 'pack2Voltage']
-/** Alle Werte für die Suche, auch was die Ausrüstung gerade nicht vorsieht */
 /** Weitere Suchwörter */
 const WORDS: Readonly<Record<string, string>> = { flights: 'flugliste liste flugbuch flight list log', distance: 'gps abstand entfernung pilot', trip: 'gps flugdistanz strecke', position: 'gps koordinaten coordinates', rxBattery: 'bec', rxBattery2: 'bec', course: 'gps richtung heading', satellites: 'gps' }
+/** Alle Werte für die Suche, auch was die Ausrüstung gerade nicht vorsieht */
 export function searchValues(text: string): readonly ValueDef[] { const s = text.trim().toLowerCase(); return VALUES.filter((v) => (s.length > 2 && WORDS[v.id]?.includes(s)) || v.name.de.toLowerCase().includes(s) || v.name.en.toLowerCase().includes(s)) }
 export interface LibraryGroup { readonly id: string; readonly name: LocalText; readonly values: readonly ValueDef[] }
 /** Am Segler mit BEC heisst der Empfängerakku schon «BEC» und hat die Grenzen dazu: derselbe Sensor kommt nicht zweimal in die Bibliothek */
@@ -370,7 +370,7 @@ export function limitsOf(value: ValueDef, models: readonly ModelType[]): ValueLi
   // Jeder Zahlenwert kann warnen, auch wenn die heutigen Luas dafür keine Grenze haben
   if (!any) return value.states || !Object.keys(value.ranges).length ? undefined : { below: SINKS.test(value.id), warn: null, alarm: null, vibration: VIBRATION[m ?? models[0]] ?? false }
   // Kennt die gewählte Modellart den Wert, hat aber heute keine Grenze dafür: Alarm möglich, ab Werk aus
-  return any && m ? { below: any.below, warn: null, alarm: null, vibration: VIBRATION[m] ?? any.vibration } : any
+  return m ? { below: any.below, warn: null, alarm: null, vibration: VIBRATION[m] ?? any.vibration } : any
 }
 /** Werte, bei denen das Absinken die Gefahr ist (Vorgabe, umstellbar) */
 const SINKS = /voltage|battery|^rssi|signal|^fuelMl$|^satellites$/i

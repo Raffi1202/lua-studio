@@ -126,7 +126,11 @@ return function(w, F, liste, a)
   local function frage(titel, text, ja, tat)
     if not form.openDialog then return tat() end
     pcall(form.openDialog, { title = titel, message = text, buttons = {   -- Ethos zeigt den letzten Knopf links und wählt ihn vor
-      { label = ja, action = function() pcall(tat) return true end }, { label = t("Abbrechen", "Cancel"), action = function() return true end } } })
+      { label = ja, action = function()
+        local gut, f = pcall(tat)
+        if not gut and w.kern and w.kern.melde then w.kern.melde("Knopf im Menü", f) end
+        return true
+      end }, { label = t("Abbrechen", "Cancel"), action = function() return true end } } })
   end
   local pfad = w.pfad                              -- eine Frage gilt nur für das Modell, bei dem sie aufging
   local function auf0() if w.pfad == pfad then a.auf0() end end

@@ -45,13 +45,16 @@ test('Rahmen wie im Protokoll von Ethos', () => {
 test('Verbinden, auf der Funke erlauben, Modelle von RADIO und SD lesen', async () => {
   const gross = modelldatei('Gross', { sensoren: Buffer.alloc(5000) }), f = funke({ dateien: { '/models/MOTOR/Extra.bin': modelldatei(), '/models/bild.png': [1], '/models/.x.bin': [1], 'SD:/models/Größe.bin': gross } }), r = new K.SerialRadio(f.kanal), teile = []
   await r.connect(); assert.equal(r.board, 'X18RS'); assert.equal(r.firmware, '26.2.1')
-  const l = await r.modelFiles((n) => teile.push(n)); assert.deepEqual(l.map((x) => x.path), ['MOTOR/Extra.bin', 'Größe.bin']); assert.deepEqual(l[1].data, gross); assert.deepEqual(teile, [0.5, 1])
+  const l = await r.modelFiles(false, (n) => teile.push(n)); assert.deepEqual(l.map((x) => x.path), ['MOTOR/Extra.bin', 'Größe.bin']); assert.deepEqual(l[1].data, gross); assert.deepEqual(teile, [0.5, 1])
   assert.deepEqual(K.modelsOnRadio(l).map((m) => [m.name, m.sensors.length]), [['Extra 330', 12], ['Gross', 0]])
   assert.deepEqual([...new Set(f.befehle)].sort(), [0x01, 0x1b, 0x30, 0x31], 'nur Lesebefehle')
-  const n = funke({ dateien: { '/models/m1.bin': modelldatei(), 'SD:/scripts/luabuild/wahl/fremd_m1.txt': [...new TextEncoder().encode('# 1\n4660:3:9:-5\nende=1\n')], 'SD:/scripts/luabuild/wahl/lb-1234567_m1.txt': [1] } }), rn = new K.SerialRadio(n.kanal); await rn.connect(); const ln = await rn.modelFiles()
-  assert.deepEqual(ln.map((x) => x.path), ['m1.bin', 'luabuild/wahl/fremd_m1.txt']); assert.deepEqual(K.modelsOnRadio(ln)[0].unknown, [{ appId: 0x1234, physId: 3, count: 9, value: -5 }])
+  const n = funke({ dateien: { '/models/m1.bin': modelldatei(), 'SD:/scripts/luabuild/wahl/fremd_m1.txt': [...new TextEncoder().encode('# 1\n4660:3:9:-5\nende=1\n')], 'SD:/scripts/luabuild/wahl/lb-1234567_m1.txt': [1] } }), rn = new K.SerialRadio(n.kanal); await rn.connect(); const ln = await rn.modelFiles(true)
+  assert.deepEqual(ln.map((x) => x.path), ['m1.bin', 'luabuild/wahl/fremd_m1.txt']); assert.deepEqual((await rn.modelFiles(false)).map((x) => x.path), ['m1.bin'], 'Notizen nur vom benutzten Speicher'); assert.deepEqual(K.modelsOnRadio(ln)[0].unknown, [{ appId: 0x1234, physId: 3, count: 9, value: -5 }])
   // schon erlaubt: keine zweite Frage
-  const g = funke({ schonErlaubt: true, antwort: '' }), q = new K.SerialRadio(g.kanal); await q.connect(); assert.deepEqual(await q.modelFiles(), [])
+  const g = funke({ schonErlaubt: true, antwort: '' }), q = new K.SerialRadio(g.kanal); await q.connect(); assert.deepEqual(await q.modelFiles(false), [])
+  // dieselbe Datei auf beiden Speichern: es gilt der, von dem Ethos arbeitet
+  const b = funke({ dateien: { '/models/m1.bin': modelldatei('Intern'), 'SD:/models/m1.bin': modelldatei('Karte') } }), rb = new K.SerialRadio(b.kanal); await rb.connect()
+  for (const [karte, name] of [[true, 'Karte'], [false, 'Intern']]) assert.deepEqual(K.modelsOnRadio(await rb.modelFiles(karte)).map((m) => m.name), [name])
 })
 test('Abgelehnt, keine Antwort, Kabel weg', async () => {
   await assert.rejects(new K.SerialRadio(funke({ antwort: 'nein' }).kanal).connect(), /refused/)

@@ -29,9 +29,8 @@ export function minSize(t: Look, cell = CELL_H): readonly [number, number] {
   return [w, Math.min(GRID.rows, Math.max(h, Math.ceil((h * CELL_H * need) / cell)))]
 }
 const CELL_H = 33
-const cellOf = (p: Pick<Project, 'screen'>) => screenLayout(screenOf(p)).cell.h
 /** Höhe eines Felds im gewählten Fenster */
-export const startCell = cellOf
+export const cellOf = (p: Pick<Project, 'screen'>) => screenLayout(screenOf(p)).cell.h
 /** Fenster ändern. Die Kacheln bleiben, wo sie sind, nur ihre Höhe in Pixeln ändert sich. */
 export function setScreen(project: Project, change: Pick<Screen, 'size'>): Project { return { ...project, screen: { ...screenOf(project), ...change } } }
 /** Kacheln, die im gewählten Fenster zu niedrig sind, um gut lesbar zu sein */
@@ -65,8 +64,7 @@ export function newProject(name: string): Project {
 }
 export function emptyPage(): Page { return { id: newId('s'), name: '', tiles: [] } }
 
-/** `first`: oberste Zeile, siehe firstRow */
-/** Eine Kachel, die schon kleiner ist als heute erlaubt, darf so bleiben und verschoben werden. `kept`: aus einer Datei gelesen */
+/** Eine Kachel, die schon kleiner ist als heute erlaubt, darf so bleiben und verschoben werden. `first`: oberste Zeile, siehe firstRow; `kept`: aus einer Datei gelesen */
 export function fits(area: Area, look: Look, cell = CELL_H, first = 0, kept = false): boolean {
   const [a, b] = minSize(look, cell), old = kept ? oldSize(look, true) : [a, b], w = Math.min(a, look.w ?? a, old[0]), h = Math.min(b, look.h ?? b, old[1])
   return [area.x, area.y, area.w, area.h].every(Number.isInteger) && area.x >= 0 && area.y >= first && area.w >= w && area.h >= h && area.x + area.w <= GRID.columns && area.y + area.h <= GRID.rows
@@ -137,9 +135,9 @@ const tileOf = (p: Project, pageId: string, tileId: string) => p.pages.find((s) 
 /** Sichtbarer Ausschnitt des Bilds; ohne Angabe wieder die Mitte */
 export function setCrop(project: Project, pageId: string, tileId: string, crop: Crop | undefined): Project { return decorate(project, pageId, tileId, { crop }) }
 export function setClear(project: Project, pageId: string, tileId: string, clear: boolean): Project { return decorate(project, pageId, tileId, { clear }) }
-/** Farbiger Strich am Rand: für eine Kachel oder, mit setMarks, für alle */
 /** Titel oder Wert ausrichten; null = wie die Darstellung es vorsieht */
 export function setAlign(project: Project, pageId: string, tileId: string, what: 'titleAlign' | 'valueAlign', align: Align | null): Project { return decorate(project, pageId, tileId, { [what]: align ?? undefined }) }
+/** Farbiger Strich am Rand: für eine Kachel oder, mit setMarks, für alle */
 export function setMark(project: Project, pageId: string, tileId: string, show: boolean): Project { return decorate(project, pageId, tileId, { hideMark: !show }) }
 export function setMarks(project: Project, show: boolean): Project { const { hideMarks: _, ...rest } = project; return show ? rest : { ...rest, hideMarks: true } }
 export const TITLE_MAX = 24
@@ -346,9 +344,9 @@ function sorted(list: readonly AlarmStep[], below: boolean, value: string): Alar
 function ordered(list: readonly AlarmStep[], below: boolean, value: string): AlarmStep[] { const n = (s: AlarmStep) => limitAt(value, s.at); return [...list].sort((a, b) => (below ? n(b) - n(a) : n(a) - n(b))).slice(0, WARN_MAX) }
 /** true, wenn eine Warnung erst nach dem Alarm käme (z. B. «unter»: Orange 20, Rot 30) */
 export function alarmOrderWrong(rule: AlarmRule): boolean { const n = (s: AlarmStep) => limitAt(rule.value, s.at), a = rule.alarm; return a !== null && rule.warns.some((w) => (rule.below ? n(w) <= n(a) : n(w) >= n(a))) }
-/** Regel lesen. Bis 23.12.2026 gab es eine Warnung und einen Alarm als Zahl mit gemeinsamen Schaltern. */
 /** Grössere Zahlen kommen nur aus kaputten Dateien */
 const NUMBER_MAX = 1e6
+/** Regel lesen. Bis 23.12.2026 gab es eine Warnung und einen Alarm als Zahl mit gemeinsamen Schaltern. */
 export function readRule(data: unknown): AlarmRule {
   const o = data as Record<string, unknown>, num = (x: unknown): x is number => typeof x === 'number' && Math.abs(x) <= NUMBER_MAX, below = !!o['below']
   const step = (x: unknown): AlarmStep[] => {

@@ -130,4 +130,17 @@ folge = { { "fmt", 1 } } for i = 1, 20 do folge[#folge + 1] = { "q" .. i, i == 6
 w = {} assert(SP.lies(w), "schon eingerichtet") gleich(name(w, "rpm"), "RPM", "alter Sensor bleibt") gleich(w.cfg.tRpm, nil, "Turbine leer") gleich(w.turbDa, nil, "Turbine noch suchen")
 w.cfg.tEgt = ecu[3] SP.schreibe(w) gleich(lager[1][2], 4, "Format") folge = lager lager = {}
 local w2 = {} SP.lies(w2) gleich(name(w2, "rpm"), "RPM", "nach dem Update") gleich(name(w2, "tEgt"), "Temp1", "Turbine gespeichert") gleich(#folge, 0, "alles gelesen")
+-- Zwei Xicoy nach «Tank voll»: Ein einzelner Ausreisser löscht den Stand bei keiner der beiden, ein aufgefüllter Tank nach 3 s schon
+for turbine = 1, 2 do
+  w = neu(JET, { tank = 2000 }) w.dauer.tankPz, w.dauer.tankPz2 = 51, 51
+  local feld, zeit = turbine == 1 and "tankPz" or "tankPz2", 1
+  local function runde(a, b) xi(0x0B, 600, 110000, a, 7) xi(0x0D, 600, 110000, b, 7) zeit = zeit + 0.2 W.lesen(w, zeit, 0.2) end
+  for _ = 1, 10 do runde(40, 40) end
+  gleich(w.D.fuelPct.x, 90, "Rest vorher")
+  runde(turbine == 1 and 95 or 40, turbine == 2 and 95 or 40)
+  for _ = 1, 10 do runde(40, 40) end
+  gleich(w.dauer[feld], 51, "Ausreisser an Turbine " .. turbine) gleich(w.D.fuelPct.x, 90, "Rest nach dem Ausreisser")
+  for _ = 1, 20 do runde(turbine == 1 and 95 or 40, turbine == 2 and 95 or 40) end
+  gleich(w.dauer[feld], 0, "Tank aufgefüllt, Turbine " .. turbine)
+end
 print("gut")

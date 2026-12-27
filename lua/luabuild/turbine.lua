@@ -372,15 +372,26 @@ function M.lesen(w, now, dt, s, setze)
     if b.rpm or e or hol(r, "status") then b.tD = now end
     local m, pn, mn = b.rohMl, (d["tankPz" .. n] or 0) - 1, (d["tankMl" .. n] or 0) - 1
     if p and pn >= 0 then                          -- «Tank voll» gilt für jede Turbine ab ihrem eigenen Stand
-      if p > pn + 3 then d["tankPz" .. n], w.dateiOffen = 0, true else p = p <= 1 and 0 or max(0, 100 - max(0, pn - p)) end
+      local neu = p > pn + 3
+      b.tNeuPz = neu and (b.tNeuPz or now) or nil  -- wie bei Turbine 1 erst nach 3 s
+      if neu then if now - b.tNeuPz >= 3 then d["tankPz" .. n], w.dateiOffen = 0, true else p = nil end
+      else p = p <= 1 and 0 or max(0, 100 - max(0, pn - p)) end
     end
     if m and art == 1 then
       if mn >= 0 then
-        if m > mn + 50 then d["tankMl" .. n], w.dateiOffen = 0, true else m = m <= (tank or mn) / 100 and 0 or max(0, (tank or mn) - max(0, mn - m)) end
+        local neu = m > mn + 50
+        b.tNeuMl = neu and (b.tNeuMl or now) or nil
+        if neu then if now - b.tNeuMl >= 3 then d["tankMl" .. n], w.dateiOffen = 0, true else m = nil end
+        else m = m <= (tank or mn) / 100 and 0 or max(0, (tank or mn) - max(0, mn - m)) end
       end
     elseif m and art == 2 and tank then
-      if mn >= 0 then if m < mn - 5 then d["tankMl" .. n], w.dateiOffen = 0, true else m = max(0, m - mn) end end
-      m = max(0, tank - m)
+      if mn >= 0 then
+        local neu = m < mn - 5
+        b.tNeuMl = neu and (b.tNeuMl or now) or nil
+        if neu then if now - b.tNeuMl >= 3 then d["tankMl" .. n], w.dateiOffen = 0, true else m = nil end
+        else m = max(0, m - mn) end
+      end
+      m = m and max(0, tank - m)
     else m = nil end
     if p == nil and m and tank then p = max(0, min(100, m / tank * 100)) elseif m == nil and p and tank then m = p * tank / 100 end
     if m and (rest == nil or m < rest) then rest = m end

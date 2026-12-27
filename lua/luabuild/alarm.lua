@@ -41,7 +41,6 @@ local function stufe(r, x)
   for i = #W, 1, -1 do if jenseits(W[i]) then return i end end
   return 0
 end
-M.stufe = stufe
 local function schritt(r, s) return (r.folge or r.warns)[s] or r.alarm end
 
 -- Eine Regel führen; Rückgabe true, wenn eine höhere Stufe neu gilt
@@ -95,17 +94,19 @@ function M.fuehre(m, r, x, now)
 end
 
 local function ton(schwer) if system.playTone then pcall(system.playTone, schwer and 2200 or 1200, schwer and 180 or 120, schwer and 60 or 0) end end
-local DA = {}
+local DA = {}              -- Ansage -> true oder Zeit des letzten Versuchs: Klemmt die Karte, wird nach 30 s nochmals nachgesehen
 local function sage(w, name)
   if not (name and system.playFile) then return false end
   local p = "audio/" .. (w.de and "de" or "en") .. "/" .. name .. ".wav"
-  if DA[p] == nil then
+  local da, jetzt = DA[p], os.clock()
+  if da == nil or da ~= true and jetzt - da >= 30 then
     local ok, f = pcall(io.open, p, "r")
-    DA[p] = (ok and f ~= nil) or false
-    if DA[p] then pcall(f.close, f) end
+    da = ok and f ~= nil or jetzt
+    DA[p] = da
+    if da == true then pcall(f.close, f) end
   end
-  if DA[p] then pcall(system.playFile, p) end
-  return DA[p]
+  if da == true then pcall(system.playFile, p) end
+  return da == true
 end
 local function zahlSagen(v, x)
   if not system.playNumber or x == nil then return end

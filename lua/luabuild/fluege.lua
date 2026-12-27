@@ -13,7 +13,6 @@ local ZEILE = setmetatable({}, { __mode = "k" })   -- Flug -> { Nummer, Zeile in
 
 -- dBm laufen seit 0.4.1 intern um 140 höher, vorher waren es 120 (werte.lua). Fehlt der Datei die Zeile «ab=140», bekommen ihre Flüge mit
 -- Empfang die Marke ab=120, bis der Sensor zeigt, ob er dBm liefert (nachruecken)
-local EMPF = { signalDb = true, signal2Db = true, rssi24 = true, rssi900 = true }
 local function eintraege(text)
   local l, alt, wartet = {}, not (text or ""):find("ab=140", 1, true), nil
   for z in (text or ""):gmatch("[^\r\n]+") do
@@ -23,7 +22,7 @@ local function eintraege(text)
       else
         local x = tonumber(v)
         if x and x > -1e10 and x < 1e10 then e[k] = x else ganz = false end   -- auch gegen inf und nan
-        if alt and EMPF[k:match("^%w+")] then empf = true end
+        if alt and DB[k:match("^%w+")] then empf = true end
       end
     end
     if e.n and e.n >= 1 and e.n < 1e6 and #l < HOECHST then
@@ -42,14 +41,16 @@ local function nachruecken(B, empf)
   for _, e in ipairs(B.liste) do
     if e.ab then
       e.ab = nil
+      local neu = {}
       for k, x in pairs(e) do
         local id = k:match("^(%w+)%.")
-        if EMPF[id] then
+        if DB[id] then
           local an = empf[id == "rssi900" and 2 or 1]
           if an == nil then an = empf[1] or empf[2] end   -- ein Band ohne Sensor wie das andere
-          if an then e[k] = x + 20 end
+          if an then e[k], neu[id] = x + 20, true end
         end
       end
+      for id in pairs(neu) do e[id .. ".ab"] = 140 end   -- sonst hielte nachtragen sie noch für Werte mit 120
       ZEILE[e] = nil
     end
   end

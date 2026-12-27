@@ -139,11 +139,6 @@ local function passt(key, e)
   return false
 end
 
-local function hex(x)
-  if type(x) ~= "number" or x ~= x or x < 0 or x > 65535 then return "?" end
-  return string.format("%04X", math.floor(x))
-end
-
 -- Bereich einer AppID im Index: einzelne IDs unter 0x0100 und ab 0xF000, sonst der 16er-Block
 local function bereich(id)
   if id < 0x0100 or id >= 0xF000 then return id end
@@ -188,7 +183,6 @@ local function fertig(w, J)
     if x == nil and J.war[f] and not weg[J.war[f]] then x = alt weg[J.war[f]] = true end
     if w.cfg[f] == alt then
       local gleich = J.war[f] and x ~= nil and w.kennung(x) == J.war[f]
-      if gleich and w.qAlt and w.qAlt[f] == alt then w.qAlt[f] = x end
       -- vertritt er nur einen von Hand gewählten (Kennung gemerkt, aber nicht selbst gefunden), bleibt das Feld eine Wahl von Hand
       if x ~= nil and (alt == nil or J.war[f] ~= nil) and not J.nachId[f] and (w.ids[f] == nil or w.selbst[f] or J.war[f]) then w.selbst[f] = true end
       if (x == nil) ~= (alt == nil) or x ~= nil and w.kennung(x) ~= w.kennung(alt) then n = n + 1 end
@@ -350,7 +344,6 @@ return function(w)
       local wert = rufe(q, "value")
       s.ken = w.kennung(q)
       s.wert = type(wert) == "number" and wert == wert and wert ~= 0
-      s.lebt = type(wert) == "number" and wert == wert and rufe(q, "state") ~= false   -- 0 gilt auch (Motor steht)
       s.lebt = wert ~= nil and rufe(q, "state") ~= false                 -- 0 ist auch ein Wert, ein stummer Sensor nicht
       s.key = schluessel(J, s)
       if s.key == "kraftstoff" then
@@ -418,8 +411,6 @@ return function(w)
         end
         s = s or band or frei or l[1]
         if s and (not s.vergeben or s.hand or not w.selbst[feld]) then
-          -- derselbe Sensor, nur ein neues Objekt: Höchst-/Tiefstwerte bleiben (kern.lua vergleicht mit w.qAlt)
-          if w.qAlt and w.qAlt[feld] == q then w.qAlt[feld] = s.q end
           c[feld], s.vergeben, s.hand = s.q, true, s.hand or not w.selbst[feld]
           s.turb = s.turb or feld:find("^t%u") ~= nil   -- eine Turbinen-Zuweisung nimmt sonst keine zweite Turbinen-Zeile
         elseif J.modus ~= "fehlt" and not eigen(w, q) then
@@ -518,7 +509,7 @@ return function(w)
             end
             if beste then
               c[feld], beste.vergeben, beste.turb, J.n = beste.q, true, true, J.n + 1
-              if anz > 1 then w.suchHinweis[feld] = { anz, beste.roh, beste.phys, hex(beste.id) } end
+              if anz > 1 then w.suchHinweis[feld] = { anz, beste.roh } end
               break
             end
           end
@@ -622,14 +613,7 @@ return function(w)
           end
           if beste then
             if setze(J, c, feld, beste, w) and anz > 1 then
-              local h = { anz, beste.roh, beste.phys, hex(beste.id) }
-              -- 0.14.0: Menütext schon hier (configure < 10'000 mit Kopfleiste); gleich wie menue.lua
-              local ph, passt = h[3], w.T and w.T.mPasst
-              if passt then
-                local px = (type(ph) == "number" and ph == ph and ph >= 0 and ph <= 65535) and string.format("%02X", math.floor(ph)) or "?"
-                h[5] = string.format(passt, tostring(h[1]), tostring(h[2]) .. " P" .. px .. "/" .. tostring(h[4]))
-              end
-              w.suchHinweis[feld] = h
+              w.suchHinweis[feld] = { anz, beste.roh }
             end
             break
           end
@@ -678,6 +662,6 @@ return function(w)
   local n = fertig(w, J)
   w.suchJob = nil
   vertreten(w, J)
-  if J.auto then w.rssiAuto, w.dateiOffen = (w.rssiAuto or 0) | J.auto, true end   -- Merker in der Datei (FORMAT 5)
+  if J.auto then w.rssiAuto, w.dateiOffen = (w.rssiAuto or 0) | J.auto, true end   -- Merker in der Datei
   return n
 end

@@ -93,9 +93,9 @@ export function drawBars(l: ScreenLayout, i: BarsInput): DrawItem[] {
   // Schrift wie bei der normalen Höhe, auch wenn die Leiste neben der Flugphase höher ist
   const room = (b: Bar) => b.w - 24 * l.scale, letters = Math.min(l.alarm.h, (l.h < l.w * 0.5 ? 20 : 26) * l.scale * 1.25)
   out.push({ t: 'rect', x: 0, y: 0, w: l.w, h: l.header.h, r: 0, fill: colors.tile }, ...drawHeader({ ...i, w: l.w, h: l.header.h, fonts: l.fonts }))
+  // Im Flug bleibt die Alarmleiste leer, solange nichts zu melden ist
   if (alert) out.push({ t: 'rect', ...l.alarm, r: 4, fill }, text(l.alarm, mid(l.alarm), alert.text, letters * 0.72, on, room(l.alarm)))
-  else if (now) { /* im Flug leer, solange nichts zu melden ist */ }
-  else out.push({ t: 'rect', ...l.alarm, r: 4, fill: colors.tile }, { t: 'rect', ...l.alarm, w: 5, r: 2, fill: colors.alarm }, text(l.alarm, mid(l.alarm), de ? 'Alarmleiste' : 'Alarm bar', letters * 0.62, colors.label, room(l.alarm)))
+  else if (!now) out.push({ t: 'rect', ...l.alarm, r: 4, fill: colors.tile }, { t: 'rect', ...l.alarm, w: 5, r: 2, fill: colors.alarm }, text(l.alarm, mid(l.alarm), de ? 'Alarmleiste' : 'Alarm bar', letters * 0.62, colors.label, room(l.alarm)))
   if (l.phase) {
     const b = l.phase, name = now?.phase ?? (i.phases?.[i.shown ?? 1] ?? i.phases?.[1] ?? i.phases?.[0])?.name ?? (de ? 'Thermik' : 'Thermal')
     const same = (x: string) => x.trim().toLowerCase(), back = i.phases?.find((x) => same(x.name) === same(name))?.color ?? colors.ok, ink = inkOn(back)

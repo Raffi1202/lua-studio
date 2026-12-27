@@ -367,7 +367,6 @@ local function speicher(w, lay)
   return t
 end
 local function gleich(a, b) return b ~= nil and abs(a - b) <= 1e-4 * max(1, abs(a)) end
-M.TON, M.ANSAGE, M.VIB, M.AUS = 1, 2, 4, 8
 local function meldung(s) return (s.sound and 1 or 0) | (s.speech and 2 or 0) | (s.vib and 4 or 0) | (s.aus and 8 or 0) end
 -- Der Schritt einer Regel und die Grenze ohne eigene Angabe; nil, wenn das Widget gerade ein anderes oder kein Layout hat
 function M.grenzeVon(w, lay, id, i)

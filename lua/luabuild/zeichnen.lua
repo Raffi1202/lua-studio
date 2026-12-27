@@ -35,7 +35,6 @@ local function lesbar(c, grund)
   return e
 end
 local function schriftAuf(c) return kontrast(c, 0) >= kontrast(c, 0xffffff) and 0 or 0xffffff end
-Z.lesbar, Z.schriftAuf = lesbar, schriftAuf
 
 -- ===== Schriften =====
 -- Höhe der Grossbuchstaben und Grundlinie je Zeilenhöhe, gemessen auf Ethos 26.2.0; unbekannte Höhen werden geschätzt
@@ -177,7 +176,6 @@ end
 
 -- ===== Werte =====
 local KEIN = "--"
-Z.KEIN = KEIN
 local function komma(t, de) if de then return (t:gsub("%.", ",")) end return t end
 -- Genau in der Mitte (1312,5) rundet Ethos zur geraden Zahl, das Studio von 0 weg: überall wie im Studio
 local function gerundet(x, d)
@@ -228,7 +226,7 @@ local function lageFarbe(x, r, C)
   end
   return nil
 end
-Z.lage, Z.lageFarbe, Z.erreicht = lage, lageFarbe, erreicht
+Z.lage, Z.lageFarbe = lage, lageFarbe
 -- Striche im Tank: die Warnungen, ohne Warnung der Alarm. Ausgeschaltete stehen nicht da
 local function tankMarken(r, v, C)
   local l = {}

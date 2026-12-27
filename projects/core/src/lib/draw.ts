@@ -227,7 +227,6 @@ export const ONLY_TEXT = { mah: { de: 'mAh auf 0', en: 'Reset mAh' }, tank: { de
 const RESET_SHORT = { zero: [{ de: '0', en: '0' }], tank: [{ de: 'Voll', en: 'Full' }, { de: '+', en: '+' }], time: [{ de: 'Start', en: 'Start' }, { de: 'Go', en: 'Go' }] } as const
 /** Beschriftung des Knopfs */
 export const RESET_TEXT = { mah: { de: 'Auf 0', en: 'Reset' }, tank: { de: 'Tank voll', en: 'Tank full' }, starts: { de: 'Auf 0', en: 'Reset' }, time: { de: 'Start / Stopp', en: 'Start / stop' }, pilot: { de: 'Auf 0', en: 'Reset' }, trip: { de: 'Auf 0', en: 'Reset' } } as const
-/** Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst. Zeilen bleiben so hoch, dass man sie antippen kann. */
 /** Flüge wie in den bestehenden Luas: links der gewählte Flug, rechts die Liste, unten die Knopfreihe. Gleich gerechnet in lua/luabuild/zeichnen.lua */
 function drawFlightPage(F: FontSet, C: Palette, i: DrawInput, w: number, h: number): DrawItem[] {
   const de = i.language === 'de', out: DrawItem[] = [], cols = flightCols({ models: i.models }, i.cols), rows = i.flights ?? sampleFlights({ models: i.models }, cols), from = i.shown?.from ?? 0, running = i.shown?.running
@@ -275,6 +274,7 @@ function drawFlightPage(F: FontSet, C: Palette, i: DrawInput, w: number, h: numb
   keys.forEach(([t, edge, ink], k) => { const x = (kb + gap) * k; rect(x, ky, kb, kh, 8, edge); rect(x + 2, ky + 2, kb - 4, kh - 4, 6, C.background); text(x + kb / 2, ky + kh / 2, t, Math.min(15, kh * 0.45), ink, 'middle', kb - 16) })
   return out
 }
+/** Flugliste: Kopf mit Name und Angabe, darunter je Flug eine Zeile, der neueste zuoberst. Zeilen bleiben so hoch, dass man sie antippen kann. */
 function drawFlights(F: FontSet, C: Palette, i: DrawInput, w: number, h: number, base: number, titleWidth: number): DrawItem[] {
   const out: DrawItem[] = [], all = flightCols({ models: i.models }, i.cols), rows = i.flights ?? sampleFlights({ models: i.models }, all), tiny = F[0].em
   // Zu schmal für alle Spalten: die hinteren fallen weg

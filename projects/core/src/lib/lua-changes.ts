@@ -13,6 +13,16 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.5.5',
+  resets: [],
+  changed: [],
+  fixed: [
+    c('«Tank voll» bei Turbine 2 bis 4: Ein einzelner falscher Messwert löscht den Stand nicht mehr.', '“Tank full” for turbines 2 to 4: a single wrong reading no longer clears the mark.', 'jet'),
+    c('Flugliste: Sehr alte Flüge mit ELRS oder Crossfire zeigten den Empfang in dBm um 20 zu gut.', 'Flight list: very old flights with ELRS or Crossfire showed the signal in dBm 20 too good.'),
+    c('Governor und Scharf kommen wieder, wenn ihre Sensoren gelöscht und neu angelegt wurden.', 'Governor and armed come back after their sensors were deleted and created again.', 'heli'),
+    c('Eine Ansage, deren Datei einmal nicht lesbar war, wird später wieder gesprochen.', 'A voice message whose file could not be read once is spoken again later.'),
+  ],
+}, {
   version: '0.5.4',
   resets: [],
   changed: [

@@ -13,29 +13,29 @@ const zufall = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2
 const farbe = (c) => (c[0] === '#' ? parseInt(c.slice(1), 16) : c.match(/\d+/g).map(Number).reduce((a, b) => a * 256 + b, 0))
 const lua = (x) => (x === null || x === undefined ? 'nil' : typeof x === 'string' ? `"${[...Buffer.from(x)].map((b) => '\\' + String(b).padStart(3, '0')).join('')}"` : Array.isArray(x) ? `{${x.map(lua).join(',')}}` : typeof x === 'object' ? `{${Object.entries(x).filter(([, y]) => y !== null && y !== undefined).map(([k, y]) => `[${lua(k)}]=${lua(y)}`).join(',')}}` : String(x))
 
-export function zufallsprojekt(seed, K_ = K) {
+function zufallsprojekt(seed) {
   const r = zufall(seed), wahl = (l) => l[Math.floor(r() * l.length)], ja = (p) => r() < p
-  let p = K_.newProject('Test ' + 'Äöm W2'.slice(0, Math.floor(r() * 7))); p = { ...p, models: ja(0.3) ? [wahl(['heli', 'jet', 'glider', 'gas'])] : ['electric'], equipment: { band: wahl(['24', '900', '24+900']), externalModule: wahl(['yes', 'no']), cells: wahl([0, 1, 3, 6, 8, 12]), cylinders: wahl(['1', '2', '5']) } }
-  if (ja(0.5)) p = K_.setScreen(p, { size: 'compact' }); if (ja(0.5)) p = K_.showPhase(p, true)
-  if (ja(0.3)) p = K_.setBarSpan(p, 'alarm', { x: Math.floor(r() * 12), w: 12 }); if (ja(0.3)) p = K_.setPhaseText(p, wahl([0.5, 1.5, 2]))
-  if (ja(0.5)) p = { ...p, colors: wahl(K_.COLOR_SETS).colors }
-  const werte = K_.VALUES
-  p = { ...p, header: [0, 1, 2, 3].map(() => (ja(0.2) ? null : { source: wahl(['name', 'clock', 'page', ...werte.map((v) => v.id)]), ...(ja(0.3) ? { title: 'Eigen' } : {}), ...(ja(0.2) ? { hideTitle: true } : {}) })).map((f) => f && (K_.canBar(f.source) && ja(0.4) ? { ...f, bar: true } : f)) }
+  let p = K.newProject('Test ' + 'Äöm W2'.slice(0, Math.floor(r() * 7))); p = { ...p, models: ja(0.3) ? [wahl(['heli', 'jet', 'glider', 'gas'])] : ['electric'], equipment: { band: wahl(['24', '900', '24+900']), externalModule: wahl(['yes', 'no']), cells: wahl([0, 1, 3, 6, 8, 12]), cylinders: wahl(['1', '2', '5']) } }
+  if (ja(0.5)) p = K.setScreen(p, { size: 'compact' }); if (ja(0.5)) p = K.showPhase(p, true)
+  if (ja(0.3)) p = K.setBarSpan(p, 'alarm', { x: Math.floor(r() * 12), w: 12 }); if (ja(0.3)) p = K.setPhaseText(p, wahl([0.5, 1.5, 2]))
+  if (ja(0.5)) p = { ...p, colors: wahl(K.COLOR_SETS).colors }
+  const werte = K.VALUES
+  p = { ...p, header: [0, 1, 2, 3].map(() => (ja(0.2) ? null : { source: wahl(['name', 'clock', 'page', ...werte.map((v) => v.id)]), ...(ja(0.3) ? { title: 'Eigen' } : {}), ...(ja(0.2) ? { hideTitle: true } : {}) })).map((f) => f && (K.canBar(f.source) && ja(0.4) ? { ...f, bar: true } : f)) }
   let s = p.pages[0].id
   for (let i = 0; i < 9; i++) {
-    const v = wahl(werte), view = wahl(K_.viewsFor(v)), a = K_.addTile(p, s, v.id, view); p = a.project; s = a.pageId
-    if (ja(0.3)) p = K_.setTitle(p, s, a.tileId, false); if (ja(0.2)) p = K_.setTitleText(p, s, a.tileId, 'Mein Titel ß')
-    for (const m of K_.STATS) if (K_.hasStats(v.id, view) && ja(0.4)) p = K_.toggleStat(p, s, a.tileId, m)
-    if (K_.hasColor(view) && ja(0.3)) p = K_.setTileColor(p, s, a.tileId, '#5cb8ff'); if (ja(0.2)) p = K_.setMark(p, s, a.tileId, false)
-    for (const was of ['titleAlign', 'valueAlign']) if (ja(0.4)) p = K_.setAlign(p, s, a.tileId, was, wahl(K_.ALIGNS))
-    for (const t of K_.tileParts(p, v.id, view)) if (ja(0.3)) p = K_.togglePart(p, s, a.tileId, t)
-    if (view === 'link') for (const id of ['main', ...K_.partsOf(p, v.id, view).filter((x) => !x.startsWith('rssi'))]) if (ja(0.4)) p = K_.setRow(p, s, a.tileId, id, wahl([{ hide: true }, { name: 'Band' }, { color: '#ff00ff' }, { side: wahl(['none', 'min', 'max', 'avg']) }]))
-    if (view === 'list' && ja(0.6)) p = K_.setCols(p, s, a.tileId, Array.from({ length: 1 + Math.floor(r() * 10) }, () => { const c = wahl(['date', 'clock', ...werte.filter((x) => K_.colStats(x.id).length).map((x) => x.id)]); return { value: c, stat: wahl(K_.colStats(c)), ...(ja(0.2) ? { name: 'Eigener ß' } : {}) } }))
-    if (K_.limitsOf(v, p.models) && ja(0.5)) { const [lo, hi] = K_.rangeOf(v, p.models), below = ja(0.5), at = (q) => Math.round((lo + (hi - lo) * q) * 100) / 100, st = (q) => ({ at: at(q), show: ja(0.8), sound: true, speech: true, vibration: false, ...(ja(0.3) ? { color: '#ffee00' } : {}) }); p = K_.setAlarm(p, { value: v.id, below, warns: [st(0.5), ...(ja(0.5) ? [st(0.4)] : [])], alarm: ja(0.7) ? st(below ? 0.2 : 0.8) : null }) }
+    const v = wahl(werte), view = wahl(K.viewsFor(v)), a = K.addTile(p, s, v.id, view); p = a.project; s = a.pageId
+    if (ja(0.3)) p = K.setTitle(p, s, a.tileId, false); if (ja(0.2)) p = K.setTitleText(p, s, a.tileId, 'Mein Titel ß')
+    for (const m of K.STATS) if (K.hasStats(v.id, view) && ja(0.4)) p = K.toggleStat(p, s, a.tileId, m)
+    if (K.hasColor(view) && ja(0.3)) p = K.setTileColor(p, s, a.tileId, '#5cb8ff'); if (ja(0.2)) p = K.setMark(p, s, a.tileId, false)
+    for (const was of ['titleAlign', 'valueAlign']) if (ja(0.4)) p = K.setAlign(p, s, a.tileId, was, wahl(K.ALIGNS))
+    for (const t of K.tileParts(p, v.id, view)) if (ja(0.3)) p = K.togglePart(p, s, a.tileId, t)
+    if (view === 'link') for (const id of ['main', ...K.partsOf(p, v.id, view).filter((x) => !x.startsWith('rssi'))]) if (ja(0.4)) p = K.setRow(p, s, a.tileId, id, wahl([{ hide: true }, { name: 'Band' }, { color: '#ff00ff' }, { side: wahl(['none', 'min', 'max', 'avg']) }]))
+    if (view === 'list' && ja(0.6)) p = K.setCols(p, s, a.tileId, Array.from({ length: 1 + Math.floor(r() * 10) }, () => { const c = wahl(['date', 'clock', ...werte.filter((x) => K.colStats(x.id).length).map((x) => x.id)]); return { value: c, stat: wahl(K.colStats(c)), ...(ja(0.2) ? { name: 'Eigener ß' } : {}) } }))
+    if (K.limitsOf(v, p.models) && ja(0.5)) { const [lo, hi] = K.rangeOf(v, p.models), below = ja(0.5), at = (q) => Math.round((lo + (hi - lo) * q) * 100) / 100, st = (q) => ({ at: at(q), show: ja(0.8), sound: true, speech: true, vibration: false, ...(ja(0.3) ? { color: '#ffee00' } : {}) }); p = K.setAlarm(p, { value: v.id, below, warns: [st(0.5), ...(ja(0.5) ? [st(0.4)] : [])], alarm: ja(0.7) ? st(below ? 0.2 : 0.8) : null }) }
     // Grösse ändern, soweit Platz ist
-    const t = p.pages.find((x) => x.id === s).tiles.find((x) => x.id === a.tileId); for (let n = 0; n < 3; n++) p = K_.placeTile(p, s, a.tileId, { ...t, w: t.w + Math.floor(r() * 7) - 3, h: t.h + Math.floor(r() * 5) - 2 })
+    const t = p.pages.find((x) => x.id === s).tiles.find((x) => x.id === a.tileId); for (let n = 0; n < 3; n++) p = K.placeTile(p, s, a.tileId, { ...t, w: t.w + Math.floor(r() * 7) - 3, h: t.h + Math.floor(r() * 5) - 2 })
   }
-  return K_.readProject(JSON.parse(JSON.stringify(p))).project
+  return K.readProject(JSON.parse(JSON.stringify(p))).project
 }
 function bausteine(items) {
   return items.flatMap((i) => (i.t === 'rect' ? (i.opacity ? [] : [['rect', i.x, i.y, i.w, i.h, i.r, farbe(i.fill)]]) : i.t === 'text' ? [['text', i.x, i.y, i.text, i.font, farbe(i.fill), { start: 0, middle: 1, end: 2 }[i.anchor], i.width]] : i.t === 'arc' ? [['arc', i.x, i.y, i.r, i.from, i.to, farbe(i.stroke), i.width]] : i.t === 'line' ? [['line', i.points.flat(), farbe(i.stroke), i.width]] : []))

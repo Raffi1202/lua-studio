@@ -98,7 +98,7 @@ export class RadioState {
   /** Beginnt zu fragen; die Rückgabe beendet es wieder */
   watch(): () => void {
     if (!this.port) return () => undefined
-    this.shown = null; if (++this.watchers === 1) void this.look()
+    if (++this.watchers === 1) { this.shown = null; void this.look() }
     return () => { if (--this.watchers === 0) { clearTimeout(this.timer); this.round++ } }
   }
   choose(id: string): void { if (this.busy()) return; this.chosen.set(id); this.fault.set(null); void this.sync() }

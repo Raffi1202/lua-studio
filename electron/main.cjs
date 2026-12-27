@@ -30,5 +30,4 @@ ipcMain.handle('funke', async (e, was, ...args) => {
 ipcMain.handle('programm', () => `Lua Studio V2 ${app.getVersion()}, ${{ darwin: 'macOS', win32: 'Windows' }[process.platform] ?? process.platform} ${process.getSystemVersion()} ${process.arch}, Electron ${process.versions.electron}`)
 app.on('second-instance', () => { if (fenster) { if (fenster.isMinimized()) fenster.restore(); fenster.focus() } })
 app.whenReady().then(oeffnen)
-app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) oeffnen() })
 app.on('window-all-closed', () => app.quit())

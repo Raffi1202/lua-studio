@@ -24,7 +24,7 @@ test('Akku % auf der Funke: Spannung, Berechnungsart, Tabelle, Verzögerung, Flu
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/prozent.lua', import.meta.url)), LUA, K.layoutLua(p), K.layoutLua(t)], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
 })
 test('Modell aus oder Sensor ausgefallen: die letzten Werte bleiben grau stehen', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
-  const q = mit('current', 'escTemp', 'usedMah', 'batteryPct', 'cellVoltage', 'signalPct'), z = K.addPreset(q, q.pages.at(-1).id, 'packVoltage', { view: 'cells', stats: ['min'] }), p = z.project; assert.ok(z.tileId); let jet = { ...K.newProject('T'), models: ['jet'], equipment: { tank: 2000 } }; jet = K.addPreset(jet, jet.pages.at(-1).id, 'fuelPct', { view: 'tank', stats: [] }).project
+  const q = mit('current', 'escTemp', 'usedMah', 'batteryPct', 'cellVoltage', 'signalPct'), z = K.addPreset(q, q.pages.at(-1).id, 'packVoltage', { view: 'cells', stats: ['min'] }), p = z.project; assert.ok(z.tileId); let jet = { ...K.newProject('T'), models: ['jet'], equipment: { jetTank: 2000 } }; jet = K.addPreset(jet, jet.pages.at(-1).id, 'fuelPct', { view: 'tank', stats: [] }).project
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/rest.lua', import.meta.url)), LUA, K.layoutLua(p), K.layoutLua({ ...mit('timeLeft', 'usedMah', 'current', 'signalPct'), models: ['gas', 'electric'] }), K.layoutLua(jet)], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
 })
 test('Berechnungsart und Tabelle nur, wo danach gefragt wird', () => {
@@ -47,7 +47,7 @@ test('Tabelle ändern: nur zwischen die Nachbarn, leer und voll bleiben', () => 
   for (const x of [null, 7, { from: 9 }, { from: '4' }, { from: 1 }, { type: 9, curve: EIGEN }]) assert.equal(K.readPercent(x), null)
 })
 test('Verzögerung der Alarme', () => {
-  const p = mit('batteryPct', 'packVoltage', 'escTemp', 'bec'), r = (id, q = p) => K.alarmRule(q, id); assert.deepEqual(['batteryPct', 'packVoltage', 'escTemp', 'bec'].map((id) => r(id) && K.alarmWait(r(id))).filter((x) => x !== undefined), [10, 10, 1, 1].slice(0, ['batteryPct', 'packVoltage', 'escTemp', 'bec'].filter((id) => r(id)).length))
+  const p = mit('batteryPct', 'packVoltage', 'escTemp', 'bec'), r = (id, q = p) => K.alarmRule(q, id); assert.deepEqual(['batteryPct', 'packVoltage', 'escTemp', 'bec'].map((id) => K.alarmWait(r(id))), [10, 10, 1, 1])
   const d = K.layoutData(p).rules; assert.equal(d.batteryPct.wait, 10); assert.equal(d.escTemp.wait, undefined)
   const q = K.setAlarm(p, K.withWait(r('escTemp'), 5)); assert.equal(K.layoutData(wieder(q)).rules.escTemp.wait, 5)
   assert.equal(K.layoutData(K.setAlarm(p, K.withWait(r('batteryPct'), 1))).rules.batteryPct.wait, undefined); assert.equal(K.alarmWait(wieder(K.setAlarm(p, K.withWait(r('batteryPct'), 1))).alarms[0]), 1)
@@ -149,7 +149,14 @@ test('Fehlersuche 26.12.: Zellensensoren, Kraftstoff, 900 MHz, Ah, derselbe Sens
     mk(['gas'], { gasTank: '500' }, 'fuelPct', 'fuelMl', 'rpm'), mk(['electric'], {}, 'rssi24', 'rssi900', 'vfr24', 'vfr900', 'signalPct', 'signalDb'), mk(['heli', 'gas'], {}, 'rpm', 'headSpeed')], { encoding: 'utf8' }); assert.match(aus, /^gut \d+\n$/)
 })
 test('Regler mit eigenem Zähler: die Kachel zeigt ihn nach dem Umstecken, die Flugliste verliert nichts', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
-  const a = ['usedMah', 'usedPct', 'batteryPct', 'current'].reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project ?? q, { ...K.newProject('T'), models: ['electric'], values: { ...K.newProject('T').values, cells: '6', capacity: '5000' } }), p = K.addTile(a, null, 'flights', 'list').project
+  const a = ['usedMah', 'usedPct', 'batteryPct', 'current'].reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project ?? q, { ...K.newProject('T'), models: ['electric'] }), p = K.addTile(a, null, 'flights', 'list').project
   const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/regler.lua', import.meta.url)), LUA, K.layoutLua(p)], { encoding: 'utf8' })
+  assert.match(aus, /gut\n$/)
+})
+test('Befunde der Code-Prüfung vom 27.12.2026', { skip: !LUA54 && 'kein Lua 5.4' }, () => {
+  const mitWerten = (model, ...ids) => ids.reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project ?? q, { ...K.newProject('T'), models: [model] })
+  const dbm = K.addTile(mitWerten('electric', 'signalDb', 'usedMah', 'flightTime'), null, 'flights', 'list').project
+  for (const s of dbm.pages) for (const k of s.tiles) if (k.value === 'flights') k.cols = [{ value: 'date', stat: 'last' }, { value: 'signalDb', stat: 'min' }]
+  const aus = execFileSync(LUA54, [fileURLToPath(new URL('lua/pruefung.lua', import.meta.url)), LUA, K.layoutLua(dbm), K.layoutLua(mitWerten('glider', 'altitude', 'releaseHeight', 'thermalGain', 'flightTime'))], { encoding: 'utf8' })
   assert.match(aus, /gut\n$/)
 })

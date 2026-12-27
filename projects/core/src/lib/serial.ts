@@ -120,8 +120,8 @@ export class SerialRadio {
     for (let i = 0; i + 5 < d.length; ) { const end = d.indexOf(0, i + 5); if (end < 0) break; const name = readText(d.slice(i + 5, end)); if (name && !name.startsWith('.')) out.push({ name, folder: d[i] !== 0, size: (d[i + 1] | (d[i + 2] << 8) | (d[i + 3] << 16) | (d[i + 4] << 24)) >>> 0 }); i = end + 1 }
     return out
   }
-  /** Alle Modelldateien von RADIO und SD-Karte, wie `modelFiles` am Laufwerk */
-  async modelFiles(progress?: (part: number) => void): Promise<readonly RadioModelFile[]> {
+  /** Alle Modelldateien von RADIO und SD-Karte, wie `modelFiles` am Laufwerk. Änderungszeiten nennt die Funke hier keine: Der Speicher, von dem Ethos arbeitet, kommt zuerst. */
+  async modelFiles(onCard: boolean, progress?: (part: number) => void): Promise<readonly RadioModelFile[]> {
     const found: { readonly full: string; readonly path: string }[] = []
     const walk = async (root: string, rel: string, depth: number): Promise<void> => {
       for (const f of [...((await this.folder(root + (rel && `/${rel}`))) ?? [])].sort((a, b) => (a.name < b.name ? -1 : 1))) {
@@ -129,8 +129,8 @@ export class SerialRadio {
         if (f.folder) { if (depth < MODELS.depth) await walk(root, path, depth + 1) } else if (/\.bin$/i.test(f.name) && f.size <= MODELS.size) found.push({ full: `${root}/${path}`, path })
       }
     }
-    const local = await this.local(); await walk(`${local}/models`, '', 0); await walk('SD:/models', '', 0)
-    for (const root of [`${local}/scripts/luabuild/wahl`, 'SD:/scripts/luabuild/wahl']) for (const f of (await this.folder(root)) ?? []) if (!f.folder && f.size <= 8000 && UNKNOWN_FILE.test(`luabuild/wahl/${f.name}`)) found.push({ full: `${root}/${f.name}`, path: `luabuild/wahl/${f.name}` })
+    const local = await this.local(), used = onCard ? 'SD:' : local, other = onCard ? local : 'SD:'; await walk(`${used}/models`, '', 0); await walk(`${other}/models`, '', 0)
+    const root = `${used}/scripts/luabuild/wahl`; for (const f of (await this.folder(root)) ?? []) if (!f.folder && f.size <= 8000 && UNKNOWN_FILE.test(`luabuild/wahl/${f.name}`)) found.push({ full: `${root}/${f.name}`, path: `luabuild/wahl/${f.name}` })
     const out: RadioModelFile[] = []
     for (const [i, f] of found.entries()) {
       const data = await this.read(f.full); if (data) out.push({ path: f.path, data }); progress?.((i + 1) / found.length)

@@ -277,7 +277,7 @@ export const HELP_CHAPTERS: readonly HelpChapterData[] = [
 
 /** Erklärung je Wert: was er zeigt und woher er kommt */
 export const VALUE_HELP: Readonly<Record<string, readonly [de: string, en: string]>> = {
-  batteryPct: ['Ladung des Antriebsakkus. Vom Regler, sonst aus Kapazität und Verbrauch, sonst aus der Zellenspannung gerechnet. Woraus, wählst du in der Ausrüstung.', 'Charge of the flight battery. From the ESC, otherwise calculated from capacity and used mAh, otherwise from the cell voltage.'],
+  batteryPct: ['Ladung des Antriebsakkus. Vom Regler, sonst aus Kapazität und Verbrauch, sonst aus der Zellenspannung gerechnet. Woraus, wählst du in der Ausrüstung.', 'Charge of the flight battery. From the ESC, otherwise calculated from capacity and used mAh, otherwise from the cell voltage. Choose the source in the equipment.'],
   battery2Pct: ['Ladung des zweiten Antriebsakkus, aus dessen Zellenspannung.', 'Charge of the second flight battery, from its cell voltage.'],
   cellVoltage: ['Tiefste Zelle. Ohne Zellensensor die Gesamtspannung geteilt durch die Zellenzahl.', 'Lowest cell. Without a cell sensor the pack voltage divided by the cell count.'],
   cell2Voltage: ['Tiefste Zelle des zweiten Akkus. Braucht einen zweiten Zellensensor.', 'Lowest cell of the second battery. Needs a second cell sensor.'],

@@ -79,7 +79,7 @@ function oldName(d: Uint8Array): string | null { return d.length > HEAD + 4 && S
 export interface ModelOnRadio { /** Pfad ohne «.bin», wie ihn Ethos dem Lua nennt */ readonly path: string; /** Dateiname, unter dem das Lua seine Einstellungen führt */ readonly key: string; readonly name: string; readonly sensors: readonly ModelSensor[] | null; readonly old: boolean; /** nach «Sensoren suchen» mitgehört, von Ethos nicht erkannt */ readonly unknown: readonly UnknownSensor[] }
 /** Wie `dateiZu` in speicher.lua: jedes Byte ausser Buchstaben, Ziffern und «-» wird zu «_» */
 export function modelKey(path: string): string { let s = ''; for (const b of utf8(path.replace(/\.bin$/i, ''))) { const c = String.fromCharCode(b); s += /[A-Za-z0-9-]/.test(c) ? c : '_' } return s }
-/** Alle Modelle, nach Namen. Liegt dasselbe auf RADIO und der SD-Karte, gilt das zuletzt geänderte. */
+/** Alle Modelle, nach Namen. Liegt dasselbe auf RADIO und der SD-Karte, gilt das zuletzt geänderte; ohne Zeitangabe («Seriell») das zuerst gelesene. */
 export function modelsOnRadio(files: readonly RadioModelFile[]): readonly ModelOnRadio[] {
   const by = new Map<string, RadioModelFile>(), notes = new Map<string, readonly UnknownSensor[]>()
   for (const f of files) {

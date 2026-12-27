@@ -134,8 +134,7 @@ export type AlarmPrio = 1 | 2 | 3
 export interface Screen { readonly size: 'normal' | 'compact'; readonly alarmSpan?: Span; readonly phase?: PhaseBar; /** Zusätzliche Rasterzeilen zwischen Alarmleiste und Zeile 0 */ readonly top?: number }
 /** Flugphasenleiste: liegt auf jeder Seite an derselben Stelle im Raster. `text`: Schriftgrösse, 1 = normal */
 export interface PhaseBar extends Area { readonly text?: number }
-/** Flugphase mit dem Namen wie auf der Funke; ohne eigene Farbe das Grün des ganzen Luas */
-/** `voice`: Ansage beim Wechsel (PHASE_VOICES); ohne Angabe nach dem Namen */
+/** Flugphase mit dem Namen wie auf der Funke; ohne eigene Farbe das Grün des ganzen Luas. `voice`: Ansage beim Wechsel (PHASE_VOICES); ohne Angabe nach dem Namen */
 export interface FlightPhase { readonly name: string; readonly color?: string; readonly voice?: number }
 /** Lage einer Leiste in Rasterspalten; ohne Angabe über die ganze Breite */
 export interface Span { readonly x: number; readonly w: number }
@@ -161,8 +160,8 @@ export interface Palette {
 export type PercentFrom = 1 | 2 | 3 | 4
 /** `curve`: eigene Tabelle [Volt je Zelle, %], aufsteigend; sie gilt nur für die Akkuart `type` */
 export interface PercentSetup { readonly from?: PercentFrom; readonly type?: number; readonly curve?: readonly (readonly [number, number])[] }
-/** Projektdatei von Lua Studio V2. Unabhängig von der Datei auf der Funke. */
 export interface LostAlarm { readonly sound: boolean; readonly speech: boolean; readonly vibration: boolean }
+/** Projektdatei von Lua Studio V2. Unabhängig von der Datei auf der Funke. */
 export interface Project {
   readonly schema: 1
   readonly id: string

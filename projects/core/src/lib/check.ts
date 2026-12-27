@@ -1,7 +1,7 @@
 import { chosenCells, setCells, equipmentQuestions, equipmentValue, isPlainButton, libraryGroups, measuredViews, savedAnswer, templatesFor, valueDef } from './catalog'
 import { percentFrom } from './battery'
 import { presetOf } from './presets'
-import { alarmRule, alarmValues, applyTemplate, minSize, newId, setEquipment, startCell } from './project'
+import { alarmRule, alarmValues, applyTemplate, minSize, newId, setEquipment, cellOf } from './project'
 import { madeByLua, matchSensors, valuesWithoutSensor, type SensorChoice } from './sensors'
 import type { ModelSensor } from './model-file'
 import type { AlarmRule, Project, Tile } from './types'
@@ -56,7 +56,7 @@ export function suggestPage(before: Project, model: KnownModel): Project | null 
   let best: { readonly p: Project; readonly n: number } | null = null
   for (const t of templatesFor(before.models)) { const p = applyTemplate(before, t.id), ids = p.pages[0].tiles.map((x) => x.value), n = can(p, ids).length / ids.length; if (!best || n > best.n) best = { p, n } }
   if (!best || !model.sensors.length) return null
-  const p = best.p, cell = startCell(p), groups = libraryGroups(p.models, p.equipment).filter((g) => g.id === 'receiver' || (p.models as readonly string[]).includes(g.id)), pool = [...new Set(groups.flatMap((g) => g.values.map((v) => v.id)))].filter((id) => id !== 'flights' && presetOf(id).view !== 'status')
+  const p = best.p, cell = cellOf(p), groups = libraryGroups(p.models, p.equipment).filter((g) => g.id === 'receiver' || (p.models as readonly string[]).includes(g.id)), pool = [...new Set(groups.flatMap((g) => g.values.map((v) => v.id)))].filter((id) => id !== 'flights' && presetOf(id).view !== 'status')
   const good = new Set(can(p, [...new Set([...p.pages[0].tiles.map((t) => t.value), ...pool])])), used = new Set(p.pages[0].tiles.filter((t) => good.has(t.value)).map((t) => t.value))
   // Ohne Funkwert läuft auch die Stoppuhr oder der Schalter: Ersatz ist aber nur, was einen Sensor hat
   const real = new Set(valuesWithoutSensor(p, pool, [], {})), spare = [...FIRST.filter((id) => pool.includes(id)), ...pool.filter((id) => !FIRST.includes(id))].filter((id) => good.has(id) && real.has(id) && !used.has(id))

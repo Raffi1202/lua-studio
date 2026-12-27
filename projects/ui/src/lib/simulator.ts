@@ -9,7 +9,6 @@ import { TileView, type LiveValue } from './tile-view'
 import { CARD_STYLES } from './styles'
 
 const STEP = 0.25, HISTORY = 120
-/** Text unter dieser Höhe in Pixeln gilt auf der Funke als schlecht lesbar */
 
 /** Das fertige Lua zum Anschauen: laufende Beispielwerte, blättern, Alarme und Flugphasen, alle Displaygrössen */
 @Component({

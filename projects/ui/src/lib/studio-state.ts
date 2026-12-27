@@ -10,7 +10,6 @@ export const STEPS = ['model', 'equipment', 'template', 'build', 'alarms', 'radi
 export type Step = (typeof STEPS)[number]
 interface Place { readonly step: Step; readonly page: string | null }
 
-/** Zustand der Seite: offenes Projekt, Schritt, Auswahl. Speichert jede Änderung nach kurzer Pause. */
 /** So viele Schritte lassen sich zurücknehmen */
 const UNDO_MAX = 50
 /** Stellen, an denen sich zwei Stände unterscheiden; null, wenn etwas dazukam oder wegfiel */
@@ -23,6 +22,7 @@ function changedAt(a: unknown, b: unknown, path: string): string | null {
   return out
 }
 
+/** Zustand der Seite: offenes Projekt, Schritt, Auswahl. Speichert jede Änderung nach kurzer Pause. */
 @Injectable()
 export class StudioState {
   private readonly store = inject(LUA_STUDIO_STORE)
@@ -156,11 +156,11 @@ export class StudioState {
     this.patch(id, (p) => keepOther(p, other, Date.now()))
     // Erst weiter, wenn er wirklich gespeichert ist
     const p = this.projects().find((x) => x.id === id); if (p) { clearTimeout(this.waiting.get(id)); await this.write(p) }
-    if (!p || this.saveError()) throw new Error('other')
+    if (!p || this.unsaved.has(id)) throw new Error('other')
   }
-  /** Dieser Stand ist jetzt auf der Funke */
   /** Kommt gleich auf die Funke: bricht es ab, liegt dort dieser oder der vorige Stand */
   syncing(id: string, mark: string): void { this.patch(id, (p) => ({ ...p, synced: [...new Set([mark, ...(p.synced?.split('.') ?? [])])].slice(0, 2).join('.') })) }
+  /** Dieser Stand ist jetzt auf der Funke */
   synced(id: string, mark: string): void { this.patch(id, (p) => ({ ...p, synced: mark })) }
   private patch(id: string, f: (p: Project) => Project): void {
     const old = this.projects().find((x) => x.id === id), next = old && f(old); if (!next || next === old) return
@@ -168,8 +168,14 @@ export class StudioState {
   }
   radioWord(): string { return this.translate.instant('LuaStudio.OnRadio.Radio') }
   async delete(id: string): Promise<void> {
-    clearTimeout(this.waiting.get(id)); this.waiting.delete(id)
-    try { await this.store.remove(id) } catch (e) { logError(e, 'Ablage, löschen'); this.saveError.set(true); return }
+    const pending = this.waiting.has(id); clearTimeout(this.waiting.get(id)); this.waiting.delete(id)
+    try { await this.store.remove(id) } catch (e) {
+      logError(e, 'Ablage, löschen')
+      // Das Projekt bleibt: eine eben gemachte Änderung trotzdem speichern
+      const p = this.projects().find((x) => x.id === id); if (pending && p) await this.write(p)
+      this.saveError.set(true); return
+    }
+    this.unsaved.delete(id)
     if (this.openId() === id) this.open(null)
     this.past.update((m) => { const n = new Map(m); n.delete(id); return n })
     this.projects.update((l) => l.filter((p) => p.id !== id))
@@ -225,16 +231,21 @@ export class StudioState {
     clearTimeout(this.waiting.get(p.id))
     this.waiting.set(p.id, setTimeout(() => void this.write(p), 250))
   }
+  /** Projekte, deren letzter Stand nicht gespeichert werden konnte */
+  private readonly unsaved = new Set<string>()
   private async write(p: Project): Promise<void> {
     this.waiting.delete(p.id)
     try {
       // Unter dieser Kennung liegt ein unlesbares Projekt: es bekommt zuerst eine eigene
       const lost = this.unread.get(p.id); if (lost !== undefined) { await this.store.save(newId('p'), lost); this.unread.delete(p.id) }
-      await this.store.save(p.id, JSON.stringify(p)); this.saveError.set(false)
-    } catch (e) { logError(e, 'Ablage, speichern'); this.saveError.set(true) }
+      await this.store.save(p.id, JSON.stringify(p)); this.unsaved.delete(p.id)
+    } catch (e) { logError(e, 'Ablage, speichern'); this.unsaved.add(p.id); this.saveError.set(true); return }
+    this.saveError.set(this.unsaved.size > 0)
+    // Jetzt geht es wieder: auch den nächsten liegen gebliebenen Stand nachholen
+    const next = this.projects().find((x) => this.unsaved.has(x.id) && !this.waiting.has(x.id)); if (next) await this.write(next)
   }
-  /** Beim Verlassen der Seite: ausstehende Änderungen sofort schreiben */
+  /** Beim Verlassen der Seite: ausstehende und zuvor gescheiterte Änderungen sofort schreiben */
   flush(): void {
-    for (const [id, timer] of this.waiting) { clearTimeout(timer); const p = this.projects().find((x) => x.id === id); if (p) void this.write(p) }
+    for (const id of new Set([...this.waiting.keys(), ...this.unsaved])) { clearTimeout(this.waiting.get(id)); const p = this.projects().find((x) => x.id === id); if (p) void this.write(p) }
   }
 }

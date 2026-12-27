@@ -738,7 +738,7 @@ test('Keine Änderung macht eine Kachel so klein, dass sie beim nächsten Laden 
   for (const size of ['normal', 'compact']) for (const v of K.VALUES) for (const from of K.viewsFor(v)) for (const to of K.viewsFor(v)) {
     if (from === to || !views.includes(from) || !views.includes(to)) continue
     // Dicht an dicht, damit nichts wachsen kann
-    let p = { ...K.newProject('x'), screen: { size } }; const s = p.pages[0].id, [w, h] = K.minSize({ value: v.id, view: from }, K.startCell(p))
+    let p = { ...K.newProject('x'), screen: { size } }; const s = p.pages[0].id, [w, h] = K.minSize({ value: v.id, view: from }, K.cellOf(p))
     for (let y = 0; y + h <= 12; y += h) for (let x = 0; x + w <= 24; x += w) p = K.withTile(p, s, { value: v.id, view: from, w, h }, { x, y, w, h }).project
     const n = p.pages[0].tiles.length, q = K.setView(p, s, p.pages[0].tiles[0].id, to), r = K.readProject(JSON.parse(JSON.stringify(q)))
     assert.equal(r.dropped, 0, `${v.id} ${from} -> ${to} ${size}`); assert.equal(r.project.pages.flatMap((x) => x.tiles).length, n)
@@ -948,7 +948,7 @@ test('«Alles frei» und keine Modellart: die Funke erkennt den Flug nach der Vo
     assert.deepEqual({ ...e(m, 'dlg-training').dlg, phases: null }, { ...e(['dlg'], 'dlg-training').dlg, phases: null }, 'Phasenansagen gibt es nur mit der Modellart'); const x = e(m, 'electric-sport'); assert.ok(!x.gas && !x.glider && !x.dlg)
   }
   assert.equal(e(['glider'], 'glider-thermal').glider.free, undefined); assert.equal(e(['electric'], 'glider-thermal').glider, undefined)
-  if (!existsSync('/opt/homebrew/opt/lua@5.4/bin/lua')) return
+  const LUA54 = [process.env.LUA, '/opt/homebrew/opt/lua@5.4/bin/lua', '/usr/bin/lua5.4', '/usr/local/bin/lua'].find((x) => x && existsSync(x)); if (!LUA54) return
   const d = mkdtempSync(join(tmpdir(), 'lb-frei-')), hier = import.meta.dirname
   try {
     writeFileSync(join(d, 'l.lua'), `local H = dofile(arg[1] .. "/tests/lua/funke.lua")(arg[1] .. "/lua/luabuild") H.dateien["layouts/lb-1.lua"] = arg[2] H.tele.an, H.tele.x = true, 1
@@ -957,7 +957,7 @@ local u, c1, fl = H.q("RPM", 0x0D20, 3, UNIT_RPM, 0), H.q("CHT 1", 0x0D00, 3, UN
 H.liste = arg[3] == "gas" and { alt, vfr, rxb, u, c1, fl } or { alt, vfr, rxb } local w = H.start({}) H.lauf({ w }, 40)
 u.x, fl.x, c1.x = 5000, 60, 140 for i = 1, 30 do alt.x = i * 4 H.lauf({ w }, 1) end H.lauf({ w }, 90) for i = 29, 0, -1 do alt.x = i * 4 H.lauf({ w }, 1) end u.x, fl.x = 0, 0 H.lauf({ w }, 60)
 local D = w.D io.write(tostring((D.flightTime or {}).x or 0), " ", tostring((D.flights or {}).x or 0), " ", tostring((D.engineTime or {}).x or 0), " ", tostring((D.rxBattery or {}).x or 0))`)
-    const lauf = (models, id, art) => execFileSync('/opt/homebrew/opt/lua@5.4/bin/lua', [join(d, 'l.lua'), join(hier, '..'), K.layoutLua(K.applyTemplate({ ...K.newProject('x'), models }, id)), art], { encoding: 'utf8' }).split(' ').map(Number)
+    const lauf = (models, id, art) => execFileSync(LUA54, [join(d, 'l.lua'), join(hier, '..'), K.layoutLua(K.applyTemplate({ ...K.newProject('x'), models }, id)), art], { encoding: 'utf8' }).split(' ').map(Number)
     for (const [id, art] of [['gas-single', 'gas'], ['gas-multi', 'gas'], ['glider-thermal', 'glider'], ['glider-contest', 'glider'], ['glider-electric', 'glider'], ['dlg-training', 'dlg']]) { const soll = lauf([art], id, art), ist = lauf(['free'], id, art); assert.ok(Math.max(soll[0], soll[2]) > 60 && soll[1] === 1, `${id} ${soll}`); assert.deepEqual(ist.slice(0, 3), [soll[0] || soll[2], soll[1], soll[2]], `${id}: ${ist} statt ${soll}`) /* das Layout der Modellart Gas führt keine Flugzeit, dort gilt die Motorlaufzeit */; if (id !== 'glider-electric') assert.equal(ist[3], soll[3], `${id} Empfängerakku`) /* dessen freie Flugliste hat keinen */ }
   } finally { rmSync(d, { recursive: true, force: true }) }
 })

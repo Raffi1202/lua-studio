@@ -94,7 +94,7 @@ export class StepTemplate {
   /** Die Vorschau zeigt nur die Vorlage, ohne die eigenen Leisten des Projekts */
   private readonly shown = computed(() => { const p = { ...this.state.project()!, screen: this.plain() }; return new Map(this.templates().map((t) => [t.id, applyTemplate(p, t.id)])) })
   protected with(id: string): Project { return this.shown().get(id)! }
-  protected label(model: string): string { const m = this.state.project()?.models ?? []; return m.length === 1 && m[0] !== 'free' ? '' : `${MODEL_TYPES.find((t) => t.id === model)?.name.de ?? ''} · ` }
+  protected label(model: string): string { const m = this.state.project()?.models ?? []; return m.length === 1 && m[0] !== 'free' ? '' : `${this.state.text(MODEL_TYPES.find((t) => t.id === model)!.name)} · ` }
   protected chosen(id: string): boolean { const p = this.state.project(); return (p?.template ?? '') === id && (id !== '' || !this.hasTiles()) }
   /** Was beim Einsetzen verloren geht: Kacheln der Seite 1 und die eigenen Leisten, die auf allen Seiten gelten */
   protected readonly lost = computed(() => { const p = this.state.project(), s = screenOf(p); return [...(p?.pages[0].tiles.length ? ['Replace'] : []), ...(s.phase ? ['DropPhase'] : []), ...(s.alarmSpan ? ['WideAlarm'] : [])] })

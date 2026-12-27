@@ -123,7 +123,7 @@ export class SerialPort implements RadioPort {
       return out
     })
   }
-  modelFiles(radio: string, progress?: (part: number) => void): Promise<readonly RadioModelFile[]> { return this.via(radio, () => this.radio.modelFiles(progress)) }
+  modelFiles(radio: string, progress?: (part: number) => void): Promise<readonly RadioModelFile[]> { return this.via(radio, () => this.radio.modelFiles(this.onCard, progress)) }
   /** Nichts zwischengespeichert: Schliessen genügt */
   async eject(): Promise<boolean> { this.close(); return true }
 }

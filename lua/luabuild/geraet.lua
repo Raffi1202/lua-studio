@@ -136,5 +136,4 @@ function M.pflegen(w, now, A)
 end
 -- Fürs Widget-Menü: Name des Geräts, sind Sensoren da?
 function M.stand(w) local G = M.geraet(w) return G and G.name, next(w.ge.S) ~= nil end
-M.GERAETE = GERAETE
 return M
