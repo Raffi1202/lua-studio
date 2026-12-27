@@ -1,12 +1,12 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core'
-import { SerialRadio, checkBeforeLoad, choiceFile, choiceOf, choose, matchSensors, modelsOnRadio, newId, readLinked, recognised, setEquipment, type KnownModel, type LinkedModel, type ModelOnRadio, type ModelSensor, type Project, type RadioFile, type RadioModelFile } from '@lua-builder/core'
+import { SerialPort, SerialRadio, checkBeforeLoad, choiceFile, choiceOf, choose, matchSensors, modelsOnRadio, newId, readLinked, recognised, setEquipment, type KnownModel, type LinkedModel, type ModelOnRadio, type ModelSensor, type Project, type RadioFile, type RadioModelFile } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { LUA_BUILDER_SERIAL, LUA_BUILDER_STORE } from './providers'
 import { RadioState } from './radio-state'
 import { logError, logNote } from './report-log'
 
 interface Links { readonly current: string | null; readonly models: Readonly<Record<string, LinkedModel>>; /** «Alle Kacheln zeigen» */ readonly all?: boolean }
-export type ReadFault = 'refused' | 'silent' | 'gone' | 'busy' | 'other'
+export type ReadFault = 'refused' | 'silent' | 'gone' | 'busy' | 'old' | 'other'
 
 /** Modelle der angeschlossenen Funke mit ihren Sensoren, nur lesend, und welches davon zu welchem Projekt gehört */
 @Injectable()
@@ -34,7 +34,6 @@ export class RadioModels {
   readonly matches = computed(() => { const p = this.state.project(), s = this.sensors(); return p && s ? matchSensors(p, s, this.choice()) : [] })
   /** Felder, für die eine Kachel einen Sensor braucht, dieses Modell aber keinen hat */
   readonly missing = computed(() => this.matches().filter((m) => m.wanted && !m.sensor && !m.covered && !(m.byHand)))
-  private connection: SerialRadio | null = null
   private watchers = 0
   private timer?: ReturnType<typeof setTimeout>
   private lastPlace: string | null = null
@@ -45,7 +44,7 @@ export class RadioModels {
       if (!place) { if (this.lastPlace) this.lastPlace = null; return }
       if (this.watching() && place !== this.lastPlace) { this.lastPlace = place; untracked(() => void this.readDrive(place)) }
     })
-    inject(DestroyRef).onDestroy(() => { clearTimeout(this.timer); this.watchers = 0; this.connection?.close() })
+    inject(DestroyRef).onDestroy(() => { clearTimeout(this.timer); this.watchers = 0 })
   }
   private async start(): Promise<void> {
     try {
@@ -72,26 +71,31 @@ export class RadioModels {
   private async readDrive(place: string): Promise<void> {
     if (this.busy()) return
     this.busy.set('reading'); this.progress.set(0); this.fault.set(null)
-    try { const files = await this.radio.modelFiles(); if (place === this.radio.place()) { if (files) this.take(files); else this.fault.set('other') } } finally { this.busy.set(null) }
+    try { const files = await this.radio.modelFiles((n) => this.progress.set(Math.round(n * 100))); if (place === this.radio.place()) { if (files) this.take(files); else this.fault.set('other') } } finally { this.busy.set(null) }
   }
   /** Auf Knopfdruck: vom Laufwerk oder über «Seriell». Dort fragt die Funke zuerst auf ihrem Bildschirm. */
   async read(): Promise<void> {
     if (this.busy()) return
     const place = this.radio.place(); if (place) return this.readDrive(place)
-    if (!this.serial) return
-    this.fault.set(null); this.progress.set(0)
+    if (await this.connect()) { const now = this.radio.place(); if (now && now !== this.lastPlace) { this.lastPlace = now; await this.readDrive(now) } }
+  }
+  /** Funke im Modus «Seriell» verbinden; sie fragt zuerst auf ihrem Bildschirm. Danach gilt sie wie ein Laufwerk als angeschlossen. */
+  async connect(): Promise<boolean> {
+    if (this.radio.ready()) return true
+    if (!this.serial || this.busy() || this.switching()) return false
+    this.busy.set('accept'); this.fault.set(null); this.progress.set(0); let c: SerialRadio | null = null
     try {
-      if (!this.connection || this.connection.closed) { this.busy.set('accept'); const c = new SerialRadio(await this.serial.open()); this.connection = c; await c.connect(); logNote(`Funke seriell: ${c.board} ${c.firmware}`) }
-      this.busy.set('reading'); this.take(await this.connection.modelFiles((n) => this.progress.set(Math.round(n * 100))))
+      c = new SerialRadio(await this.serial.open()); await c.connect(); logNote(`Funke seriell: ${c.board} ${c.firmware}`)
+      const port = await SerialPort.on(c); this.busy.set(null); await this.radio.join(port); return this.radio.ready()
     } catch (e) {
-      const m = e instanceof Error ? e.message : ''; logNote(`Funke seriell: ${m}`); this.connection?.close(); this.connection = null
-      this.fault.set((['refused', 'silent', 'gone', 'busy'].includes(m) ? m : 'other') as ReadFault)
+      const m = e instanceof Error ? e.message : ''; logNote(`Funke seriell: ${m}`); c?.close()
+      this.fault.set((['refused', 'silent', 'gone', 'busy', 'old'].includes(m) ? m : 'other') as ReadFault); return false
     } finally { this.busy.set(null) }
   }
-  /** Von «Seriell» auf das Laufwerk umschalten, damit man laden kann */
+  /** Von «Seriell» auf das Laufwerk umschalten, wenn es über «Seriell» nicht geht */
   async toDrive(): Promise<boolean> {
     if (!this.serial || this.busy() || this.switching()) return false
-    this.connection?.close(); this.connection = null; this.fault.set(null); this.switching.set(true)
+    this.fault.set(null); this.switching.set(true)
     try {
       if (!(await this.serial.toDrive())) return false
       // Die Laufwerke kommen erst nach ein paar Sekunden

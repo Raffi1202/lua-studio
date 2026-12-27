@@ -5,7 +5,7 @@ import { LUA_BUILDER_TRANSLATIONS } from './translations'
 
 /** Verbindung zur Funke; null, solange keine angeschlossen ist */
 export const LUA_BUILDER_RADIO = new InjectionToken<RadioPort | null>('LUA_BUILDER_RADIO')
-/** Funke im USB-Modus «Seriell», nur zum Lesen der Modelle; null, wenn das hier nicht geht */
+/** Funke im USB-Modus «Seriell», zum Lesen und Laden; null, wenn das hier nicht geht */
 export const LUA_BUILDER_SERIAL = new InjectionToken<RadioSerial | null>('LUA_BUILDER_SERIAL')
 export const LUA_BUILDER_STORE = new InjectionToken<ProjectStore>('LUA_BUILDER_STORE')
 /** Das Lua für die Funke (Inhalt von lua/luabuild, Pfade ab diesem Ordner), erst beim Export geladen */

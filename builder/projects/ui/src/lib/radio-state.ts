@@ -1,6 +1,6 @@
-import { Injectable, computed, inject, signal } from '@angular/core'
-import { RADIO_FOLDER, installOnRadio, interruptedOnRadio, layoutId, luaChanges, luaOnRadio, projectFile, radioLayouts, radioProject, removeFromRadio, unknownOnRadio, updateLua, type Project, type RadioFault, type RadioFile, type RadioInfo, type RadioLayout, type RadioLua, type RadioModel, type RadioModelFile } from '@lua-builder/core'
-import { LUA_BUILDER_RADIO, LUA_BUILDER_RUNTIME } from './providers'
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
+import { RADIO_FOLDER, SerialPort, installOnRadio, interruptedOnRadio, layoutId, luaChanges, luaOnRadio, projectFile, radioLayouts, radioProject, removeFromRadio, unknownOnRadio, updateLua, type Project, type RadioFault, type RadioFile, type RadioInfo, type RadioLayout, type RadioLua, type RadioModel, type RadioModelFile, type RadioPort } from '@lua-builder/core'
+import { LUA_BUILDER_RADIO, LUA_BUILDER_RUNTIME, LUA_BUILDER_SERIAL } from './providers'
 import { logError, logNote } from './report-log'
 
 export interface OnRadio extends RadioLayout { /** Projekt aus der Datei auf der Funke, sobald gelesen */ readonly project: Project | null; /** Teile, die diese Fassung nicht kennt */ readonly dropped: number; /** Projektdatei liegt dabei, lässt sich hier aber nicht lesen */ readonly unread: boolean }
@@ -15,8 +15,32 @@ const PLAIN: readonly string[] = ['full', 'denied']
 /** Angeschlossene Funke mit ihren Layouts. Gefragt wird nur, solange eine Seite sie zeigt. */
 @Injectable()
 export class RadioState {
-  private readonly port = inject(LUA_BUILDER_RADIO, { optional: true })
+  private readonly drive = inject(LUA_BUILDER_RADIO, { optional: true })
+  /** Verbindung im USB-Modus «Seriell», solange sie steht */
+  private readonly wired = signal<SerialPort | null>(null)
+  /** Laufwerk und «Seriell» hinter einem Anschluss: Die Funke kann nur eines aufs Mal */
+  readonly port: RadioPort | null = this.drive || inject(LUA_BUILDER_SERIAL, { optional: true }) ? this.both() : null
   private readonly runtime = inject(LUA_BUILDER_RUNTIME)
+  private both(): RadioPort {
+    const drive = this.drive, at = (id: string): RadioPort => { const w = this.wired(); if (w && w.id === id && !w.closed) return w; if (!drive) throw new Error('gone'); return drive }
+    return {
+      find: async () => {
+        const w = this.wired(), there = (await drive?.find().catch((e: unknown) => { if (w) return []; throw e })) ?? []; if (!w) return there
+        if (w.closed) { this.wired.set(null); return there }
+        return [...await w.find(), ...there.filter((r) => r.id && r.id !== w.id)]
+      },
+      list: async (id, folder) => at(id).list(id, folder), read: async (id, path) => at(id).read(id, path), write: async (id, files, progress) => at(id).write(id, files, progress), remove: async (id, paths) => at(id).remove(id, paths),
+      diagnose: async (id) => { const p = at(id); if (!p.diagnose) throw new Error('other'); return p.diagnose(id) }, models: async (id) => at(id).models?.(id) ?? [], modelFiles: async (id, progress) => at(id).modelFiles?.(id, progress) ?? [], eject: async (id) => at(id).eject(id),
+    }
+  }
+  /** Eben verbundene Funke im Modus «Seriell» gleich zeigen */
+  async join(p: SerialPort): Promise<void> { this.wired()?.close(); this.wired.set(p); this.chosen.set(p.id); await this.look() }
+  /** Über «Seriell» schreibt dieses Fenster selbst: es schliesst erst, wenn das fertig ist */
+  private leaving = false
+  constructor() {
+    const hold = (e: BeforeUnloadEvent): void => { const b = this.busy(); if (this.wired() && b && b !== 'eject') { e.preventDefault(); this.leaving = true } }
+    addEventListener('beforeunload', hold); inject(DestroyRef).onDestroy(() => { removeEventListener('beforeunload', hold); this.wired()?.close() })
+  }
   /** Kann die Anwendung überhaupt mit einer Funke sprechen? */
   readonly possible = !!this.port
   readonly radios = signal<readonly RadioInfo[]>([])
@@ -125,7 +149,7 @@ export class RadioState {
   readonly canModels = !!this.port?.models
   readonly canModelFiles = !!this.port?.modelFiles
   /** Modelldateien von Ethos, nur lesend; null: keine Funke bereit oder nicht lesbar */
-  async modelFiles(): Promise<readonly RadioModelFile[] | null> { const r = this.radio(); return r && this.ready() ? this.port!.modelFiles!(r.id).catch((e: unknown) => { this.text(e); return null }) : null }
+  async modelFiles(progress?: (part: number) => void): Promise<readonly RadioModelFile[] | null> { const r = this.radio(); return r && this.ready() ? this.port!.modelFiles!(r.id, progress).catch((e: unknown) => { this.text(e); return null }) : null }
   /** Modelle auf der Funke mit ihren Flugphasen, nur lesend; null: keine Funke bereit oder nicht lesbar */
   async models(): Promise<readonly RadioModel[] | null> { const r = this.radio(); return r && this.ready() ? this.port!.models!(r.id).catch((e: unknown) => { this.text(e); return null }) : null }
   private text(e: unknown): string { const m = e instanceof Error ? e.message : ''; if (m !== 'gone' && m !== 'cut' && !PLAIN.includes(m)) logError(e, 'Funke'); return m }
@@ -139,7 +163,7 @@ export class RadioState {
       else if (broke && work === 'load' && id && this.writing) this.setCut(r.id, (s) => s.add(layoutId({ id })))
       else this.fault.set(m === 'denied' && work !== 'eject' ? 'locked' : PLAIN.includes(m) ? (m as Shown) : broke && work === 'remove' ? 'cutRemove' : m === 'gone' && (work === 'load' || work === 'update') ? 'gone' : 'other')
       return false
-    } finally { this.busy.set(null) }
+    } finally { this.busy.set(null); if (this.leaving) { this.leaving = false; close() } }
   }
   /**
    * Projekt laden. Liegt auf der Funke ein Stand, den dieser PC nicht kennt, bekommt ihn `keep`, bevor er überschrieben wird.

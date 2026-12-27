@@ -37,7 +37,10 @@ export interface RadioPort {
   /** Dateien eines Ordners; leer, wenn es ihn nicht gibt */
   list(radio: string, folder: string): Promise<readonly RadioEntry[]>
   read(radio: string, path: string): Promise<Uint8Array>
-  /** Erst alle Dateien neben die alten legen und nachlesen, dann in der gegebenen Reihenfolge tauschen */
+  /**
+   * In der gegebenen Reihenfolge ersetzen und nachlesen. Am Laufwerk liegen zuerst alle neben den alten und werden dann getauscht.
+   * Bricht es dazwischen ab, bleibt eine Datei auf «.neu» liegen: daran erkennt `interruptedOnRadio` gemischte Teile.
+   */
   write(radio: string, files: readonly RadioFile[], progress?: (part: number) => void): Promise<void>
   remove(radio: string, paths: readonly string[]): Promise<void>
   /** Nur lesend, für den Fehlerbericht; darf fehlen */
@@ -45,7 +48,7 @@ export interface RadioPort {
   /** Modelle mit den Namen ihrer Flugphasen, nur lesend; darf fehlen */
   models?(radio: string): Promise<readonly RadioModel[]>
   /** Modelldateien von Ethos, nur lesend; darf fehlen */
-  modelFiles?(radio: string): Promise<readonly RadioModelFile[]>
+  modelFiles?(radio: string, progress?: (part: number) => void): Promise<readonly RadioModelFile[]>
   /** Verbindung sauber lösen; false, wenn das nur von Hand geht */
   eject(radio: string): Promise<boolean>
 }
@@ -57,7 +60,7 @@ export interface SerialChannel {
   close(): void
   later(ms: number, f: () => void): () => void
 }
-/** Funke im USB-Modus «Seriell», nur zum Lesen der Modelle; darf fehlen */
+/** Funke im USB-Modus «Seriell», darf fehlen */
 export interface RadioSerial {
   /** Steckt eine Funke im Modus «Seriell»? Öffnet nichts und fragt nichts */
   present(): Promise<boolean>

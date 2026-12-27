@@ -3,7 +3,7 @@ import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
 import { compareRuntime, interruptedOnRadio, radioLayouts, reportFiles, reportName, reportText, zip, type ReportInput } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
-import { LUA_BUILDER_ABOUT, LUA_BUILDER_RADIO, LUA_BUILDER_RUNTIME } from './providers'
+import { LUA_BUILDER_ABOUT, LUA_BUILDER_RUNTIME } from './providers'
 import { logError, logLines } from './report-log'
 import { RadioState } from './radio-state'
 import { CARD_STYLES } from './styles'
@@ -26,7 +26,6 @@ import { CARD_STYLES } from './styles'
 export class ReportPanel {
   protected readonly state = inject(BuilderState)
   protected readonly radio = inject(RadioState)
-  private readonly port = inject(LUA_BUILDER_RADIO, { optional: true })
   private readonly runtime = inject(LUA_BUILDER_RUNTIME)
   private readonly about = inject(LUA_BUILDER_ABOUT, { optional: true })
   protected readonly said = this.state.reportSaid
@@ -40,7 +39,7 @@ export class ReportPanel {
   protected readonly show = signal<string | null>(null)
   constructor() { inject(DestroyRef).onDestroy(this.radio.watch()) }
   private async collect(): Promise<ReportInput> {
-    const r = this.radio.radio(), id = this.radio.ready() ? r!.id : null, port = this.port
+    const r = this.radio.radio(), id = this.radio.ready() ? r!.id : null, port = this.radio.port
     // Was sich an der Funke nicht lesen lässt, verhindert den Bericht nicht
     const ask = async <T>(where: string, f: () => Promise<T>, or: T): Promise<T> => { try { return await f() } catch (e) { logError(e, `Bericht, ${where}`); return or } }
     const about = await ask('Programm', async () => (await this.about?.()) ?? '', '')

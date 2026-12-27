@@ -4,6 +4,7 @@ import { TranslatePipe } from '@ngx-translate/core'
 import { PHASES_MAX, PHASE_NAME, PHASE_VOICES, colorsOf, phasesOf, phasesSpoken, screenOf, setPhaseText, setPhases, type FlightPhase, type RadioModel } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { PhaseSync } from './phase-sync'
+import { RadioModels } from './radio-models'
 import { RadioState } from './radio-state'
 import { CARD_STYLES } from './styles'
 
@@ -20,7 +21,7 @@ const tidy = ({ name, color, voice }: FlightPhase): FlightPhase => ({ name, ...(
         @if (phases().length < phasesMax) { <button type="button" class="chip" (click)="add()">+ {{ 'LuaBuilder.View.AddPhase' | translate }}</button> }
         @if (radio.canModels) { <button type="button" class="chip" data-help="phase:take" [disabled]="reading()" (click)="fetch()">{{ 'LuaBuilder.View.TakePhases' | translate }}</button> }
         @if (choice(); as l) { <div class="models" role="group" [attr.aria-label]="'LuaBuilder.View.WhichModel' | translate"><span>{{ 'LuaBuilder.View.WhichModel' | translate }}</span>@for (m of l; track $index) { <button type="button" class="chip" (click)="choose(m)">{{ m.name }} <small>({{ m.phases.length }})</small></button> }</div> }
-        @if (note(); as m) { <p class="hint" role="status">{{ 'LuaBuilder.View.' + m.key | translate: { name: m.name, list: m.list } }}</p> }<p class="hint">{{ 'LuaBuilder.View.PhaseHint' | translate }}</p></div></div>
+        @if (reading() && models.busy() === 'accept') { <p class="hint" role="status">{{ 'LuaBuilder.Sensors.Accept' | translate }}</p> } @else if (note(); as m) { <p class="hint" role="status">{{ 'LuaBuilder.View.' + m.key | translate: { name: m.name, list: m.list } }}</p> }<p class="hint">{{ 'LuaBuilder.View.PhaseHint' | translate }}</p></div></div>
     }`,
 })
 export class PhasePanel {
@@ -38,6 +39,7 @@ export class PhasePanel {
   protected readonly voices = computed(() => PHASE_VOICES.map((v) => this.state.text(v)))
   protected readonly green = computed(() => colorsOf(this.state.project()).ok)
   protected readonly radio = inject(RadioState)
+  protected readonly models = inject(RadioModels)
   private readonly sync = inject(PhaseSync)
   protected readonly reading = signal(false)
   private readonly missing = signal(false)
@@ -49,9 +51,10 @@ export class PhasePanel {
     const now = this.phases().map((p) => p.name.trim().toLowerCase()), same = n.names.every((x) => now.includes(x.trim().toLowerCase())) && now.length === n.names.length
     return { key: same ? 'Taken' : 'TakeDiffers', name: n.models.join(', '), list: n.names.join(', ') }
   })
-  constructor() { if (this.radio.canModels) inject(DestroyRef).onDestroy(this.radio.watch()) }
+  constructor() { if (this.radio.canModels) inject(DestroyRef).onDestroy(this.models.watch(false)) }
   protected async fetch(): Promise<void> {
-    this.reading.set(true); this.missing.set(!(await this.sync.read())); this.reading.set(false)
+    this.reading.set(true); if (!this.radio.ready() && this.models.serialHere()) await this.models.connect()
+    this.missing.set(!(await this.sync.read())); this.reading.set(false)
     const n = this.sync.news(); if (n?.state === 'differs') this.sync.take(n.names)
   }
   protected choose(m: RadioModel): void { this.sync.choose(m) }
