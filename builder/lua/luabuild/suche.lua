@@ -289,8 +289,10 @@ local function lebender(J, feld, rang)
   for _, s in ipairs(J.modus == "sort" and J.war[feld] and J.S or {}) do ok = ok or s.ken == J.war[feld] and s.lebt end
   if not ok then return nil end
   for i, key in ipairs(rang) do
-    for _, s in ipairs(not (i > 1 and (key:find("^rb") or key:find("^bat1") or key:find("^sp_"))) and J.nach[key] or {}) do
-      if s.lebt and not s.vergeben then return key end
+    -- Höhe und Vario der RB-35 sind vollwertig, und was schon zugewiesen ist und lebt, bleibt
+    local stellt = i > 1 and (key:find("^rb") or key:find("^bat1") or key:find("^sp_")) and not key:find("hoehe$") and not key:find("vario$")
+    for _, s in ipairs(J.nach[key] or {}) do
+      if s.lebt and not s.vergeben and (not stellt or J.modus == "sort" and s.ken == J.war[feld]) then return key end
     end
   end
   return nil
@@ -419,6 +421,7 @@ return function(w)
           -- derselbe Sensor, nur ein neues Objekt: Höchst-/Tiefstwerte bleiben (kern.lua vergleicht mit w.qAlt)
           if w.qAlt and w.qAlt[feld] == q then w.qAlt[feld] = s.q end
           c[feld], s.vergeben, s.hand = s.q, true, s.hand or not w.selbst[feld]
+          s.turb = s.turb or feld:find("^t%u") ~= nil   -- eine Turbinen-Zuweisung nimmt sonst keine zweite Turbinen-Zeile
         elseif J.modus ~= "fehlt" and not eigen(w, q) then
           c[feld] = nil
         end

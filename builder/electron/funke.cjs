@@ -8,11 +8,15 @@ const { execFile } = require('child_process')
 const TEIL = '[A-Za-z0-9_-]{1,60}'
 // Gross und klein ist auf der Karte dasselbe, darum «i»
 const ORDNER = new RegExp(`^luabuild(/(?!daten(/|$))${TEIL}){0,3}$`, 'i')
-const DATEI = new RegExp(`^luabuild/(?!daten/)(${TEIL}/){0,3}${TEIL}\\.(lua|json|png|wav)$`, 'i')
-const WEG = new RegExp(`^luabuild/(${TEIL}\\.luac|layouts/lb-[0-9a-z]{7}(\\.(lua|luac|json)|-\\d{1,3}\\.png))$`)
+// Am PC gewählte Sensoren: je Layout und Modell eine Textdatei
+const WAHL = 'luabuild/wahl/lb-[0-9a-z]{7}_[A-Za-z0-9_-]{1,120}\\.txt'
+const DATEI = new RegExp(`^(luabuild/(?!daten/)(${TEIL}/){0,3}${TEIL}\\.(lua|json|png|wav)|${WAHL})$`, 'i')
+const WEG = new RegExp(`^(luabuild/(${TEIL}\\.luac|layouts/lb-[0-9a-z]{7}(\\.(lua|luac|json)|-\\d{1,3}\\.png))|${WAHL})$`)
 // Reste eines abgebrochenen Ladens
-const REST = new RegExp(`^luabuild/(?!daten/)(${TEIL}/){0,3}${TEIL}\\.(lua|json|png|wav)\\.neu$`, 'i')
+const REST = new RegExp(`^(luabuild/(?!daten/)(${TEIL}/){0,3}${TEIL}\\.(lua|json|png|wav)|${WAHL})\\.neu$`, 'i')
 const MAX = { dateien: 1000, eine: 8e6, alle: 40e6 }
+// Modelldateien von Ethos: gemessen höchstens rund 4 KB, bis zu 100 Modelle in wenigen Unterordnern
+const MODELL = { dateien: 400, eine: 300e3, tiefe: 3 }
 
 const fehler = (art) => Object.assign(new Error(art), { art })
 const artVon = (e) => e.art ?? ({ ENOSPC: 'full', EDQUOT: 'full', EPERM: 'denied', EACCES: 'denied', EROFS: 'denied', EBUSY: 'denied', ENOENT: 'gone', ENXIO: 'gone', EIO: 'gone', ENODEV: 'gone', ENOTCONN: 'gone' }[e.code] ?? 'other')
@@ -137,6 +141,25 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
         return phasen.length ? { name: (zeile('modell').trim() || n.slice(0, -4)).slice(0, 60), phases: phasen.slice(0, 20).map((p) => p.slice(0, 60)), layout: zeile('layout').trim().slice(0, 60) } : null
       }))
       return alle.filter(Boolean)
+    }),
+    /** Modelldateien von Ethos aus «models», nur lesend: geschrieben oder gelöscht wird dort nie etwas (DATEI und WEG lassen es nicht zu) */
+    modelFiles: (id) => mit(id, async (f) => {
+      const alle = []
+      const geh = async (ort, rel, tiefe) => {
+        const da = await fs.readdir(path.join(ort, ...rel), { withFileTypes: true }).catch(async (e) => { if (e.code === 'ENOENT' && (await nochDa(id, f))) return []; throw e })
+        for (const n of da.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+          if (n.name.startsWith('.') || alle.length >= MODELL.dateien) continue
+          // Verweise sind weder Ordner noch Datei und bleiben aussen vor
+          if (n.isDirectory() && tiefe < MODELL.tiefe) await geh(ort, [...rel, n.name], tiefe + 1)
+          else if (n.isFile() && /\.bin$/i.test(n.name)) alle.push([ort, [...rel, n.name]])
+        }
+      }
+      for (const ort of [f.radio, f.sd].filter(Boolean)) if (!(await fs.lstat(path.join(ort, 'models')).catch(() => null))?.isSymbolicLink()) await geh(ort, ['models'], 0)
+      const gelesen = await Promise.all(alle.map(async ([ort, rel]) => {
+        const x = path.join(ort, ...rel), s = await fs.stat(x).catch(() => null); if (!s || s.size > MODELL.eine) return null
+        const data = await fs.readFile(x).catch(() => null); return data && { path: rel.slice(1).join('/'), time: s.mtimeMs, data: new Uint8Array(data) }
+      }))
+      return gelesen.filter(Boolean)
     }),
     /** Läuft gerade etwas, das nicht unterbrochen werden darf? */
     beschaeftigt: () => arbeit > 0, fertig: () => reihe,

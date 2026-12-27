@@ -29,6 +29,8 @@ export interface RadioDiagnosis {
 }
 /** Modell auf der Funke, das das Widget «Lua Builder» schon einmal offen hatte */
 export interface RadioModel { readonly name: string; readonly phases: readonly string[]; /** Kennung des Layouts, das dieses Modell zeigt; leer, wenn keins */ readonly layout?: string }
+/** Modelldatei von Ethos: Pfad ab dem Ordner «models», etwa «MOTOR/Extra.bin» */
+export interface RadioModelFile { readonly path: string; /** zuletzt geändert, in ms; fehlt, wenn unbekannt */ readonly time?: number; readonly data: Uint8Array }
 export interface RadioPort {
   /** Angeschlossene Funken; wird regelmässig gefragt und muss schnell antworten */
   find(): Promise<readonly RadioInfo[]>
@@ -42,8 +44,26 @@ export interface RadioPort {
   diagnose?(radio: string): Promise<RadioDiagnosis>
   /** Modelle mit den Namen ihrer Flugphasen, nur lesend; darf fehlen */
   models?(radio: string): Promise<readonly RadioModel[]>
+  /** Modelldateien von Ethos, nur lesend; darf fehlen */
+  modelFiles?(radio: string): Promise<readonly RadioModelFile[]>
   /** Verbindung sauber lösen; false, wenn das nur von Hand geht */
   eject(radio: string): Promise<boolean>
+}
+/** Offene serielle Verbindung zur Funke. Die Uhr kommt mit, weil der Kern selbst keine hat. */
+export interface SerialChannel {
+  write(data: Uint8Array): Promise<void>
+  /** `end` kommt einmal, wenn die Verbindung weg ist */
+  listen(data: (bytes: Uint8Array) => void, end: () => void): void
+  close(): void
+  later(ms: number, f: () => void): () => void
+}
+/** Funke im USB-Modus «Seriell», nur zum Lesen der Modelle; darf fehlen */
+export interface RadioSerial {
+  /** Steckt eine Funke im Modus «Seriell»? Öffnet nichts und fragt nichts */
+  present(): Promise<boolean>
+  open(): Promise<SerialChannel>
+  /** Die Funke auf «Ethos Suite» (Laufwerk) umschalten; false, wenn das nicht ging */
+  toDrive(): Promise<boolean>
 }
 /** Ablage der Projekte. Inhalt ist die Projektdatei als JSON-Text. */
 export interface ProjectStore {

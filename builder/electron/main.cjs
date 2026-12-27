@@ -20,7 +20,7 @@ function oeffnen() {
 }
 const funke = funkenZugriff({ wurzel: process.env.LUA_BUILDER_LAUFWERKE || null })
 ipcMain.handle('funke', async (e, was, ...args) => {
-  if (!fenster || e.sender !== fenster.webContents || e.senderFrame !== fenster.webContents.mainFrame || !['find', 'list', 'read', 'write', 'remove', 'eject', 'diagnose', 'models'].includes(was)) return { fehler: 'other' }
+  if (!fenster || e.sender !== fenster.webContents || e.senderFrame !== fenster.webContents.mainFrame || !['find', 'list', 'read', 'write', 'remove', 'eject', 'diagnose', 'models', 'modelFiles'].includes(was)) return { fehler: 'other' }
   if (was === 'write') { const kanal = String(args[2]); args[2] = (x) => { if (/^funke-stand-\d+$/.test(kanal) && !e.sender.isDestroyed()) e.sender.send(kanal, x) } }
   try { return { wert: await funke[was](...args) } } catch (x) { if (artVon(x) === 'other') console.error('Funke:', was, x); return { fehler: artVon(x) } }
 })

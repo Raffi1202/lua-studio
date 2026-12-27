@@ -351,7 +351,8 @@ function M.ausText(w, text, ohneSaetze)
     local x = { ids = ids[a], ersatz = {}, selbst = {} }
     for f in (Z["ers" .. a] or ""):gmatch("%w+") do x.ersatz[f] = x.ids[f] and true or nil end
     for f in (Z["von" .. a] or ""):gmatch("%w+") do x.selbst[f] = true end
-    if nr == 1 or next(x.ids) or next(x.selbst) then w.saetze[nr] = x end   -- «von» steht oft vor der ersten Kennung da
+    x.st = (Z["st" .. a] or ""):match("^[%w,]+$")  -- Stempel der vom PC übernommenen Sensorwahl (wahl.lua)
+    if nr == 1 or next(x.ids) or next(x.selbst) or x.st then w.saetze[nr] = x end   -- «von» steht oft vor der ersten Kennung da
   end
   for _, f in ipairs(M.OHNE) do c[f] = c[f] or quelleAus(Z["q_" .. f] or "") end   -- berechneter Sensor ohne Kennung
   local a = tonumber(Z.auto or "")
@@ -413,6 +414,7 @@ function M.text(w, dauer)                            -- dauer: Zähler aller Wid
       local t = MUSTER[nr]:gsub("<(%w+)>", x.ids):gsub("\n[^\n]*>", "")   -- was keine Kennung hat, fällt weg
       if t ~= "" then z[#z + 1] = t:sub(2) end
     end
+    if x.st then z[#z + 1] = "st" .. a .. "=" .. x.st end
     for k, s in pairs({ ers = x.ersatz, von = x.selbst }) do   -- «von»: von der Suche
       l = {}
       for f in pairs(s) do l[#l + 1] = f end

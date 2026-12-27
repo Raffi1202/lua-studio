@@ -296,6 +296,7 @@ local function laden(w)
   end
   if zuNeu then w.leer = "zuNeu" return end
   w.leer = nil
+  w.wahlOffen = true
   if w.layout == "" then w.layout, w.dateiOffen = id, true end   -- festhalten, damit ein zweites Layout diesem Modell nichts wegnimmt
 end
 
@@ -424,6 +425,7 @@ local function malen(w, now)
 end
 
 -- ===== Leben des Widgets =====
+local ALLE
 local GELOESCHT = { "uGes", "zellen", "strom", "mah", "proz", "rpm", "temp", "bec", "hoehe", "vario", "speed", "rssi", "lq", "rssi2", "vfr", "vfr2",
   "rxvfr", "zellen2", "bec2", "rxNr", "tRpm", "tWelle", "tEgt", "tEcu", "tPumpe", "tStatus", "tMl", "tProz", "tFluss", "tSchub", "tStrom", "tGas",
   "cht1", "cht2", "cht3", "cht4", "cht5", "druck", "ecuV", "impulse", "fluss", "kanal1", "kanal2", "kanal3", "kanal4", "kanal5", "kanal6", "kanal7",
@@ -500,20 +502,39 @@ local function turbineAnlegen(w, now)
 end
 -- Zeigt das Layout einen Wert, für den noch kein Sensor zugewiesen ist, sucht das Lua von selbst: nach dem Laden eines Layouts und
 -- immer, wenn im Modell Sensoren dazugekommen sind. Belegte und im Menü geleerte Felder bleiben.
+local function holen(w)
+  w.holen = nil
+  local offen = {}
+  for f, k in pairs(w.ids) do if w.cfg[f] == nil and not w.ersatz[f] and not (w.leerF and w.leerF[f]) then offen[k] = offen[k] or {} table.insert(offen[k], f) end end
+  local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
+  for _, q in ipairs(next(offen) and ok and type(l) == "table" and l or {}) do
+    local k = kennung(q)
+    for _, f in ipairs(k and offen[k] or {}) do w.cfg[f] = q end
+    if k then offen[k] = nil end
+  end
+end
+-- Am PC gewählte Sensoren übernehmen, einmal je Datei (wahl.lua)
+local function wahlHolen(w)
+  w.wahlOffen = nil
+  local name = w.pfad and w.pfad:match("^daten/(.+)$")
+  local ok, f = pcall(io.open, "wahl/" .. tostring(w.layout) .. "_" .. tostring(name), "r")
+  if not name or not ok or not f then return end
+  local okr, s = pcall(function() local t = {} for i = 1, 12 do local x = f:read(512) if type(x) ~= "string" or x == "" then break end t[i] = x end return table.concat(t) end)
+  pcall(f.close, f)
+  local gibt = {}
+  for _, k in ipairs(GELOESCHT) do gibt[k] = true end
+  local n = okr and lade("wahl.lua")(w, "" .. s, gibt, ALLE, kennung)
+  if n then
+    if system.getSources and CATEGORY_TELEMETRY_SENSOR then holen(w) end
+    w.neuAn = true
+    dreckig(w)
+    print("Lua Builder: " .. n .. " Sensoren vom PC übernommen")
+  end
+end
 local function fehlendeSuchen(w, now)
   -- Kopfdrehzahl, GPS und Trip stehen nicht im Widget-Speicher (speicher.lua, OHNE): nach dem Einschalten gleich an ihrer Kennung holen.
   -- Die Suche käme erst nach rund 8 s: So lange fehlten im Flug Anzeige und Alarm, und ein laufender Flug ginge verloren.
-  if w.holen and system.getSources and CATEGORY_TELEMETRY_SENSOR then
-    w.holen = nil
-    local offen = {}
-    for f, k in pairs(w.ids) do if w.cfg[f] == nil and not w.ersatz[f] and not (w.leerF and w.leerF[f]) then offen[k] = offen[k] or {} table.insert(offen[k], f) end end
-    local ok, l = pcall(system.getSources, CATEGORY_TELEMETRY_SENSOR)
-    for _, q in ipairs(next(offen) and ok and type(l) == "table" and l or {}) do
-      local k = kennung(q)
-      for _, f in ipairs(k and offen[k] or {}) do w.cfg[f] = q end
-      if k then offen[k] = nil end
-    end
-  end
+  if w.holen and system.getSources and CATEGORY_TELEMETRY_SENSOR then holen(w) end
   if not w.tele then w.tFehlt = nil return end
   w.tFehlt = w.tFehlt or now + 6
   if now < w.tFehlt or w.suche or w.anlegen then return end
@@ -552,7 +573,7 @@ local function fehlendeSuchen(w, now)
     w.nSort, w.nSens, w.suche, w.nKand, w.tFehlt = n, nil, "sort", nil, now + 1   -- danach noch einmal nach dem, was jetzt fehlt
   end
 end
-local ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» und «Tank voll» gelten für alle desselben Modells
+ALLE = setmetatable({}, { __mode = "k" })   -- offene Widgets: «Auf 0» und «Tank voll» gelten für alle desselben Modells
 -- Zwei Widgets im selben Modell schreiben dieselbe Datei, zählen aber je nach Layout Verschiedenes. Darum gibt es je Modell einen
 -- gemeinsamen Stand: Jedes Widget meldet nur, was es selbst geändert hat, und nur dieser Stand kommt in die Datei.
 -- Flüge, Starts und Läufe zählt das erste Widget, das sie erkennt (zaehle); die Zähler sind danach in allen Widgets gleich.
@@ -934,6 +955,7 @@ function K.wecke(w)
     else namenHolen() end
     return
   end
+  if w.wahlOffen and not LESEN[w.pfad] then return wahlHolen(w) end   -- ist die Modelldatei gerade nicht lesbar, später: sie bringt eigene Zuweisungen
   if w.neuAn then w.neuAn = nil WERTE.anpassen(w) end   -- zuerst löschen: hält Ethos hier an, darf eine neue Änderung nicht verloren gehen; im Menü eines anderen Widgets geändert
   if w.bildListe then                              -- Bilder einzeln laden
     local n = table.remove(w.bildListe)

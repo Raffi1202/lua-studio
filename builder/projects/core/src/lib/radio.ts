@@ -8,7 +8,7 @@ import type { Project } from './types'
  * Layouts auf der angeschlossenen Funke: ansehen, laden, löschen. Angefasst wird nur der Ordner `luabuild`, darin nie
  * `daten` (Sensoren und Flüge der Modelle) und nie ein anderes Layout.
  */
-const LAYOUTS = `${RADIO_FOLDER}/layouts`
+const LAYOUTS = `${RADIO_FOLDER}/layouts`, CHOICES = `${RADIO_FOLDER}/wahl`
 /** Obergrenze der Projektdatei auf der Funke: etwas mehr, als ein Projekt mit allen Bildern braucht */
 const MAX_PROJECT = 6_000_000
 export interface RadioLayout { readonly id: string; readonly name: string; /** ändert sich, wenn die Dateien andere sind */ readonly mark: string; /** liegt das Projekt zum Bearbeiten dabei? */ readonly editable: boolean; /** liegt überhaupt eine Projektdatei dabei? */ readonly file: boolean }
@@ -59,9 +59,9 @@ export async function unknownOnRadio(port: RadioPort, radio: string, project: Pr
   return sameProject(other, project) || project.synced?.split('.').includes(projectMark(other)) ? null : other
 }
 
-const LEFT = /^[A-Za-z0-9_-]+\.(lua|json|png|wav)\.neu$/i, FOLDERS = [RADIO_FOLDER, LAYOUTS, `${RADIO_FOLDER}/audio`, `${RADIO_FOLDER}/audio/de`, `${RADIO_FOLDER}/audio/en`]
+const LEFT = /^[A-Za-z0-9_-]+\.(lua|json|png|wav|txt)\.neu$/i, FOLDERS = [RADIO_FOLDER, LAYOUTS, CHOICES, `${RADIO_FOLDER}/audio`, `${RADIO_FOLDER}/audio/de`, `${RADIO_FOLDER}/audio/en`]
 /** Zu welchem Layout ein Rest gehört; leer: zum Lua, das alle Layouts gemeinsam haben */
-const leftOf = (path: string): string => /\/layouts\/(lb-[0-9a-z]{7})[.-]/.exec(path)?.[1] ?? ''
+const leftOf = (path: string): string => /\/(?:layouts|wahl)\/(lb-[0-9a-z]{7})[._-]/.exec(path)?.[1] ?? ''
 /** Layouts, deren Laden unterbrochen wurde: alte und neue Teile können gemischt sein. Leerer Eintrag: das gemeinsame Lua. */
 export async function interruptedOnRadio(port: RadioPort, radio: string): Promise<readonly string[]> {
   const out = new Set<string>(); for (const f of FOLDERS) for (const e of await port.list(radio, f)) if (LEFT.test(e.name)) out.add(leftOf(`${f}/${e.name}`))
@@ -127,5 +127,6 @@ export async function removeFromRadio(port: RadioPort, radio: string, id: string
   const all = (await port.list(radio, LAYOUTS)).map((f) => f.name), mine = [...all.filter((n) => n.startsWith(id) && /^(\.luac|(\.(lua|json)|-\d{1,3}\.png)(\.neu)?)$/.test(n.slice(id.length))), ...orphans(all, id)]
   // Das Layout zuerst: bricht es danach ab, bleibt nichts Halbes in der Liste
   mine.sort((a, b) => Number(b === `${id}.lua`) - Number(a === `${id}.lua`))
-  if (mine.length) await port.remove(radio, mine.map((n) => `${LAYOUTS}/${n}`))
+  const choices = (await port.list(radio, CHOICES)).map((f) => f.name).filter((n) => n.startsWith(`${id}_`) && /\.txt(\.neu)?$/.test(n))
+  if (mine.length || choices.length) await port.remove(radio, [...mine.map((n) => `${LAYOUTS}/${n}`), ...choices.map((n) => `${CHOICES}/${n}`)])
 }
