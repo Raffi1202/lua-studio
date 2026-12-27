@@ -190,7 +190,7 @@ test('Fehlerbericht: Angaben der Funke, Fehler und Sensoren, aber keine Flüge u
   const files = await K.compareRuntime(x.port, id, [...LUA, { path: 'neu.lua', data: Buffer.from('x') }, { path: 'kern.lua', data: Buffer.from('-- KERN') }]); assert.deepEqual([files.missing, files.other], [['neu.lua'], ['kern.lua']])
   const { id: _, ...info } = f
   for (const language of ['de', 'en']) {
-    const r = { at: new Date(2026, 11, 24, 9, 5), language, about: 'Lua Builder 0.1.0', said: 'Es zeigt nichts', radios: [info], diagnosis: d, files, layouts: await K.radioLayouts(x.port, id), interrupted: [''], project: { ...p, photos: [{ id: 'f', data: PNG }] }, projects: 3, log: ['x  y'] }, s = K.reportText(r)
+    const r = { at: new Date(2026, 11, 24, 9, 5), language, about: 'Lua Studio V2 0.1.0', said: 'Es zeigt nichts', radios: [info], diagnosis: d, files, layouts: await K.radioLayouts(x.port, id), interrupted: [''], project: { ...p, photos: [{ id: 'f', data: PNG }] }, projects: 3, log: ['x  y'] }, s = K.reportText(r)
     for (const w of ['Es zeigt nichts', 'zeichne: kaputt', 'i_vfr=1:2:3:4', 'neu.lua', p.name, '0.1.0']) assert.ok(s.includes(w), w)
     for (const w of [ID.toString('hex'), 'geheimer Flug', 'undefined', 'NaN', '[object']) assert.ok(!s.includes(w), w)
     const l = K.reportFiles(r); assert.equal(l.length, 2); assert.ok(!Buffer.from(l[1].data).toString().includes('base64')); assert.ok(JSON.parse(Buffer.from(l[1].data).toString()).pages); assert.match(K.reportName(r.at, language), /2026-12-24 0905\.zip$/)

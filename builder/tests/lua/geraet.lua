@@ -16,7 +16,7 @@ gleich(w.D.pidProfile.x, 2, "Profil") gleich(w.D.rateProfile.x, 3, "Raten") asse
 for _, s in ipairs(H.angelegt) do gleich(s:physId(), 0x1B, "Physical ID") end
 H.lauf({ w }, 40, rf) gleich(#H.angelegt, 4, "keine Doppelten") fehlerlos()
 -- im Menü eine eigene Zellenzahl: sie geht vor
-H.menue(w)("Zellenzahl (0 = wie im Builder)").setze(12) H.lauf({ w }, 3, rf) gleich(w.A.zellen, 12, "eigene Zahl geht vor") H.menue(w)("Zellenzahl (0 = wie im Builder)").setze(0) H.lauf({ w }, 3, rf) gleich(w.A.zellen, 6, "wieder vom Flugregler")
+H.menue(w)("Zellenzahl (0 = wie am PC)").setze(12) H.lauf({ w }, 3, rf) gleich(w.A.zellen, 12, "eigene Zahl geht vor") H.menue(w)("Zellenzahl (0 = wie am PC)").setze(0) H.lauf({ w }, 3, rf) gleich(w.A.zellen, 6, "wieder vom Flugregler")
 -- Feld im Menü geleert: bleibt leer
 H.menue(w)("Verbraucht (mAh)").setze(nil) H.lauf({ w }, 20, rf) gleich(feld(w, "mah"), nil, "geleert bleibt leer") gleich(#H.angelegt, 4, "nichts neu")
 -- in Ethos gelöscht: gleich wieder da

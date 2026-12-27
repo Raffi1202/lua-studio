@@ -1,4 +1,4 @@
--- Lua Builder: Zeichenteil. Dieselben Masse und Regeln wie die Vorschau im Builder (projects/core: draw.ts, gauges.ts,
+-- Lua Studio V2: Zeichenteil. Dieselben Masse und Regeln wie die Vorschau im Builder (projects/core: draw.ts, gauges.ts,
 -- header.ts, screen.ts, fonts.ts); tests/gleichheit.test.mjs vergleicht beide Zeile für Zeile. Gerechnet wird im wakeup,
 -- das Ergebnis geht an den Stift P, der daraus eine Liste für paint macht. Farben sind Zahlen 0xRRGGBB.
 local Z = {}

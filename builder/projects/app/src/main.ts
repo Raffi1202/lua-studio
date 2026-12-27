@@ -7,11 +7,11 @@ import type { RadioPort } from '@lua-builder/core'
 import { LocalStore } from './local-store'
 import { webSerial } from './web-serial'
 
-/** Eigenes Programm: dünne Hülle, die den Lua Builder genauso einbindet wie später die Suite */
+/** Eigenes Programm: dünne Hülle, die Lua Studio V2 genauso einbindet wie später die Suite */
 @Component({
   selector: 'app-root', imports: [RouterOutlet], changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `:host { display: flex; height: 100vh; overflow: hidden; } aside { width: 200px; flex: none; background: var(--fs-sidebar-bg); color: #fff; padding: 18px 12px; box-sizing: border-box; font-family: Roboto, sans-serif; display: flex; flex-direction: column; } b { font-size: 21px; } .lang { margin-top: auto; display: flex; gap: 6px; } .lang button { flex: 1; font: 500 13px Roboto, sans-serif; padding: 7px; border: 1px solid rgba(255, 255, 255, .3); border-radius: 6px; background: none; color: #fff; cursor: pointer; } .lang .on { background: var(--fs-brand); border-color: var(--fs-brand); } main { flex: 1; min-width: 0; min-height: 0; overflow: auto; } @media (max-width: 760px) { :host { flex-direction: column; } aside { width: auto; flex-direction: row; align-items: center; } .lang { margin: 0 0 0 auto; } }`,
-  template: `<aside><b>Lua Builder</b><div class="lang">@for (l of ['de', 'en']; track l) { <button type="button" [class.on]="l === language()" [attr.aria-pressed]="l === language()" (click)="use(l)">{{ l === 'de' ? 'Deutsch' : 'English' }}</button> }</div></aside><main><router-outlet /></main>`,
+  template: `<aside><b>Lua Studio V2</b><div class="lang">@for (l of ['de', 'en']; track l) { <button type="button" [class.on]="l === language()" [attr.aria-pressed]="l === language()" (click)="use(l)">{{ l === 'de' ? 'Deutsch' : 'English' }}</button> }</div></aside><main><router-outlet /></main>`,
 })
 class App {
   private readonly translate = inject(TranslateService)

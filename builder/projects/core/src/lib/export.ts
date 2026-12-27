@@ -202,7 +202,7 @@ export function radioFiles(runtime: readonly RadioFile[], project: Project, phot
 export function suitePackage(files: readonly RadioFile[], project: Project): Uint8Array {
   const main = files.find((f) => f.path === `${RADIO_FOLDER}/main.lua`), version = main && /local VERSION = "([\d.]+)"/.exec(String.fromCharCode(...main.data))?.[1]
   const folders = [...new Set(files.map((f) => f.path.split('/')).filter((x) => x.length > 2).map((x) => x[1]))].sort()
-  const manifest = { manifestVersion: 1, name: 'Lua Builder', key: 'local.luabuild', version: version ?? '1.0.0', introduction: `Your own telemetry pages, made with Lua Builder. Layout: ${plain(project.name) || 'Layout'}`, folder: RADIO_FOLDER, files: [`${RADIO_FOLDER}/*`, ...folders.map((x) => `${RADIO_FOLDER}/${x}/**`)] }
+  const manifest = { manifestVersion: 1, name: 'Lua Studio V2', key: 'local.luabuild', version: version ?? '1.0.0', introduction: `Your own telemetry pages, made with Lua Studio V2. Layout: ${plain(project.name) || 'Layout'}`, folder: RADIO_FOLDER, files: [`${RADIO_FOLDER}/*`, ...folders.map((x) => `${RADIO_FOLDER}/${x}/**`)] }
   return zip([{ path: 'ethos_lua_manifest.json', data: utf8(JSON.stringify(manifest, null, 2)) }, ...files])
 }
 /** Name für eine Datei, ohne Umlaute und Sonderzeichen */
@@ -210,4 +210,4 @@ export function layoutName(text: string): string {
   const name = text.replace(/[äöüÄÖÜß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' })[c]!).replace(/[^A-Za-z0-9 _-]+/g, ' ').replace(/ +/g, ' ').trim()
   return name || 'Layout'
 }
-export function packageName(project: Pick<Project, 'name'>): string { return `Lua Builder - ${layoutName(project.name)}.zip` }
+export function packageName(project: Pick<Project, 'name'>): string { return `Lua Studio V2 - ${layoutName(project.name)}.zip` }

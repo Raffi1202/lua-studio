@@ -11,7 +11,7 @@ local F = {}
 local fehl = 0
 local function pr(n, ist, soll) local g = tostring(ist) == tostring(soll) if not g then fehl = fehl + 1 end if not g then out("FALSCH", n, tostring(ist), "soll " .. tostring(soll)) end end
 local fs = W.fs
-local KAP = AKKU .. "Kapazität (0 = wie im Builder)"
+local KAP = AKKU .. "Kapazität (0 = wie am PC)"
 local function kap(i) return W.menue(i or 1)(KAP).hole() end
 local function nFl(i) local w = W.ws[i or 1].w return w.fl and #w.fl.liste or "-" end
 local function kopie(a, b)                          -- Ethos klont: Modell samt Widget-Speicher

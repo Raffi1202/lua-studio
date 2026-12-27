@@ -19,7 +19,7 @@ import { RadioState } from './radio-state'
 import { Simulator } from './simulator'
 import { CARD_STYLES } from './styles'
 
-/** Ganze Seite «Lua Builder»: Projektliste und Assistent. Braucht nur provideLuaBuilder(…) und ngx-translate. */
+/** Ganze Seite «Lua Studio V2»: Projektliste und Assistent. Braucht nur provideLuaBuilder(…) und ngx-translate. */
 @Component({
   selector: 'lb-builder-page', host: { '(document:keydown)': 'key($event)', '(beforeinput)': 'comma($event)' }, providers: [BuilderState, RadioState, RadioModels, PhaseSync], changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator, HelpPanel, HelpTip, RadioList, RadioLua, RadioLoad],

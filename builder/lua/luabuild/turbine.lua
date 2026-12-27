@@ -1,4 +1,4 @@
--- Lua Builder: Turbine. Übernommen aus Jet 0.13 (kern.lua): Rahmen von JetCat, Xicoy und SportECU selbst lesen, Hersteller
+-- Lua Studio V2: Turbine. Übernommen aus Jet 0.13 (kern.lua): Rahmen von JetCat, Xicoy und SportECU selbst lesen, Hersteller
 -- erkennen, Statuscode in Text und Zustand wandeln, Kraftstoff aus ml und Tank rechnen, Laufzeit zählen.
 -- Nur geladen, wenn das Layout einen Turbinenwert zeigt. Ethos legt für 0x5000–0x53FF, 0x4400–0x4406 und 0x0A10 keine
 -- Sensoren an, und per Lua angelegte Sensoren bekommen am Sender keine Funkwerte: darum werden die Rahmen hier gelesen

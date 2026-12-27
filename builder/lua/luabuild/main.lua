@@ -1,9 +1,9 @@
--- Lua Builder: zeigt Seiten, die mit dem Programm «Lua Builder» gestaltet wurden (Ordner layouts/).
+-- Lua Studio V2: zeigt Seiten, die mit dem Programm «Lua Studio V2» gestaltet wurden (Ordner layouts/).
 -- Diese Datei meldet nur das Widget an. Die Arbeit steckt in kern.lua und wird erst beim ersten Gebrauch geladen.
-local NAME = "Lua Builder"  -- Anzeigename in Ethos und Vorsatz aller Meldungen
+local NAME = "Lua Studio V2"  -- Anzeigename in Ethos und Vorsatz aller Meldungen
 local KEY = "luabld"        -- Schlüssel des Widgets: a-z/0-9, höchstens 7 Zeichen (Ethos)
-local VERSION = "0.5.3"     -- die Versionsnummer steht nur hier
-local INFO = "Lua Builder: your own telemetry pages for FrSky radios with Ethos."
+local VERSION = "0.5.4"     -- die Versionsnummer steht nur hier
+local INFO = "Lua Studio V2: your own telemetry pages for FrSky radios with Ethos."
 -- Speicher (21.11.2026): Den Kern halten nur die Widget-Instanzen fest (w.kern). Hier steht er nur in einer
 -- schwachen Tabelle. Verwirft Ethos beim Modellwechsel alle Instanzen, gibt die Müllabfuhr den ganzen Kern samt
 -- Gestaltung und Bildern frei, ohne close-Ereignis. Mehrere Instanzen teilen sich denselben Kern.
@@ -22,7 +22,7 @@ local function ethos()
   return ETHOS
 end
 
--- Jeder Fehler einmal: ins Protokoll von Ethos und in «fehler.txt», damit ihn der Fehlerbericht im Lua Builder mitnehmen kann.
+-- Jeder Fehler einmal: ins Protokoll von Ethos und in «fehler.txt», damit ihn der Fehlerbericht in Lua Studio V2 mitnehmen kann.
 -- Was vom letzten Einschalten darin steht, bleibt (die letzten 4000 Zeichen). Fehlende Bilder zählen eigen, sonst verdrängen sie den Rest.
 local ALT, ZEILEN, ANZAHL, BILDER = nil, "", 0, 0
 local function melde(wo, f)

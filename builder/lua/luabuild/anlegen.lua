@@ -1,4 +1,4 @@
--- Lua Builder: Turbinen-Sensoren anlegen, übernommen aus Jet 0.13. Ethos legt die AppIDs von Xicoy (0x4400–0x4406) und JetCat
+-- Lua Studio V2: Turbinen-Sensoren anlegen, übernommen aus Jet 0.13. Ethos legt die AppIDs von Xicoy (0x4400–0x4406) und JetCat
 -- (0x5000–0x53FF) beim Suchen nicht an, weil sie nicht in FrSkys S.Port-Liste stehen. Sendet die ECU, wird angelegt, was
 -- wirklich ankommt (w.tu.diag, mit echter Physical ID) und im Modell noch fehlt. Sendet sie nicht, der ganze Satz der gewählten Marke
 -- (w.anMarke: 1 Xicoy, 2 JetCat) auf 0x1B. Die Werte schreibt turbine.lua danach selbst hinein. Gestartet wird von selbst (kern.lua).

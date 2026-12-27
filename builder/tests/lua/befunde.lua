@@ -125,25 +125,25 @@ elseif fall == "stumm2" then
 elseif fall == "neuwidget" then                    -- frisch eingesetztes Widget: Ethos ruft read nicht auf, Zahlen und Zähler bleiben trotzdem
   H.liste = { vfr } H.dateien["daten/a.txt"] = "layout=lb-1\nkapaz=3300\nzellenzahl=6\nsuch=1\nd_fluege=17\n"
   w = H.kern().neu() H.lauf({ w }, 20) gleich(w.cfg.kapaz, 3300, "Kapazität") gleich(x("flights"), 17, "Flüge") gleich(w.cfg.vfr or w.cfg.rxvfr, vfr, "sucht seine Sensoren selbst")
-  H.menue(w)("Kapazität (0 = wie im Builder)").setze(4000) H.lauf({ w }, 3) local t = H.dateien["daten/a.txt"] assert(t:find("kapaz=4000") and t:find("zellenzahl=6") and t:find("d_fluege=17"), t)
+  H.menue(w)("Kapazität (0 = wie am PC)").setze(4000) H.lauf({ w }, 3) local t = H.dateien["daten/a.txt"] assert(t:find("kapaz=4000") and t:find("zellenzahl=6") and t:find("d_fluege=17"), t)
 elseif fall == "erstmenue" then                    -- Ethos ruft beim Einsetzen create, configure, dann erst wakeup
   H.liste = { vfr } H.dateien["daten/a.txt"] = "layout=lb-1\nkapaz=3300\nzellenzahl=6\nsuch=1\nd_fluege=17\n"
   local strom, sw = H.q("Current", 0x0200, 2, UNIT_AMPERE, 0), H.q("SA", nil, nil, nil, 0, 7) w = H.kern().neu() local z = H.menue(w) H.lauf({ w }, 1)
-  z("Kapazität (0 = wie im Builder)").setze(4000) z("Akkuart").setze(3) z("Gas umkehren").setze(true) z("Motor aus bei").setze(sw) z("Strom").setze(strom) H.lauf({ w }, 10)
+  z("Kapazität (0 = wie am PC)").setze(4000) z("Akkuart").setze(3) z("Gas umkehren").setze(true) z("Motor aus bei").setze(sw) z("Strom").setze(strom) H.lauf({ w }, 10)
   for k, v in pairs({ kapaz = 4000, akkuart = 3, gasInv = true, swMotor = sw, strom = strom, zellenzahl = 6 }) do gleich(w.cfg[k], v, k) end gleich(w.dauer.fluege, 17, "Zähler")
   local t = H.dateien["daten/a.txt"] assert(t:find("kapaz=4000") and t:find("gasInv=1") and not t:find("leer="), t)
 elseif fall == "zweizaehler" then                  -- ein Widget zählt den Tank, das andere kennt ihn nicht: beide schreiben dieselbe Datei
   local rpm, imp = H.q("RPM", 0x0500, 4, UNIT_RPM, 5000), H.q("Impulse", 0x5102, 5, 0, 0) H.liste = { vfr, rpm, imp }
   H.dateien["layouts/lb-2.lua"] = arg[4] local a = H.start({ impulse = imp }) a.layout = "lb-1" local b = H.start() b.layout = "lb-2"
   local function lauf(s) H.lauf({ a, b }, s, function(_, i) if i % 20 == 0 then imp.x = imp.x + 20 end end) end lauf(100) rpm.x = 0 H.lauf({ a, b }, 10)
-  local v = a.D.fuelPct.x assert(v and v < 90, "verbraucht: " .. tostring(v)) gleich(b.gs, nil, "zweites ohne Verbrenner") H.menue(b)("Kapazität (0 = wie im Builder)") b.dateiOffen = true H.lauf({ a, b }, 5) b.dateiOffen = true H.lauf({ b }, 5)
+  local v = a.D.fuelPct.x assert(v and v < 90, "verbraucht: " .. tostring(v)) gleich(b.gs, nil, "zweites ohne Verbrenner") H.menue(b)("Kapazität (0 = wie am PC)") b.dateiOffen = true H.lauf({ a, b }, 5) b.dateiOffen = true H.lauf({ b }, 5)
   assert(H.dateien["daten/a.txt"]:find("d_gasMl="), "Tank fehlt in der Datei") a, b = nil, nil H.aus() H.kern() a = H.start({ impulse = imp }) a.layout = "lb-1" H.lauf({ a }, 10) nah(a.D.fuelPct.x, v, 0.3, "nach dem Neustart")
 elseif fall == "akkumenue" then                    -- Angaben im Widget-Menü ändern Bereiche und Vorgabe-Grenzen, eigene Grenzen nicht
   H.liste = { vfr } w = H.start() H.lauf({ w }, 5) local z, R, V = H.menue(w), w.L.rules.cellVoltage, w.L.values
-  z("Akkuart").setze(3) z("Zellenzahl (0 = wie im Builder)").setze(4) z("Kapazität (0 = wie im Builder)").setze(5000) H.lauf({ w }, 3)
+  z("Akkuart").setze(3) z("Zellenzahl (0 = wie am PC)").setze(4) z("Kapazität (0 = wie am PC)").setze(5000) H.lauf({ w }, 3)
   gleich(R.warns[1].at, 3.1, "Warnung LiFe") gleich(R.alarm.at, 2.9, "Alarm LiFe") gleich(V.cellVoltage.hi, 3.6, "voll") nah(V.packVoltage.hi, 14.4, 0.01, "Gesamt") gleich(V.usedMah.hi, 5000, "Kapazität") assert(w.bild, "neu gezeichnet")
-  z("Akkuart").setze(0) z("Zellenzahl (0 = wie im Builder)").setze(0) z("Kapazität (0 = wie im Builder)").setze(0) gleich(R.warns[1].at, 3.5, "wie im Builder") gleich(V.cellVoltage.hi, 4.2, "Bereich zurück") gleich(V.usedMah.hi, 2200, "Kapazität zurück")
-  local s for _, k in ipairs(w.L.pages[1].tiles) do if k.view == "cells" then s = k end end local vorher = s.slots z("Zellenzahl (0 = wie im Builder)").setze(4) gleich(s.slots, 4, "Säulen") z("Zellenzahl (0 = wie im Builder)").setze(0) gleich(s.slots, vorher, "Säulen zurück")
+  z("Akkuart").setze(0) z("Zellenzahl (0 = wie am PC)").setze(0) z("Kapazität (0 = wie am PC)").setze(0) gleich(R.warns[1].at, 3.5, "wie am PC") gleich(V.cellVoltage.hi, 4.2, "Bereich zurück") gleich(V.usedMah.hi, 2200, "Kapazität zurück")
+  local s for _, k in ipairs(w.L.pages[1].tiles) do if k.view == "cells" then s = k end end local vorher = s.slots z("Zellenzahl (0 = wie am PC)").setze(4) gleich(s.slots, 4, "Säulen") z("Zellenzahl (0 = wie am PC)").setze(0) gleich(s.slots, vorher, "Säulen zurück")
   for i, g in ipairs(R.types) do z("Akkuart").setze(i) gleich(R.warns[1].at, g[1], "Warnung " .. i) gleich(R.alarm.at, g[2], "Alarm " .. i) end z("Akkuart").setze(0)
   R.types, w.L.vorher = nil, nil z("Akkuart").setze(3) gleich(R.warns[1].at, 3.5, "eigene Grenze bleibt")
 elseif fall == "zweitakt" then                     -- zwei Widgets im selben Modell, nicht im Gleichtakt: ein Flug zählt einmal, Knöpfe gelten nach dem Neustart
@@ -191,7 +191,7 @@ elseif fall == "zweilayouts" then                  -- zwei Widgets im selben Mod
   H.dateien["layouts/lb-2.lua"] = arg[3]:gsub("^%-%- Lua Builder: [^\n]*", "-- Lua Builder: Zwei") H.liste = { vfr }
   local a, b = H.start(), H.start() local function waehle(z, n) local f = H.menue(z)("Layout") for i, l in ipairs(f.wahl) do if l[1] == n then f.setze(l[2]) end end end
   waehle(a, "T") waehle(b, "Zwei") H.lauf({ a, b }, 5) gleich(a.layout, "lb-1", "erstes") gleich(b.layout, "lb-2", "zweites")
-  H.menue(a)("Kapazität (0 = wie im Builder)").setze(4000) H.menue(b)("Zellenzahl (0 = wie im Builder)").setze(4) H.lauf({ a, b }, 5)
+  H.menue(a)("Kapazität (0 = wie am PC)").setze(4000) H.menue(b)("Zellenzahl (0 = wie am PC)").setze(4) H.lauf({ a, b }, 5)
   local sa, sb = H.sichere(a), H.sichere(b) a, b = nil, nil H.aus() H.kern() a, b = H.K.neu(), H.K.neu() H.lade(a, sa) H.lade(b, sb) H.lauf({ a, b }, 5)
   gleich(a.layout, "lb-1", "erstes nach dem Neustart") gleich(b.layout, "lb-2", "zweites nach dem Neustart") for _, z in ipairs({ a, b }) do gleich(z.cfg.kapaz, 4000, "Kapazität") gleich(z.cfg.zellenzahl, 4, "Zellen") end
 elseif fall == "leer" then                         -- ohne Kraftstoffsensor kein voller Tank

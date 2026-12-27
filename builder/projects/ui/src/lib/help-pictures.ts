@@ -25,7 +25,7 @@ const ONRADIO = fig('app-onradio', ['Lädt dieses Projekt auf die Funke', 'Loads
 const LUAUPDATE = fig('app-luaupdate', ['Ersetzt nur das Programm auf der Funke', 'Replaces only the program on the radio'], ['Hier steht, ob etwas umgestellt wird', 'Shows whether a setting is changed'], ['Was danach anders ist', 'What is different afterwards'], ['Was behoben ist', 'What is fixed'])
 const SUITE = fig('suite', ['«Lua-Bibliothek» öffnen', 'Open “Lua library”'], ['Hier klicken und die ZIP-Datei wählen', 'Click here and choose the ZIP file'])
 const MENU_TOP = fig('radio-menu', ['Welches Projekt das Widget zeigt', 'Which project the widget shows'], ['Sensoren zuweisen lassen', 'Have the sensors assigned'], ['Verbrauch, Flugzeit und Min/Max neu beginnen', 'Restart used, flight time and min/max'], ['Flug nur aufzeichnen, solange dieser Schalter so steht', 'Record a flight only while this switch is in this position'])
-const MENU = steps(MENU_TOP, fig('radio-menu2', ['Sensoren ansehen oder ändern', 'See or change the sensors'], ['Grenzen und Meldungen der Alarme', 'Limits and reports of the alarms'], ['Was in diesem Modell anders ist als im Builder', 'What differs in this model from the Builder']))
+const MENU = steps(MENU_TOP, fig('radio-menu2', ['Sensoren ansehen oder ändern', 'See or change the sensors'], ['Grenzen und Meldungen der Alarme', 'Limits and reports of the alarms'], ['Was in diesem Modell anders ist als am PC', 'What differs in this model from the PC']))
 const TURBINE = fig('radio-turbine2', ['Erkannter Hersteller', 'Detected manufacturer'], ['Hersteller selbst wählen', 'Choose the manufacturer yourself'], ['Tankgrösse dieses Modells', 'Tank size of this model'], ['Rest oder Verbrauch', 'Remaining or used'])
 const GAS = fig('radio-gas', ['Tankgrösse dieses Modells', 'Tank size of this model'], ['Menge je Impuls des Kraftstoffzählers', 'Amount per pulse of the fuel counter'])
 const BATTERY = fig('radio-battery', ['Woraus Akku % gerechnet wird', 'What battery % is based on'], ['Zellenzahl und Kapazität', 'Cell count and capacity'], ['Schalterstellung für Motor aus', 'Switch position for motor off'], ['Kanal oder Knüppel für Gas', 'Channel or stick for throttle'], ['Einschalten, wenn «Gas %» verkehrt läuft', 'Turn on if “Throttle %” runs the wrong way'])
@@ -37,7 +37,7 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
   'start:3': steps(TEMPLATE, BUILD),
   'start:4': [ALARMS],
   'start:5': [SIM],
-  'start:6': steps(CHECK, SAVE, fig('radio-plus', ['«+» legt einen neuen Bildschirm an', '“+” creates a new screen']), fig('radio-widget', ['«Widget» antippen und «Lua Builder» wählen', 'Tap “Widget” and choose “Lua Builder”'])),
+  'start:6': steps(CHECK, SAVE, fig('radio-plus', ['«+» legt einen neuen Bildschirm an', '“+” creates a new screen']), fig('radio-widget', ['«Widget» antippen und «Lua Studio V2» wählen', 'Tap “Widget” and choose “Lua Studio V2”'])),
   'start:7': [fig('radio-live')],
   'start:8': [MENU_TOP],
   'start:9': MENU,
@@ -56,7 +56,7 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
     fig('radio-plus', ['«+» legt einen neuen Bildschirm an', '“+” creates a new screen']),
     fig('radio-layout', ['«Vollbild» wählen', 'Choose “Full screen”']),
     fig('radio-field', ['Ins leere Feld tippen', 'Tap the empty field']),
-    fig('radio-widget', ['«Widget» antippen und «Lua Builder» wählen', 'Tap “Widget” and choose “Lua Builder”']),
+    fig('radio-widget', ['«Widget» antippen und «Lua Studio V2» wählen', 'Tap “Widget” and choose “Lua Studio V2”']),
   ),
   'radio:layout': [MENU_TOP],
   'radio:sensors': steps(

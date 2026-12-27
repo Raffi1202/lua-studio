@@ -1,4 +1,4 @@
--- Lua Builder: Messwerte lesen und rechnen. Übernommen aus Electric 0.15.1 (kern.lua): Prüfung jeder Quelle, Zellen,
+-- Lua Studio V2: Messwerte lesen und rechnen. Übernommen aus Electric 0.15.1 (kern.lua): Prüfung jeder Quelle, Zellen,
 -- Akku %, Verbrauch ab null, Empfang, Flugzeit. Ergebnis ist w.D[Kennung] = { x, m = { min, max, avg }, … } mit den
 -- Kennungen des Builders. x = nil heisst «kein Wert».
 local M = {}

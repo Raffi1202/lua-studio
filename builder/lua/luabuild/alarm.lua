@@ -1,4 +1,4 @@
--- Lua Builder: Alarme. Je Wert zählt nur die schwerste erreichte Grenze. Sie kommt nach 1 s (oder der Verzögerung aus dem Builder) und geht nach 3 s, damit sie
+-- Lua Studio V2: Alarme. Je Wert zählt nur die schwerste erreichte Grenze. Sie kommt nach 1 s (oder der Verzögerung aus dem Builder) und geht nach 3 s, damit sie
 -- an der Grenze nicht flattert. Ein kurzer Aussetzer (bis 3 s) ändert nichts. Der Motorschalter schaltet nie einen Alarm stumm.
 local M = {}
 local AN_S, AUS_S, LUECKE_S = 1.0, 3.0, 3.0

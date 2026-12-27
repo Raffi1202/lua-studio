@@ -1,6 +1,6 @@
 import type { LocalText as Text, ModelType } from './types'
 
-/** Was sich mit einer Fassung des Luas ändert. Steht im Lua Builder, bevor es auf der Funke ersetzt wird. */
+/** Was sich mit einer Fassung des Luas ändert. Steht in Lua Studio V2, bevor es auf der Funke ersetzt wird. */
 export interface LuaChange { readonly text: Text; /** nur bei diesen Modellarten; ohne Angabe bei allen */ readonly models?: readonly ModelType[] }
 export interface LuaVersion {
   readonly version: string
@@ -13,6 +13,13 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.5.4',
+  resets: [],
+  changed: [
+    c('Das Widget heisst auf der Funke neu «Lua Studio V2» statt «Lua Builder». Layouts, Einstellungen und Flüge bleiben, du musst nichts neu einsetzen. Im Menü steht «wie am PC» statt «wie im Builder».', 'On the radio the widget is now called “Lua Studio V2” instead of “Lua Builder”. Layouts, settings and flights stay, nothing has to be added again. The menu says “as on PC” instead of “as in Builder”.'),
+  ],
+  fixed: [],
+}, {
   version: '0.5.3',
   resets: [],
   changed: [
@@ -41,7 +48,7 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
   changed: [
     c('Rotorflight, Betaflight und openXsensor: Das Lua legt die Sensoren selbst an, die Ethos beim Suchen nicht findet, zum Beispiel Verbrauch, Zellenzahl und Profile. Dafür in der Ausrüstung dein Gerät wählen und das Layout neu laden.', 'Rotorflight, Betaflight and openXsensor: the Lua creates the sensors Ethos does not discover, for example used capacity, cell count and profiles. Choose your device in the equipment and load the layout again.', 'heli', 'electric', 'glider', 'gas'),
     c('Sensoren, die du am PC zuweist, übernimmt das Lua für dieses Modell. Änderst du einen später auf der Funke, gilt das.', 'Sensors you assign on the PC are taken over for this model. If you change one later on the radio, that applies.'),
-    c('Nach «Sensoren suchen» hört das Lua 20 Sekunden mit und meldet Geräte, die Ethos nicht kennt. Der Lua Builder zeigt ihre Nummern.', 'After “Find sensors” the Lua listens for 20 seconds and reports devices Ethos does not know. Lua Builder shows their numbers.'),
+    c('Nach «Sensoren suchen» hört das Lua 20 Sekunden mit und meldet Geräte, die Ethos nicht kennt. Lua Studio V2 zeigt ihre Nummern.', 'After “Find sensors” the Lua listens for 20 seconds and reports devices Ethos does not know. Lua Studio V2 shows their numbers.'),
   ],
   fixed: [
     c('Die Höhe vom RB-35 bleibt zugewiesen, auch wenn später ein GPS dazukommt.', 'The altitude from the RB-35 stays assigned even if a GPS is added later.'),
@@ -51,7 +58,7 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
   version: '0.4.4',
   resets: [],
   changed: [
-    c('Mehrere Alarme gleichzeitig: Akku, Kraftstoff, Empfang und Höhe kommen zuerst, danach Temperaturen, Strom und Drehzahl, zuletzt Zeiten und Distanz. Das gilt für Ansagen und Alarmleiste. Die Priorität stellst du je Wert um, im Lua Builder bei den Alarmen oder im Widget-Menü.', 'Several alarms at once: battery, fuel, reception and altitude come first, then temperatures, current and RPM, and finally times and distance. This applies to callouts and the alarm bar. You can change the priority per value, in Lua Builder under alarms or in the widget menu.'),
+    c('Mehrere Alarme gleichzeitig: Akku, Kraftstoff, Empfang und Höhe kommen zuerst, danach Temperaturen, Strom und Drehzahl, zuletzt Zeiten und Distanz. Das gilt für Ansagen und Alarmleiste. Die Priorität stellst du je Wert um, in Lua Studio V2 bei den Alarmen oder im Widget-Menü.', 'Several alarms at once: battery, fuel, reception and altitude come first, then temperatures, current and RPM, and finally times and distance. This applies to callouts and the alarm bar. You can change the priority per value, in Lua Studio V2 under alarms or in the widget menu.'),
     c('Waren weniger als 30 mAh verbraucht, geht der Verbrauch mit demselben Akku nicht mehr auf 0, wenn das Lua Akkuspannung und Zellenzahl kennt. War der alte Akku noch fast voll, zählt es auch mit einem frischen weiter: dann «Auf 0» im Widget-Menü.', 'If less than 30 mAh were used, the consumption no longer goes to 0 with the same battery, provided the Lua knows battery voltage and cell count. If the old battery was still almost full, it also continues with a fresh one: then use “To 0” in the widget menu.'),
   ],
   fixed: [],
@@ -99,13 +106,13 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
     c('Ein einzelner falscher Statuscode der ECU beginnt keinen neuen Lauf und keinen neuen Flug mehr.', 'A single wrong ECU status code no longer starts a new run or a new flight.', 'jet', 'heli'),
     c('Am Hang unter dem Start bleibt der laufende Flug nach einer langen Empfangslücke erhalten.', 'On a slope below the launch point, the running flight is kept after a long reception gap.', 'glider'),
     c('Wurf, Wurfhöhe und Arbeitszeit: schneller Wiederwurf zählt, kurze Aussetzer der Höhe beenden den Flug nicht mehr, und bei 0:00 kommt der Alarm.', 'Throw, launch height and working time: a quick rethrow counts, short altitude dropouts no longer end the flight, and the alarm sounds at 0:00.', 'dlg'),
-    c('Eine auf der Funke gestellte Warnung bleibt erhalten, wenn im Lua Builder eine weitere dazukommt oder die Kachel einmal fehlt.', 'A warning set on the radio is kept if another one is added in the Lua Builder or the tile is missing for a while.'),
+    c('Eine auf der Funke gestellte Warnung bleibt erhalten, wenn in Lua Studio V2 eine weitere dazukommt oder die Kachel einmal fehlt.', 'A warning set on the radio is kept if another one is added in Lua Studio V2 or the tile is missing for a while.'),
     c('Zwei Widgets im selben Modell zeigen nach einem Neustart denselben Verbrauch und gehen mit der Frage «Neuer Akku?» gleich um.', 'Two widgets in the same model show the same consumption after a restart and handle the question “New battery?” the same way.'),
   ],
 }, {
   version: '0.4.1',
   resets: [
-    c('Eigene RSSI-Grenzen aus dem Lua Builder bei Empfängern mit dBm (ELRS, Crossfire) melden sich 20 dB später: 30 dB heisst jetzt −110 dBm statt −90 dBm. Gib sie bei den Alarmen mit Minus ein, zum Beispiel -90, und lade das Layout neu auf die Funke. Bei FrSky bleibt alles gleich.', 'Your own RSSI limits from Lua Builder on receivers with dBm (ELRS, Crossfire) now warn 20 dB later: 30 dB now means −110 dBm instead of −90 dBm. Enter them in the alarms with a minus sign, for example -90, and load the layout onto the radio again. With FrSky nothing changes.'),
+    c('Eigene RSSI-Grenzen aus Lua Studio V2 bei Empfängern mit dBm (ELRS, Crossfire) melden sich 20 dB später: 30 dB heisst jetzt −110 dBm statt −90 dBm. Gib sie bei den Alarmen mit Minus ein, zum Beispiel -90, und lade das Layout neu auf die Funke. Bei FrSky bleibt alles gleich.', 'Your own RSSI limits from Lua Studio V2 on receivers with dBm (ELRS, Crossfire) now warn 20 dB later: 30 dB now means −110 dBm instead of −90 dBm. Enter them in the alarms with a minus sign, for example -90, and load the layout onto the radio again. With FrSky nothing changes.'),
   ],
   changed: [
     c('Empfang in dBm (ELRS, Crossfire): Die Vorgabe 45 / 40 dB heisst jetzt −95 / −100 dBm statt −75 / −80 dBm und meldet sich nicht mehr zu früh.', 'Reception in dBm (ELRS, Crossfire): the default 45 / 40 dB now means −95 / −100 dBm instead of −75 / −80 dBm and no longer warns too early.'),
@@ -161,7 +168,7 @@ export const LUA_VERSIONS: readonly LuaVersion[] = [{
     c('Im Widget-Menü stehen neu Aufgabe und «Flugphasen ansagen». Die Zeilen erscheinen, sobald du dein Layout neu auf die Funke lädst.', 'The widget menu has the new rows “Task” and “Announce flight modes”. They appear as soon as you load your layout onto the radio again.', 'dlg'),
     c('«Motor aus bei» und die anderen Schalterzeilen verlangen jetzt eine Stellung, zum Beispiel SF↑. War nur der Schalter gewählt, gilt wie bisher die untere Stellung (bei umgekehrtem Schalter die obere) und steht jetzt da: bitte kontrollieren. Kanäle und Drehgeber, die dort gewählt waren, bleiben.', '“Motor off at” and the other switch rows now ask for a position, for example SF↑. If only the switch was chosen, the lower position still applies (the upper one for a reversed switch) and is now shown: please check. Channels and pots chosen there stay.'),
     c('Schaltest du das Modell aus, bleiben die letzten Werte grau stehen. Empfang und Zustände wie Motor oder Turbine zeigen den alten Stand nicht.', 'When you switch the model off, the last values stay in grey. Reception and states such as motor or turbine do not show the old state.'),
-    c('Das Lua notiert die Namen der Flugphasen, damit der Lua Builder sie übernehmen kann.', 'The Lua notes the names of the flight modes so that Lua Builder can take them over.'),
+    c('Das Lua notiert die Namen der Flugphasen, damit Lua Studio V2 sie übernehmen kann.', 'The Lua notes the names of the flight modes so that Lua Studio V2 can take them over.'),
   ],
   fixed: [
     c('Akku % ohne eigenen Sensor blieb manchmal auf einem viel zu tiefen Wert stehen, zum Beispiel 18 % bei vollem Akku.', 'Battery % without its own sensor sometimes got stuck at a value far too low, for example 18 % with a full battery.'),

@@ -1,4 +1,4 @@
--- Lua Builder: Wurfgleiter. Übernommen aus DLG 0.6 (kern.lua): Wurf und Landung erkennen, Wurfhöhe, Zahl der Starts, Arbeitszeit F3K.
+-- Lua Studio V2: Wurfgleiter. Übernommen aus DLG 0.6 (kern.lua): Wurf und Landung erkennen, Wurfhöhe, Zahl der Starts, Arbeitszeit F3K.
 -- Nur geladen, wenn das Layout einen dieser Werte zeigt oder das Modell ein DLG ist.
 local M = {}
 local floor, max, abs, min = math.floor, math.max, math.abs, math.min

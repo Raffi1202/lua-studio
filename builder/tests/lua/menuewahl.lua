@@ -45,7 +45,7 @@ for _, x in ipairs(FAELLE) do
     end
     stelle() pruefe("gewählt") H.lauf({ w }, 5) w = neustart() pruefe("nach dem Neustart")
     local v = H.kern().neu() H.K.lies(v) v.layout = "lb-1" H.lauf({ w, v }, 3) vergleich(v.L.values, w.L.values, "zweites Widget", 1) vergleich(v.L.rules, w.L.rules, "zweites Widget", 1)
-    stelle(true) H.lauf({ w, v }, 0.1) vergleich(w.L, basis, "wie im Builder", 0) vergleich(w.A, A0, "Ausrüstung zurück", 1) vergleich(v.L.values, basis.values, "zweites Widget zurück", 1)
+    stelle(true) H.lauf({ w, v }, 0.1) vergleich(w.L, basis, "wie am PC", 0) vergleich(w.A, A0, "Ausrüstung zurück", 1) vergleich(v.L.values, basis.values, "zweites Widget zurück", 1)
     H.lauf({ w, v }, 5) assert(not H.dateien["daten/a.txt"]:find("\nwa_"), "Datei leer") w = neustart() vergleich(w.L, basis, "wieder Builder nach Neustart", 0)
   end)
 end
@@ -74,11 +74,11 @@ fall("Akku 2: ein Layout von früher fragt nicht danach und wendet nichts an", E
 end)
 fall("Akku 2: Kennlinie folgt der Wahl", E.akku2, function() local w = start() H.gleich(w.A.kenn2, 1, "vorher") zeile(w, "Akkuart Akku 2").setze(3) H.gleich(w.A.kenn2, 3, "LiFe") end)
 fall("Segler ohne Motor: nach dem Akku wird nur einmal gefragt", E.segler, function()
-  local w = start() local m = H.menue(w) H.gleich(m("Akkuart"), nil, "Akkuart") H.gleich(m("Zellenzahl (0 = wie im Builder)"), nil, "Zellenzahl") assert(m("Akku vor dem BEC"), "Akku vor dem BEC")
+  local w = start() local m = H.menue(w) H.gleich(m("Akkuart"), nil, "Akkuart") H.gleich(m("Zellenzahl (0 = wie am PC)"), nil, "Zellenzahl") assert(m("Akku vor dem BEC"), "Akku vor dem BEC")
   w.cfg.akkuart, w.cfg.zellenzahl = 3, 5 w.dateiOffen = true H.lauf({ w }, 5) w = neustart() vergleich(w.L, layout(E.segler), "alte Angabe wirkt nicht", 0) H.gleich(w.A.typ, 1, "Akkuart") H.gleich(w.A.zellen, 3, "Zellen")
 end)
 fall("Akku 2 bei unlesbarer Modelldatei: eben Gestelltes geht vor, der Rest kommt aus der Datei", E.akku2, function()
-  local w = start() zeile(w, "Akkuart Akku 2").setze(2) zeile(w, "Kapazität (0 = wie im Builder)").setze(3000) H.lauf({ w }, 5) H.aus()
+  local w = start() zeile(w, "Akkuart Akku 2").setze(2) zeile(w, "Kapazität (0 = wie am PC)").setze(3000) H.lauf({ w }, 5) H.aus()
   local auf, liste, zu = io.open, system.listFiles, true
   io.open = function(p, a) if zu and p:find("^daten/") then return nil end return auf(p, a) end
   system.listFiles = function(o) if o == "daten" then return { "a.txt" } end return liste(o) end

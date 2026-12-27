@@ -1,4 +1,4 @@
-# Lua Builder
+# Lua Studio V2
 
 Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare Seite für die FrSky Suite (Angular 20.3, Material 20.2, ngx-translate 17).
 
@@ -41,7 +41,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 
 | Bereich | Inhalt |
 |---|---|
-| Widget | «Lua Builder» (`luabld`), Vollbild ohne Rand oder kompakt mit Leisten, deutsch und englisch |
+| Widget | «Lua Studio V2» (`luabld`), Vollbild ohne Rand oder kompakt mit Leisten, deutsch und englisch |
 | Werte | Elektro-Antrieb, Zellen, Verbrauch, Empfang, Höhe, Vario, Flugzeit; Werte ohne Daten zeigen «--», der Export nennt sie |
 | Sensoren | werden beim ersten Start gesucht, im Widget-Menü änderbar |
 | Alarme | je Wert die schwerste erreichte Grenze; Warnung einmal, Alarm alle 10 s |

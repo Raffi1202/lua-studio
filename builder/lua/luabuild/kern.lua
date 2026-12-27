@@ -1,4 +1,4 @@
--- Lua Builder: Kern des Widgets. Lädt das Layout, lässt Werte und Alarme rechnen und zeichnet. Gerechnet wird nur im wakeup:
+-- Lua Studio V2: Kern des Widgets. Lädt das Layout, lässt Werte und Alarme rechnen und zeichnet. Gerechnet wird nur im wakeup:
 -- Jede Kachel, deren Inhalt sich geändert hat, wird dort in eine Liste fertiger Striche übersetzt. paint spielt die Listen nur ab,
 -- darum bleibt es weit unter der Befehlsgrenze von Ethos (20'000 je Aufruf).
 local K = {}
@@ -129,7 +129,7 @@ end
 
 -- Fehler festhalten (main.lua): einmal je Stelle, ins Protokoll und in die Datei für den Fehlerbericht
 local function melde(wo, f)
-  if K.melde then K.melde(wo, f) else print("Lua Builder: Fehler in " .. wo .. ": " .. tostring(f)) end
+  if K.melde then K.melde(wo, f) else print("Lua Studio V2: Fehler in " .. wo .. ": " .. tostring(f)) end
 end
 
 -- ===== Layout laden =====
@@ -534,7 +534,7 @@ local function wahlHolen(w)
     if system.getSources and CATEGORY_TELEMETRY_SENSOR then holen(w) end
     w.neuAn = true
     dreckig(w)
-    print("Lua Builder: " .. n .. " Sensoren vom PC übernommen")
+    print("Lua Studio V2: " .. n .. " Sensoren vom PC übernommen")
   end
 end
 local function fehlendeSuchen(w, now)
@@ -1017,7 +1017,7 @@ function K.wecke(w)
       if not ok then melde("Mithören", n) end
       if not ok or n ~= nil then
         w.lausch = nil
-        if ok and n and n > 0 then hinweis(w, n == 1 and "1 unbekannter Sensor: im Builder ansehen" or n .. " unbekannte Sensoren: im Builder ansehen", n == 1 and "1 unknown sensor: see Builder" or n .. " unknown sensors: see Builder") w.hinweis.bis = now + 10 end
+        if ok and n and n > 0 then hinweis(w, n == 1 and "1 unbekannter Sensor: am PC ansehen" or n .. " unbekannte Sensoren: am PC ansehen", n == 1 and "1 unknown sensor: see PC" or n .. " unknown sensors: see PC") w.hinweis.bis = now + 10 end
       end
     end
     if w.nrNeu then w.nrNeu = nil dreckig(w) end
@@ -1083,7 +1083,7 @@ function K.wecke(w)
       t = w.de and "Sensoren anlegen nicht möglich" or "Cannot create sensors"
     end
     if t and (not ok or (n or 0) > 0) then           -- «schon da» oder «noch keine Werte» ist keine Meldung wert
-      print("Lua Builder: " .. t)
+      print("Lua Studio V2: " .. t)
       w.hinweis = { t = t, c = (ok and (n or 0) > 0) and w.L.colors.ok or w.L.colors.warn, bis = now + 8 }
     end
     if ok and (n or 0) > 0 then w.turbDa = true dreckig(w) end
@@ -1112,7 +1112,7 @@ function K.wecke(w)
     w.suche, w.suchJob, w.SUCHE = nil, nil, nil
     collectgarbage()
     if ok then
-      print("Lua Builder: Suche fertig, " .. tostring(n) .. " Sensoren neu zugewiesen")
+      print("Lua Studio V2: Suche fertig, " .. tostring(n) .. " Sensoren neu zugewiesen")
       if n > 0 or not auto then dreckig(w) end
       if fehlt then
       elseif turb and (n > 0 or w.nAuto >= 10) then w.turbDa = true dreckig(w)

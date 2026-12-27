@@ -1,4 +1,4 @@
--- Lua Builder: Sensoren automatisch zuweisen. Übernommen aus Electric 0.15.1 (suche.lua), dazu das Feld «rxNr».
+-- Lua Studio V2: Sensoren automatisch zuweisen. Übernommen aus Electric 0.15.1 (suche.lua), dazu das Feld «rxNr».
 -- Füllt nur leere Felder; was von Hand gesetzt ist, bleibt. Vorher wird jedes zugewiesene Telemetriefeld neu an
 -- den Sensor der aktuellen Liste gebunden (gleiche AppID, Teilwert, Physical ID und Name); ohne Gegenstück wird es
 -- frei und neu gesucht (0.3.1: nach «Alle Sensoren löschen» lieferten alte Verweise am Sender 0 und Alarm).

@@ -81,7 +81,7 @@ fall("nach langer Pause beginnt alles neu", function(w, s) s.strom.x = 0 H.lauf(
 fall("«Auf 0» löscht sie", function(w) modell(w, false) grau(w) H.menue(w)("Verbrauch, Flugzeit, Min/Max").knopf.press() H.dialog.buttons[1].action() H.lauf({ w }, 2) steht(w, "current", "^%-%-", true) end)
 fall("im Menü anderer Sensor oder andere Zellenzahl: der alte Wert gilt nicht mehr", function(w)
   modell(w, false) grau(w) local m = H.menue(w) m("Motor aus bei").setze(nil) H.lauf({ w }, 2) steht(w, "escTemp", "^61", true)   -- ändert keine Werte
-  m("Zellenzahl (0 = wie im Builder)").setze(4) H.lauf({ w }, 2) steht(w, "cellVoltage", "^%-%-", true)
+  m("Zellenzahl (0 = wie am PC)").setze(4) H.lauf({ w }, 2) steht(w, "cellVoltage", "^%-%-", true)
   modell(w, true) modell(w, false) steht(w, "escTemp", "^61", true) H.menue(w)("Reglertemperatur").setze(nil) H.lauf({ w }, 2) steht(w, "escTemp", "^%-%-", true)
   modell(w, true) modell(w, false) steht(w, "escTemp", "^%-%-", true) steht(w, "current", "^20", true)
 end)

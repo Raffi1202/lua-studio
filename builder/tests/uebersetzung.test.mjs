@@ -13,7 +13,7 @@ const { provideLuaBuilder } = await import('../dist/ui/fesm2022/lua-builder-ui.m
 
 const warte = () => new Promise((r) => setTimeout(r, 40))
 class Lader { getTranslation(l) { return of({ Menu: { Home: { de: 'Start', en: 'Home', fr: 'Accueil' }[l] } }).pipe(delay(10)) } }
-for (const spaet of [false, true]) test(`Suite-Texte und Lua Builder nebeneinander (${spaet ? 'später eingehängt' : 'von Anfang an'})`, async () => {
+for (const spaet of [false, true]) test(`Suite-Texte und Lua Studio V2 nebeneinander (${spaet ? 'später eingehängt' : 'von Anfang an'})`, async () => {
   const suite = [provideTranslateService({ lang: 'en', fallbackLang: 'en', loader: { provide: TranslateLoader, useClass: Lader } })], builder = provideLuaBuilder({ store: () => null })
   const i = createEnvironmentInjector(spaet ? suite : [...suite, builder], Injector.NULL), t = i.get(TranslateService)
   await warte(); if (spaet) createEnvironmentInjector([builder], i)

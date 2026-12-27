@@ -1,4 +1,4 @@
--- Lua Builder: Einstellungen im Widget-Menü von Ethos. Was der Builder festlegt (Seiten, Farben), steht nicht hier.
+-- Lua Studio V2: Einstellungen im Widget-Menü von Ethos. Was der Builder festlegt (Seiten, Farben), steht nicht hier.
 local min, max = math.min, math.max
 local SENS = {
   uGes = { "Gesamtspannung", "Pack voltage" }, zellen = { "Zellen (Zellensensor)", "Cells (cell sensor)" }, strom = { "Strom", "Current" },
@@ -43,7 +43,7 @@ local function grenze(w, a, zeile, id, i, f, ab, alt, lo, hi)
   end)
 end
 local BREIT = 800                                  -- Breite der Anzeige, wird beim Öffnen gelesen
-local KURZ = { ["Battery and motor of this model"] = "Battery and motor", ["Akku und Motor dieses Modells"] = "Akku und Motor", ["Poker target time (0 = Builder)"] = "Poker target (0 = Builder)" }
+local KURZ = { ["Battery and motor of this model"] = "Battery and motor", ["Akku und Motor dieses Modells"] = "Akku und Motor", ["Poker target time (0 = PC)"] = "Poker target (0 = PC)" }
 -- Grenzen der Alarme: je Warnung und Alarm des Layouts eine Zeile. Es gelten jene des Builders, bis hier jemand etwas ändert
 local function alarme(w, a, t, frage)
   local L, lay, pfad, k, mehr = w.L, w.layout, w.pfad, 0, false
@@ -81,7 +81,7 @@ local function alarme(w, a, t, frage)
       end
     end
   end
-  if mehr then form.addStaticText(form.addLine(t("Weitere Grenzen", "More limits"), p), nil, t("im Lua Builder", "in Lua Builder")) end
+  if mehr then form.addStaticText(form.addLine(t("Weitere Grenzen", "More limits"), p), nil, t("in Lua Studio V2", "in Lua Studio V2")) end
   -- Melden: oben die Warnung wählen, die Zeilen darunter zeigen und ändern sie (Ethos frischt sie auf, gemessen 26.2.1)
   local x = stufen[1]
   local function schalten(name, bit, um)           -- um: das Bit heisst «aus», die Zeile «ein»
@@ -104,8 +104,8 @@ local function alarme(w, a, t, frage)
     if w.pfad ~= pfad then return end
     a.fertig(a.prioSetzen(w, lay, x[1], x[2], v))
   end)
-  form.addButton(form.addLine(t("Alle Alarme", "All alarms"), p), nil, { text = t("Wie im Builder", "As in Builder"), press = function()
-    frage(t("Alarme zurücksetzen?", "Reset alarms?"), t("Grenzen, Meldungen, Verzögerungen und\nPrioritäten gelten wieder wie im Builder.", "Limits, alerts, delays and priorities\napply again as in the Builder."), t("Zurücksetzen", "Reset"), function()
+  form.addButton(form.addLine(t("Alle Alarme", "All alarms"), p), nil, { text = t("Wie am PC", "As on PC"), press = function()
+    frage(t("Alarme zurücksetzen?", "Reset alarms?"), t("Grenzen, Meldungen, Verzögerungen und\nPrioritäten gelten wieder wie am PC.", "Limits, alerts, delays and priorities\napply again as on the PC."), t("Zurücksetzen", "Reset"), function()
       if w.pfad ~= pfad or w.layout ~= lay then return end
       if w.cfg.grenzen then w.cfg.grenzen[lay] = nil end
       a.fertig(nil, true)
@@ -121,7 +121,7 @@ return function(w, F, liste, a)
   -- 480 Pixel breit (X18, Twin X Lite): links ist nur Platz für 216 Pixel
   local function t(d, e)
     local x = de and d or e
-    return BREIT <= 480 and (KURZ[x] or x:gsub("%(0 = wie im Builder%)", "(0 = Builder)"):gsub("%(0 = as in Builder%)", "(0 = Builder)")) or x
+    return BREIT <= 480 and (KURZ[x] or x:gsub("%(0 = wie am PC%)", "(0 = PC)"):gsub("%(0 = as on PC%)", "(0 = PC)")) or x
   end
   local function frage(titel, text, ja, tat)
     if not form.openDialog then return tat() end
@@ -130,7 +130,7 @@ return function(w, F, liste, a)
   end
   local pfad = w.pfad                              -- eine Frage gilt nur für das Modell, bei dem sie aufging
   local function auf0() if w.pfad == pfad then a.auf0() end end
-  form.addStaticText(form.addLine("Lua Builder"), nil, "Version " .. tostring(w.version))
+  form.addStaticText(form.addLine("Lua Studio V2"), nil, "Version " .. tostring(w.version))
   local wahl, jetzt = { { #liste > 1 and t("bitte wählen", "please choose") or t("automatisch", "automatic"), 0 } }, 0
   for i, l in ipairs(liste) do
     wahl[i + 1] = { l[2], i }
@@ -215,7 +215,7 @@ return function(w, F, liste, a)
     if h then form.addStaticText(form.addLine("", p), nil, string.format(t("%s (von %s)", "%s (of %s)"), tostring(h[2]), tostring(h[1]))) end
     ::weiter::
   end
-  local wie = t("wie im Builder", "as in Builder")
+  local wie = t("wie am PC", "as on PC")
   if tp then
     local V, name = w.TURB.VS_NAMEN, w.TURB.NAMEN
     local h, vs = w.TURB.hersteller(w)
@@ -230,10 +230,10 @@ return function(w, F, liste, a)
       local f = form.addNumberField(form.addLine(n, tp), nil, 0, hi, function() return c[feld] or 0 end, function(v) c[feld] = v a.fertig() end)
       if f then pcall(f.step, f, stufe) if einheit then pcall(f.suffix, f, einheit) end pcall(f.default, f, 0) end
     end
-    zahl(t("Tankgrösse (0 = wie im Builder)", "Tank size (0 = as in Builder)"), "tank", 50000, 50, " ml")
+    zahl(t("Tankgrösse (0 = wie am PC)", "Tank size (0 = as on PC)"), "tank", 50000, 50, " ml")
     if w.L and w.L.ecu then
       form.addChoiceField(form.addLine(t("ECU-Akkuart", "ECU battery type"), tp), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiFe", 2 }, { "Li-Ion", 3 }, { "NiMH", 4 } }, function() return c.ecuart or 0 end, function(v) c.ecuart = v a.fertig() end)
-      zahl(t("ECU-Zellen (0 = wie im Builder)", "ECU cells (0 = as in Builder)"), "ecuzellen", 6, 1, " S")
+      zahl(t("ECU-Zellen (0 = wie am PC)", "ECU cells (0 = as on PC)"), "ecuzellen", 6, 1, " S")
     end
     form.addChoiceField(form.addLine(t("Kraftstoff ml ist", "Fuel ml is"), tp), nil, { { t("nach Hersteller", "by manufacturer"), 0 }, { t("Rest im Tank", "remaining"), 1 }, { t("verbraucht", "used"), 2 } },
       function() return c.kraftArt or 0 end, function(v) c.kraftArt = v a.fertig() end)
@@ -268,11 +268,11 @@ return function(w, F, liste, a)
     end
     for _, x in ipairs(E) do schalter(p, x[1], x[2]) end
     if poker then
-      local f = form.addNumberField(form.addLine(t("Poker Zielzeit (0 = Builder)", "Poker target time (0 = Builder)"), p), nil, 0, 900, function() return c.pokerZiel or 0 end, function(v) c.pokerZiel = v a.fertig() end)
+      local f = form.addNumberField(form.addLine(t("Poker Zielzeit (0 = PC)", "Poker target time (0 = PC)"), p), nil, 0, 900, function() return c.pokerZiel or 0 end, function(v) c.pokerZiel = v a.fertig() end)
       if f then pcall(f.step, f, 5) pcall(f.suffix, f, " s") pcall(f.default, f, 0) end
     end
     if tank then
-      local f = form.addNumberField(form.addLine(t("Tankgrösse (0 = wie im Builder)", "Tank size (0 = as in Builder)"), p), nil, 0, 50000, function() return c.tank or 0 end, function(v) c.tank = v a.fertig() end)
+      local f = form.addNumberField(form.addLine(t("Tankgrösse (0 = wie am PC)", "Tank size (0 = as on PC)"), p), nil, 0, 50000, function() return c.tank or 0 end, function(v) c.tank = v a.fertig() end)
       if f then pcall(f.step, f, 50) pcall(f.suffix, f, " ml") pcall(f.default, f, 0) end
       f = form.addNumberField(form.addLine(t("ml je Impuls (0 = 0,100)", "ml per pulse (0 = 0.100)"), p), nil, 0, 10000, function() return c.mlImp or 0 end, function(v) c.mlImp = v a.fertig() end)
       if f then pcall(f.decimals, f, 3) pcall(f.suffix, f, " ml") pcall(f.default, f, 0) end
@@ -302,12 +302,12 @@ return function(w, F, liste, a)
       pcall(f.default, f, vorgabe)
     end
   end
-  if akku then if not (eq.onePack and eq.cells) then nummer(t("Zellenzahl (0 = wie im Builder)", "Cell count (0 = as in Builder)"), "zellenzahl", 0, 14, nil, " S", 0) end end
-  if kap then nummer(t("Kapazität (0 = wie im Builder)", "Capacity (0 = as in Builder)"), "kapaz", 0, 50000, 100, " mAh", 0) end
+  if akku then if not (eq.onePack and eq.cells) then nummer(t("Zellenzahl (0 = wie am PC)", "Cell count (0 = as on PC)"), "zellenzahl", 0, 14, nil, " S", 0) end end
+  if kap then nummer(t("Kapazität (0 = wie am PC)", "Capacity (0 = as on PC)"), "kapaz", 0, 50000, 100, " mAh", 0) end
   if w.L and w.L.second then
     form.addChoiceField(form.addLine(t("Akkuart Akku 2", "Battery type battery 2"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
       function() return c.akkuart2 or 0 end, function(v) c.akkuart2 = v a.fertig() end)
-    nummer(t("Zellen Akku 2 (0 = Builder)", "Cells battery 2 (0 = Builder)"), "zellenzahl2", 0, 14, nil, " S", 0)
+    nummer(t("Zellen Akku 2 (0 = PC)", "Cells battery 2 (0 = PC)"), "zellenzahl2", 0, 14, nil, " S", 0)
   end
   local function teiler(name, feld, werte)         -- Übersetzung mit zwei Kommastellen, zum Beispiel 8,70
     local f = form.addNumberField(form.addLine(name, p), nil, 100, 3000, function() return ganz((c[feld] or 1) * 100) end, function(v)

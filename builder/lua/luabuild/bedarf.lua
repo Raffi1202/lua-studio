@@ -1,4 +1,4 @@
--- Lua Builder: Welche Sensorfelder braucht ein Wert? Für die Suche nach fehlenden Sensoren und für die Zeilen im Widget-Menü.
+-- Lua Studio V2: Welche Sensorfelder braucht ein Wert? Für die Suche nach fehlenden Sensoren und für die Zeilen im Widget-Menü.
 local M = {}
 local BRAUCHT = { batteryPct = "proz uGes zellen", cellVoltage = "zellen uGes", cellDifference = "zellen", packVoltage = "uGes zellen",
   battery2Pct = "zellen2", cell2Voltage = "zellen2", pack2Voltage = "zellen2", current = "strom", power = "uGes zellen strom", energy = "uGes zellen strom",

@@ -20,7 +20,7 @@ fall("Drehzahl läuft", A, function(s) s.r.x = 9000 local w = start(s, { uGes = 
 fall("Stromsensor fällt aus", A, function(s) s.i.x = 20 local w = start(s, { uGes = "u", strom = "i" }) H.lauf({ w }, 5) s.i.an, s.u.x = false, 12.4 H.lauf({ w }, 20) H.nah(proz(w), VOLL, 1, "Akku %") end)
 fall("Akku gewechselt, nur Spannung", A, function(s) local w = start(s, { uGes = "u" }) H.lauf({ w }, 10) H.tele.an, H.tele.x = false, 0 H.lauf({ w }, 20) H.tele.an, H.tele.x, s.u.x = true, 1, 12.4 H.lauf({ w }, 20) H.nah(proz(w), VOLL, 1, "Akku %") end)
 fall("mAh-Sensor steht auf 0", A, function(s) local w = start(s, { uGes = "u", mah = "m" }) H.lauf({ w }, 10) s.u.x = 12.4 H.lauf({ w }, 30) H.nah(proz(w), VOLL, 2, "Akku %") end)
-fall("Zellenzahl im Menü berichtigt", A, function(s) s.u.x = 12.4 local w = start(s, { uGes = "u", mah = "m" }, { zellenzahl = 4 }) H.lauf({ w }, 10) H.menue(w)("Zellenzahl (0 = wie im Builder)").setze(3) H.lauf({ w }, 20) H.nah(proz(w), VOLL, 2, "Akku %") end)
+fall("Zellenzahl im Menü berichtigt", A, function(s) s.u.x = 12.4 local w = start(s, { uGes = "u", mah = "m" }, { zellenzahl = 4 }) H.lauf({ w }, 10) H.menue(w)("Zellenzahl (0 = wie am PC)").setze(3) H.lauf({ w }, 20) H.nah(proz(w), VOLL, 2, "Akku %") end)
 -- 2. Die gefährliche Gegenrichtung: ohne Zähler darf der Wert im Flug nicht oben stehen bleiben
 fall("im Flug sinkt er mit", A, function(s) s.u.x = 12.4 local w = start(s, { uGes = "u", strom = "i" }) H.lauf({ w }, 10) s.i.x, s.u.x = 30, 11.1 H.lauf({ w }, 20) H.nah(proz(w), 20, 1, "Akku % bei 3,70 V") end)
 -- 3. Berechnungsart, im Menü der Funke gewählt

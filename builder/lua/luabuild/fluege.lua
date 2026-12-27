@@ -1,4 +1,4 @@
--- Lua Builder: Flüge aufzeichnen. Nur geladen, wenn das Layout eine Flugliste hat. Ein Flug zählt ab 30 s (werte.lua) und
+-- Lua Studio V2: Flüge aufzeichnen. Nur geladen, wenn das Layout eine Flugliste hat. Ein Flug zählt ab 30 s (werte.lua) und
 -- reicht bis zum nächsten Akku, zum nächsten Start der Turbine oder bis «Auf 0»: dieselbe Spanne wie Flugzeit und Min/Max.
 -- Datei daten/<Modell>-fluege.txt: je Flug eine Zeile «n=12;date.last=23.12.;clock.last=14:35;usedMah.last=1840».
 -- Mehrere Widgets desselben Modells teilen sich eine Liste (B); aufgezeichnet wird nur von einem (B.herr).

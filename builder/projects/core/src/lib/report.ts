@@ -22,12 +22,12 @@ export interface ReportInput {
 const two = (n: number) => String(n).padStart(2, '0')
 /** Ortszeit, damit sie zu dem passt, was jemand erzählt */
 export function stamp(d: Date): string { return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}` }
-export function reportName(d: Date, language: Language): string { return `Lua Builder - ${language === 'de' ? 'Fehlerbericht' : 'Problem report'} ${stamp(d).slice(0, 16).replace(':', '')}.zip` }
+export function reportName(d: Date, language: Language): string { return `Lua Studio V2 - ${language === 'de' ? 'Fehlerbericht' : 'Problem report'} ${stamp(d).slice(0, 16).replace(':', '')}.zip` }
 
 export function reportText(r: ReportInput): string {
   const t = (de: string, en: string) => (r.language === 'de' ? de : en), none = t('nichts', 'nothing'), out: string[] = []
   const part = (title: string, lines: readonly string[]) => out.push('', `== ${title} ==`, ...(lines.length ? lines : [none]))
-  out.push(t('Fehlerbericht Lua Builder', 'Lua Builder problem report'), stamp(r.at), r.about)
+  out.push(t('Fehlerbericht Lua Studio V2', 'Lua Studio V2 problem report'), stamp(r.at), r.about)
   part(t('Was ist passiert', 'What happened'), r.said.trim() ? r.said.trim().split(/\r?\n/) : [])
   const d = r.diagnosis
   part(t('Funke', 'Radio'), r.radios.length ? [

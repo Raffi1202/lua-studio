@@ -503,7 +503,7 @@ test('Export: Paket für die Suite, gültiges Lua auch bei bösen Namen, feste D
     assert.deepEqual([m.manifestVersion, m.key, m.version, m.folder, m.files], [1, 'local.luabuild', '1.2.3', 'luabuild', ['luabuild/*', 'luabuild/audio/**', 'luabuild/layouts/**']]); assert.ok(m.introduction.length <= 1024)
     assert.equal(utf8(inhalt(`luabuild/layouts/${K.layoutId(p)}.lua`)), lua); assert.equal(inhalt('luabuild/audio/de/akku.wav').length, 3000); assert.equal(inhalt('luabuild/layouts/b.png').length, 1)
   } finally { rmSync(ordner, { recursive: true, force: true }) }
-  assert.equal(K.packageName({ name: 'Mein/Flügel: ß?' }), 'Lua Builder - Mein Fluegel ss.zip'); assert.equal(K.packageName({ name: '???' }), 'Lua Builder - Layout.zip')
+  assert.equal(K.packageName({ name: 'Mein/Flügel: ß?' }), 'Lua Studio V2 - Mein Fluegel ss.zip'); assert.equal(K.packageName({ name: '???' }), 'Lua Studio V2 - Layout.zip')
 })
 
 test('Knöpfe als eigene Kachel: nur der Knopf, ohne Zahl und Titel, je Modellart nur was dazu passt', () => {
@@ -851,7 +851,7 @@ test('Eigene Vorlagen: speichern, einsetzen, weitergeben', () => {
   // Fremde und kaputte Dateien
   for (const x of ['', '{', '[]', 'null', '5', '{"kind":"lua-builder-vorlage"}', JSON.stringify({ kind: 'x', name: 'a', project: o.project }), JSON.stringify({ kind: 'lua-builder-vorlage', name: 'a', project: K.newProject('leer') }), JSON.stringify({ kind: 'lua-builder-vorlage', name: 5, project: o.project }), text + ' '.repeat(K.TEMPLATE_FILE_MAX)]) assert.equal(K.readTemplateFile(x), null, x.slice(0, 40))
   const boese = JSON.parse(text); boese.project.pages[0].tiles[0].value = 'gibtsnicht'; boese.project.saves = [1]; boese.project.synced = 'y'; boese.name = 'x'.repeat(500); const b = K.readTemplateFile(JSON.stringify(boese)); assert.equal(b.dropped, 1); assert.equal(b.own.name.length, 40); assert.ok(!('saves' in b.own.project) && !('synced' in b.own.project))
-  assert.equal(K.templateFileName({ ...o, name: 'Größe/../x' }), 'Lua Builder Vorlage - Groesse x.json')
+  assert.equal(K.templateFileName({ ...o, name: 'Größe/../x' }), 'Lua Studio V2 Vorlage - Groesse x.json')
 })
 test('Rückgängig wirft nie Zwischenstände weg, Riesenzahlen und fremde Angaben fallen weg', () => {
   const bild = (id, n) => ({ id, name: id, data: 'data:image/png;base64,' + id + 'A'.repeat(n), w: 10, h: 10 }), kachel = (photo) => [{ id: 'k' + photo, value: K.PHOTO_VALUE, view: 'photo', x: 0, y: 0, w: 6, h: 6, photo }]

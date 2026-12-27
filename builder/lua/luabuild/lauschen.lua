@@ -1,5 +1,5 @@
--- Lua Builder: nach «Sensoren suchen» 20 s lang mithören, was Ethos nicht als Sensor kennt. Das Ergebnis steht in «wahl/fremd_<Modell>.txt»,
--- der Lua Builder zeigt es am PC mit Nummer, Wert und möglichem Gerät. Ab 0xF000 kennt Ethos alles, darunter die Nummern in BEKANNT.
+-- Lua Studio V2: nach «Sensoren suchen» 20 s lang mithören, was Ethos nicht als Sensor kennt. Das Ergebnis steht in «wahl/fremd_<Modell>.txt»,
+-- Lua Studio V2 zeigt es am PC mit Nummer, Wert und möglichem Gerät. Ab 0xF000 kennt Ethos alles, darunter die Nummern in BEKANNT.
 local DAUER_S, JE_RAHMEN, HOECHSTENS = 20, 16, 60
 local floor = math.floor
 -- Je 16 Nummern unter 0x1000, aus denen Ethos beim Suchen Sensoren macht (alle Nummern gemessen mit Ethos 26.2): keine Meldung, auch wenn noch nie gesucht wurde
