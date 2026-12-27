@@ -212,7 +212,7 @@ test('Lua aktualisieren: nur das Programm wird ersetzt, alles andere bleibt Byte
   writeFileSync(join(x.w, O, 'kern.luac'), 'alt'); await K.updateLua(mit, id, neu, (n, schreibt) => teile.push([n, schreibt])); assert.deepEqual(teile.at(-1), [1, true])
   assert.ok(teile[0][0] > 0 && !teile[0][1], 'der Vergleich zählt schon mit, gilt aber nicht als Schreiben'); assert.ok(teile.every(([n, s], i) => !i || (n >= teile[i - 1][0] && s >= teile[i - 1][1])), 'nie zurück')
   assert.deepEqual(pfade, ['luabuild/kern.lua', 'luabuild/neu.lua', 'luabuild/main.lua'], 'gleiche Ansagen nicht nochmals, main.lua zuletzt'); assert.ok(!x.da(`${O}/kern.luac`)); assert.deepEqual(rest(), vorher)
-  assert.equal((await K.luaOnRadio(x.port, id, neu)).state, 'same'); pfade = null; await K.updateLua(mit, id, neu); assert.equal(pfade, null, 'zweites Mal schreibt nichts')
+  assert.equal((await K.luaOnRadio(x.port, id, neu)).state, 'same'); pfade = null; teile.length = 0; await K.updateLua(mit, id, neu, (n, schreibt) => teile.push([n, schreibt])); assert.equal(pfade, null, 'zweites Mal schreibt nichts'); assert.deepEqual(teile.at(-1), [1, false], 'auch ohne Schreiben bis ans Ende'); assert.ok(teile.every(([, s]) => !s))
   // Nummern werden als Zahlen verglichen; gleiche Nummer mit anderem Inhalt oder fehlenden Teilen gilt als älter
   for (const [n, art] of [['0.10.0', 'newer'], ['0.3.1', 'newer'], ['0.3', 'old'], ['0.2.9', 'old'], ['1.0', 'newer'], ['0.3.0', 'same']]) { writeFileSync(join(x.w, O, 'main.lua'), v(n)); assert.deepEqual(await K.luaOnRadio(x.port, id, neu), { state: art, version: n, mine: '0.3.0' }, n) }
   writeFileSync(join(x.w, O, 'kern.lua'), 'anders'); assert.equal((await K.luaOnRadio(x.port, id, neu)).state, 'old')

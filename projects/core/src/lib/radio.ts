@@ -101,14 +101,14 @@ async function put(port: RadioPort, radio: string, files: readonly RadioFile[], 
   const folder = (path: string) => path.slice(0, path.lastIndexOf('/')), there = new Map<string, number>()
   for (const f of new Set(files.map((x) => folder(x.path)))) for (const e of await port.list(radio, f)) there.set(`${f}/${e.name}`, e.size)
   // Der Vergleich bekommt so viel vom Balken, wie er Arbeit macht: Was neu ist, wird geprüft, geschrieben und nachgelesen und zählt dreifach
-  const bytes = (l: readonly RadioFile[]) => l.reduce((n, f) => n + f.data.length, 0), same = files.filter((f) => there.get(f.path) === f.data.length), toRead = bytes(same), share = toRead ? Math.min(0.6, toRead / (toRead + 3 * (bytes(files) - toRead))) : 0
+  const bytes = (l: readonly RadioFile[]) => l.reduce((n, f) => n + f.data.length, 0), same = files.filter((f) => there.get(f.path) === f.data.length), toRead = bytes(same), share = toRead ? Math.min(0.95, toRead / (toRead + 3 * (bytes(files) - toRead))) : 0
   const equals = new Set<RadioFile>(); let read = 0
   for (const f of same) { if (equal(await readOrEmpty(port, radio, f.path), f.data)) equals.add(f); read += f.data.length; progress?.(toRead ? (share * read) / toRead : 0, false) }
   const changed = files.filter((f) => !equals.has(f))
   changed.sort((a, b) => Number(a.path === last) - Number(b.path === last))
   // Von Ethos vorübersetzte Fassungen gehören zum alten Lua
   const old = changed.map((f) => f.path.replace(/\.lua$/, '.luac')).filter((x) => x.endsWith('.luac') && there.has(x))
-  if (changed.length) progress?.(share, true) // ab hier wird geschrieben
+  if (changed.length) progress?.(share, true); else progress?.(1, false) // ab hier wird geschrieben, oder es ist schon alles da
   if (old.length) await port.remove(radio, old)
   if (changed.length) await port.write(radio, changed, (n) => progress?.(n >= 1 ? 1 : share + (1 - share) * n, true))
   return there
