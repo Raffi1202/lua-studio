@@ -46,3 +46,33 @@ for (const [name, wahl, start] of [['ohne Wahl', false, 1], ['mit Wahl am PC', t
   const je = Number(process.env.FAELLE ?? 60), teile = await Promise.all([0, 1, 2, 3].map((k) => { const z = wuerfel(start + k * 1000); return vergleiche(Array.from({ length: je }, () => fall(z, wahl))) }))
   const mal = teile.flatMap((t) => t.mal); if (process.env.PROBE) console.log(mal.slice(0, Number(process.env.PROBE)).join('\n')); assert.equal(mal.length, 0, `${mal.length} von ${teile.reduce((n, t) => n + t.n, 0)} anders:\n${mal.slice(0, 8).join('\n')}`)
 })
+
+test('Seite vorschlagen: nur Kacheln mit Sensor, ohne Lücke zum Rand, ohne Überdeckung, gross genug', () => {
+  const z = wuerfel(77), flaeche = []; let leer = 0
+  for (let i = 0; i < 400; i++) {
+    const f = fall(z, i % 2 > 0), m = { sensors: f.sensors, choice: f.choice }, q = K.suggestPage(f.p, m), wo = `${i} ${f.p.models}`; if (!q) { leer++; continue }
+    const l = q.pages[0].tiles, made = K.madeByLua(q), ohneS = [...K.valuesWithoutSensor(q, l.map((t) => t.value), m.sensors, m.choice)].filter((x) => !made.has(x)), rows = Math.max(...K.applyTemplate(f.p, K.templatesFor(f.p.models)[0].id).pages[0].tiles.map((t) => t.y + t.h))
+    assert.deepEqual(ohneS, [], wo); assert.ok(l.length, wo); assert.equal(new Set(l.map((t) => t.id)).size, l.length, wo)
+    for (const a of l) { assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= 24 && a.y + a.h <= rows, `${wo} ${a.value} ausserhalb`); for (const b of l) assert.ok(a === b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${wo} ${a.value} auf ${b.value}`) }
+    assert.deepEqual(K.tooSmall(q, q.pages[0]).map((t) => t.value), [], wo); assert.equal(q.template, null); assert.ok(K.layoutLua(q).startsWith('--'), wo)
+    flaeche.push(l.reduce((n, t) => n + t.w * t.h, 0) / (24 * rows))
+  }
+  assert.ok(leer < 5, leer); assert.ok(flaeche.reduce((a, b) => a + b, 0) / flaeche.length > .8, flaeche.reduce((a, b) => a + b, 0) / flaeche.length)
+})
+const S = (name, appId, subId, unit) => ({ kind: 'sport', name, unit, appId, physId: 3, band: 0, subId }), REGLER = [S('ESC voltage', 0xb50, 0, 2), S('ESC current', 0xb50, 1, 4)], ZELLEN = S('Cells', 0x300, null, 2)
+const bau = (models, equipment, ...v) => v.reduce((q, x) => K.addPreset(q, q.pages.at(-1).id, x).project ?? q, { ...K.newProject('T'), models, equipment })
+const kontrolle = (p, sensors, choice = {}) => K.checkBeforeLoad(p, sensors && { sensors, choice }).map((i) => i.kind + (i.block ? '!' : ''))
+test('Kontrolle vor dem Laden', () => {
+  const p = bau(['electric'], {}, 'cellVoltage', 'current')
+  assert.deepEqual(kontrolle(p, null), []); assert.deepEqual(kontrolle(p, []), ['none']); assert.deepEqual(kontrolle(p, REGLER), ['cells!']); assert.deepEqual(kontrolle(p, [...REGLER, ZELLEN]), [])
+  const [i] = K.checkBeforeLoad(p, { sensors: REGLER, choice: {} }); assert.deepEqual(i.values, ['cellVoltage']); assert.deepEqual(kontrolle(K.answerCells(p, i, 6), REGLER), []); assert.equal(K.answerCells(p, i, 0), p)
+  // Verbrauch allein oder Akku % vom Sensor braucht keine Zellenzahl, der Alarm der Gesamtspannung schon
+  assert.deepEqual(kontrolle(bau(['electric'], {}, 'current', 'usedMah'), [...REGLER, S('ESC consumption', 0xb60, 1, 5)]), []); assert.deepEqual(kontrolle(bau(['electric'], {}, 'batteryPct'), [...REGLER, S('Fuel', 0x600, 0, 25)]), []); assert.deepEqual(kontrolle(bau(['electric'], {}, 'packVoltage'), REGLER), ['cells!'])
+  // Rotorflight nennt die Zellenzahl selbst und legt den Verbrauch an
+  assert.deepEqual(kontrolle(bau(['heli'], {}, 'cellVoltage', 'usedMah', 'pidProfile'), REGLER), []); assert.deepEqual(kontrolle(bau(['heli'], { device: '0' }, 'cellVoltage', 'usedMah'), REGLER), ['cells!', 'sensor'])
+  // Xicoy und JetCat kommen vom Lua, der Kraftstoffdruck nicht
+  assert.deepEqual(kontrolle(bau(['jet'], {}, 'turbineRpm', 'egt', 'fuelPct'), [S('VFR', 0xf010, 0, 25)]), []); assert.deepEqual(kontrolle(bau(['electric'], {}, 'altitude'), [ZELLEN]), ['sensor'])
+  const zwei = [ZELLEN, { ...ZELLEN, physId: 5 }]; assert.deepEqual(kontrolle(p, [...REGLER, ...zwei]), ['several']); assert.deepEqual(kontrolle(p, [...REGLER, ...zwei], { zellen: K.sensorKey(zwei[1]) }), [])
+  const aus = K.setAlarm(p, { ...K.alarmRule(p, 'cellVoltage'), warns: [], alarm: null }); assert.deepEqual(kontrolle(aus, [...REGLER, ZELLEN]), ['alarm']); assert.deepEqual(kontrolle(K.resetAlarm(aus, 'cellVoltage'), [...REGLER, ZELLEN]), [])
+  assert.deepEqual(kontrolle(bau(['gas'], {}, 'fuelPressure'), [S('Fuel press', 0x5302, null, 51)]).includes('motor'), true)
+})

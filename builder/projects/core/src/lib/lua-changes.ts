@@ -13,6 +13,18 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.5.0',
+  resets: [],
+  changed: [
+    c('Rotorflight, Betaflight und openXsensor: Das Lua legt die Sensoren selbst an, die Ethos beim Suchen nicht findet, zum Beispiel Verbrauch, Zellenzahl und Profile. Dafür in der Ausrüstung dein Gerät wählen und das Layout neu laden.', 'Rotorflight, Betaflight and openXsensor: the Lua creates the sensors Ethos does not discover, for example used capacity, cell count and profiles. Choose your device in the equipment and load the layout again.', 'heli', 'electric', 'glider', 'gas'),
+    c('Sensoren, die du am PC zuweist, übernimmt das Lua für dieses Modell. Änderst du einen später auf der Funke, gilt das.', 'Sensors you assign on the PC are taken over for this model. If you change one later on the radio, that applies.'),
+    c('Nach «Sensoren suchen» hört das Lua 20 Sekunden mit und meldet Geräte, die Ethos nicht kennt. Der Lua Builder zeigt ihre Nummern.', 'After “Find sensors” the Lua listens for 20 seconds and reports devices Ethos does not know. Lua Builder shows their numbers.'),
+  ],
+  fixed: [
+    c('Die Höhe vom RB-35 bleibt zugewiesen, auch wenn später ein GPS dazukommt.', 'The altitude from the RB-35 stays assigned even if a GPS is added later.'),
+    c('Ein von Hand gewählter Turbinen-Sensor wird nicht mehr zusätzlich einem zweiten Wert zugeteilt.', 'A turbine sensor chosen by hand is no longer assigned to a second value as well.', 'jet'),
+  ],
+}, {
   version: '0.4.4',
   resets: [],
   changed: [

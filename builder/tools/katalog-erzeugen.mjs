@@ -188,6 +188,8 @@ const receiver = [
   { id: 'band', name: t('Funkband', 'Radio band'), kind: 'choice', initial: '24', options: opt([['24', '2,4 GHz', '2.4 GHz'], ['900', '900 MHz'], ['24+900', '2,4 GHz und 900 MHz', '2.4 GHz and 900 MHz']]), legacy: {} },
   { id: 'receivers', name: t('Anzahl Empfänger', 'Number of receivers'), kind: 'choice', initial: '1', options: opt([['1', '1'], ['2', '2 oder mehr', '2 or more']]), legacy: {} },
   { id: 'externalModule', name: t('Zusätzlich externes Modul mit eigenem Empfänger', 'Additional external module with its own receiver'), kind: 'choice', initial: 'no', options: opt([['no', 'nein', 'no'], ['yes', 'ja', 'yes']]), legacy: {} },
+  // Geräte, deren Werte Ethos nicht selbst als Sensor anlegt (geraet.lua). Beim Heli ist Rotorflight die Vorgabe, bei Turbinen fällt die Frage weg (catalog.ts).
+  { id: 'device', name: t('Flugregler oder Zusatzsensor', 'Flight controller or add-on sensor'), kind: 'choice', initial: '0', options: opt([['0', 'keiner davon', 'none of these'], ['1', 'Rotorflight'], ['2', 'Betaflight'], ['3', 'openXsensor']]), legacy: {} },
 ]
 
 // ---------- Vorlagen ----------

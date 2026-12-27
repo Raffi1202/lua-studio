@@ -36,6 +36,8 @@ test('Verbinden, auf der Funke erlauben, Modelle von RADIO und SD lesen', async 
   const l = await r.modelFiles((n) => teile.push(n)); assert.deepEqual(l.map((x) => x.path), ['MOTOR/Extra.bin', 'Größe.bin']); assert.deepEqual(l[1].data, gross); assert.deepEqual(teile, [0.5, 1])
   assert.deepEqual(K.modelsOnRadio(l).map((m) => [m.name, m.sensors.length]), [['Extra 330', 12], ['Gross', 0]])
   assert.deepEqual([...new Set(f.befehle)].sort(), [0x01, 0x1b, 0x30, 0x31], 'nur Lesebefehle')
+  const n = funke({ dateien: { '/models/m1.bin': modelldatei(), 'SD:/scripts/luabuild/wahl/fremd_m1.txt': [...new TextEncoder().encode('# 1\n4660:3:9:-5\nende=1\n')], 'SD:/scripts/luabuild/wahl/lb-1234567_m1.txt': [1] } }), rn = new K.SerialRadio(n.kanal); await rn.connect(); const ln = await rn.modelFiles()
+  assert.deepEqual(ln.map((x) => x.path), ['m1.bin', 'luabuild/wahl/fremd_m1.txt']); assert.deepEqual(K.modelsOnRadio(ln)[0].unknown, [{ appId: 0x1234, physId: 3, count: 9, value: -5 }])
   // schon erlaubt: keine zweite Frage
   const g = funke({ schonErlaubt: true, antwort: '' }), q = new K.SerialRadio(g.kanal); await q.connect(); assert.deepEqual(await q.modelFiles(), [])
 })

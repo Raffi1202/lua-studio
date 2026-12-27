@@ -1,3 +1,4 @@
+import { UNKNOWN_FILE } from './unknown'
 import { utf8 } from './export'
 import type { RadioModelFile, SerialChannel } from './ports'
 
@@ -93,6 +94,7 @@ export class SerialRadio {
       }
     }
     await walk('/models', '', 0); await walk('SD:/models', '', 0)
+    for (const root of ['/scripts/luabuild/wahl', 'SD:/scripts/luabuild/wahl']) for (const f of (await this.folder(root)) ?? []) if (!f.folder && f.size <= 8000 && UNKNOWN_FILE.test(`luabuild/wahl/${f.name}`)) found.push({ full: `${root}/${f.name}`, path: `luabuild/wahl/${f.name}` })
     const out: RadioModelFile[] = []
     for (const [i, f] of found.entries()) {
       const r = await this.ask(READ, Uint8Array.from([0, 0, 0, 0, ...utf8(f.full), 0]), 20_000); if (r.status === null) throw this.fault(null)

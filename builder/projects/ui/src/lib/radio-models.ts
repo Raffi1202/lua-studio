@@ -1,11 +1,11 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core'
-import { SerialRadio, choiceFile, choiceOf, choose, matchSensors, modelsOnRadio, newId, readLinked, recognised, setEquipment, type LinkedModel, type ModelOnRadio, type ModelSensor, type Project, type RadioFile, type RadioModelFile } from '@lua-builder/core'
+import { SerialRadio, checkBeforeLoad, choiceFile, choiceOf, choose, matchSensors, modelsOnRadio, newId, readLinked, recognised, setEquipment, type KnownModel, type LinkedModel, type ModelOnRadio, type ModelSensor, type Project, type RadioFile, type RadioModelFile } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { LUA_BUILDER_SERIAL, LUA_BUILDER_STORE } from './providers'
 import { RadioState } from './radio-state'
 import { logError, logNote } from './report-log'
 
-interface Links { readonly current: string | null; readonly models: Readonly<Record<string, LinkedModel>> }
+interface Links { readonly current: string | null; readonly models: Readonly<Record<string, LinkedModel>>; /** «Alle Kacheln zeigen» */ readonly all?: boolean }
 export type ReadFault = 'refused' | 'silent' | 'gone' | 'busy' | 'other'
 
 /** Modelle der angeschlossenen Funke mit ihren Sensoren, nur lesend, und welches davon zu welchem Projekt gehört */
@@ -50,7 +50,7 @@ export class RadioModels {
   private async start(): Promise<void> {
     try {
       const all = JSON.parse((await this.store.loadModels?.()) ?? '{}') as Record<string, Partial<Links> | null>, out: Record<string, Links> = {}
-      for (const [id, l] of Object.entries(all)) { const models = Object.fromEntries(Object.values(l?.models ?? {}).flatMap((m) => { const r = readLinked(m); return r ? [[r.key, r]] : [] })); if (Object.keys(models).length) out[id] = { current: l?.current && models[l.current] ? l.current : null, models } }
+      for (const [id, l] of Object.entries(all)) { const models = Object.fromEntries(Object.values(l?.models ?? {}).flatMap((m) => { const r = readLinked(m); return r ? [[r.key, r]] : [] })); if (Object.keys(models).length) out[id] = { current: l?.current && models[l.current] ? l.current : null, models, ...(l?.all === true ? { all: true } : {}) } }
       this.links.update((now) => ({ ...out, ...now })); this.loaded = true
     } catch (e) { logError(e, 'Ablage, Modelle der Funke') /* unlesbar: nicht überschreiben */ }
   }
@@ -104,7 +104,7 @@ export class RadioModels {
     // Schon verbundene Modelle nachführen. Der Name muss stimmen: «model01» gibt es auf jeder Funke.
     for (const [id, l] of Object.entries(this.links())) {
       let models = l.models
-      for (const m of all) { const old = models[m.key]; if (old && m.sensors && old.name === m.name) models = { ...models, [m.key]: { ...old, sensors: m.sensors, at: Date.now() } } }
+      for (const m of all) { const old = models[m.key]; if (old && m.sensors && old.name === m.name) models = { ...models, [m.key]: { ...old, sensors: m.sensors, unknown: m.unknown, at: Date.now() } } }
       if (models !== l.models) this.put(id, { ...l, models })
     }
   }
@@ -114,8 +114,8 @@ export class RadioModels {
     if (!key) { this.put(id, { ...l, current: null }); return }
     if (!m?.sensors) { if (old) this.put(id, { ...l, current: key }); return }
     // Anderes Modell unter demselben Dateinamen: seine Wahl gilt nicht weiter
-    const same = old && old.name === m.name, next: LinkedModel = { key, path: m.path, name: m.name, sensors: m.sensors, at: Date.now(), stamp: same ? old.stamp : newId('w'), choice: same ? old.choice : {} }
-    this.put(id, { current: key, models: { ...l.models, [key]: next } }); this.fill()
+    const same = old && old.name === m.name, next: LinkedModel = { key, path: m.path, name: m.name, sensors: m.sensors, unknown: m.unknown, at: Date.now(), stamp: same ? old.stamp : newId('w'), choice: same ? old.choice : {} }
+    this.put(id, { ...l, current: key, models: { ...l.models, [key]: next } }); this.fill()
   }
   choose(field: string, to: string): void { const id = this.state.openId(), l = this.links()[id ?? ''], m = this.model(); if (id && l && m) { const n = choose(m, field, to); if (n !== m) this.put(id, { ...l, models: { ...l.models, [m.key]: n } }) } }
   /** Offene Fragen zur Ausrüstung beantworten, soweit die Sensoren sie sicher beantworten */
@@ -128,6 +128,13 @@ export class RadioModels {
   files(p: Pick<Project, 'id'>): readonly RadioFile[] { return Object.values(this.links()[p.id]?.models ?? {}).flatMap((m) => choiceFile(p, m) ?? []) }
   /** Stand der Wahl, damit nach einer Änderung «nochmals laden» erscheint */
   mark(p: Pick<Project, 'id'>): string { return Object.values(this.links()[p.id]?.models ?? {}).map((m) => m.stamp + JSON.stringify(m.choice)).join() }
+  /** Bibliothek nur mit dem, was dieses Modell messen kann. Ohne Modell oder ohne Sensoren alles. */
+  readonly everything = computed(() => this.links()[this.state.openId() ?? '']?.all === true)
+  readonly filters = computed(() => !!this.sensors()?.length && !this.everything())
+  showAll(on: boolean): void { const id = this.state.openId(), l = this.links()[id ?? '']; if (id && l) { const { all: _, ...rest } = l; this.put(id, on ? { ...rest, all: true } : rest) } }
+  known(id: string): KnownModel | null { const m = this.of(id); return m ? { sensors: m.sensors, choice: choiceOf(m) } : null }
+  /** Fehlt etwas, ohne das die Anzeige falsch wäre? Dann erst nach der Antwort laden */
+  blocked(p: Project): boolean { return checkBeforeLoad(p, this.known(p.id)).some((i) => i.block) }
   /** Modell und Sensoren eines Projekts, auch wenn es nicht offen ist */
   of(id: string): LinkedModel | null { const l = this.links()[id]; return (l?.current && l.models[l.current]) || null }
 }

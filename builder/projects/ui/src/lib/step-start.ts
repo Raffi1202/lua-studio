@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
-import { MODEL_TYPES, TEMPLATES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, setEquipment, screenOf, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, freeName, misfits, removeMisfits, valueDef, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
+import { MODEL_TYPES, TEMPLATES, TEMPLATE_FILE_MAX, applyTemplate, colorsOf, equipmentGroups, equipmentValue, savedAnswer, setEquipment, screenOf, suggestPage, ownTemplate, readTemplateFile, templateFile, templateFileName, templatesFor, toggleModel, useTemplate, freeName, misfits, removeMisfits, valueDef, type EquipmentQuestion, type ModelType, type OwnTemplate, type Project, type Screen } from '@lua-builder/core'
 import { BuilderState } from './builder-state'
 import { ModelPanel } from './model-panel'
 import { PagePreview } from './page-preview'
@@ -68,6 +68,7 @@ export class StepEquipment {
   @if (ask() !== undefined) { <div class="note" role="alert"><span>@for (k of lost(); track k) { {{ 'LuaBuilder.Template.' + k | translate }} }</span><button mat-flat-button type="button" (click)="apply(ask()!)">{{ 'LuaBuilder.Template.ReplaceYes' | translate }}</button><button mat-button type="button" data-first (click)="ask.set(undefined)">{{ 'LuaBuilder.No' | translate }}</button></div> }
   <div class="cards wide" data-help="template">
     <button type="button" class="card" [class.on]="chosen('')" [attr.aria-pressed]="chosen('')" (click)="choose('')"><lb-page-preview [title]="state.project()!.name" [tiles]="[]" [screen]="plain()" /><span class="name">{{ 'LuaBuilder.Template.Empty' | translate }}</span></button>
+    @if (suggested(); as q) { <button type="button" class="card" data-help="template:suggest" (click)="choose(own)"><lb-page-preview [title]="state.project()!.name" [tiles]="q.pages[0].tiles" [screen]="screen(q)" [project]="q" /><span class="name">{{ 'LuaBuilder.Template.Suggest' | translate: { name: models.model()?.name } }}</span></button> }
     @for (t of templates(); track t.id) { <button type="button" class="card" [class.on]="chosen(t.id)" [attr.aria-pressed]="chosen(t.id)" (click)="choose(t.id)">@let q = with(t.id); <lb-page-preview [title]="state.project()!.name" [tiles]="q.pages[0].tiles" [screen]="screen(q)" [project]="q" /><span class="name">{{ label(t.model) }}{{ state.text(t.name) }}</span></button> }
   </div>
   @if (state.templatesUnread()) { <div class="note" role="status">{{ (state.templatesUnread() < 0 ? 'LuaBuilder.MyTemplates.UnreadAll' : 'LuaBuilder.MyTemplates.Unread') | translate }}</div> }
@@ -82,6 +83,10 @@ export class StepEquipment {
 })
 export class StepTemplate {
   protected readonly state = inject(BuilderState)
+  protected readonly models = inject(RadioModels)
+  /** Aus den Sensoren des gewählten Modells zusammengestellt */
+  protected readonly own = '*'
+  protected readonly suggested = computed(() => { const p = this.state.project(), m = p && this.models.known(p.id); return p && m ? suggestPage({ ...p, screen: this.plain() }, m) : null })
   protected readonly ask = signal<string | undefined>(undefined)
   protected readonly templates = computed(() => templatesFor(this.state.project()?.models ?? []))
   protected readonly screen = screenOf
@@ -134,5 +139,5 @@ export class StepTemplate {
     const own = freeName(r.own, this.state.ownTemplates() ?? [])
     if (await this.add(own)) this.say.set({ key: r.dropped === 1 ? 'LoadedOne' : r.dropped ? 'LoadedPart' : 'Loaded', name: own.name, count: r.dropped })
   }
-  protected apply(id: string): void { this.ask.set(undefined); this.state.tileId.set(null); this.state.pageId.set(null); this.state.change((p) => applyTemplate(p, id || null)) }
+  protected apply(id: string): void { this.ask.set(undefined); this.state.tileId.set(null); this.state.pageId.set(null); this.state.change((p) => { const m = id === this.own ? this.models.known(p.id) : null; return m ? (suggestPage(p, m) ?? p) : applyTemplate(p, id || null) }) }
 }

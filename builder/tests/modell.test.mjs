@@ -41,6 +41,10 @@ test('Modelldateien von RADIO und SD-Karte: Unterordner ja, Verweise und Fremdes
   const port = funkenZugriff({ wurzel: w }), [f] = await port.find(), l = await port.modelFiles(f.id)
   assert.deepEqual(l.map((x) => x.path), ['MOTOR/Extra.bin', 'MOTOR/Extra.bin', 'alt.bin'])
   assert.deepEqual(K.modelsOnRadio(l).map((m) => [m.path, m.key, m.name, m.sensors?.length ?? null, m.old]), [['MOTOR/Extra', 'MOTOR_Extra', 'Extra neu', 1, false], ['alt', 'alt', 'Uralt', null, true]])
+  // Mitgehörte Sensoren, die Ethos nicht kennt, liegen neben der Wahl und gehören zum Modell mit diesem Schlüssel
+  leg('SD/scripts/luabuild/wahl/fremd_MOTOR_Extra.txt', '# 1\n21072:27:40:512\n4660:3:9:-5\nende=1\n'); leg('SD/scripts/luabuild/wahl/fremd_alt.txt', '# 1\n21072:27:40:512\n'); leg('SD/scripts/luabuild/wahl/lb-1234567_alt.txt', 'x')
+  const mit = await port.modelFiles(f.id); assert.deepEqual(mit.slice(3).map((x) => x.path).sort(), ['luabuild/wahl/fremd_MOTOR_Extra.txt', 'luabuild/wahl/fremd_alt.txt'])
+  assert.deepEqual(K.modelsOnRadio(mit).map((m) => m.unknown), [[{ appId: 0x5250, physId: 27, count: 40, value: 512 }, { appId: 0x1234, physId: 3, count: 9, value: -5 }], []]); assert.deepEqual(K.unknownMeanings(0x5250).map((x) => x.device), ['Rotorflight', 'Betaflight', 'SM-Modellbau']); rmSync(join(w, 'SD/scripts/luabuild'), { recursive: true })
   for (const x of ['../models/alt.bin', 'models/alt.bin', 'luabuild/../../models/alt.bin']) { await assert.rejects(port.write(f.id, [{ path: x, data: new Uint8Array(1) }])); await assert.rejects(port.remove(f.id, [x])) }
   // Funke ohne Modellordner
   rmSync(join(w, 'RADIO/models'), { recursive: true }); rmSync(join(w, 'SD/models'), { recursive: true }); assert.deepEqual(await port.modelFiles(f.id), [])

@@ -248,6 +248,8 @@ export function toggleModel(project: Project, model: ModelType): Project {
   return carryAlarms(project, withDrive({ ...project, models }))
 }
 /** Antwort zur Ausrüstung eintragen */
+/** Alarm eines Werts wieder wie vorgegeben */
+export function resetAlarm(p: Project, id: string): Project { return { ...p, alarms: p.alarms.filter((a) => a.value !== id) } }
 export function setEquipment(project: Project, id: string, value: string | number): Project { const header = id === 'band' ? bandHeader(project.header, String(value)) : project.header; return carryAlarms(project, { ...project, ...(header ? { header } : {}), equipment: withAnswer(project.equipment, id, value) }) }
 /** Grenzen der Vorgabe zu einem Wert: Zahlen der Warnungen, dann der Alarm */
 const factory = (p: Project, id: string): AlarmRule | undefined => alarmRule({ ...p, alarms: [] }, id)

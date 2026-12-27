@@ -148,8 +148,10 @@ const answerOf = (all: readonly EquipmentQuestion[], equipment: Project['equipme
 /** Ausrüstungsfragen für die gewählten Modellarten, ohne die gerade nicht zutreffenden */
 export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'>): EquipmentQuestion[] {
   const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT]
-  const shown = all.filter((q) => (!q.when || q.when.slice(1).includes(answerOf(all, project.equipment, q.when[0]))) && !(q.id === 'gasBatteryType' && project.models.includes('glider')))
-  return shown.map((q) => (isSailplane(project.equipment) ? SAIL[q.id] ?? q : q)).filter((q) => { const same = SAME.find((g) => g.includes(q.id)); return !same || same.find((id) => shown.some((x) => x.id === id)) === q.id })
+  // JetCat sendet im selben Nummernbereich, und beim Wurfgleiter fliegt keines dieser Geräte mit
+  const device = !project.models.includes('jet') && project.models.some((m) => m !== 'dlg'), heli = project.models.includes('heli')
+  const shown = all.filter((q) => (q.id !== 'device' || device) && (!q.when || q.when.slice(1).includes(answerOf(all, project.equipment, q.when[0]))) && !(q.id === 'gasBatteryType' && project.models.includes('glider')))
+  return shown.map((q) => (q.id === 'device' && heli ? { ...q, initial: '1' } : isSailplane(project.equipment) ? SAIL[q.id] ?? q : q)).filter((q) => { const same = SAME.find((g) => g.includes(q.id)); return !same || same.find((id) => shown.some((x) => x.id === id)) === q.id })
 }
 /** Ohne Motor gibt es kein «Motor aus» als Zeichen für das Ausklinken */
 const RELEASE = EQUIPMENT.glider.find((q) => q.id === 'releaseSource')!, SUPPLY = EQUIPMENT.glider.find((q) => q.id === 'rxSupply')!
@@ -335,7 +337,7 @@ const OPEN_TIMES = ['thermalTime', 'phaseTime', 'stopwatch']
 export function varies(value: string): boolean { return ![...COUNTS, ...HELD, ...ONE_WAY].includes(value) }
 /** Lässt sich der Wert als Füllstand zeigen (Ring, Balken)? */
 export function hasScale(value: string): boolean { return ![...COUNTS, ...OPEN_TIMES].includes(value) }
-function measuredViews(value: ValueDef): ViewKind[] { return allViews(value).filter((x) => (x !== 'curve' || varies(value.id)) && (!['ring', 'bar', 'column'].includes(x) || hasScale(value.id))) }
+export function measuredViews(value: ValueDef): ViewKind[] { return allViews(value).filter((x) => (x !== 'curve' || varies(value.id)) && (!['ring', 'bar', 'column'].includes(x) || hasScale(value.id))) }
 function allViews(value: ValueDef): ViewKind[] {
   if (value.states) return ['status']
   if (value.id === 'cylinderMax') return ['cylinders', 'ring', 'number', 'bar', 'column', 'curve']

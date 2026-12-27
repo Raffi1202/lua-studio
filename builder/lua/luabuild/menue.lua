@@ -154,6 +154,10 @@ return function(w, F, liste, a)
     form.addStaticText(form.addLine(t("Turbinen-Sensoren", "Turbine sensors")), nil, (h == 3 or h == 4) and t("Ethos: Sensoren suchen", "Ethos: discover sensors")
       or da and t("angelegt", "created") or (BREIT < 800 and t("wenn die ECU sendet", "when the ECU sends") or t("automatisch, sobald die ECU sendet", "automatic once the ECU sends")))
   end
+  if w.ge then
+    local name, da = w.GER.stand(w)
+    if name then form.addStaticText(form.addLine(t("Sensoren von %s", "Sensors of %s"):format(name)), nil, da and t("angelegt", "created") or t("wenn er sendet", "when it sends")) end
+  end
   form.addButton(form.addLine(t("Verbrauch, Flugzeit, Min/Max", "Used, flight time, min/max")), nil, { text = t("Auf 0", "To 0"), press = function()
     local dl = w.dl                                -- «Auf 0» gilt für alle Widgets des Modells, auch für einen Wurfgleiter nebenan
     for x in pairs(w.alle or {}) do if x.pfad == w.pfad and x.L then dl = dl or x.dl end end

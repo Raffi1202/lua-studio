@@ -101,6 +101,9 @@ function listenLayout(mehr = []) {
   return K.layoutLua(['usedMah', 'current', 'flightTime', ...mehr].reduce((q, v) => { const r = K.addPreset(q, q.pages.at(-1).id, v); return r.project ?? r }, p))
 }
 const funke = (name, ...mehr) => execFileSync(LUA, [fileURLToPath(new URL(`./lua/${name}.lua`, import.meta.url)), fileURLToPath(new URL('../lua/luabuild', import.meta.url)), ...mehr], { encoding: 'utf8' }).trim()
+test('Werte von Flugreglern, die Ethos nicht als Sensor anlegt: das Lua legt sie an, je nach gewähltem Gerät; Unbekanntes wird notiert', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
+  assert.equal(funke('geraet', funkeLayout(['heli'], ['usedMah', 'pidProfile', 'rateProfile', 'batteryPct', 'cellVoltage', 'governor']), funkeLayout(['electric'], ['current', 'usedMah']), funkeLayout(['electric'], ['usedMah', 'satellites'], { device: '3' })), 'gut')
+})
 test('Turbinen-Sensoren entstehen von selbst, fehlende Sensoren werden laufend gesucht', { skip: !LUA && 'Lua 5.4 fehlt' }, () => {
   const jet = (e) => funkeLayout(['jet'], ['turbineRpm', 'egt', 'fuelPct', 'ecuBattery', 'turbineState'], e)
   assert.equal(funke('anlegen', jet({}), funkeLayout(['electric'], ['rpm', 'current', 'packVoltage']), jet({ turbine: 'maker:2' }), jet({ turbine: 'maker:1' })), 'gut')

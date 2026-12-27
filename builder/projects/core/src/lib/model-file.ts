@@ -11,6 +11,7 @@
 import { utf8 } from './export'
 import type { RadioModelFile } from './ports'
 import { crc16 } from './serial'
+import { UNKNOWN_FILE, readUnknown, type UnknownSensor } from './unknown'
 
 export type SensorKind = 'sport' | 'diy' | 'crsf' | 'calculated'
 export interface ModelSensor {
@@ -72,15 +73,17 @@ export function readModelFile(d: Uint8Array): ModelContent | null {
 function oldName(d: Uint8Array): string | null { return d.length > HEAD + 4 && String.fromCharCode(...d.subarray(0, 4)) === 'FRSK' && d[6] === 1 && d[12] & 1 && d[HEAD + 2] <= 40 ? text(d.subarray(HEAD + 3, HEAD + 3 + d[HEAD + 2])) : null }
 
 /** Modell auf der Funke; `sensors` null: Datei nicht lesbar, `old`: seit Ethos 1.x nie mehr geöffnet */
-export interface ModelOnRadio { /** Pfad ohne «.bin», wie ihn Ethos dem Lua nennt */ readonly path: string; /** Dateiname, unter dem das Lua seine Einstellungen führt */ readonly key: string; readonly name: string; readonly sensors: readonly ModelSensor[] | null; readonly old: boolean }
+export interface ModelOnRadio { /** Pfad ohne «.bin», wie ihn Ethos dem Lua nennt */ readonly path: string; /** Dateiname, unter dem das Lua seine Einstellungen führt */ readonly key: string; readonly name: string; readonly sensors: readonly ModelSensor[] | null; readonly old: boolean; /** nach «Sensoren suchen» mitgehört, von Ethos nicht erkannt */ readonly unknown: readonly UnknownSensor[] }
 /** Wie `dateiZu` in speicher.lua: jedes Byte ausser Buchstaben, Ziffern und «-» wird zu «_» */
 export function modelKey(path: string): string { let s = ''; for (const b of utf8(path.replace(/\.bin$/i, ''))) { const c = String.fromCharCode(b); s += /[A-Za-z0-9-]/.test(c) ? c : '_' } return s }
 /** Alle Modelle, nach Namen. Liegt dasselbe auf RADIO und der SD-Karte, gilt das zuletzt geänderte. */
 export function modelsOnRadio(files: readonly RadioModelFile[]): readonly ModelOnRadio[] {
-  const by = new Map<string, RadioModelFile>()
-  for (const f of files) { const o = by.get(f.path); if (!o || (f.time ?? 0) > (o.time ?? 0)) by.set(f.path, f) }
+  const by = new Map<string, RadioModelFile>(), notes = new Map<string, readonly UnknownSensor[]>()
+  for (const f of files) {
+    const note = UNKNOWN_FILE.exec(f.path); if (note) { notes.set(note[1], readUnknown(f.data)); continue }
+    const o = by.get(f.path); if (!o || (f.time ?? 0) > (o.time ?? 0)) by.set(f.path, f) }
   return [...by.values()].map((f) => {
     const path = f.path.replace(/\.bin$/i, ''), m = readModelFile(f.data), old = m ? null : oldName(f.data)
-    return { path, key: modelKey(path), name: (m?.name ?? old)?.trim() || path.slice(path.lastIndexOf('/') + 1), sensors: m?.sensors ?? null, old: old !== null }
+    return { path, key: modelKey(path), name: (m?.name ?? old)?.trim() || path.slice(path.lastIndexOf('/') + 1), sensors: m?.sensors ?? null, old: old !== null, unknown: notes.get(modelKey(path)) ?? [] }
   }).sort((a, b) => a.name.localeCompare(b.name) || (a.path < b.path ? -1 : 1))
 }

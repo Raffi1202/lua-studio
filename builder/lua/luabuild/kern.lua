@@ -5,12 +5,12 @@ local K = {}
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local Z, WERTE, ALARM, TURB, FLUG
 -- Rechenteile je Modellart: Datei, Feld des Moduls, Feld seines Zustands. Geladen nur, wenn das Layout sie braucht.
-local TEILE = { { "segler.lua", "SEGL", "sg" }, { "dlg.lua", "DLG", "dl" }, { "heli.lua", "HELI", "he" }, { "gas.lua", "GAS", "gs" }, { "gps.lua", "GPS", "gp" } }
+local TEILE = { { "segler.lua", "SEGL", "sg" }, { "dlg.lua", "DLG", "dl" }, { "heli.lua", "HELI", "he" }, { "gas.lua", "GAS", "gs" }, { "gps.lua", "GPS", "gp" }, { "geraet.lua", "GER", "ge" } }
 local TEIL = {}
 local WANN = { ["segler.lua"] = { "glider", "altitudeMax", "releaseHeight", "climbAverage", "thermalGain", "thermalTime", "phaseTime" },
   ["dlg.lua"] = { "dlg", "launchHeight", "launchBest", "launches", "workingTime" }, ["heli.lua"] = { "", "governor", "armed", "pidProfile", "rateProfile" },
   ["gas.lua"] = { "gas", "cylinder1", "cylinder2", "cylinder3", "cylinder4", "cylinder5", "cylinderMax", "cylinderDifference", "fuelUsed", "fuelPressure",
-    "timeLeft", "channelCurrentMax", "engineState", "ignition" }, ["gps.lua"] = { "", "distance", "trip", "position", "course", "satellites" } }
+    "timeLeft", "channelCurrentMax", "engineState", "ignition" }, ["gps.lua"] = { "", "distance", "trip", "position", "course", "satellites" }, ["geraet.lua"] = { "device" } }
 local TEST = nil  -- TESTHAKEN: der Simulator-Ablauf ersetzt genau diese Zeile
 
 local DT = 0.2          -- s: Werte lesen
@@ -928,6 +928,12 @@ local function markeWeg(w)
   for x in pairs(ALLE) do if x ~= w and (x.roh or x.pfad == nil) and x.tGeschr and math.abs(x.tGeschr - t) < 1 then alle = false end end
   if alle then for x in pairs(ALLE) do if x.pfad == w.pfad then x.herkunft, x.dateiOffen = nil, true end end end
 end
+-- Vom Lua in diesem Modell angelegte Sensoren: Pfad -> { [AppID * 64 + Physical ID] = Sensor }. Ethos zeigt sie erst nach dem Neuladen des Modells.
+local function angelegt(w)
+  local A = K.ANGELEGT or {}
+  K.ANGELEGT, A[w.pfad] = A, A[w.pfad] or {}
+  return A[w.pfad]
+end
 local function einlesen(w, now)
   local F = SP()
   local pfad, n = F.pfad(), w.bereit
@@ -983,6 +989,7 @@ function K.wecke(w)
     end
     if TEST and TEST.phase then w.phase = TEST.phase end
     if w.pfad then stand(w) end
+    if w.ge then w.GER.lesen(w, now) end
     WERTE.lesen(w, w.zeitU, dt)
     if TEST and TEST.werte then TEST.werte(w, w.zeitU) end
     ALARM.alle(w, w.zeitU, Z)
@@ -998,6 +1005,15 @@ function K.wecke(w)
       elseif w.meldung == nil or w.hinweis.vor then w.meldung = w.hinweis end
     end
     if w.fl then FLUG.lauf(w, w.zeitU) end
+    if w.lausch then                               -- unbekannte Sensoren suchen (lauschen.lua)
+      w.lausch.f = w.lausch.f or lade("lauschen.lua")
+      local ok, n = pcall(w.lausch.f, w, now, angelegt(w))
+      if not ok then melde("Mithören", n) end
+      if not ok or n ~= nil then
+        w.lausch = nil
+        if ok and n and n > 0 then hinweis(w, n == 1 and "1 unbekannter Sensor: im Builder ansehen" or n .. " unbekannte Sensoren: im Builder ansehen", n == 1 and "1 unknown sensor: see Builder" or n .. " unknown sensors: see Builder") w.hinweis.bis = now + 10 end
+      end
+    end
     if w.nrNeu then w.nrNeu = nil dreckig(w) end
     if w.dateiOffen and OFFEN[w.pfad] and now >= (w.tText or 0) then   -- die Karte klemmt: der wartende Text bleibt aktuell, falls das Modell wechselt
       w.tText = now + 1
@@ -1050,9 +1066,7 @@ function K.wecke(w)
   local dran = w.anlegen ~= nil                    -- zwei Widgets nie gleichzeitig, sonst entstehen Doppelte
   for x in pairs(ALLE) do if x ~= w and x.pfad == w.pfad and x.anJob and x.anlegen == "los" then dran = false end end
   if dran then                                     -- K.ANGELEGT (main.lua): Pfad -> { [AppID * 64 + Physical ID] = Sensor }
-    local A = K.ANGELEGT or {}
-    K.ANGELEGT, A[w.pfad] = A, A[w.pfad] or {}
-    w.angelegt = A[w.pfad]
+    w.angelegt = angelegt(w)
     w.ANLEGEN = w.ANLEGEN or lade("anlegen.lua")
     local ok, t, n = pcall(w.ANLEGEN, w)
     if ok and t == nil then return end
@@ -1068,6 +1082,15 @@ function K.wecke(w)
     end
     if ok and (n or 0) > 0 then w.turbDa = true dreckig(w) end
     return
+  end
+  if w.ge and w.suche == nil and w.pfad then       -- Flugregler und Zusatzsensoren (geraet.lua)
+    local n = w.GER.pflegen(w, now, angelegt(w))
+    if n == "voll" then hinweis(w, "Ethos nimmt keinen Sensor mehr an", "Ethos accepts no more sensors")
+    elseif n then
+      if n > 0 then hinweis(w, n == 1 and "1 Sensor angelegt" or n .. " Sensoren angelegt", n == 1 and "1 sensor created" or n .. " sensors created", true) end
+      dreckig(w)
+    end
+    if n ~= nil then return end
   end
   w.sucheDran = w.suche ~= nil and not w.sucheDran
   if w.sucheDran then                              -- Sensorsuche in Schritten; jedes zweite Mal wird gezeichnet, sonst steht das Bild so lange still
@@ -1425,7 +1448,7 @@ function K.menue(w)
     end,
     grenzeVon = WERTE.grenzeVon, grenzeSetzen = WERTE.grenzeSetzen, meldungVon = WERTE.meldungVon, meldungSetzen = WERTE.meldungSetzen, warteSetzen = WERTE.warteSetzen, prioSetzen = WERTE.prioSetzen, wahlVon = WERTE.wahlVon,
     suchen = function()
-      w.suche, w.suchJob = "menue", nil
+      w.suche, w.suchJob, w.lausch = "menue", nil, {}
       for x in pairs(ALLE) do if x == w or x.pfad == w.pfad then x.leerF = {} end end
     end,
     tankVoll = function() if WERTE.zurueck(w, "tank") then dreckig(w) end end,

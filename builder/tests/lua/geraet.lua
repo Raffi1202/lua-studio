@@ -1,0 +1,45 @@
+-- Sensoren von Flugreglern, die Ethos nicht selbst anlegt, und das Mithören unbekannter Sensoren
+-- Aufruf: geraet.lua <Ordner> <Layout Heli mit Rotorflight> <Layout Elektro ohne Gerät> <Layout Elektro mit openXsensor>
+local ordner, hier = arg[1], arg[0]:match("^(.*)/")
+local H = dofile(hier .. "/funke.lua")(ordner)
+local gleich = H.gleich
+local function frisch(text) H.aus() H.dateien, H.liste, H.angelegt, H.meldungen, H.behalten, H.dialoge = { ["layouts/lb-1.lua"] = text }, {}, {}, {}, nil, 0 end
+local function feld(w, k) return w.cfg[k] and w.cfg[k]:name() end
+local function fehlerlos() for _, m in ipairs(H.meldungen) do assert(not m:find("Fehler") and not m:find("error"), m) end gleich(H.dialoge, 0, "keine Frage") end
+local mah = 100
+local function rf(_, i) if i % 4 == 0 then mah = mah + 1 for a, v in pairs({ [0x5250] = mah, [0x5260] = 6, [0x5130] = 2, [0x5131] = 3, [0x5122] = 1, [0x5125] = 4 }) do H.sende(a, 0x1B, v) end end end
+
+-- Rotorflight sendet: vier Sensoren, zugeordnet, Werte laufen, Zellenzahl kommt vom Flugregler
+frisch(arg[2]) local w = H.start() H.lauf({ w }, 5) gleich(#H.angelegt, 0, "ohne Gerät nichts") gleich(H.menue(w)("Sensoren von Rotorflight").text, "wenn er sendet", "Stand vorher")
+H.lauf({ w }, 20, rf) gleich(#H.angelegt, 4, "vier angelegt") gleich(feld(w, "mah"), "RF mAh", "mAh") gleich(feld(w, "pid"), "RF PID Profil", "PID") gleich(feld(w, "rate"), "RF Rate Profil", "Rate") gleich(w.A.zellen, 6, "Zellenzahl vom Flugregler")
+gleich(w.D.pidProfile.x, 2, "Profil") gleich(w.D.rateProfile.x, 3, "Raten") assert(w.D.usedMah.x and w.D.usedMah.x >= 0, "Verbrauch") gleich(H.menue(w)("Sensoren von Rotorflight").text, "angelegt", "Stand nachher")
+for _, s in ipairs(H.angelegt) do gleich(s:physId(), 0x1B, "Physical ID") end
+H.lauf({ w }, 40, rf) gleich(#H.angelegt, 4, "keine Doppelten") fehlerlos()
+-- im Menü eine eigene Zellenzahl: sie geht vor
+H.menue(w)("Zellenzahl (0 = wie im Builder)").setze(12) H.lauf({ w }, 3, rf) gleich(w.A.zellen, 12, "eigene Zahl geht vor") H.menue(w)("Zellenzahl (0 = wie im Builder)").setze(0) H.lauf({ w }, 3, rf) gleich(w.A.zellen, 6, "wieder vom Flugregler")
+-- Feld im Menü geleert: bleibt leer
+H.menue(w)("Verbraucht (mAh)").setze(nil) H.lauf({ w }, 20, rf) gleich(feld(w, "mah"), nil, "geleert bleibt leer") gleich(#H.angelegt, 4, "nichts neu")
+-- in Ethos gelöscht: gleich wieder da
+for _, s in ipairs(H.angelegt) do s.name, s.appId = function() return "---" end, function() return nil end end
+H.lauf({ w }, 40, rf) gleich(#H.angelegt, 8, "nach dem Löschen wieder angelegt") gleich(feld(w, "pid"), "RF PID Profil", "wieder zugeordnet") fehlerlos()
+-- Modell neu geladen, die Liste kennt sie jetzt: keine neuen, Werte laufen weiter
+H.liste = { table.unpack(H.angelegt, 5) } H.behalten, w = nil, nil H.aus() w = H.start() H.lauf({ w }, 25, rf) gleich(#H.angelegt, 8, "neu geladen") gleich(w.D.pidProfile.x, 2, "Wert nach dem Neuladen") fehlerlos()
+-- zwei Widgets gleichzeitig: keine Doppelten, beide haben sie
+frisch(arg[2]) local a, b = H.start(), H.start() H.lauf({ a, b }, 25, rf) gleich(#H.angelegt, 4, "zwei Widgets") gleich(feld(a, "mah"), "RF mAh", "Widget 1") gleich(feld(b, "mah"), "RF mAh", "Widget 2") fehlerlos()
+-- ein Regler liefert die mAh schon: sein Sensor bleibt im Feld
+a, b = nil, nil frisch(arg[2]) local esc = H.q("ESC consumption", 0x0B60, 1, UNIT_MILLIAMPERE_HOUR, 500) H.liste = { esc } w = H.start({ mah = esc }, true) H.lauf({ w }, 25, rf) gleich(feld(w, "mah"), "ESC consumption", "belegt bleibt") fehlerlos()
+-- einzelne gestörte Rahmen und Unsinn legen nichts an
+frisch(arg[2]) w = H.start() H.lauf({ w }, 15, function(_, i) if i == 4 then H.sende(0x5250, 0x1B, 7) end if i % 4 == 0 then H.sende(0x5130, 0x1B, 4000000000) end end) gleich(#H.angelegt, 0, "Unsinn") fehlerlos()
+-- Ethos nimmt keinen Sensor mehr an (100 erreicht): eine Meldung, kein Dauerversuch
+frisch(arg[2]) w = H.start() local alt, n = model.createSensor, 0 model.createSensor = function() n = n + 1 return nil end H.lauf({ w }, 40, rf) model.createSensor = alt gleich(n, 2, "ein Versuch in 40 s, auf beide Arten") fehlerlos()
+-- openXsensor: dieselbe Nummer heisst dort etwas anderes
+frisch(arg[4]) w = H.start() H.lauf({ w }, 20, function(_, i) if i % 4 == 0 then H.sende(0x5100, 0x12, 11) H.sende(0x5123, 0x12, 250) H.sende(0x5250, 0x12, 9) end end)
+gleich(#H.angelegt, 2, "openXsensor") gleich(feld(w, "gpsSat"), "oXs Sats", "Satelliten") gleich(feld(w, "mah"), "oXs mAh", "mAh") fehlerlos()
+
+-- Ohne gewähltes Gerät: nichts angelegt; «Sensoren suchen» hört mit und schreibt auf, was Ethos nicht kennt
+frisch(arg[3]) H.liste = { H.q("Strom", 0x0200, 2, UNIT_AMPERE, 5), H.q("Eigener", 0x5210, 3, UNIT_AMPERE, 5) } w = H.start() H.lauf({ w }, 20, rf) gleich(#H.angelegt, 0, "kein Gerät gewählt") gleich(H.menue(w)("Sensoren von Rotorflight"), nil, "keine Zeile")
+local function fremd(_, i) rf(_, i) if i % 4 == 0 then H.sende(0x5210, 3, 5) H.sende(0x5200, 4, 0xFFFFFFFE) end if i == 8 then H.sende(0x6000, 4, 1) end end
+H.menue(w)("Sensoren suchen").knopf.press() H.lauf({ w }, 30, fremd) local t = H.dateien["wahl/fremd_a.txt"] assert(t, "Datei fehlt")
+assert(t:match("^# 1\n") and t:match("\nende=1\n$"), t) for _, x in ipairs({ "21072:27:%d+:%d+", "21088:27:%d+:6", "20992:4:%d+:%-2" }) do assert(t:find("\n" .. x .. "\n"), x .. " fehlt in " .. t) end
+gleich(t:find("\n21008:"), nil, "vorhandener Sensor") gleich(t:find("\n24576:"), nil, "einzelner Rahmen") gleich(w.lausch, nil, "fertig") fehlerlos()
+io.write("gut\n")

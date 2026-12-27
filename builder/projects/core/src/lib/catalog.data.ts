@@ -4564,6 +4564,46 @@ export const RECEIVER_EQUIPMENT: readonly EquipmentQuestion[] = [
    }
   ],
   "legacy": {}
+ },
+ {
+  "id": "device",
+  "name": {
+   "de": "Flugregler oder Zusatzsensor",
+   "en": "Flight controller or add-on sensor"
+  },
+  "kind": "choice",
+  "initial": "0",
+  "options": [
+   {
+    "value": "0",
+    "name": {
+     "de": "keiner davon",
+     "en": "none of these"
+    }
+   },
+   {
+    "value": "1",
+    "name": {
+     "de": "Rotorflight",
+     "en": "Rotorflight"
+    }
+   },
+   {
+    "value": "2",
+    "name": {
+     "de": "Betaflight",
+     "en": "Betaflight"
+    }
+   },
+   {
+    "value": "3",
+    "name": {
+     "de": "openXsensor",
+     "en": "openXsensor"
+    }
+   }
+  ],
+  "legacy": {}
  }
 ]
 

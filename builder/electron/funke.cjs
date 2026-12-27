@@ -159,7 +159,10 @@ function funkenZugriff({ wurzel = null, plattform = process.platform, starte = a
         const x = path.join(ort, ...rel), s = await fs.stat(x).catch(() => null); if (!s || s.size > MODELL.eine) return null
         const data = await fs.readFile(x).catch(() => null); return data && { path: rel.slice(1).join('/'), time: s.mtimeMs, data: new Uint8Array(data) }
       }))
-      return gelesen.filter(Boolean)
+      // Dazu die Notizen des Luas über Sensoren, die Ethos nicht kennt
+      const o = path.join(voll(f, 'luabuild'), 'wahl'), da = (await fs.readdir(o, { withFileTypes: true }).catch(() => [])).filter((n) => n.isFile() && /^fremd_[A-Za-z0-9_-]{1,120}\.txt$/.test(n.name)).slice(0, MODELL.dateien)
+      const notizen = await Promise.all(da.map(async (n) => { const x = path.join(o, n.name), s = await fs.stat(x).catch(() => null), d = s && s.size <= 8000 ? await fs.readFile(x).catch(() => null) : null; return d && { path: `luabuild/wahl/${n.name}`, time: s.mtimeMs, data: new Uint8Array(d) } }))
+      return [...gelesen, ...notizen].filter(Boolean)
     }),
     /** Läuft gerade etwas, das nicht unterbrochen werden darf? */
     beschaeftigt: () => arbeit > 0, fertig: () => reihe,

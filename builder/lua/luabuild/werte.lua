@@ -338,7 +338,7 @@ function M.ausruestung(w)
   -- Eigene Tabelle Zellenspannung -> % aus dem Builder: sie gehört zu dessen Akkuart. prozArt: 1 automatisch, 2 Sensor, 3 Verbrauch, 4 Zellenspannung
   local vom, typ2, zellen2 = e.type or 1, art2 > 0 and art2 or e.type2 or nil, zahl2 > 0 and zahl2 or e.cells2 or nil
   local typ, eigen = art > 0 and art or vom, type(e.curve) == "table" and #e.curve >= 4 and e.curve or nil
-  return { typ = typ, kenn = typ == vom and eigen or typ, kenn2 = (typ2 or typ) == vom and eigen or typ2 or typ, prozArt = (c.prozArt or 0) > 0 and c.prozArt or e.percent or 1, zellen = zahl > 0 and zahl or e.cells or nil,
+  return { typ = typ, kenn = typ == vom and eigen or typ, kenn2 = (typ2 or typ) == vom and eigen or typ2 or typ, prozArt = (c.prozArt or 0) > 0 and c.prozArt or e.percent or 1, zellen = zahl > 0 and zahl or e.cells or w.ge and w.ge.zellen or nil,
     typ2 = typ2, zellen2 = zellen2, kapaz = (c.kapaz or 0) > 0 and c.kapaz or e.capacity or 0, eigen2 = (e.batteries or 1) > 1 or e.rxPack and e.rxPack.from == 2 or V.cell2Voltage ~= nil or V.pack2Voltage ~= nil or V.battery2Pct ~= nil }
 end
 
