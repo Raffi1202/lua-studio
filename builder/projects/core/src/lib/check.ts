@@ -11,10 +11,10 @@ export interface KnownModel { readonly sensors: readonly ModelSensor[]; readonly
 
 /**
  * Was vor dem Laden auffällt.
- * cells, cells2: Zellenzahl fehlt und kein Zellensensor da, laden erst danach. none: das Modell hat noch keine Sensoren. sensor: Kacheln ohne Sensor.
+ * cellsHeli: Rotorflight ist nur vorgewählt, ein anderes System nennt keine Zellenzahl. cells, cells2: Zellenzahl fehlt und kein Zellensensor da, laden erst danach. none: das Modell hat noch keine Sensoren. sensor: Kacheln ohne Sensor.
  * alarm: ausgeschaltete Alarme. motor: Verbrenner ohne Höhensensor braucht den Motorschalter. several: zwei Zellensensoren, der falsche könnte gelten.
  */
-export interface LoadIssue { readonly kind: 'cells' | 'cells2' | 'none' | 'sensor' | 'alarm' | 'motor' | 'several'; readonly values: readonly string[]; readonly block: boolean; /** Frage der Ausrüstung, die es löst */ readonly question?: string }
+export interface LoadIssue { readonly kind: 'cells' | 'cellsHeli' | 'cells2' | 'none' | 'sensor' | 'alarm' | 'motor' | 'several'; readonly values: readonly string[]; readonly block: boolean; /** Frage der Ausrüstung, die es löst */ readonly question?: string }
 const PACK = ['batteryPct', 'cellVoltage', 'packVoltage'], PACK2 = ['battery2Pct', 'cell2Voltage', 'pack2Voltage'], CELL_QUESTIONS = ['cells', 'heliCells', 'gliderCells']
 /** Die Gesamtspannung selbst stimmt immer, nur ihre Alarmgrenze braucht die Zellenzahl: nennen, wenn nichts anderes betroffen ist */
 const named = (l: readonly string[], shown: readonly string[]): readonly string[] => { const s = l.filter((x) => shown.includes(x)), o = s.filter((x) => !x.startsWith('pack')); return o.length ? o : s }
@@ -30,7 +30,7 @@ export function checkBeforeLoad(p: Project, model: KnownModel | null): readonly 
     const told = !!device && String(equipmentValue(device, savedAnswer(p.equipment, 'device'))) === '1'
     const need = (values: readonly string[], field: string) => values.some((id) => shown.includes(id) && (!id.endsWith('Pct') || !(percentFrom(p) === 2 || (percentFrom(p) === 1 && id === 'batteryPct' && has('proz'))))) && !has(field)
     const first = ask.find((q) => CELL_QUESTIONS.includes(q.id)), second = ask.find((q) => q.id === 'cells2')
-    if (first && !told && chosenCells(p, 'cellVoltage') === null && need(PACK, 'zellen') && has('uGes')) out.push({ kind: 'cells', values: named(PACK, shown), block: true, question: first.id })
+    if (first && !(told && savedAnswer(p.equipment, 'device') !== undefined) && chosenCells(p, 'cellVoltage') === null && need(PACK, 'zellen') && has('uGes')) out.push({ kind: told ? 'cellsHeli' : 'cells', values: named(PACK, shown), block: !told, question: first.id })
     if (second && chosenCells(p, 'cell2Voltage') === null && need(PACK2, 'zellen2')) out.push({ kind: 'cells2', values: named(PACK2, shown), block: false, question: second.id })
     if (first && chosenCells(p, 'cellVoltage') === null && cells?.sensor && !cells.byHand && cells.others.length && !second) out.push({ kind: 'several', values: [], block: false, question: first.id })
     const made = madeByLua(p), lacking = valuesWithoutSensor(p, tileValues(p), model.sensors, model.choice), l = tileValues(p).filter((id) => lacking.has(id) && !made.has(id))

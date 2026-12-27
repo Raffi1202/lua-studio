@@ -69,7 +69,7 @@ test('Kontrolle vor dem Laden', () => {
   // Verbrauch allein oder Akku % vom Sensor braucht keine Zellenzahl, der Alarm der Gesamtspannung schon
   assert.deepEqual(kontrolle(bau(['electric'], {}, 'current', 'usedMah'), [...REGLER, S('ESC consumption', 0xb60, 1, 5)]), []); assert.deepEqual(kontrolle(bau(['electric'], {}, 'batteryPct'), [...REGLER, S('Fuel', 0x600, 0, 25)]), []); assert.deepEqual(kontrolle(bau(['electric'], {}, 'packVoltage'), REGLER), ['cells!'])
   // Rotorflight nennt die Zellenzahl selbst und legt den Verbrauch an
-  assert.deepEqual(kontrolle(bau(['heli'], {}, 'cellVoltage', 'usedMah', 'pidProfile'), REGLER), []); assert.deepEqual(kontrolle(bau(['heli'], { device: '0' }, 'cellVoltage', 'usedMah'), REGLER), ['cells!', 'sensor'])
+  assert.deepEqual(kontrolle(bau(['heli'], { device: '1' }, 'cellVoltage', 'usedMah', 'pidProfile'), REGLER), []); assert.deepEqual(kontrolle(bau(['heli'], {}, 'cellVoltage', 'usedMah'), REGLER), ['cellsHeli']); assert.deepEqual(kontrolle(bau(['heli'], { heliCells: 6 }, 'cellVoltage'), REGLER), []); assert.deepEqual(kontrolle(bau(['heli'], { device: '0' }, 'cellVoltage', 'usedMah'), REGLER), ['cells!', 'sensor'])
   // Xicoy und JetCat kommen vom Lua, der Kraftstoffdruck nicht
   assert.deepEqual(kontrolle(bau(['jet'], {}, 'turbineRpm', 'egt', 'fuelPct'), [S('VFR', 0xf010, 0, 25)]), []); assert.deepEqual(kontrolle(bau(['electric'], {}, 'altitude'), [ZELLEN]), ['sensor'])
   const zwei = [ZELLEN, { ...ZELLEN, physId: 5 }]; assert.deepEqual(kontrolle(p, [...REGLER, ...zwei]), ['several']); assert.deepEqual(kontrolle(p, [...REGLER, ...zwei], { zellen: K.sensorKey(zwei[1]) }), [])
