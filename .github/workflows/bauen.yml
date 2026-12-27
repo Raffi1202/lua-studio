@@ -27,7 +27,10 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run bauen
-      - run: node --test tests/kern.test.mjs tests/hilfe.test.mjs tests/uebersetzung.test.mjs tests/funke.test.mjs tests/seriell.test.mjs tests/modell.test.mjs tests/zustand.test.mjs
+      # Die Tests des Luas brauchen Lua 5.4 und laufen auf dem Mac; ohne Lua werden sie übersprungen
+      - if: runner.os == 'macOS'
+        run: brew install lua@5.4
+      - run: node --test tests/*.test.mjs
       - run: node tools/programm-packen.mjs ${{ matrix.ziel }}
       - name: ZIP je System
         run: |
