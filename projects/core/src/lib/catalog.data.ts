@@ -4306,34 +4306,6 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
     "de": "Gilt während der Arbeitszeit. Dafür die Kachel «F3K-Arbeitszeit» mit Start-Knopf einsetzen.",
     "en": "Applies during the working time. Add the “F3K working time” tile with its start button."
    }
-  },
-  {
-   "id": "phaseCall",
-   "name": {
-    "de": "Flugphasen ansagen",
-    "en": "Announce flight modes"
-   },
-   "kind": "choice",
-   "initial": "yes",
-   "options": [
-    {
-     "value": "yes",
-     "name": {
-      "de": "ja",
-      "en": "yes"
-     }
-    },
-    {
-     "value": "no",
-     "name": {
-      "de": "nein",
-      "en": "no"
-     }
-    }
-   ],
-   "legacy": {
-    "dlg": "ans_phase"
-   }
   }
  ],
  "gas": [
@@ -4604,6 +4576,37 @@ export const RECEIVER_EQUIPMENT: readonly EquipmentQuestion[] = [
    }
   ],
   "legacy": {}
+ }
+]
+
+export const VOICE_EQUIPMENT: readonly EquipmentQuestion[] = [
+ {
+  "id": "phaseCall",
+  "name": {
+   "de": "Flugphasen ansagen",
+   "en": "Announce flight modes"
+  },
+  "kind": "choice",
+  "initial": "yes",
+  "options": [
+   {
+    "value": "yes",
+    "name": {
+     "de": "ja",
+     "en": "yes"
+    }
+   },
+   {
+    "value": "no",
+    "name": {
+     "de": "nein",
+     "en": "no"
+    }
+   }
+  ],
+  "legacy": {
+   "dlg": "ans_phase"
+  }
  }
 ]
 

@@ -123,7 +123,7 @@ test('Vorgaben wie in den heutigen Luas: ausgeschaltete Grenzen, Vibration, Zust
 })
 test('Ausrüstung: nach Modellart gruppiert, Zielzeit nur beim Poker, ungültige Antworten werden zur Vorgabe', () => {
   const ids = (p) => K.equipmentGroups(p).map((x) => x.id)
-  assert.deepEqual(ids({ models: ['heli', 'electric'], equipment: {} }), ['electric', 'receiver'])
+  assert.deepEqual(ids({ models: ['heli', 'electric'], equipment: {} }), ['electric', 'receiver', 'voice'])
   const dlg = (e) => K.equipmentQuestions({ models: ['dlg'], equipment: e }).some((q) => q.id === 'pokerTarget')
   assert.deepEqual(['1', '6', '7', '8', '9'].map((task) => dlg({ task })), [false, false, true, true, false]); assert.equal(dlg({}), false)
   const q = K.equipmentQuestions({ models: ['electric', 'jet'], equipment: {} }), f = (id) => q.find((x) => x.id === id)
@@ -600,7 +600,7 @@ test('Entfernte Fragen: alte Projekte öffnen ohne Verlust, Ansage je Flugphase 
   p = K.addPreset(p, p.pages[0].id, 'launches').project
   const r = K.readProject(JSON.parse(JSON.stringify(p))); assert.equal(r.dropped, 0); assert.equal(r.project.pages[0].tiles.length, 1); assert.ok(K.layoutLua(r.project).length > 100)
   assert.deepEqual(r.project.phases, [{ name: 'A', voice: 8 }, { name: 'B' }, { name: 'C', color: '#112233', voice: 3 }])
-  assert.equal(K.phasesSpoken(p), true); assert.equal(K.phasesSpoken({ ...p, models: ['glider'] }), false)
+  assert.equal(K.phasesSpoken(p), true); assert.equal(K.phasesSpoken({ ...p, models: ['glider'] }), true); assert.equal(K.phasesSpoken({ ...p, models: ['jet'], equipment: { phaseCall: 'no' } }), false)
 })
 test('Vorlagen für Segler passen zum Motor', () => {
   const p = { ...K.newProject('x'), models: ['glider'], equipment: {} }, werte = (q) => q.pages[0].tiles.map((t) => t.value)

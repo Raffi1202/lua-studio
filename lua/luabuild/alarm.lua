@@ -224,7 +224,7 @@ local function ausfall(w, now)
   return { t = art == "akkudaten_weg" and (w.de and "Akkudaten fehlen" or "No battery data") or art == "kraftstoff_weg" and (w.de and "Kraftstoffsensor fehlt" or "No fuel sensor") or art == "ecu_weg" and (w.de and "Keine ECU-Daten" or "No ECU data") .. (t.stumm and " T" .. t.stumm or "") or w.de and "Keine Telemetrie" or "No telemetry", c = w.L.colors.alarm }
 end
 
--- Ansagen des Wurfgleiters (aus DLG): Wechsel der Flugphase und Zielzeit beim Wurf. Sie bremsen keinen Alarm.
+-- Wechsel der Flugphase, bei jeder Modellart, und Zielzeit des Wurfgleiters (aus DLG). Sie bremsen keinen Alarm.
 local PHASEN = { { "phase_start", "start", "launch" }, { "phase_zoom", "zoom" }, { "phase_speed", "speed", "schnell" }, { "phase_thermik", "therm" },
   { "phase_strecke", "strecke", "cruise", "reise" }, { "phase_landung", "land" }, { "phase_normal", "normal" } }
 local function phaseSagen(w, name)
@@ -242,16 +242,22 @@ local function phaseSagen(w, name)
   if n == 0 then sage(w, "phase_normal")
   elseif n and sage(w, "flugphase") and system.playNumber then pcall(system.playNumber, n, 0, 0) end
 end
+-- Angesagt wird, wenn es nicht abgewählt ist. Layouts vor 0.5.6 sagen es nur beim Wurfgleiter (dlg.phases).
+function M.phasen(w)
+  local e = w.L.equipment
+  if e.phases ~= nil then return e.phases end
+  return not e.dlg or e.dlg.phases == true
+end
 function M.ansagen(w)
-  local t, e = w.dl, w.L.equipment.dlg
-  if t == nil or e == nil then return end
-  if t.sage then
+  local t = w.dl
+  if t and t.sage then
     if einmal(w, "ziel") and sage(w, "zielzeit") and system.playNumber then pcall(system.playNumber, t.sage, UNIT_SECOND or 0, 0) end
     t.sage = nil
   end
-  if w.phase then
-    if e.phases and t.phaseAlt and t.phaseAlt ~= w.phase then phaseSagen(w, w.phase) end
-    t.phaseAlt = w.phase
+  if not M.phasen(w) then w.phaseAlt = nil
+  elseif w.phase then
+    if w.phaseAlt and w.phaseAlt ~= w.phase then phaseSagen(w, w.phase) end
+    w.phaseAlt = w.phase
   end
 end
 

@@ -285,6 +285,10 @@ local function laden(w)
   local ok, L = pcall(lade, "layouts/" .. id .. ".lua")
   local zuNeu = ok and type(L) == "table" and type(L.format) == "number" and L.format > 1
   if ok and not zuNeu then
+    if type(L) == "table" and type(L.equipment) == "table" and L.equipment.phases == nil and not L.equipment.dlg then   -- Layout vor 0.5.6: die Frage im Menü fehlt noch
+      L.menu = L.menu or {}
+      L.menu[#L.menu + 1] = { id = "phaseCall", de = "Flugphasen ansagen", en = "Announce flight modes", nowDe = "ja", nowEn = "yes", opts = { { k = "yes", de = "ja", en = "yes" }, { k = "no", de = "nein", en = "no", e = { phases = false } } } }
+    end
     local ok2, e = pcall(uebernehmen, w, L)
     if not ok2 then ok, L = false, e end
   end
@@ -989,7 +993,7 @@ function K.wecke(w)
     w.zeitU = (w.zeitU or now) + min(dt, 1)        -- Uhr für Entprellungen: eine Lücke zählt höchstens 1 s
     if now - (w.tRest or -10) >= 2 then w.tRest = now rest(w, now) end
     w.phase = nil
-    if (w.L.screen.phase or w.sg or w.dl or w.D.flightPhase) and w.qPhase then
+    if (w.L.screen.phase or w.sg or w.dl or w.D.flightPhase or ALARM.phasen(w)) and w.qPhase then
       local ok, t = pcall(w.qPhase.stringValue, w.qPhase)
       if ok and type(t) == "string" and t ~= "" then w.phase = t end
     end
@@ -1586,7 +1590,7 @@ function einsetzen(w, n, F)
     w.whAlt, w.whDa = nil, nil
     if w.dlg then pcall(function() w.dlg.d:close() end) w.dlg = nil end
     w.hGps, w.gpsH, w.hFort, w.hFrag, w.liegtH, w.neuWunsch, w.hArt = nil, nil, nil, nil, nil, nil, nil
-    w.sg, w.dl, w.he, w.gs, w.gp, w.anVor = nil, nil, nil, nil, nil, nil
+    w.sg, w.dl, w.he, w.gs, w.gp, w.anVor, w.phaseAlt = nil, nil, nil, nil, nil, nil, nil
     WERTE.neu(w)
   end
   w.bereit, w.liest = nil, nil

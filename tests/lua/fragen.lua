@@ -30,6 +30,14 @@ elseif fall == "phasen" then
   phase("Butterfly", 5) hoere("flugphase 5", "unbekannter Name: Nummer wie in Ethos") phase("Grund", 0) hoere("phase_normal", "erste Phase")
   phase("landung ", 1) hoere("phase_zoom", "eigene Wahl, Leerzeichen am Rand") phase("Start", 2) hoere("", "eigene Wahl: aus") H.lauf({ w }, 20) hoere("", "ohne Wechsel still")
   local zwei = H.start() H.lauf({ w, zwei }, 25) gesagt = {} H.phase.text = "Speed" H.lauf({ w, zwei }, 2) hoere("phase_speed", "zwei Widgets, eine Ansage") fehlerlos()
+elseif fall == "phasenmenue" then                  -- im Widget-Menü ab- und wieder anwählen; die Wahl bleibt nach dem Neustart
+  H.liste = { vfr } H.phase.text, H.phase.x = "Thermik", 2
+  local function phase(t) H.phase.text = t H.lauf({ w }, 2) end
+  local function stelle(x) local z = H.menue(w)("Flugphasen ansagen") assert(z, "Zeile im Menü") z.setze(x) H.lauf({ w }, 5) end
+  w = H.start() H.lauf({ w }, 25) phase("Speed") hoere("phase_speed", "an")
+  stelle(2) phase("Thermik") hoere("", "abgewählt")
+  w = nil H.aus() w = H.start() H.lauf({ w }, 25) phase("Speed") hoere("", "nach dem Neustart abgewählt")
+  stelle(1) hoere("", "Anwählen selbst sagt nichts") phase("Thermik") hoere("phase_thermik", "wieder an") fehlerlos()
 elseif fall == "poker" then
   -- Wettbewerb: weder Höhe noch Vario an Bord, Start und Landung mit Schaltern
   local auf, ab = H.q("SA", nil, nil, nil, -1024, 7), H.q("SB", nil, nil, nil, -1024, 7)

@@ -2,7 +2,7 @@
 -- Diese Datei meldet nur das Widget an. Die Arbeit steckt in kern.lua und wird erst beim ersten Gebrauch geladen.
 local NAME = "Lua Studio V2"  -- Anzeigename in Ethos und Vorsatz aller Meldungen
 local KEY = "luabld"        -- Schlüssel des Widgets: a-z/0-9, höchstens 7 Zeichen (Ethos)
-local VERSION = "0.5.5"     -- die Versionsnummer steht nur hier
+local VERSION = "0.5.6"     -- die Versionsnummer steht nur hier
 -- Speicher (21.11.2026): Den Kern halten nur die Widget-Instanzen fest (w.kern). Hier steht er nur in einer
 -- schwachen Tabelle. Verwirft Ethos beim Modellwechsel alle Instanzen, gibt die Müllabfuhr den ganzen Kern samt
 -- Gestaltung und Bildern frei, ohne close-Ereignis. Mehrere Instanzen teilen sich denselben Kern.

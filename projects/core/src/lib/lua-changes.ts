@@ -13,6 +13,13 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '0.5.6',
+  resets: [],
+  changed: [
+    c('Beim Umschalten wird die Flugphase jetzt bei jeder Modellart angesagt, nicht mehr nur beim Wurfgleiter. Abschalten kannst du das im Widget-Menü bei «Flugphasen ansagen» oder am PC in der Ausrüstung.', 'The flight mode is now announced on switching for every model type, no longer only for DLG. You can turn this off in the widget menu at “Announce flight modes” or in the equipment on the PC.'),
+  ],
+  fixed: [],
+}, {
   version: '0.5.5',
   resets: [],
   changed: [],

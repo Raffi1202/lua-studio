@@ -187,6 +187,13 @@ test('Ausrüstungsfragen wirken auf der Funke: zweiter Akku, Vergaser, Flugphase
   const dlg = (equipment, phases) => { const p = { ...K.newProject('T'), models: ['dlg'], equipment, ...(phases ? { phases } : {}) }; return K.layoutLua(['flightTime', 'launches', 'launchHeight', 'workingTime'].reduce((q, v) => K.addPreset(q, q.pages.at(-1).id, v).project, p)) }
   const phasen = [{ name: 'Speed' }, { name: 'Landung', voice: 2 }, { name: 'Start', voice: 8 }]
   assert.equal(funke('fragen', 'phasen', dlg({}, phasen)), 'gut'); assert.equal(funke('fragen', 'phasen', dlg({ phaseCall: 'no' }, phasen), 'aus'), 'gut')
+  // Bei jeder Modellart, gemischt und ohne; ein Layout vor 0.5.6 nennt die Ansage noch nicht
+  for (const models of [...K.MODEL_TYPES.map((m) => [m.id]), [], ['glider', 'jet']]) {
+    const lua = (equipment) => { const p = { ...K.newProject('T'), models, equipment, phases: phasen }; return K.layoutLua(K.addPreset(p, p.pages[0].id, 'flightTime').project) }, an = lua({}), name = models.join('+') || 'ohne'
+    assert.equal(funke('fragen', 'phasen', an), 'gut', name); assert.equal(funke('fragen', 'phasen', lua({ phaseCall: 'no' }), 'aus'), 'gut', name); assert.equal(funke('fragen', 'phasenmenue', an), 'gut', name)
+    if (models[0] === 'dlg') continue
+    const alt = an.replace(/,?phases=true/, '').replace(/\nmenu=.*/, ''); assert.ok(!alt.includes('phaseCall') && !alt.includes('phases=true'), name); assert.equal(funke('fragen', 'phasenmenue', alt), 'gut', `${name}, altes Layout`)
+  }
   assert.equal(funke('fragen', 'poker', dlg({ task: '7', pokerTarget: 30, launchDetection: '2', landingDetection: '2' })), 'gut')
 })
 

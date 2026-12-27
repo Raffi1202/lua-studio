@@ -1,4 +1,4 @@
-import { EQUIPMENT, RECEIVER_EQUIPMENT, TEMPLATES, VALUES } from './catalog.data'
+import { EQUIPMENT, RECEIVER_EQUIPMENT, TEMPLATES, VALUES, VOICE_EQUIPMENT } from './catalog.data'
 import type { EquipmentQuestion, Language, LocalText, ModelType, PageTemplate, Project, RowSide, Stat, TemplateTile, Tile, TilePart, ValueDef, ValueLimits, ViewKind } from './types'
 
 export const MODEL_TYPES: readonly { readonly id: ModelType; readonly name: LocalText }[] = [
@@ -127,10 +127,10 @@ function withEcu(value: ValueDef, project: Fitted): ValueDef {
 }
 
 export interface EquipmentGroup { readonly id: string; readonly name: LocalText; readonly questions: readonly EquipmentQuestion[] }
-/** Dieselben Fragen nach Modellart gruppiert, zuletzt der Empfang */
+/** Dieselben Fragen nach Modellart gruppiert, zuletzt Empfang und Ansagen */
 export function equipmentGroups(project: Pick<Project, 'models' | 'equipment'>): EquipmentGroup[] {
   const shown = equipmentQuestions(project)
-  return [...MODEL_TYPES.map((m) => ({ id: m.id as string, name: m.name, list: EQUIPMENT[m.id] })), { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, list: RECEIVER_EQUIPMENT }]
+  return [...MODEL_TYPES.map((m) => ({ id: m.id as string, name: m.name, list: EQUIPMENT[m.id] })), { id: 'receiver', name: { de: 'Receiver', en: 'Receiver' }, list: RECEIVER_EQUIPMENT }, { id: 'voice', name: { de: 'Ansagen', en: 'Voice' }, list: VOICE_EQUIPMENT }]
     .map((g) => ({ id: g.id, name: g.name, questions: g.list.flatMap((q) => shown.find((x) => x.id === q.id) ?? []) })).filter((g) => g.questions.length)
 }
 /** Gültige Antwort auf eine Frage: gespeicherter Wert, sonst die Vorgabe. Zahlen bleiben ganz und in den Grenzen. */
@@ -147,7 +147,7 @@ const SAME: readonly (readonly string[])[] = [['batteryType', 'gasBatteryType', 
 const answerOf = (all: readonly EquipmentQuestion[], equipment: Project['equipment'], id: string): string => { const q = all.find((x) => x.id === id), x = equipment[id]; return !q ? String(x) : isSailplane(equipment) && SAIL[id] ? String(equipmentValue(SAIL[id], x)) : String(x ?? q.initial) }
 /** Ausrüstungsfragen für die gewählten Modellarten, ohne die gerade nicht zutreffenden */
 export function equipmentQuestions(project: Pick<Project, 'models' | 'equipment'>): EquipmentQuestion[] {
-  const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT]
+  const all = [...project.models.flatMap((m) => EQUIPMENT[m] ?? []), ...RECEIVER_EQUIPMENT, ...VOICE_EQUIPMENT]
   // JetCat sendet im selben Nummernbereich, und beim Wurfgleiter fliegt keines dieser Geräte mit
   const device = !project.models.includes('jet') && project.models.some((m) => m !== 'dlg'), heli = project.models.includes('heli')
   const shown = all.filter((q) => (q.id !== 'device' || device) && (!q.when || q.when.slice(1).includes(answerOf(all, project.equipment, q.when[0]))) && !(q.id === 'gasBatteryType' && project.models.includes('glider')))

@@ -114,7 +114,7 @@ export const PHASES_MAX = 20, PHASE_NAME = 24
 export function phasesOf(project: Partial<Pick<Project, 'phases'>> | null | undefined, language: Language): readonly FlightPhase[] { return project?.phases ?? SIM_PHASES.map((p) => ({ name: p[language] })) }
 /** Feste Ansagen der Flugphasen in der Reihenfolge ihrer Nummern (0 = nach dem Namen), dazu «aus» */
 export const PHASE_VOICES: readonly LocalText[] = [{ de: 'automatisch', en: 'automatic' }, { de: 'Start', en: 'Launch' }, { de: 'Zoom', en: 'Zoom' }, { de: 'Speed', en: 'Speed' }, { de: 'Thermik', en: 'Thermal' }, { de: 'Strecke', en: 'Cruise' }, { de: 'Landung', en: 'Landing' }, { de: 'Normal', en: 'Normal' }, { de: 'aus', en: 'off' }]
-/** Sagt das Lua die Flugphasen an? Gefragt wird beim Wurfgleiter. */
+/** Sagt das Lua die Flugphasen an? */
 export function phasesSpoken(project: Pick<Project, 'models' | 'equipment'> | null | undefined): boolean { const q = project && equipmentQuestions(project).find((x) => x.id === 'phaseCall'); return !!q && equipmentValue(q, project!.equipment['phaseCall']) === 'yes' }
 /** Wert, wie ihn dieses Projekt zeigt: eigene Flugphasen, Akku und Tank nach der Ausrüstung */
 export function forProject(value: ValueDef, project: Partial<Project> | null | undefined): ValueDef { return withEquipment(withPhases(value, project), project) }
@@ -149,8 +149,8 @@ export function takePhases(project: Project, names: readonly string[], language:
   const renamed = (i: number) => (project.phases && old.length === list.length && !list.some((n) => phaseKey(n) === phaseKey(old[i].name)) ? old[i] : undefined)
   return { ...setPhases(project, list.map((name, i) => ({ ...(known.get(phaseKey(name)) ?? renamed(i)), name }))), phasesFromRadio: true }
 }
-/** Zeigt oder sagt dieses Projekt irgendwo die Flugphase? */
-export function usesPhases(project: Project): boolean { return !!screenOf(project).phase || headerOf(project).some((f) => f?.source === 'flightPhase') || project.pages.some((s) => s.tiles.some((t) => t.value === 'flightPhase')) || phasesSpoken(project) }
+/** Zeigt dieses Projekt irgendwo die Flugphase? Der Wurfgleiter braucht ihre Namen auch für die Ansage. */
+export function usesPhases(project: Project): boolean { return !!screenOf(project).phase || headerOf(project).some((f) => f?.source === 'flightPhase') || project.pages.some((s) => s.tiles.some((t) => t.value === 'flightPhase')) || (project.models.includes('dlg') && phasesSpoken(project)) }
 /** «take»: von selbst übernehmen; «differs»: eigene Liste, die Funke hat andere Namen; «choose»: unklar, welches Modell gemeint ist */
 export interface PhaseMatch { readonly state: 'same' | 'take' | 'differs' | 'choose' | 'none'; readonly names: readonly string[]; readonly models: readonly string[] }
 /**

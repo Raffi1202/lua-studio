@@ -1,5 +1,5 @@
 import { layoutName } from './export'
-import { EQUIPMENT, RECEIVER_EQUIPMENT } from './catalog.data'
+import { EQUIPMENT, RECEIVER_EQUIPMENT, VOICE_EQUIPMENT } from './catalog.data'
 import { tidyPhotos } from './photo'
 import { newId, photosFit, readProject } from './project'
 import { cutText } from './text'
@@ -9,7 +9,7 @@ import type { OwnTemplate, Project } from './types'
 export const TEMPLATE_FILE_MAX = 6_000_000
 const KIND = 'lua-builder-vorlage'
 
-const QUESTIONS = new Set([...Object.values(EQUIPMENT).flat(), ...RECEIVER_EQUIPMENT].map((q) => q.id).concat('gliderKindAuto', 'gliderCells'))
+const QUESTIONS = new Set([...Object.values(EQUIPMENT).flat(), ...RECEIVER_EQUIPMENT, ...VOICE_EQUIPMENT].map((q) => q.id).concat('gliderKindAuto', 'gliderCells'))
 /** Nur das Layout: ohne Modellname, Zwischenstände, Funke und die Dateinamen der Bilder */
 function bare(p: Project): Project {
   const { saves: _, synced: __, ...rest } = p, q = tidyPhotos(rest)

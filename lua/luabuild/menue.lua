@@ -50,7 +50,7 @@ local function alarme(w, a, t, frage)
   if L == nil or #L.alarms == 0 then return end
   local p = form.addExpansionPanel(t("Alarme", "Alarms"))
   pcall(p.open, p, false)
-  local zeilen = w.tu and L.menu and ZEILEN - 10 or ZEILEN   -- Turbine und Segler in einem: das übrige Menü ist länger
+  local zeilen = w.tu and #(L.menu or {}) > 1 and ZEILEN - 10 or ZEILEN   -- Turbine und Segler in einem: das übrige Menü ist länger
   local liste, stufen = {}, {}                     -- für «Einstellen»: { Name, Nummer }, { id, Stufe }
   local warnung, alarm = t(" Warnung", " warning"), t(" Alarm", " alarm")
   for _, id in ipairs(L.alarms) do
@@ -256,20 +256,23 @@ return function(w, F, liste, a)
   if w.gs and w.D.ignition then E[#E + 1] = { t("Choke bei", "Choke at"), "swChoke" } end
   local tank = w.gs and not tp and w.felder.impulse
   local poker = ed and ed.poker and w.D.workingTime ~= nil
-  local fragen = w.L and w.L.menu or {}
+  -- Fragen des Studios mit fertig gerechneten Antworten: Empfängerakku, BEC, Aufgabe; «Flugphasen ansagen» gibt es bei jeder Modellart, darum ausserhalb des Bereichs
+  local fragen = {}
+  local function frageZeile(p, q)
+    local l = { { wie .. " (" .. (de and q.nowDe or q.nowEn) .. ")", 0 } }
+    for i, o in ipairs(q.opts) do l[i + 1] = { de and o.de or o.en, i } end
+    form.addChoiceField(form.addLine(de and q.de or q.en, p), nil, l, function() return a.wahlVon(w, q.id) or 0 end, function(v)
+      if w.pfad ~= pfad then return end
+      c.wahl = c.wahl or {}
+      c.wahl[q.id] = v > 0 and q.opts[v].k or ""
+      a.fertig()
+    end)
+  end
+  for _, q in ipairs(w.L and w.L.menu or {}) do if q.id == "phaseCall" then frageZeile(nil, q) else fragen[#fragen + 1] = q end end
   if #E > 0 or tank or poker or #fragen > 0 then
     p = form.addExpansionPanel(eg and ed and t("Segler", "Glider") .. " / " .. t("Wurfgleiter", "DLG") or eg and t("Segler", "Glider") or ed and t("Wurfgleiter", "DLG") or t("Verbrenner", "Gas engine"))
     pcall(p.open, p, false)
-    for _, q in ipairs(fragen) do                  -- Fragen des Studios mit fertig gerechneten Antworten: Empfängerakku, BEC, Aufgabe, Flugphasen ansagen
-      local l = { { wie .. " (" .. (de and q.nowDe or q.nowEn) .. ")", 0 } }
-      for i, o in ipairs(q.opts) do l[i + 1] = { de and o.de or o.en, i } end
-      form.addChoiceField(form.addLine(de and q.de or q.en, p), nil, l, function() return a.wahlVon(w, q.id) or 0 end, function(v)
-        if w.pfad ~= pfad then return end
-        c.wahl = c.wahl or {}
-        c.wahl[q.id] = v > 0 and q.opts[v].k or ""
-        a.fertig()
-      end)
-    end
+    for _, q in ipairs(fragen) do frageZeile(p, q) end
     for _, x in ipairs(E) do schalter(p, x[1], x[2]) end
     if poker then
       local f = form.addNumberField(form.addLine(t("Poker Zielzeit (0 = PC)", "Poker target time (0 = PC)"), p), nil, 0, 900, function() return c.pokerZiel or 0 end, function(v) c.pokerZiel = v a.fertig() end)

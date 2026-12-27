@@ -83,7 +83,7 @@ function equipmentData(p: Project, used: readonly string[]): Fields {
   const own = (id: string) => { const x = more.find((y) => y.id === id); return x ? Number(equipmentValue(x, savedAnswer(p.equipment, id))) : undefined }
   return { type, onePack: (packType === undefined && type !== undefined) || undefined, cellType: cell !== (type ?? 1) ? cell : undefined, lipo: cell !== 1 && used.includes('cellVoltage') ? [...rangeOf(valueDef('cellVoltage')!, p.models)] : undefined, lipo2: cell2 !== 1 && used.includes('cell2Voltage') ? [...rangeOf(valueDef('cell2Voltage')!, p.models)] : undefined, cells: chosenCells(p, 'cellVoltage') ?? undefined, cells2: chosenCells(p, 'cell2Voltage') ?? undefined, capacity, percent: flight && percentFrom(p) !== 1 ? percentFrom(p) : undefined, curve: flight ? ownCurve(p)?.flatMap((x) => [...x]) : undefined, batteries: answer('batteries'), type2: answer('battery2Type') ?? (rxSensor(p) === 2 ? rxType : undefined), turbine, tank: tankSize(p) || undefined,
       glider: has('glider') || free === 'glider' ? { kind: own('gliderKind'), release: own('gliderKind') === 1 && own('releaseSource') === 3 ? 1 : own('releaseSource'), free: free ? true : undefined } : undefined, rxPack: rxCells ? { type: rxType, cells: rxCells, from: rxSensor(p) || undefined } : undefined,
-      dlg: has('dlg') || free === 'dlg' ? { start: own('launchDetection'), land: own('landingDetection'), throwEnd: own('launchEnd'), work: workingTimeOf(q), poker: own('pokerTarget'), phases: spoken || undefined } : undefined,
+      dlg: has('dlg') || free === 'dlg' ? { start: own('launchDetection'), land: own('landingDetection'), throwEnd: own('launchEnd'), work: workingTimeOf(q), poker: own('pokerTarget') } : undefined, phases: spoken,
       device: answer('device') || undefined, deviceGuess: has('heli') && answer('device') && savedAnswer(p.equipment, 'device') === undefined ? true : undefined, electric: has('electric') || undefined, heli: has('heli') || undefined, gas: has('gas') ? { cylinders: cylinderCount(p), carb: equipmentValueById(p, 'engineKind') === 'carb' || undefined } : free === 'gas' ? { cylinders: 5 } : undefined }
 }
 
@@ -129,7 +129,6 @@ function menuData(p: Project, used: readonly string[]): Data {
 const side = (a?: Align) => (a ? ALIGNS.indexOf(a) + 1 : undefined)
 export function layoutData(p: Project): Data {
   const s = screenOf(p), C = colorsOf(p), jobs = photoJobs(p), used = usedValues(p)
-  const calls = p.models.includes('dlg')
   const value = (id: string): Data => {
     const v = forProject(forModels(valueDef(id)!, p.models), p), [lo, hi] = rangeOf(v, p.models), name = id === 'flightPhase' ? (x: string) => x : plain // Flugphasen vergleicht das Lua mit dem Namen aus Ethos
     return { de: plain(v.name.de), en: plain(v.name.en), u: v.unit || undefined, ue: v.unit === 'U/min' ? 'rpm' : undefined, d: v.decimals || undefined, lo, hi, t: v.time || undefined, neg: v.id === 'stopwatch' || undefined, k: v.compass || undefined, tx: v.system === 'MAIN_VOLTAGE' || undefined, st: v.states?.map((x) => [x.value, name(x.name.de), name(x.name.en), rgb(x.color)]) }
@@ -153,7 +152,7 @@ export function layoutData(p: Project): Data {
     screen: { top: s.top, alarm: { ...barSpan(s, 'alarm') }, phase: s.phase && { x: s.phase.x, y: s.phase.y, w: s.phase.w, h: s.phase.h, text: s.phase.text } },
     colors: Object.fromEntries(Object.entries(C).map(([k, c]) => [k, rgb(c)])),
     header: headerOf(p).map((f): Data => (f ? { s: f.source, bar: f.bar, noTitle: f.hideTitle, title: f.title?.trim() ? plain(f.title.trim()) : undefined, short: HEADER_SHORT[f.source], cap: (f.bar && isBatteryValue(forProject(forModels(valueDef(f.source)!, p.models), p), p.models)) || undefined } : false)),
-    phases: phasesOf(p, 'de').flatMap((x, i): Data[] => { const c = x.color ? rgb(x.color) : false, en = phasesOf(p, 'en')[i].name, voice = calls && x.voice ? [x.voice] : []; return [[x.name, c, ...voice], ...(en === x.name ? [] : [[en, c, ...voice]])] }),
+    phases: phasesOf(p, 'de').flatMap((x, i): Data[] => { const c = x.color ? rgb(x.color) : false, en = phasesOf(p, 'en')[i].name, voice = x.voice ? [x.voice] : []; return [[x.name, c, ...voice], ...(en === x.name ? [] : [[en, c, ...voice]])] }),
     equipment: equipmentData(p, used), menu: menuData(p, used), second: ['cell2Voltage', 'pack2Voltage', 'battery2Pct'].some((x) => used.includes(x)) || undefined, ecu: ecu ? { type: ecu.type, cells: ecu.cells, table: ecu.table.map((x) => [...x]), own: own('ecuBattery') || undefined } : undefined,
     values: Object.fromEntries(used.map((id) => [id, value(id)])), rules: Object.fromEntries(rules), alarms: alarmValues(p).filter((id) => { const r = alarmRule(p, id); return !!r && (r.warns.length > 0 || !!r.alarm) }),
     lost: { sound: lost.sound || undefined, speech: lost.speech || undefined, vib: lost.vibration || undefined },

@@ -179,8 +179,7 @@ const equipment = {
     { id: 'rxPack', name: t('Empfängerakku', 'Receiver battery'), kind: 'choice', when: ['rxSupply', '1'], initial: '1:2', options: opt([['1:2', '2S LiPo'], ['2:2', '2S LiHV'], ['3:2', '2S LiFe'], ['4:2', '2S Li-Ion'], ['1:1', '1S LiPo'], ['5:4', '4 Zellen NiMH', '4 cells NiMH'], ['5:5', '5 Zellen NiMH', '5 cells NiMH']]), legacy: {} },
     { id: 'rxBecPack', name: t('Akku vor dem BEC', 'Battery before the BEC'), kind: 'choice', when: ['rxSupply', '2'], initial: '1:3', options: opt([['1:2', '2S LiPo'], ['1:3', '3S LiPo'], ['1:4', '4S LiPo'], ['2:2', '2S LiHV'], ['2:3', '3S LiHV'], ['3:3', '3S LiFe'], ['3:4', '4S LiFe'], ['4:2', '2S Li-Ion'], ['4:3', '3S Li-Ion'], ['4:4', '4S Li-Ion']]), legacy: {} },
     { id: 'rxBecVolt', name: t('Spannung nach dem BEC', 'Voltage after the BEC'), kind: 'choice', when: ['rxSupply', '2', '3'], initial: '8.4', options: opt([['5', '5,0 V', '5.0 V'], ['5.5', '5,5 V', '5.5 V'], ['6', '6,0 V', '6.0 V'], ['6.6', '6,6 V', '6.6 V'], ['7', '7,0 V', '7.0 V'], ['7.4', '7,4 V', '7.4 V'], ['8', '8,0 V', '8.0 V'], ['8.4', '8,4 V', '8.4 V']]), legacy: {} }],
-  dlg: [wahl('launchDetection', 'dlg', 'start_art'), wahl('landingDetection', 'dlg', 'land_art'), wahl('launchEnd', 'dlg', 'wurf_ende'), wahl('task', 'dlg', 'aufgabe'), { ...wahl('pokerTarget', 'dlg', 'poker_ziel', { step: 5, when: ['task', '7', '8'] }), hint: t('Gilt während der Arbeitszeit. Dafür die Kachel «F3K-Arbeitszeit» mit Start-Knopf einsetzen.', 'Applies during the working time. Add the “F3K working time” tile with its start button.') },
-    { id: 'phaseCall', name: t('Flugphasen ansagen', 'Announce flight modes'), kind: 'choice', initial: 'yes', options: opt([['yes', 'ja', 'yes'], ['no', 'nein', 'no']]), legacy: { dlg: 'ans_phase' } }],
+  dlg: [wahl('launchDetection', 'dlg', 'start_art'), wahl('landingDetection', 'dlg', 'land_art'), wahl('launchEnd', 'dlg', 'wurf_ende'), wahl('task', 'dlg', 'aufgabe'), { ...wahl('pokerTarget', 'dlg', 'poker_ziel', { step: 5, when: ['task', '7', '8'] }), hint: t('Gilt während der Arbeitszeit. Dafür die Kachel «F3K-Arbeitszeit» mit Start-Knopf einsetzen.', 'Applies during the working time. Add the “F3K working time” tile with its start button.') }],
   gas: [{ ...wahl('batteryType', 'electric', 'akkuart'), id: 'gasBatteryType', name: t('Akkuart', 'Battery type'), legacy: {} }, { id: 'engineKind', name: t('Gemischaufbereitung', 'Fuel system'), kind: 'choice', initial: 'ecu', options: opt([['ecu', 'ECU / Einspritzer', 'ECU / injection'], ['carb', 'Vergaser', 'Carburettor']]), legacy: {} },
     wahl('cylinders', 'gas_ecu', 'zyl_anz'), wahl('gasTank', 'gas_ecu', 'tank', { step: 100 })],
   free: [],
@@ -193,6 +192,8 @@ const receiver = [
   // Geräte, deren Werte Ethos nicht selbst als Sensor anlegt (geraet.lua). Beim Heli ist Rotorflight die Vorgabe, bei Turbinen fällt die Frage weg (catalog.ts).
   { id: 'device', name: t('Flugregler oder Zusatzsensor', 'Flight controller or add-on sensor'), kind: 'choice', initial: '0', options: opt([['0', 'keiner davon', 'none of these'], ['1', 'Rotorflight'], ['2', 'Betaflight'], ['3', 'openXsensor']]), legacy: {} },
 ]
+// Gilt für jede Modellart
+const voice = [{ id: 'phaseCall', name: t('Flugphasen ansagen', 'Announce flight modes'), kind: 'choice', initial: 'yes', options: opt([['yes', 'ja', 'yes'], ['no', 'nein', 'no']]), legacy: { dlg: 'ans_phase' } }]
 
 // ---------- Vorlagen ----------
 const V = JSON.parse(fs.readFileSync(path.join(hier, 'vorlagen-quelle.json'), 'utf8'))
@@ -212,6 +213,6 @@ const templates = Object.entries(V).map(([k, l]) => {
 })
 const aus = `// Automatisch erzeugt mit «npm run daten» (tools/katalog-erzeugen.mjs). Nicht von Hand ändern.\nimport type { EquipmentQuestion, ModelType, PageTemplate, ValueDef } from './types'\n\n` +
   `export const VALUES: readonly ValueDef[] = ${JSON.stringify(values, null, 1)}\n\nexport const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>> = ${JSON.stringify(equipment, null, 1)}\n\n` +
-  `export const RECEIVER_EQUIPMENT: readonly EquipmentQuestion[] = ${JSON.stringify(receiver, null, 1)}\n\nexport const TEMPLATES: readonly PageTemplate[] = ${JSON.stringify(templates, null, 1)}\n`
+  `export const RECEIVER_EQUIPMENT: readonly EquipmentQuestion[] = ${JSON.stringify(receiver, null, 1)}\n\nexport const VOICE_EQUIPMENT: readonly EquipmentQuestion[] = ${JSON.stringify(voice, null, 1)}\n\nexport const TEMPLATES: readonly PageTemplate[] = ${JSON.stringify(templates, null, 1)}\n`
 fs.writeFileSync(process.argv[2] ?? path.join(hier, '../projects/core/src/lib/catalog.data.ts'), aus)   // anderes Ziel: für den Test
 console.log(values.length, 'Werte', templates.length, 'Vorlagen', turbinen.length, 'Turbinen')
