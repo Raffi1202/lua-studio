@@ -10,8 +10,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version of Lua Studio V2
-      description: in the file name, e.g. Lua-Studio-V2-0.1.7-win-x64.exe (steht im Dateinamen)
+      label: Version of Lua Studio
+      description: shown at the top left of the program, e.g. 1.0.0 (steht oben links im Programm)
     validations:
       required: true
   - type: input

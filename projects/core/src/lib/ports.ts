@@ -27,7 +27,7 @@ export interface RadioDiagnosis {
   /** Textdateien des Luas: «fehler.txt» und je Modell die Einstellungen mit den zugewiesenen Sensoren */
   readonly texts: readonly { readonly name: string; readonly text: string }[]
 }
-/** Modell auf der Funke, das das Widget «Lua Studio V2» schon einmal offen hatte */
+/** Modell auf der Funke, das das Widget «Lua Studio» schon einmal offen hatte */
 export interface RadioModel { readonly name: string; readonly phases: readonly string[]; /** Kennung des Layouts, das dieses Modell zeigt; leer, wenn keins */ readonly layout?: string }
 /** Modelldatei von Ethos: Pfad ab dem Ordner «models», etwa «MOTOR/Extra.bin» */
 export interface RadioModelFile { readonly path: string; /** zuletzt geändert, in ms; fehlt, wenn unbekannt */ readonly time?: number; readonly data: Uint8Array }

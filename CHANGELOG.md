@@ -2,6 +2,24 @@
 
 Program and Lua have their own numbers: the program in `package.json`, the Lua in `lua/luabuild/main.lua`. All changes of the Lua are also shown in the program before it is updated on the radio.
 
+## 1.0.0 (30 Dec 2026) – Lua 1.0.0
+
+- **New name:** the program and the widget on the radio are now called “Lua Studio”. Projects, layouts and settings stay.
+- **Updates:** at start the program looks for a new version on GitHub and shows what is new. “Update now” downloads and checks it, “Restart” starts it. Your projects are backed up first. For Windows, Mac with Apple chip and Mac with Intel.
+- **Used capacity set to 0:** if the ESC or sensor resets the used mAh, the alarm bar says so and shows the value before. In flight this is also announced and stays until you tap it.
+- **Capacity** up to 100 000 mAh for all model types, on the PC and in the widget menu.
+- **Load onto the radio** is now also a button at the top, next to “Save”.
+- **From Lua-Studio 0.18 or older:** this is a new program with its own widget. Old layouts are not converted, they keep working on the radio with the old widget.
+
+**Deutsch**
+
+- **Neuer Name:** Das Programm und das Widget auf der Funke heissen jetzt «Lua Studio». Projekte, Layouts und Einstellungen bleiben.
+- **Updates:** Beim Start sucht das Programm auf GitHub nach einer neuen Version und zeigt, was neu ist. «Jetzt aktualisieren» lädt und prüft sie, «Neu starten» startet sie. Deine Projekte werden vorher gesichert. Für Windows, Mac mit Apple-Chip und Mac mit Intel.
+- **Verbrauch auf 0 gesetzt:** Setzt der Regler oder Sensor die verbrauchten mAh zurück, steht das mit dem Wert davor in der Alarmleiste. Im Flug kommt eine Ansage dazu und die Meldung bleibt, bis du sie antippst.
+- **Kapazität** bis 100 000 mAh für alle Modellarten, am PC und im Widget-Menü.
+- **Auf die Funke laden** gibt es jetzt auch als Knopf oben neben «Speichern».
+- **Von Lua-Studio 0.18 oder älter:** Das ist ein neues Programm mit eigenem Widget. Alte Layouts werden nicht umgewandelt, sie laufen auf der Funke mit dem alten Widget weiter.
+
 ## 0.1.7 (27 Dec 2026) – Lua 0.5.9
 
 - **Connecting:** the program now only asks for “Serial” on the radio. “Ethos Suite” remains as a way out if loading over “Serial” does not work.

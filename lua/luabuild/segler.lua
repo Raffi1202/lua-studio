@@ -1,4 +1,4 @@
--- Lua Studio V2: Segler. Übernommen aus Glider 0.10 (kern.lua): Flug über die Höhe erkennen, Ausklinkhöhe, höchste Höhe, Steigen
+-- Lua Studio: Segler. Übernommen aus Glider 0.10 (kern.lua): Flug über die Höhe erkennen, Ausklinkhöhe, höchste Höhe, Steigen
 -- über 20 s, Thermik, Zeit in der Flugphase. Nur geladen, wenn das Layout einen dieser Werte zeigt oder das Modell ein Segler ist.
 local M = {}
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs

@@ -1,4 +1,4 @@
--- Lua Studio V2: Heli. Übernommen aus Heli RF (kern.lua): Governor (AppID 0x5125) und Scharf (0x5122, Bit 0) stehen in eigenen Rahmen.
+-- Lua Studio: Heli. Übernommen aus Heli RF (kern.lua): Governor (AppID 0x5125) und Scharf (0x5122, Bit 0) stehen in eigenen Rahmen.
 -- Ethos legt dafür keine Sensoren an, darum werden sie hier direkt gelesen. Ein Wert gilt 5 s. Eigene Sensoren mit diesen AppIDs
 -- gelten, wenn keine Rahmen kommen. PID- und Raten-Profil sind gewöhnliche Sensoren (suche.lua).
 local M = {}

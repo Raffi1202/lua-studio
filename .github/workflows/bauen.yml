@@ -1,4 +1,4 @@
-# Baut Lua Studio V2 für Windows (EXE) und Mac (DMG) und legt sie als ZIP bei diesem Lauf ab (Actions › Bauen › Lauf › Artifacts).
+# Baut Lua Studio für Windows (EXE) und Mac (DMG) und legt sie als ZIP bei diesem Lauf ab (Actions › Bauen › Lauf › Artifacts).
 # Nur von Hand: Actions › Bauen › Run workflow. Es entsteht kein Release und kein Tag.
 name: Bauen
 
@@ -31,13 +31,13 @@ jobs:
       - name: ZIP je System
         run: |
           mkdir -p ablage && v=$(node -p "require('./package.json').version")
-          packen() { cp "dist-programm/fertig/Lua-Studio-V2-$v-$1" ablage/ && (cd ablage && zippen "Lua Studio V2 $v - $2.zip" "Lua-Studio-V2-$v-$1" && rm "Lua-Studio-V2-$v-$1"); }
+          packen() { cp "dist-programm/fertig/Lua-Studio-$v-$1" ablage/ && (cd ablage && zippen "Lua Studio $v - $2.zip" "Lua-Studio-$v-$1" && rm "Lua-Studio-$v-$1"); }
           zippen() { if [ "$RUNNER_OS" = Windows ]; then 7z a -tzip "$@"; else zip -q "$@"; fi; }
           if [ "$RUNNER_OS" = Windows ]; then packen win-x64.exe Windows; else packen mac-arm64.dmg "Mac Apple-Chip"; packen mac-x64.dmg "Mac Intel"; fi
           ls -l ablage
       - uses: actions/upload-artifact@v4
         with:
-          name: Lua-Studio-V2-${{ matrix.name }}
+          name: Lua-Studio-${{ matrix.name }}
           path: ablage/*.zip
           compression-level: 0
           retention-days: 3

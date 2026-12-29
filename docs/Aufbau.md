@@ -1,4 +1,4 @@
-# Aufbau von Lua Studio V2
+# Aufbau von Lua Studio
 
 Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare Seite für die FrSky Suite (Angular 20.3, Material 20.2, ngx-translate 17).
 
@@ -6,7 +6,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 |---|---|
 | `@lua-studio/core` | Katalog, Projekt, Alarme, Auslastung, Zeichnung. Reines TypeScript, keine Abhängigkeiten |
 | `@lua-studio/ui` | Seite und Assistent als Angular-Bibliothek |
-| `projects/app`, `electron/` | eigenes Programm, dünne Hülle um die beiden Pakete; `electron/funke.cjs` liest und schreibt die Funke über das USB-Laufwerk |
+| `projects/app`, `electron/` | eigenes Programm, dünne Hülle um die beiden Pakete; `electron/funke.cjs` liest und schreibt die Funke über das USB-Laufwerk, `electron/update.cjs` holt neue Fassungen von GitHub |
 | `lua/luabuild` | das Lua für die Funke, für alle Projekte gleich; die Gestaltung liegt je Projekt als Datei in `layouts/` |
 | `tools`, `bau` | Skripte und Symbole zum Bauen und Packen |
 
@@ -42,7 +42,7 @@ Baukasten für eigene Ethos-Anzeigen. Eigenes Programm und zugleich einbaubare S
 
 | Bereich | Inhalt |
 |---|---|
-| Widget | «Lua Studio V2» (`luabld`), Vollbild ohne Rand oder kompakt mit Leisten, deutsch und englisch |
+| Widget | «Lua Studio» (`luabld`), Vollbild ohne Rand oder kompakt mit Leisten, deutsch und englisch |
 | Werte | Elektro-Antrieb, Zellen, Verbrauch, Empfang, Höhe, Vario, Flugzeit; Werte ohne Daten zeigen «--», der Export nennt sie |
 | Sensoren | werden beim ersten Start gesucht, im Widget-Menü änderbar |
 | Alarme | je Wert die schwerste erreichte Grenze; Warnung einmal, Alarm alle 10 s |
@@ -59,6 +59,18 @@ npm start
 ```
 
 EXE und DMG baut GitHub: Actions › Bauen › Run workflow.
+
+## Neue Fassung veröffentlichen
+
+Das Programm liest die Releases dieses Repos. Damit es sich selbst aktualisieren kann, braucht jeder Release:
+
+| Was | Wie |
+|---|---|
+| Tag | `v1.2.3`, gleich wie `package.json`; keine Vorabversion und kein Entwurf |
+| Text | der Abschnitt aus `CHANGELOG.md`: englische Punkte, die Zeile `**Deutsch**`, deutsche Punkte |
+| Dateien | `Lua-Studio-1.2.3-win-x64.exe`, `Lua-Studio-1.2.3-mac-arm64.dmg`, `Lua-Studio-1.2.3-mac-x64.dmg`, nicht gepackt |
+
+Die Prüfsumme kommt von GitHub. Vor dem ersten Start einer anderen Fassung kopiert das Programm Projekte und Einstellungen in den Datenordner unter `Sicherungen`, die letzten drei bleiben.
 
 ## In die Suite einhängen
 

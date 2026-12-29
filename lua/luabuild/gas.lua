@@ -1,4 +1,4 @@
--- Lua Studio V2: Verbrenner. Übernommen aus Gas Engine ECU 1.15 und Carb 0.15 (kern.lua): Zylinder, Kraftstoff aus Impulszähler oder
+-- Lua Studio: Verbrenner. Übernommen aus Gas Engine ECU 1.15 und Carb 0.15 (kern.lua): Zylinder, Kraftstoff aus Impulszähler oder
 -- Durchfluss, Restzeit, Zündung, Zustand. Nur geladen bei einem Layout mit Verbrenner oder einem dieser Werte.
 local M = {}
 local floor, max, min = math.floor, math.max, math.min

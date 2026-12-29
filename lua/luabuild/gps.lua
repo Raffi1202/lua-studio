@@ -1,4 +1,4 @@
--- Lua Studio V2: GPS. Distanz zum Piloten, Trip, Position, Kurs und Satelliten. Nur geladen, wenn das Layout einen dieser Werte zeigt.
+-- Lua Studio: GPS. Distanz zum Piloten, Trip, Position, Kurs und Satelliten. Nur geladen, wenn das Layout einen dieser Werte zeigt.
 -- Startpunkt: Am Boden wandert er mit dem Modell mit, sobald das GPS gut ist (7 Satelliten, Position ruhig). Läuft ein Antrieb, steht er
 -- fest; fehlt er noch, darf der Antrieb schon warmlaufen, solange das Modell nachweislich am Platz steht. Ist es einmal geflogen, verschiebt
 -- ihn nur noch ein neuer Akku oder der Knopf «Startpunkt». Im Zweifel bleibt die Distanz leer: lieber keine Zahl als eine falsche.

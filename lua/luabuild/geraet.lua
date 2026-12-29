@@ -1,4 +1,4 @@
--- Lua Studio V2: Werte von Flugreglern und Zusatzsensoren, die Ethos beim Suchen nicht als Sensor anlegt (DIY-Bereich 0x5000–0x53FF).
+-- Lua Studio: Werte von Flugreglern und Zusatzsensoren, die Ethos beim Suchen nicht als Sensor anlegt (DIY-Bereich 0x5000–0x53FF).
 -- Dieselbe AppID heisst je Gerät etwas anderes, darum gilt nur, was in der Ausrüstung gewählt ist. Kommt ein Wert wirklich an, legt das
 -- Lua den Sensor an, setzt ihn in ein leeres Feld und schreibt die Werte hinein: Sensoren aus einem Lua bekommen keine Funkwerte.
 -- Quellen: Rotorflight und Betaflight telemetry/smartport.c, oXs_on_RP2040 sport.h (Stand 11.2026).

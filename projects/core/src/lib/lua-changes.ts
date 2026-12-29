@@ -1,6 +1,6 @@
 import type { LocalText as Text, ModelType } from './types'
 
-/** Was sich mit einer Fassung des Luas ändert. Steht in Lua Studio V2, bevor es auf der Funke ersetzt wird. */
+/** Was sich mit einer Fassung des Luas ändert. Steht in Lua Studio, bevor es auf der Funke ersetzt wird. */
 export interface LuaChange { readonly text: Text; /** nur bei diesen Modellarten; ohne Angabe bei allen */ readonly models?: readonly ModelType[] }
 export interface LuaVersion {
   readonly version: string
@@ -13,6 +13,15 @@ export interface LuaVersion {
 const c = (de: string, en: string, ...models: ModelType[]): LuaChange => (models.length ? { text: { de, en }, models } : { text: { de, en } })
 /** Neueste zuerst. Zu jeder neuen Nummer in main.lua gehört hier ein Eintrag. */
 export const LUA_VERSIONS: readonly LuaVersion[] = [{
+  version: '1.0.0',
+  resets: [],
+  changed: [
+    c('Das Widget heisst auf der Funke neu «Lua Studio» statt «Lua Studio V2». Layouts, Einstellungen und Flüge bleiben, du musst nichts neu einsetzen.', 'On the radio the widget is now called “Lua Studio” instead of “Lua Studio V2”. Layouts, settings and flights stay, you do not have to add anything again.'),
+    c('Setzt der Regler den Verbrauch auf 0, steht das mit dem alten Stand in der Alarmleiste. Im Flug kommt eine Ansage dazu und die Meldung bleibt, bis du sie antippst oder ENTER drückst.', 'If the ESC resets the used capacity to 0, the alarm bar shows it with the old value. In flight it is also announced and the message stays until you tap it or press ENTER.', 'electric', 'heli', 'glider'),
+    c('Kapazität im Widget-Menü bis 100 000 mAh.', 'Capacity in the widget menu up to 100 000 mAh.', 'electric', 'heli', 'glider'),
+  ],
+  fixed: [],
+}, {
   version: '0.5.9',
   resets: [],
   changed: [],

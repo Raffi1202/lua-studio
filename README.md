@@ -1,4 +1,4 @@
-# Lua Studio V2
+# Lua Studio
 
 **English** · [Deutsch](README.de.md)
 
@@ -6,7 +6,7 @@ This project is open source and free. If you like it, you can support it with a 
 
 <a href="https://paypal.me/RaphaelHunziker"><img src=".github/paypal-donate.png" alt="Donate with PayPal" width="200"></a>
 
-> **Download for Windows and Mac:** [latest release](https://github.com/Raffi1202/lua-studio-v2/releases/latest) · all versions: [CHANGELOG.md](CHANGELOG.md)
+> **Download for Windows and Mac:** [latest release](https://github.com/Raffi1202/lua-studio/releases/latest) · all versions: [CHANGELOG.md](CHANGELOG.md)
 
 Program for Windows and Mac: build your own telemetry displays for FrSky radios with Ethos and load them onto the radio by USB. One Lua widget for all model types: Electric, Heli, Jet, Glider, DLG and Gas Engine.
 
@@ -25,14 +25,20 @@ Program for Windows and Mac: build your own telemetry displays for FrSky radios 
 
 ## Quick start
 
-1. Download the file for your computer from the [latest release](https://github.com/Raffi1202/lua-studio-v2/releases/latest): `Windows.zip`, `mac-arm64.dmg` (Mac with Apple chip) or `mac-x64.dmg` (Mac with Intel). Unpack the ZIP file, or open the DMG and drag the program to Applications. Then start it. It is not signed: on Windows choose “Run anyway”, on Mac “Open anyway”.
+1. Download the file for your computer from the [latest release](https://github.com/Raffi1202/lua-studio/releases/latest): `win-x64.exe` (Windows), `mac-arm64.dmg` (Mac with Apple chip) or `mac-x64.dmg` (Mac with Intel). On Windows just start the file, nothing is installed. On Mac open the DMG and drag the program to Applications. The program is not signed. On Windows choose “More info”, then “Run anyway”. On Mac open it once, then go to System Settings › Privacy & Security and choose “Open Anyway”.
 2. Create a project and go through the six steps: model type, equipment, template, build, alarms, radio.
 3. Connect the radio by USB and choose **Serial** on it.
 4. In step 6 press **Load onto the radio** and wait until “Loaded” appears.
 5. Press **Disconnect radio**, unplug the cable and restart the radio.
-6. On the radio add a screen and choose the widget **Lua Studio V2**.
+6. On the radio add a screen and choose the widget **Lua Studio**.
 
 The guide with pictures is in the program under **Help**.
+
+## Updates
+
+The program looks for a new version when it starts and shows what is new. **Update now** downloads and checks it, then the program restarts. Projects, own tiles and templates stay and are backed up before the new version starts for the first time. On Windows the new file gets a name with the new number and the old one goes to the recycle bin, so create shortcuts again. Only the list of releases is requested from GitHub, nothing about you or your models is sent.
+
+If the Lua on the radio is older than the program, **Update Lua** appears as soon as the radio is connected. Layouts and settings on the radio stay.
 
 ## Supported radios
 
@@ -52,16 +58,9 @@ The guide with pictures is in the program under **Help**.
 | Source code: structure and building | [docs/Aufbau.md](docs/Aufbau.md) (German) |
 | Bugs and wishes | GitHub › Issues › New issue |
 
-## Related projects
+## The earlier Luas
 
-| Project | What it does |
-|---|---|
-| [Electric](https://github.com/Raffi1202/electric-lua) | Ethos widget for electric planes |
-| [Heli](https://github.com/Raffi1202/heli-lua) | Ethos widget for helicopters with telemetry |
-| [Jet](https://github.com/Raffi1202/jet-lua) | Ethos widget for turbines |
-| [Glider](https://github.com/Raffi1202/glider-lua) | Ethos widget for gliders |
-| [DLG](https://github.com/Raffi1202/dlg-lua) | Ethos widget for discus launch gliders |
-| [Gas Engine ECU / Carb](https://github.com/Raffi1202/gas-engine-lua) | Ethos widgets for gas engines |
+Lua Studio replaces the separate widgets [Electric](https://github.com/Raffi1202/electric-lua), [Heli](https://github.com/Raffi1202/heli-lua), [Jet](https://github.com/Raffi1202/jet-lua), [Glider](https://github.com/Raffi1202/glider-lua), [DLG](https://github.com/Raffi1202/dlg-lua) and [Gas Engine](https://github.com/Raffi1202/gas-engine-lua). They are archived: still available for download, but no longer developed.
 
 ## License
 

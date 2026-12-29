@@ -1,4 +1,4 @@
--- Lua Studio V2: Sensoren, die am PC gewählt wurden. Das Studio legt je Modell und Layout eine Datei «wahl/<Layout>_<Modell>.txt» ab. Jede Zeile gilt
+-- Lua Studio: Sensoren, die am PC gewählt wurden. Das Studio legt je Modell und Layout eine Datei «wahl/<Layout>_<Modell>.txt» ab. Jede Zeile gilt
 -- genau einmal: Sie hat eine Nummer, und die höchste übernommene wird je Widget gemerkt (speicher.lua). Danach gilt wieder, was auf der Funke gewählt ist.
 -- Zeilen: «feld@Nummer=AppID:PhysID:Teilwert:Band» (wie kennung() in kern.lua), «=n:Name» für berechnete und ELRS-Sensoren, «=-» leer lassen,
 -- «=auto» wieder selbst suchen. «modell=» nennt das Modell: «model01.bin» gibt es auf jeder Funke, die Wahl gilt nur für das gemeinte. Geladen nur, wenn die Datei da ist.

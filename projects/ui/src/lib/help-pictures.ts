@@ -37,7 +37,7 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
   'start:3': steps(TEMPLATE, BUILD),
   'start:4': [ALARMS],
   'start:5': [SIM],
-  'start:6': steps(CHECK, SAVE, fig('radio-plus', ['«+» legt einen neuen Bildschirm an', '“+” creates a new screen']), fig('radio-widget', ['«Widget» antippen und «Lua Studio V2» wählen', 'Tap “Widget” and choose “Lua Studio V2”'])),
+  'start:6': steps(CHECK, SAVE, fig('radio-plus', ['«+» legt einen neuen Bildschirm an', '“+” creates a new screen']), fig('radio-widget', ['«Widget» antippen und «Lua Studio» wählen', 'Tap “Widget” and choose “Lua Studio”'])),
   'start:7': [fig('radio-live')],
   'start:8': [MENU_TOP],
   'start:9': MENU,
@@ -56,7 +56,7 @@ export const HELP_FIGURES: Readonly<Record<string, readonly HelpFigure[]>> = {
     fig('radio-plus', ['«+» legt einen neuen Bildschirm an', '“+” creates a new screen']),
     fig('radio-layout', ['«Vollbild» wählen', 'Choose “Full screen”']),
     fig('radio-field', ['Ins leere Feld tippen', 'Tap the empty field']),
-    fig('radio-widget', ['«Widget» antippen und «Lua Studio V2» wählen', 'Tap “Widget” and choose “Lua Studio V2”']),
+    fig('radio-widget', ['«Widget» antippen und «Lua Studio» wählen', 'Tap “Widget” and choose “Lua Studio”']),
   ),
   'radio:layout': [MENU_TOP],
   'radio:sensors': steps(

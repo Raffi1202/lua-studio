@@ -1,4 +1,4 @@
--- Lua Studio V2: Statustexte der Turbinen-ECUs je Hersteller, übernommen aus Jet 0.13. Wird nur bei einem Statuswechsel geladen und gleich wieder
+-- Lua Studio: Statustexte der Turbinen-ECUs je Hersteller, übernommen aus Jet 0.13. Wird nur bei einem Statuswechsel geladen und gleich wieder
 -- freigegeben. Aufruf: lade("status.lua")(tabelle, code, sp) -> text, gruppe, ansage
 --   tabelle: 1 JetCat, 2 Xicoy, 3 Kingtech, 4 Swiwin, 5 PBS, 6 evoJet, 7 Hornet, 8 Jakadofsky
 --   gruppe: 1 aus/bereit/abkühlen (grau), 2 Start/Test (blau), 3 läuft (grün), 4 Fehler/Abschaltgrund (rot)

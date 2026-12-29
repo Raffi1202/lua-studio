@@ -161,7 +161,7 @@ export type PercentFrom = 1 | 2 | 3 | 4
 /** `curve`: eigene Tabelle [Volt je Zelle, %], aufsteigend; sie gilt nur für die Akkuart `type` */
 export interface PercentSetup { readonly from?: PercentFrom; readonly type?: number; readonly curve?: readonly (readonly [number, number])[] }
 export interface LostAlarm { readonly sound: boolean; readonly speech: boolean; readonly vibration: boolean }
-/** Projektdatei von Lua Studio V2. Unabhängig von der Datei auf der Funke. */
+/** Projektdatei von Lua Studio. Unabhängig von der Datei auf der Funke. */
 export interface Project {
   readonly schema: 1
   readonly id: string

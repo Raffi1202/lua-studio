@@ -22,7 +22,7 @@ const text = (d: Uint8Array): string => { let s = ''; for (let i = 0; i < d.leng
 const markerOf = (path: string): string => { const id = /^luabuild\/(?:layouts|wahl)\/(lb-[0-9a-z]{7})[._-]/i.exec(path)?.[1]; return id ? `${RADIO_FOLDER}/layouts/${id}.lua.neu` : `${RADIO_FOLDER}/main.lua.neu` }
 
 export class SerialPort implements RadioPort {
-  /** Was auf der Funke liegt, solange diese Verbindung steht. Diese Dateien ändert nur Lua Studio V2. */
+  /** Was auf der Funke liegt, solange diese Verbindung steht. Diese Dateien ändert nur Lua Studio. */
   private readonly seen = new Map<string, Uint8Array>()
   private constructor(private readonly radio: SerialRadio, readonly id: string, private readonly at: string, private readonly onCard: boolean, private readonly settings: string, private readonly problem?: 'noCard') {}
   /** Nach dem Verbinden: Kennung lesen und nachsehen, wo Ethos seine Skripte sucht */

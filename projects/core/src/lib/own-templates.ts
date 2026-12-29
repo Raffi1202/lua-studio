@@ -57,7 +57,7 @@ export function readOwnTemplates(data: unknown): { readonly templates: OwnTempla
 }
 /** Datei zum Weitergeben */
 export function templateFile(own: OwnTemplate): string { return JSON.stringify({ kind: KIND, name: own.name, project: own.project }) }
-export function templateFileName(own: OwnTemplate): string { return `Lua Studio V2 Vorlage - ${layoutName(own.name)}.json` }
+export function templateFileName(own: OwnTemplate): string { return `Lua Studio Vorlage - ${layoutName(own.name)}.json` }
 /** Fremde Datei lesen, sie bekommt eine neue Kennung; null = keine Vorlage. `dropped`: so viele Angaben waren ungültig und fehlen. */
 export function readTemplateFile(text: string): { readonly own: OwnTemplate; readonly dropped: number } | null {
   if (text.length > TEMPLATE_FILE_MAX) return null
