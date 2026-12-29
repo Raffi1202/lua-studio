@@ -1,4 +1,4 @@
--- Lua Studio V2: Kern des Widgets. Lädt das Layout, lässt Werte und Alarme rechnen und zeichnet. Gerechnet wird nur im wakeup:
+-- Lua Studio: Kern des Widgets. Lädt das Layout, lässt Werte und Alarme rechnen und zeichnet. Gerechnet wird nur im wakeup:
 -- Jede Kachel, deren Inhalt sich geändert hat, wird dort in eine Liste fertiger Striche übersetzt. paint spielt die Listen nur ab,
 -- darum bleibt es weit unter der Befehlsgrenze von Ethos (20'000 je Aufruf).
 local K = {}
@@ -129,7 +129,7 @@ end
 
 -- Fehler festhalten (main.lua): einmal je Stelle, ins Protokoll und in die Datei für den Fehlerbericht
 local function melde(wo, f)
-  if K.melde then K.melde(wo, f) else print("Lua Studio V2: Fehler in " .. wo .. ": " .. tostring(f)) end
+  if K.melde then K.melde(wo, f) else print("Lua Studio: Fehler in " .. wo .. ": " .. tostring(f)) end
 end
 
 -- ===== Layout laden =====
@@ -540,7 +540,7 @@ local function wahlHolen(w)
     if system.getSources and CATEGORY_TELEMETRY_SENSOR then holen(w) end
     w.neuAn = true
     dreckig(w)
-    print("Lua Studio V2: " .. n .. " Sensoren vom PC übernommen")
+    print("Lua Studio: " .. n .. " Sensoren vom PC übernommen")
   end
 end
 local function fehlendeSuchen(w, now)
@@ -1016,6 +1016,19 @@ function K.wecke(w)
       if now > w.hinweis.bis then w.hinweis = nil
       elseif w.meldung == nil or w.hinweis.vor then w.meldung = w.hinweis end
     end
+    local q = w.nullM                              -- Verbrauch vom Regler auf 0 gesetzt: gelb, nach jedem Alarm
+    if q then
+      if q.neu then
+        q.neu, q.c, q.bis = nil, w.L.colors.warn, not q.flug and now + 8 or nil
+        q.t = string.format(q.teil and (w.de and "Verbrauch vom Regler gesenkt, vorher %d mAh" or "ESC lowered used mAh, was %d") or w.de and "Verbrauch vom Regler auf 0, vorher %d mAh" or "ESC reset used mAh to 0, was %d", q.vor)
+        q.wach = q.wach and not q.flug and w.hJetzt == nil and now + 30 or nil
+        if q.flug then ALARM.genullt(w) end
+      elseif q.wach and w.unterwegs then           -- ohne Höhe sah der Gleitflug aus wie am Boden: der Motor läuft wieder, also flog er
+        q.wach, q.bis = nil, nil
+        ALARM.genullt(w)
+      end
+      if q.bis and now > q.bis then if not q.wach or now > q.wach then w.nullM = nil end elseif w.meldung == nil then w.meldung = q end
+    end
     if w.fl then FLUG.lauf(w, w.zeitU) end
     if w.lausch then                               -- unbekannte Sensoren suchen (lauschen.lua)
       w.lausch.f = w.lausch.f or lade("lauschen.lua")
@@ -1089,7 +1102,7 @@ function K.wecke(w)
       t = w.de and "Sensoren anlegen nicht möglich" or "Cannot create sensors"
     end
     if t and (not ok or (n or 0) > 0) then           -- «schon da» oder «noch keine Werte» ist keine Meldung wert
-      print("Lua Studio V2: " .. t)
+      print("Lua Studio: " .. t)
       w.hinweis = { t = t, c = (ok and (n or 0) > 0) and w.L.colors.ok or w.L.colors.warn, bis = now + 8 }
     end
     if ok and (n or 0) > 0 then w.turbDa = true dreckig(w) end
@@ -1118,7 +1131,7 @@ function K.wecke(w)
     w.suche, w.suchJob, w.SUCHE = nil, nil, nil
     collectgarbage()
     if ok then
-      print("Lua Studio V2: Suche fertig, " .. tostring(n) .. " Sensoren neu zugewiesen")
+      print("Lua Studio: Suche fertig, " .. tostring(n) .. " Sensoren neu zugewiesen")
       if n > 0 or not auto then dreckig(w) end
       if fehlt then
       elseif turb and (n > 0 or w.nAuto >= 10) then w.turbDa = true dreckig(w)
@@ -1306,6 +1319,24 @@ function K.ereignis(w, kat, wert, x, y)
   w.malNeu = true
   -- Neben einem leeren Bildschirm bekommt das Widget Tasten auch dann, wenn es nicht zu sehen ist
   if kat == EVT_KEY and lcd.isVisible and not lcd.isVisible() then return false end
+  -- «Verbrauch auf 0» steht in der Leiste, bis man sie antippt oder ENTER drückt
+  local q, b, t0 = w.nullM, w.l and w.l.alarm, w.touch
+  local function gesehen() for x in pairs(ALLE) do if x.pfad == w.pfad then if x.meldung == x.nullM then x.meldung = nil end x.nullM = nil end end end
+  if q and w.meldung == q then
+    if kat == EVT_KEY and wert == KEY_ENTER_FIRST then return true end
+    if kat == EVT_KEY and wert == KEY_ENTER_BREAK then gesehen() return true end
+    if kat == EVT_TOUCH and wert == TOUCH_START and b and type(y) == "number" and x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then
+      w.touch = { x = x, y = y, leiste = true }
+      return false
+    end
+  end
+  if kat == EVT_TOUCH and t0 and t0.leiste then
+    if wert == TOUCH_END or TOUCH_LONG and wert == TOUCH_LONG then
+      w.touch = nil
+      gesehen()
+    end
+    return true
+  end
   local E = elemente(w)
   if w.zeiger and w.zeiger.fl ~= letzterFlug(w) then zeige(w, nil) end
   if kat == EVT_KEY and #E > 0 then
@@ -1589,7 +1620,7 @@ function einsetzen(w, n, F)
     w.unterwegs, w.tMot, w.motS, w.lage, w.tAus, w.ausfall, w.regWeg, w.sicher = nil, nil, nil, nil, nil
     w.tGas, w.mahTakt, w.vorPause, w.pruefU, w.nullWunsch, w.mahDatei, w.volDatei, w.tMahDatei, w.liefVor, w.frH, w.frLauf, w.tLeer, w.stromlos = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
     w.tUweg, w.tUneu, w.imFlug = nil, nil, nil
-    w.whAlt, w.whDa = nil, nil
+    w.whAlt, w.whDa, w.nullM, w.mahZeigt = nil, nil, nil, nil
     if w.dlg then pcall(function() w.dlg.d:close() end) w.dlg = nil end
     w.hGps, w.gpsH, w.hFort, w.hFrag, w.liegtH, w.neuWunsch, w.hArt = nil, nil, nil, nil, nil, nil, nil
     w.sg, w.dl, w.he, w.gs, w.gp, w.anVor, w.phaseAlt = nil, nil, nil, nil, nil, nil, nil

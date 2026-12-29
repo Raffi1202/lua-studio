@@ -1,4 +1,4 @@
--- Lua Studio V2: Alarme. Je Wert zählt nur die schwerste erreichte Grenze. Sie kommt nach 1 s (oder der Verzögerung aus dem Studio) und geht nach 3 s, damit sie
+-- Lua Studio: Alarme. Je Wert zählt nur die schwerste erreichte Grenze. Sie kommt nach 1 s (oder der Verzögerung aus dem Studio) und geht nach 3 s, damit sie
 -- an der Grenze nicht flattert. Ein kurzer Aussetzer (bis 3 s) ändert nichts. Der Motorschalter schaltet nie einen Alarm stumm.
 local M = {}
 local AN_S, AUS_S, LUECKE_S = 1.0, 3.0, 3.0
@@ -304,6 +304,13 @@ local function phaseSagen(w, name)
   n = ok and type(n) == "number" and floor(n + 0.5) or nil
   if n == 0 then sage(w, "phase_normal")
   elseif n and sage(w, "flugphase") and system.playNumber then pcall(system.playNumber, n, 0, 0) end
+end
+-- Der Regler startete im Flug neu und zählt wieder ab 0
+function M.genullt(w)
+  local e = w.L.lost
+  if e == nil or not einmal(w, "genullt", 5) then return end
+  if e.sound then ton(false) end
+  if e.speech and not sage(w, "verbrauch_null") and not e.sound then ton(false) end
 end
 -- Angesagt wird, wenn es nicht abgewählt ist. In Layouts des Wurfgleiters vor 0.5.6 steht die Wahl in dlg.phases.
 function M.phasen(w)

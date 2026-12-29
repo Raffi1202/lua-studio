@@ -1,4 +1,4 @@
--- Lua Studio V2: Messwerte lesen und rechnen. Übernommen aus Electric 0.15.1 (kern.lua): Prüfung jeder Quelle, Zellen,
+-- Lua Studio: Messwerte lesen und rechnen. Übernommen aus Electric 0.15.1 (kern.lua): Prüfung jeder Quelle, Zellen,
 -- Akku %, Verbrauch ab null, Empfang, Flugzeit. Ergebnis ist w.D[Kennung] = { x, m = { min, max, avg }, … } mit den
 -- Kennungen des Studios. x = nil heisst «kein Wert».
 local M = {}
@@ -936,6 +936,14 @@ local function flugMah(w, plus)
   local n = w.dauer.mahNull or 0
   if w.gezaehlt then w.mahVor = max(0, (w.mahVor or 0) + max(n, plus or 0) - max(n, w.mahPlus or 0)) end
 end
+-- Regler oder Sensor zählen wieder ab 0: das steht in der Alarmleiste, im Flug bis zum Antippen und mit Ansage (nullung in kern.lua)
+-- teil: der Sensor fiel nur ein Stück, kurz: gleicher Akku und nur Sekunden still. Dann zählt auch der tiefe Gleitflug als Flug: die Höhe ändert sich noch
+local function genullt(w, teil, kurz)
+  local vor, h, l = w.mahZeigt, w.hJetzt, w.lage
+  local flug = w.unterwegs == true or kurz and h ~= nil and l ~= nil and w.zeitU - l[3] < 6 and h - (w.hStart or h) > 5
+  w.mahZeigt = nil
+  if vor and vor >= 50 and (w.D.usedMah or w.D.usedPct) then w.nullM = { vor = floor(vor + 0.5), flug = flug, neu = true, teil = teil, wach = kurz } end
+end
 -- Antwort «Neu» auf die Rückfrage
 function M.akkuNeu(w, lauf)
   if w.mahHoch == nil then w.neuWunsch = w.frisch ~= nil or nil return end   -- dieses Widget wartet noch auf die Spannung: die Antwort gilt auch dort
@@ -965,6 +973,7 @@ function M.ruhig(w, now)
 end
 local function gleicherAkkuNoch(w)                 -- läuft der Motor schon wieder, war es eine Lücke im Flug: niemand steckt um und gibt sofort Gas
   local weg = w.tMahDa and w.mahWeg or 0
+  w.kurzStill = weg < 10
   if weg < 4 and w.tLast and w.tFall - w.tLast < 4 then return true end   -- der Motor lief bis eben
   local neu, alt = neueSpannung(w)
   if neu then sicherNeu(w) return false end
@@ -1209,13 +1218,14 @@ function M.lesen(w, now, dt)
     elseif r and (d.mahP or 0) + r > 5 then
       w.mahPlus, w.frisch = (d.mahP or 0) + r, r <= 5 and u and (s.flU and (u - s.flU) % 1000000 <= LUFT_S or s.sgU and (u - s.sgU) % 1000000 <= LUFT_S) and "flug" or "aus"
       w.uA, w.uB = d.mahV and { 0, d.mahV, now } or nil, nil
+      w.mahZeigt = max(0, min(r, w.mahPlus - max(0, s.mahNull or 0)))   -- das zeigte die Kachel vor dem Ausschalten
     end
   end
   local zurueck = w.mahRueck                       -- der Sensor meldete nur kurz 0 und steht in einem Sprung wieder wie zuvor: kein Neustart des Reglers
   if zurueck and now - zurueck.t > 120 then w.mahRueck = nil
   elseif zurueck and roh and roh >= zurueck.roh - 1 and roh - (w.mahSens or 0) > max(20, zurueck.roh / 2) and (w.mahSens or 0) <= zurueck.ab + 5 then
     flugMah(w, zurueck.plus)
-    w.mahPlus, w.mahHoch, w.mahRueck, w.dateiOffen = zurueck.plus, roh + (zurueck.plus or 0), nil, true
+    w.mahPlus, w.mahHoch, w.mahRueck, w.dateiOffen, w.nullM = zurueck.plus, roh + (zurueck.plus or 0), nil, true, nil
     d.mahP, d.mahR = floor((zurueck.plus or 0) + 0.5), floor(roh)
   end
   akkuBlick(w, now, sensor, aus.mah, mittel, strom3, rpm3, uGes and uGes < 1)
@@ -1290,6 +1300,7 @@ function M.lesen(w, now, dt)
             neuerAnker(w)
             if neu then sicherNeu(w) d.flU, d.sgU = nil, nil steht(w) M.neu(w) if rec ~= nil and w.sg then w.SEGL.beginnt(w) end end
           end
+          if not w.nullWunsch then genullt(w) end
           roh, w.frisch, w.tFall, w.uA, w.uB, w.nullWunsch, w.neuWunsch = w.mahHoch, nil, nil, nil, nil, nil, nil
         end
       elseif now - w.tFall < 2 or wartet(w, now) then if tief then roh = w.mahHoch or roh end
@@ -1303,11 +1314,13 @@ function M.lesen(w, now, dt)
           d.mahP, d.mahR, w.tMahR, w.dateiOffen = floor(w.mahPlus + 0.5), floor(sensor), now, true if w.fl then w.fl.merk = true end
           roh = sensor + w.mahPlus
           w.mahHoch = roh
+          if w.rohFall <= vor / 2 then genullt(w, w.rohFall > vor / 5, w.kurzStill) end
         end
         if w.tMahDa and w.mahWeg > AKKU_WEG_S and w.uRuhe then steht(w) neuerFlug(w) end   -- länger ausgesteckt: ein neuer Flug mit demselben Akku
         weiter(w, max(0, w.mahHoch - (d.mahNull or 0)))
         w.tFall, w.tMahDa = nil, nil
       else
+        if tief then genullt(w) end
         roh = sensor
         w.mahHoch, w.tFall, w.mahPlus, w.tLast, w.mahRueck, w.tMahDa, w.uA, w.uB = roh, nil, nil, nil, nil, nil, nil, nil
         if (d.mahNull or 0) > 0 then d.mahNull, w.dateiOffen = 0, true end
@@ -1810,6 +1823,7 @@ function M.lesen(w, now, dt)
     w.mahBis = nil
   end
   if kap then kap = mahZ / A.kapaz * 100 end
+  if mahZ and not w.tFall and not w.frisch then w.mahZeigt = mahZ end
   setze(w, "usedMah", mahZ) setze(w, "usedPct", kap) setze(w, "rpm", rpm) setze(w, "headSpeed", kopf or not w.gs and rpm or nil) setze(w, "escTemp", s("temp"))
   setze(w, "altitude", gps and hS or hoehe) setze(w, "vario", vario) setze(w, "speed", speed)
   setze(w, "flightTime", w.zeit or 0) setze(w, "flights", d.fluege or 0)
