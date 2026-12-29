@@ -19,7 +19,7 @@ import { RadioState } from './radio-state'
 import { Simulator } from './simulator'
 import { CARD_STYLES } from './styles'
 
-/** Ganze Seite «Lua Studio V2»: Projektliste und Assistent. Braucht nur provideLuaStudio(…) und ngx-translate. */
+/** Ganze Seite «Lua Studio»: Projektliste und Assistent. Braucht nur provideLuaStudio(…) und ngx-translate. */
 @Component({
   selector: 'lb-studio-page', host: { '(document:keydown)': 'key($event)', '(beforeinput)': 'comma($event)' }, providers: [StudioState, RadioState, RadioModels, PhaseSync], changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatButtonModule, TranslatePipe, PagePreview, StepModel, StepEquipment, StepTemplate, StepBuild, StepAlarms, StepRadio, Simulator, HelpPanel, HelpTip, RadioList, RadioLua, RadioLoad],
@@ -42,6 +42,7 @@ import { CARD_STYLES } from './styles'
       <button mat-stroked-button type="button" data-help="project:undo" [disabled]="!state.canUndo()" (click)="state.undo()">{{ 'LuaStudio.Undo' | translate }}</button>
       @if (hasTiles()) { <button mat-flat-button type="button" data-help="sim:open" (click)="simulate.set(true)">{{ 'LuaStudio.Sim.Open' | translate }}</button> }
       <button mat-stroked-button type="button" data-help="project:save" (click)="store()">{{ 'LuaStudio.Saves.Save' | translate }}</button>
+      @if (radio.possible && hasTiles()) { <button mat-stroked-button type="button" data-help="project:load" disabledInteractive [disabled]="waiting()" (click)="loadNow()">{{ 'LuaStudio.Radio.Load' | translate }}</button> }
       @if (kept()) { <span class="ok" role="status">{{ 'LuaStudio.Saves.Done' | translate }}</span> }
       <span class="right push">@if (p.saves?.length) { <button mat-button type="button" data-help="project:saves" [attr.aria-expanded]="showSaves()" (click)="showSaves.set(!showSaves())">{{ 'LuaStudio.Saves.List' | translate: { count: p.saves!.length } }}</button> }<button mat-button type="button" data-help="project:delete" [disabled]="loading(p)" (click)="asking(p)">{{ 'LuaStudio.DeleteProject' | translate }}</button><button mat-stroked-button type="button" data-help="project:help" (click)="help.set(true)">{{ 'LuaStudio.Help.Title' | translate }}</button></span></div>
     @if (ask() === p.id) { <div class="note" role="alert"><span>{{ 'LuaStudio.DeleteAsk' | translate: { name: p.name } }}</span><button mat-flat-button type="button" [disabled]="loading(p)" (click)="remove(p)">{{ 'LuaStudio.Yes' | translate }}</button><button mat-button type="button" data-first (click)="closed(p)">{{ 'LuaStudio.No' | translate }}</button></div> }
@@ -69,6 +70,7 @@ export class StudioPage {
   protected readonly state = inject(StudioState)
   protected readonly radio = inject(RadioState)
   protected readonly phases = inject(PhaseSync)
+  private readonly models = inject(RadioModels)
   protected readonly steps = STEPS
   // Offene Rückfragen und Listen gehören zum Projekt und schliessen beim Wechsel
   protected readonly ask = linkedSignal<string | null, string | null>({ source: this.state.openId, computation: () => null })
@@ -114,6 +116,9 @@ export class StudioPage {
   protected index(): number { return STEPS.indexOf(this.state.step()) }
   /** Jeder Schritt beginnt oben, auch wenn der vorige weit gerollt war */
   protected go(s: Step): void { this.state.tileId.set(null); this.state.step.set(s); this.host.nativeElement.scrollIntoView() }
+  /** Lädt über Schritt 6: dort stehen die Kontrolle davor, der Fortschritt und jede Meldung */
+  protected readonly waiting = computed(() => !!this.radio.busy() || !!this.models.busy() || this.models.switching())
+  protected loadNow(): void { if (this.waiting()) return; if (this.state.step() !== 'radio') this.go('radio'); this.state.loadWish.set(true) }
   /** Name vor dem Bearbeiten: Er kommt zurück, wenn das Feld leer verlassen wird */
   protected named = ''
   protected rename(e: Event, done: boolean): void { const el = e.target as HTMLInputElement, name = done ? el.value.trim() : el.value; if (name.trim()) { this.state.change((p) => ({ ...p, name })); if (done) this.named = name } else if (done) { this.state.change((p) => ({ ...p, name: this.named })); el.value = this.named } }

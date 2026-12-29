@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, booleanAttribute, DestroyRef, computed, inject, input, linkedSignal, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, booleanAttribute, DestroyRef, ElementRef, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe } from '@ngx-translate/core'
 import { heaviestPage, projectFile, projectMark, radioFiles, type Project } from '@lua-studio/core'
@@ -59,7 +59,16 @@ export class RadioLoad {
   protected readonly stuck = signal(false)
   protected readonly failed = signal(false)
   private mark(p: Project): string { return projectFile(p) + this.models.mark(p) }
-  constructor() { inject(DestroyRef).onDestroy(this.models.watch(false)) }
+  constructor() {
+    const end = inject(DestroyRef), host = inject<ElementRef<HTMLElement>>(ElementRef); end.onDestroy(this.models.watch(false))
+    // Knopf oben neben «Speichern»: bis die Funke gefunden ist, vergeht nach dem Wechsel zu Schritt 6 ein Moment
+    let timer: ReturnType<typeof setTimeout> | undefined; const stop = () => { clearTimeout(timer); timer = undefined; this.state.loadWish.set(false) }, late = () => { if (this.models.switching() || this.models.busy()) timer = setTimeout(late, 1000); else stop() }
+    effect(() => {
+      if (this.named() || !this.state.loadWish()) return
+      const here = this.here(), wait = this.models.switching() || this.models.busy(); untracked(() => { if (!timer) { host.nativeElement.scrollIntoView({ block: 'center' }); timer = setTimeout(late, 3000) } if (!here && this.tiles() && !this.blocked()) return; if (wait) return; stop(); void this.load() })
+    })
+    end.onDestroy(() => { if (timer) stop() })
+  }
   protected async load(drive = false): Promise<void> {
     // Der graue Knopf nimmt Klicks an, damit sein Hinweis erscheint
     const p = this.project(); if (!this.here() || this.radio.busy() || this.models.switching() || this.models.busy() || !this.tiles() || this.blocked()) return

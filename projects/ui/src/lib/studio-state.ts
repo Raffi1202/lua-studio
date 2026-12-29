@@ -32,6 +32,8 @@ export class StudioState {
   readonly projects = signal<readonly Project[]>([])
   readonly openId = signal<string | null>(null)
   readonly step = signal<Step>('model')
+  /** «Auf die Funke laden» oben gedrückt: Schritt 6 lädt, sobald er da ist (radio-load.ts) */
+  readonly loadWish = signal(false)
   readonly pageId = signal<string | null>(null)
   readonly tileId = signal<string | null>(null)
   /** Welche Flugphase der Editor in der Leiste zeigt: die zuletzt bearbeitete */
