@@ -129,20 +129,20 @@ values.find((v) => v.id === 'rxBatteryPct').limits.glider = { below: true, warn:
 values.find((v) => v.id === 'shaftRpm').ranges.jet = [0, 10000]
 // Flugphase: die Namen kommen aus dem Modell. Das Studio zeigt die Phasen des Projekts, ohne eigene Liste diese Beispiele. Jedes Modell kennt Flugphasen.
 Object.assign(values.find((v) => v.id === 'flightPhase'), { sample: 2, models: [...new Set(Object.values(ART))], states: [['Start', 'Launch'], ['Thermik', 'Thermal'], ['Speed', 'Speed'], ['Landung', 'Landing']].map(([de, en], i) => ({ value: i + 1, name: { de, en }, color: 'rgb(46,204,113)' })) })
-// Neu in Lua Studio V2: Ethos-Sensor «RX» sagt, welcher Empfänger gerade Telemetrie sendet (0, 1, 2)
+// Neu in Lua Studio: Ethos-Sensor «RX» sagt, welcher Empfänger gerade Telemetrie sendet (0, 1, 2)
 // «WARMLAUF» braucht eine Schwelle für kalte Zylinder, die es im Studio nicht gibt
 { const v = values.find((x) => x.id === 'engineState'); v.states = v.states.filter((x) => x.value !== 1) }
 values.splice(values.findLastIndex((v) => v.receiver) + 1, 0, { id: 'activeReceiver', name: { de: 'Aktiver Empfänger', en: 'Active receiver' }, unit: '', decimals: 0, sample: 0, models: Object.values(ART).filter((x, i, l) => l.indexOf(x) === i), receiver: true, ranges: {}, limits: {}, legacy: {}, sensor: { appId: 0xf101, subId: 1 }, states: [0, 1, 2].map((n) => ({ value: n, name: { de: `RX ${n + 1}`, en: `RX ${n + 1}` }, color: ['rgb(64,220,110)', 'rgb(92,184,255)', 'rgb(195,155,255)'][n] })) })
-// Neu in Lua Studio V2: Spannung des Senders. Der Bereich gilt für 2 Zellen; auf der Funke kommt er aus system.voltageRange()
+// Neu in Lua Studio: Spannung des Senders. Der Bereich gilt für 2 Zellen; auf der Funke kommt er aus system.voltageRange()
 values.push({ id: 'radioVoltage', name: { de: 'Senderakku', en: 'Radio battery' }, unit: 'V', decimals: 1, sample: 7.9, models: Object.values(ART).filter((x, i, l) => l.indexOf(x) === i), receiver: true, ranges: { electric: [6.4, 8.4] }, limits: {}, legacy: {}, system: 'MAIN_VOLTAGE' })
-// Neu in Lua Studio V2: zeigt einen Timer von Ethos, im Widget-Menü gewählt. Start, Stopp, Richtung und Ansagen macht Ethos
+// Neu in Lua Studio: zeigt einen Timer von Ethos, im Widget-Menü gewählt. Start, Stopp, Richtung und Ansagen macht Ethos
 values.splice(values.findIndex((v) => v.id === 'flightTime') + 1, 0, { id: 'stopwatch', name: { de: 'Stoppuhr', en: 'Stopwatch' }, unit: 's', decimals: 0, sample: 272, models: [...new Set(Object.values(ART))], receiver: false, ranges: {}, limits: {}, legacy: {}, time: true })
-// Neu in Lua Studio V2: GPS, eigene Gruppe. Gerechnet in lua/luabuild/gps.lua
+// Neu in Lua Studio: GPS, eigene Gruppe. Gerechnet in lua/luabuild/gps.lua
 { const alle = [...new Set(Object.values(ART))], gps = (id, de, en, unit, decimals, sample, bereich, mehr = {}) => ({ id, name: { de, en }, unit, decimals, sample, models: alle, receiver: false, ranges: bereich ? { electric: bereich } : {}, limits: {}, legacy: {}, ...mehr })
   values.push(gps('distance', 'Distanz', 'Distance', 'm', 0, 185, [0, 500]), gps('trip', 'Trip', 'Trip', 'km', 2, 2.35, [0, 10]),
     gps('position', 'Position', 'Position', '', 0, 1, null, { states: [{ value: 1, name: { de: 'N 46.94809°|E 7.44744°', en: 'N 46.94809°|E 7.44744°' }, color: 'rgb(255,255,255)' }] }),
     gps('course', 'Kurs', 'Course', '', 0, 48, null, { compass: true }), gps('satellites', 'Satelliten', 'Satellites', '', 0, 14, [0, 20])) }
-// Neu in Lua Studio V2: Kopfdrehzahl des Helis neben einem Verbrenner, dort gehört «Drehzahl» dem Motor
+// Neu in Lua Studio: Kopfdrehzahl des Helis neben einem Verbrenner, dort gehört «Drehzahl» dem Motor
 values.splice(values.findIndex((v) => v.id === 'rpm') + 1, 0, { id: 'headSpeed', name: { de: 'Kopfdrehzahl', en: 'Head speed' }, unit: 'U/min', decimals: 0, sample: 1650, models: ['heli'], receiver: false, ranges: { heli: [0, 2400] }, limits: {}, legacy: {} })
 // Zustand der Turbine: gross geschrieben wie die Statustexte auf der Funke (status.lua)
 for (const x of values.find((v) => v.id === 'turbineState').states) for (const l of ['de', 'en']) x.name[l] = x.name[l][0].toUpperCase() + x.name[l].slice(1)
@@ -154,7 +154,7 @@ const wahl = (id, lua, s, o = {}) => {
   const e = L[lua].einstellungen.find((x) => x.s === s); if (!e) throw new Error(`${lua}: Einstellung ${s} fehlt`)
   const q = { id, name: o.name || e.name, legacy: { [lua]: s } }
   if (e.auswahl) return { ...q, kind: 'choice', initial: String(e.werk), options: e.auswahl.map((a) => ({ value: String(a.wert), name: a.name })), ...(o.when ? { when: o.when } : {}) }
-  return { ...q, kind: 'number', initial: o.initial ?? e.werk, min: e.min, max: e.max, step: o.step || 1, unit: e.einheit || '', ...(o.when ? { when: o.when } : {}), ...(o.hint ? { hint: o.hint } : {}) }
+  return { ...q, kind: 'number', initial: o.initial ?? e.werk, min: e.min, max: o.max ?? e.max, step: o.step || 1, unit: e.einheit || '', ...(o.when ? { when: o.when } : {}), ...(o.hint ? { hint: o.hint } : {}) }
 }
 const t = (de, en) => ({ de, en })
 // 0 heisst nicht «errechnet»: ohne Zellensensor bleiben Zelle und Akku % leer
@@ -168,13 +168,13 @@ const turbinen = [
   ...HERST.filter((h) => /von Hand/.test(h.name.de)).map((h) => ({ value: 'maker:' + h.wert, name: h.name })),
 ]
 const equipment = {
-  electric: [wahl('batteryType', 'electric', 'akkuart'), wahl('cells', 'electric', 'zellenzahl', { name: ZELLEN }), wahl('capacity', 'electric', 'kapaz', { step: 100, initial: 0, hint: t('Bei 0 kommt Akku % aus der Zellenspannung. Für Verbraucht % die Kapazität deines Akkus eintragen.', 'With 0, battery % comes from the cell voltage. For used %, enter the capacity of your battery.') }),
+  electric: [wahl('batteryType', 'electric', 'akkuart'), wahl('cells', 'electric', 'zellenzahl', { name: ZELLEN }), wahl('capacity', 'electric', 'kapaz', { step: 100, max: 100000, initial: 0, hint: t('Bei 0 kommt Akku % aus der Zellenspannung. Für Verbraucht % die Kapazität deines Akkus eintragen.', 'With 0, battery % comes from the cell voltage. For used %, enter the capacity of your battery.') }),
     { id: 'batteries', name: t('Antriebsakkus', 'Flight batteries'), kind: 'choice', initial: '1', options: opt([['1', '1'], ['2', '2']]), legacy: { electric: 'z2modus' } },
     wahl('battery2Type', 'electric', 'akkuart2', { when: ['batteries', '2'] }), wahl('cells2', 'electric', 'zellenzahl2', { when: ['batteries', '2'] })],
-  heli: [wahl('heliBatteryType', 'heli', 'akkutyp'), wahl('heliCells', 'heli', 'zellen', { name: ZELLEN }), wahl('heliCapacity', 'heli', 'kapaz', { step: 100, name: t('Kapazität', 'Capacity') })],
+  heli: [wahl('heliBatteryType', 'heli', 'akkutyp'), wahl('heliCells', 'heli', 'zellen', { name: ZELLEN }), wahl('heliCapacity', 'heli', 'kapaz', { step: 100, max: 100000, name: t('Kapazität', 'Capacity') })],
   jet: [{ id: 'turbine', name: t('Turbine / ECU', 'Turbine / ECU'), kind: 'choice', initial: 'maker:0', options: turbinen, legacy: { jet: 'hersteller' } },
     wahl('ecuBatteryType', 'jet', 'ecu_art'), wahl('ecuCells', 'jet', 'ecu_zellen'), wahl('jetTank', 'jet', 'tank', { step: 100 })],
-  glider: [wahl('gliderKind', 'glider', 'modell'), wahl('releaseSource', 'glider', 'ak_quelle'), { ...wahl('batteryType', 'electric', 'akkuart', { when: ['gliderKind', '2'] }), id: 'gliderBatteryType', legacy: { glider: 'a1Typ' } }, { ...wahl('cells', 'electric', 'zellenzahl', { name: ZELLEN, when: ['gliderKind', '2'] }), id: 'gliderCells', legacy: {} }, wahl('gliderCapacity', 'glider', 'kap', { step: 100, when: ['gliderKind', '2'] }),
+  glider: [wahl('gliderKind', 'glider', 'modell'), wahl('releaseSource', 'glider', 'ak_quelle'), { ...wahl('batteryType', 'electric', 'akkuart', { when: ['gliderKind', '2'] }), id: 'gliderBatteryType', legacy: { glider: 'a1Typ' } }, { ...wahl('cells', 'electric', 'zellenzahl', { name: ZELLEN, when: ['gliderKind', '2'] }), id: 'gliderCells', legacy: {} }, wahl('gliderCapacity', 'glider', 'kap', { step: 100, max: 100000, when: ['gliderKind', '2'] }),
     { id: 'rxSupply', name: t('Empfänger läuft über', 'Receiver runs on'), kind: 'choice', initial: '1', options: opt([['1', 'eigenen Akku direkt', 'own battery directly'], ['2', 'eigenen Akku mit BEC', 'own battery with BEC'], ['3', 'BEC am Antriebsakku', 'BEC on the flight battery']]), legacy: {} },
     { id: 'rxPack', name: t('Empfängerakku', 'Receiver battery'), kind: 'choice', when: ['rxSupply', '1'], initial: '1:2', options: opt([['1:2', '2S LiPo'], ['2:2', '2S LiHV'], ['3:2', '2S LiFe'], ['4:2', '2S Li-Ion'], ['1:1', '1S LiPo'], ['5:4', '4 Zellen NiMH', '4 cells NiMH'], ['5:5', '5 Zellen NiMH', '5 cells NiMH']]), legacy: {} },
     { id: 'rxBecPack', name: t('Akku vor dem BEC', 'Battery before the BEC'), kind: 'choice', when: ['rxSupply', '2'], initial: '1:3', options: opt([['1:2', '2S LiPo'], ['1:3', '3S LiPo'], ['1:4', '4S LiPo'], ['2:2', '2S LiHV'], ['2:3', '3S LiHV'], ['3:3', '3S LiFe'], ['3:4', '4S LiFe'], ['4:2', '2S Li-Ion'], ['4:3', '3S Li-Ion'], ['4:4', '4S Li-Ion']]), legacy: {} },

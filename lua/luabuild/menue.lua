@@ -1,4 +1,4 @@
--- Lua Studio V2: Einstellungen im Widget-Menü von Ethos. Was das Studio festlegt (Seiten, Farben), steht nicht hier.
+-- Lua Studio: Einstellungen im Widget-Menü von Ethos. Was das Studio festlegt (Seiten, Farben), steht nicht hier.
 local min, max = math.min, math.max
 local SENS = {
   uGes = { "Gesamtspannung", "Pack voltage" }, zellen = { "Zellen (Zellensensor)", "Cells (cell sensor)" }, strom = { "Strom", "Current" },
@@ -81,7 +81,7 @@ local function alarme(w, a, t, frage)
       end
     end
   end
-  if mehr then form.addStaticText(form.addLine(t("Weitere Grenzen", "More limits"), p), nil, "in Lua Studio V2") end
+  if mehr then form.addStaticText(form.addLine(t("Weitere Grenzen", "More limits"), p), nil, "in Lua Studio") end
   -- Melden: oben die Warnung wählen, die Zeilen darunter zeigen und ändern sie (Ethos frischt sie auf, gemessen 26.2.1)
   local x = stufen[1]
   local function schalten(name, bit, um)           -- um: das Bit heisst «aus», die Zeile «ein»
@@ -134,7 +134,7 @@ return function(w, F, liste, a)
   end
   local pfad = w.pfad                              -- eine Frage gilt nur für das Modell, bei dem sie aufging
   local function auf0() if w.pfad == pfad then a.auf0() end end
-  form.addStaticText(form.addLine("Lua Studio V2"), nil, "Version " .. tostring(w.version))
+  form.addStaticText(form.addLine("Lua Studio"), nil, "Version " .. tostring(w.version))
   local wahl, jetzt = { { #liste > 1 and t("bitte wählen", "please choose") or t("automatisch", "automatic"), 0 } }, 0
   for i, l in ipairs(liste) do
     wahl[i + 1] = { l[2], i }
@@ -310,7 +310,7 @@ return function(w, F, liste, a)
     end
   end
   if akku then if not (eq.onePack and eq.cells) then nummer(t("Zellenzahl (0 = wie am PC)", "Cell count (0 = as on PC)"), "zellenzahl", 0, 14, nil, " S", 0) end end
-  if kap then nummer(t("Kapazität (0 = wie am PC)", "Capacity (0 = as on PC)"), "kapaz", 0, 50000, 100, " mAh", 0) end
+  if kap then nummer(t("Kapazität (0 = wie am PC)", "Capacity (0 = as on PC)"), "kapaz", 0, 100000, 100, " mAh", 0) end
   if w.L and w.L.second then
     form.addChoiceField(form.addLine(t("Akkuart Akku 2", "Battery type battery 2"), p), nil, { { wie, 0 }, { "LiPo", 1 }, { "LiHV", 2 }, { "LiFe", 3 }, { "Li-Ion", 4 }, { "NiMH", 5 } },
       function() return c.akkuart2 or 0 end, function(v) c.akkuart2 = v a.fertig() end)

@@ -3284,7 +3284,7 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
    "kind": "number",
    "initial": 0,
    "min": 0,
-   "max": 50000,
+   "max": 100000,
    "step": 100,
    "unit": "mAh",
    "hint": {
@@ -3458,7 +3458,7 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
    "kind": "number",
    "initial": 0,
    "min": 0,
-   "max": 30000,
+   "max": 100000,
    "step": 100,
    "unit": "mAh"
   }
@@ -3791,7 +3791,7 @@ export const EQUIPMENT: Readonly<Record<ModelType, readonly EquipmentQuestion[]>
    "kind": "number",
    "initial": 0,
    "min": 0,
-   "max": 20000,
+   "max": 100000,
    "step": 100,
    "unit": "mAh",
    "when": [

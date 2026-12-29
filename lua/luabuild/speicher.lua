@@ -1,4 +1,4 @@
--- Lua Studio V2: Einstellungen. Die Sensoren stehen im Widget-Speicher von Ethos (feste Reihenfolge, unabhängig vom Layout),
+-- Lua Studio: Einstellungen. Die Sensoren stehen im Widget-Speicher von Ethos (feste Reihenfolge, unabhängig vom Layout),
 -- alles andere in daten/<Modell>.txt: Layout, Zahlen, Schalter, Zähler. Aufbau wie in den anderen Luas (Speicher-Aufbau Linie).
 local M = {}
 local FORMAT = 4
@@ -28,7 +28,7 @@ local ANZAHL = { [1] = 20, [2] = 32 }
 local BITS, HOECHSTENS, LANG = 27, 42, 60
 M.KANAL = { "swMotor", "gas", "swChoke", "swAus", "swStart", "swLand", "swWurf", "swAufz" }
 -- Zahlen: Name, kleinster, grösster Wert; 0 = Angabe des Studios. true: mit Kommastellen
-M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 50000 }, { "teiler", 1, 30, true },
+M.ZAHLEN = { { "akkuart", 0, 5 }, { "zellenzahl", 0, 14 }, { "kapaz", 0, 100000 }, { "teiler", 1, 30, true },
   { "hersteller", 0, 13 }, { "tank", 0, 50000 }, { "leerlauf", 0, 200000 }, { "rpmMal", 1, 100 }, { "kraftArt", 0, 2 }, { "mlImp", 0, 10000 }, { "pokerZiel", 0, 900 }, { "kopfT", 1, 30, true }, { "uhr", 0, 32 }, { "uhrZ", 0, 32 }, { "prozArt", 0, 4 },
   { "akkuart2", 0, 5 }, { "zellenzahl2", 0, 14 }, { "ecuart", 0, 4 }, { "ecuzellen", 0, 6 } }
 
