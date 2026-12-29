@@ -40,7 +40,7 @@ export class RadioState {
   /** Über «Seriell» schreibt dieses Fenster selbst: es schliesst erst, wenn das fertig ist. Ging es schief, bleibt es offen und sagt es. */
   private leaving = false
   constructor() {
-    const hold = (e: BeforeUnloadEvent): void => { const b = this.busy(); if (this.wired() && b && b !== 'eject') { e.preventDefault(); this.leaving = true } }
+    const hold = (e: BeforeUnloadEvent): void => { const b = this.busy(); if (b && b !== 'eject' && (this.wired() || !e.isTrusted)) { e.preventDefault(); if (e.isTrusted) this.leaving = true } } // nur gefragt (Update): das Fenster bleibt danach offen
     addEventListener('beforeunload', hold); inject(DestroyRef).onDestroy(() => { removeEventListener('beforeunload', hold); this.wired()?.close() })
   }
   /** Kann die Anwendung überhaupt mit einer Funke sprechen? */
