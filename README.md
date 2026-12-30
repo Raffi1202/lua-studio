@@ -44,10 +44,11 @@ If the Lua on the radio is older than the program, **Update Lua** appears as soo
 
 | Display | Radios |
 |---|---|
-| 800 × 480 | X20 and X18R/X18RS series |
+| 800 × 480 | X20 and X18R/X18RS series, XE, XE-S |
 | 640 × 360 | Twin X14 |
 | 480 × 320 | X18, Twin X Lite |
-| 480 × 272 | X10, X12S (with Ethos) |
+
+Loading over USB (“Serial”) needs Ethos 26 or newer.
 
 ## Documentation
 

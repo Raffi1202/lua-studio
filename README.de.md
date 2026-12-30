@@ -44,10 +44,11 @@ Ist das Lua auf der Funke älter als das Programm, erscheint **Lua aktualisieren
 
 | Display | Funken |
 |---|---|
-| 800 × 480 | Reihen X20 und X18R/X18RS |
+| 800 × 480 | Reihen X20 und X18R/X18RS, XE, XE-S |
 | 640 × 360 | Twin X14 |
 | 480 × 320 | X18, Twin X Lite |
-| 480 × 272 | X10, X12S (mit Ethos) |
+
+Das Laden über USB («Seriell») braucht Ethos 26 oder neuer.
 
 ## Dokumentation
 
