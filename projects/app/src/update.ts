@@ -70,11 +70,14 @@ export class Update {
   readonly button = computed(() => this.t().search)
   constructor() { void this.port?.version().then((v) => { this.version.set(v.version); this.saved.set(v.gesichert); this.before.set(v.vorher) }).catch(() => undefined); void this.search(true) }
   protected lines(text: string): string[] { return notes(text, this.lang()) }
-  /** quiet: beim Start; ohne Internet bleibt es still */
+  /** Jemand hat selbst gesucht und erwartet eine Antwort */
+  private asked = false
+  /** quiet: beim Start; das Ergebnis steht unter der Versionsnummer, nur bei einem Fehler bleibt es still, ausser jemand drückt inzwischen selbst */
   async search(quiet = false): Promise<void> {
+    this.asked = !quiet
     if (!this.port || ['search', 'load', 'ready'].includes(this.phase())) { this.shown.set(!!this.found()); return }
-    this.phase.set(quiet ? 'none' : 'search'); this.fault.set(null)
-    try { const f = await this.port.find(); this.found.set(f); this.shown.set(!!f); this.phase.set(f ? 'found' : quiet ? 'none' : 'latest') } catch (e) { this.phase.set(quiet ? 'none' : /limit$/.test((e as Error).message) ? 'limit' : 'offline') }
+    this.phase.set('search'); this.fault.set(null)
+    try { const f = await this.port.find(); if (this.phase() !== 'search') return; this.found.set(f); this.shown.set(!!f); this.phase.set(f ? 'found' : 'latest') } catch (e) { if (this.phase() === 'search') this.phase.set(!this.asked ? 'none' : /limit$/.test((e as Error).message) ? 'limit' : 'offline') }
   }
   protected async load(): Promise<void> {
     if (!this.port) return

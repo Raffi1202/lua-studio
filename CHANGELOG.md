@@ -2,6 +2,18 @@
 
 Program and Lua have their own numbers: the program in `package.json`, the Lua in `lua/luabuild/main.lua`. All changes of the Lua are also shown in the program before it is updated on the radio.
 
+## 1.0.1 (31 Dec 2026) – Lua 1.0.0
+
+- **Donate:** a button in the side bar opens PayPal in your browser. Lua Studio stays free.
+- **Updates:** after the check at every start, “You have the latest version.” now appears next to the version number.
+- The Lua on the radio stays the same.
+
+**Deutsch**
+
+- **Spenden:** Ein Knopf in der Seitenleiste öffnet PayPal im Browser. Lua Studio bleibt kostenlos.
+- **Updates:** Nach der Suche bei jedem Start steht neu «Du hast die neueste Version.» bei der Versionsnummer.
+- Das Lua auf der Funke bleibt gleich.
+
 ## 1.0.0 (30 Dec 2026) – Lua 1.0.0
 
 - **New name:** the program and the widget on the radio are now called “Lua Studio”. Projects, layouts and settings stay.
