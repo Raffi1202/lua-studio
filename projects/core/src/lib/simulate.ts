@@ -1,6 +1,7 @@
 import { derivedFrom, forModels, limitAt, rangeOf, valueDef, withEquipment } from './catalog'
 import { levelOf } from './draw'
 import { alarmRule, alarmValues } from './project'
+import { ecuNow } from './turbine'
 import type { AlarmRule, LocalText, Project, ValueDef } from './types'
 
 /** Displays der Sender mit Ethos: Vollbild und, soweit bekannt, das kompakte Fenster */
@@ -19,6 +20,7 @@ export interface SimAlarm { readonly value: string; readonly level: 'warn' | 'al
 export function simValue(value: ValueDef, project: Project, t: number, trigger?: SimAlarm | null): number {
   const v = withEquipment(forModels(value, project.models), project), d = derivedFrom(project, v.id)
   if (d) return simValue(valueDef(d.from)!, project, t, trigger) * d.factor
+  if (v.id === 'turbineState') return ecuNow(project, t).group
   if (v.states) return v.states[(v.states.findIndex((s) => s.value === v.sample) + Math.floor(t / 6) + v.states.length) % v.states.length].value
   const [lo, hi] = bounds(v, project.models), span = hi - lo, room = quiet(project, v.id), seed = v.id.length * 1.7 + v.id.charCodeAt(0)
   // Der Auslöser kann auch auf einem Wert liegen, der aus diesem folgt (Gesamtspannung aus der Zelle)

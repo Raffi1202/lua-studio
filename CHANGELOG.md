@@ -2,6 +2,18 @@
 
 Program and Lua have their own numbers: the program in `package.json`, the Lua in `lua/luabuild/main.lua`. All changes of the Lua are also shown in the program before it is updated on the radio.
 
+## 1.0.2 (31 Dec 2026) – Lua 1.0.0
+
+- **Simulation:** “Turbine status” now shows the messages of the ECU chosen in step 2, such as “Ignition”, “FlameOut” or “Cooling”, exactly as on the radio. Until now it only showed “Fault” for every fault.
+- **Turbine faults** also appear in the alarm bar of the simulation, with the announcement of the radio.
+- The Lua on the radio stays the same.
+
+**Deutsch**
+
+- **Simulation:** «Turbine Status» zeigt jetzt die Meldungen der ECU aus Schritt 2, zum Beispiel «Zündung», «Flammabriss» oder «Abkühlen», genau wie auf der Funke. Bisher stand bei jeder Störung nur «Fehler».
+- **Störungen der Turbine** stehen in der Simulation auch in der Alarmleiste, mit der Ansage der Funke.
+- Das Lua auf der Funke bleibt gleich.
+
 ## 1.0.1 (31 Dec 2026) – Lua 1.0.0
 
 - **Donate:** a button in the side bar opens PayPal in your browser. Lua Studio stays free.

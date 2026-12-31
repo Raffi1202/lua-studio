@@ -19,13 +19,13 @@ export class ScreenBars {
   /** Ohne Angabe die Kopfleiste des offenen Projekts */
   readonly project = input<ProjectState>()
   readonly page = input(1)
-  readonly live = input<ReadonlyMap<string, { readonly x: number }>>()
+  readonly live = input<ReadonlyMap<string, { readonly x: number; readonly text?: string }>>()
   readonly now = input<BarsNow>()
   readonly shown = input<number>()
   readonly colors = input.required<Palette>()
   protected readonly items = computed(() => {
     const open = this.state.project(), p = this.project() ?? open, live = this.live()
     return drawBars(this.layout(), { title: this.title(), language: this.state.language(), colors: this.colors(), now: this.now(), shown: this.shown(), fields: headerOf(p), models: p?.models ?? [], equipment: p?.equipment, page: this.page(), pages: p?.pages?.length ?? 1,
-      phases: phasesOf(p, this.state.language()), rule: p ? (v) => alarmRule(p, v) : undefined, live: (id) => { const v = valueDef(id); return live?.get(id)?.x ?? (v && calmSample(p, withPhases(v, p))) } })
+      phases: phasesOf(p, this.state.language()), rule: p ? (v) => alarmRule(p, v) : undefined, liveText: (id) => live?.get(id)?.text, live: (id) => { const v = valueDef(id); return live?.get(id)?.x ?? (v && calmSample(p, withPhases(v, p))) } })
   })
 }

@@ -44,7 +44,7 @@ export interface DrawInput { readonly value: ValueDef; readonly view: ViewKind; 
   readonly hideTitle?: boolean; readonly hideMark?: boolean; readonly titleAlign?: Align; readonly valueAlign?: Align; readonly stats?: readonly Stat[]; readonly colors?: Palette; readonly color?: string
   readonly title?: string; readonly photo?: Photo; readonly whole?: boolean; readonly clear?: boolean
   /** Nur im Simulator: Verlauf für die Kurve und gemessene Min/Max/Ø */
-  readonly history?: readonly number[]; readonly measured?: Measured
+  readonly history?: readonly number[]; readonly measured?: Measured; /** Text der ECU statt des Zustandsnamens */ readonly text?: string
   /** Gemessene Einzelwerte der Zellen oder Zylinder; fehlt die Angabe, gelten Beispiele */ readonly list?: readonly number[]
   /** Spalten der Flugliste und ihre Flüge, ohne Angabe Beispiele */ readonly cols?: readonly FlightCol[]; readonly flights?: readonly FlightRow[]; /** Stand der Flugliste: erste Zeile, gewählter und laufender Flug (Nummer), Knopf «Zurück» */ readonly shown?: { readonly from?: number; readonly pick?: number; readonly running?: number }; readonly back?: boolean
   /** Schriften des Senders */ readonly fonts?: FontSet }
@@ -157,7 +157,7 @@ export function drawTile(i: DrawInput): DrawItem[] {
   }
   if (i.view === 'status') {
     const [vx, va] = put(i.valueAlign ?? 'center')
-    const s0 = state?.name[i.language] ?? NO_VALUE
+    const s0 = i.text ?? state?.name[i.language] ?? NO_VALUE
     const mid = label ? (h + label + 4) / 2 : h / 2, ink = state ? readable(state.color, C.tile) : C.label, two = v.id === 'position' && state ? s0.split('|') : null
     // Position: Breite und Länge untereinander, in niedrigen Kacheln nebeneinander
     if (two) {

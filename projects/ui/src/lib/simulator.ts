@@ -2,13 +2,16 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, outpu
 import { CdkTrapFocus } from '@angular/cdk/a11y'
 import { MatButtonModule } from '@angular/material/button'
 import { TranslatePipe, TranslateService } from '@ngx-translate/core'
-import { DISPLAYS, crowded, missingStats, fontsOf, phasesOf, forProject, placeOf, sampleOf, alarmRule, cellCount, cellSlots, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type SimAlarm, type Stat, tileHelp } from '@lua-studio/core'
+import { DISPLAYS, ecuExample, ecuNow, ecuTexts, hasTurbine, crowded, missingStats, fontsOf, phasesOf, forProject, placeOf, sampleOf, alarmRule, cellCount, cellSlots, colorsOf, cylinderCount, drawBars, drawTile, formatValue, forModels, headerOf, partsOf, photoOf, screenLayout, screenOf, simAlarms, simValue, unitText, valueDef, type BarsNow, type EcuNow, type SimAlarm, type Stat, tileHelp } from '@lua-studio/core'
+import { LUA_STUDIO_RUNTIME } from './providers'
 import { StudioState } from './studio-state'
 import { ScreenBars } from './screen-bars'
 import { TileView, type LiveValue } from './tile-view'
 import { CARD_STYLES } from './styles'
 
-const STEP = 0.25, HISTORY = 120
+const STEP = 0.25, HISTORY = 120, /** s: so lange steht jede von zwei Meldungen in der Alarmleiste, wie in alarm.lua */ SWITCH = 3
+/** Abschaltung in der Alarmleiste, wie in alarm.lua */
+const faultText = (reason: string) => `Turbine  ${reason}`
 
 /** Das fertige Lua zum Anschauen: laufende Beispielwerte, blättern, Alarme und Flugphasen, alle Displaygrössen */
 @Component({
@@ -30,11 +33,12 @@ const STEP = 0.25, HISTORY = 120
     <div class="bar"><button type="button" class="chip" data-help="sim:page" [attr.aria-label]="'LuaStudio.Sim.Prev' | translate" [disabled]="project().pages.length < 2" (click)="turn(-1)">◀</button><b>{{ 'LuaStudio.Build.Page' | translate }} {{ index() + 1 }} / {{ project().pages.length }}</b><button type="button" class="chip" data-help="sim:page" [attr.aria-label]="'LuaStudio.Sim.Next' | translate" [disabled]="project().pages.length < 2" (click)="turn(1)">▶</button>
       <button type="button" class="chip" data-help="sim:run" (click)="running.set(!running())">{{ (running() ? 'LuaStudio.Sim.Pause' : 'LuaStudio.Sim.Run') | translate }}</button><button type="button" class="chip" data-help="sim:run" (click)="restart()">{{ 'LuaStudio.Sim.Restart' | translate }}</button>
       @if (screen().phase || values().includes('flightPhase')) { <button type="button" class="chip" data-help="sim:phase" (click)="nextPhase()">{{ 'LuaStudio.Sim.Phase' | translate }}</button> }</div>
-    <div class="bar">@if (alarms().length) { <label data-help="sim:alarm">{{ 'LuaStudio.Sim.Alarm' | translate }} <select class="sel" (change)="fire($any($event.target).value)"><option value="">{{ 'LuaStudio.Sim.None' | translate }}</option>@for (a of alarms(); track $index) { <option [value]="$index">{{ name(a) }} · {{ (a.level === 'warn' ? 'LuaStudio.Alarms.More' : 'LuaStudio.Alarms.Alarm') | translate }} {{ limit(a) }}</option> }</select></label>
-        @if (kinds(); as k) { <span>{{ 'LuaStudio.Sim.Also' | translate }}: @for (x of k; track x; let last = $last) { {{ 'LuaStudio.' + x | translate }}{{ last ? '' : ', ' }} }</span> } } @else { <span>{{ 'LuaStudio.Sim.NoAlarms' | translate }}</span> }
+    <div class="bar">@if (alarms().length) { <label data-help="sim:alarm">{{ 'LuaStudio.Sim.Alarm' | translate }} <select class="sel" (change)="fire($any($event.target).value)"><option value="">{{ 'LuaStudio.Sim.None' | translate }}</option>@for (a of alarms(); track $index) { <option [value]="$index">{{ name(a) }} · {{ (a.level === 'warn' ? 'LuaStudio.Alarms.More' : 'LuaStudio.Alarms.Alarm') | translate }} {{ limit(a) }}</option> }</select></label> } @else { <span>{{ 'LuaStudio.Sim.NoAlarms' | translate }}</span> }
+        @if (kinds(); as k) { <span>{{ 'LuaStudio.Sim.Also' | translate }}: @for (x of k; track x; let last = $last) { {{ 'LuaStudio.' + x | translate }}{{ last ? '' : ', ' }} }</span> }
       <label class="push" data-help="sim:display">{{ 'LuaStudio.Sim.Display' | translate }} <select class="sel" (change)="displayId.set($any($event.target).value)">@for (d of displays(); track d.id) { <option [value]="d.id" [selected]="d.id === display().id">{{ size(d.id) }} · {{ d.radios }}</option> }</select></label>
-      <label data-help="sim:real"><input type="checkbox" [checked]="real()" (change)="real.set($any($event.target).checked)" /> {{ 'LuaStudio.Sim.Real' | translate }}</label></div>
+      <label data-help="sim:real"><input type="checkbox" [checked]="real()" (change)="real.set($any($event.target).checked)" /> {{ 'LuaStudio.Sim.Real' | translate }}</label>@if (ecu()?.text) { <label data-help="sim:voice"><input type="checkbox" [checked]="voice()" (change)="listen($any($event.target).checked)" /> {{ 'LuaStudio.Sim.Voice' | translate }}</label> }</div>
     @if (tiny().length) { <p class="warn" role="status">{{ (tiny().length === 1 ? 'LuaStudio.Sim.TinyOne' : 'LuaStudio.Sim.Tiny') | translate: { count: tiny().length, names: tiny().join(', ') } }}</p> } @else { <p class="fine">{{ 'LuaStudio.Sim.Good' | translate }}</p> }
+    @if (example(); as name) { <p class="hint">{{ (project().models.includes('jet') ? 'LuaStudio.Sim.Ecu' : 'LuaStudio.Sim.EcuAuto') | translate: { name } }}</p> }
     <p class="hint">{{ 'LuaStudio.Sim.Hint' | translate }}</p></div>`,
 })
 export class Simulator {
@@ -45,6 +49,9 @@ export class Simulator {
   protected readonly place = placeOf
   protected readonly photoOf = photoOf
   protected readonly project = computed(() => this.state.project()!)
+  private readonly turbine = computed(() => hasTurbine(this.project(), this.values()))
+  /** Ohne gewählte ECU sind die Statustexte nur ein Beispiel */
+  protected readonly example = computed(() => (this.turbine() ? ecuExample(this.project()) : null))
   protected readonly screen = computed(() => screenOf(this.project()))
   protected readonly colors = computed(() => colorsOf(this.project()))
   protected readonly index = signal(Math.max(0, this.state.project()!.pages.findIndex((s) => s.id === this.state.page()?.id)))
@@ -60,6 +67,12 @@ export class Simulator {
   protected readonly alarms = computed(() => simAlarms(this.project()))
   protected readonly values = computed(() => [...new Set([...this.project().pages.flatMap((s) => s.tiles.flatMap((t) => [t.value, ...partsOf(this.project(), t.value, t.view)])), ...this.alarms().map((a) => a.value), ...headerOf(this.project()).flatMap((f) => (f ? [f.source] : []))])])
   private time = 0
+  /** Zustand der Turbine, null ohne Turbine */
+  protected readonly ecu = signal<EcuNow | null>(null)
+  protected readonly voice = signal(true)
+  private readonly clock = signal(0)
+  /** Abschaltung, die gerade in der Leiste steht: vor jeder Warnung, mit einem Alarm im Wechsel. Der Grund bleibt, bis die Turbine wieder startet. */
+  private readonly fault = computed(() => { const f = this.ecu()?.fault; return f && (this.trigger()?.level !== 'alarm' || Math.floor(this.clock() / SWITCH) % 2 === 0) ? f : null })
   private readonly sums = new Map<string, { min: number; max: number; sum: number; n: number }>()
   private readonly past = new Map<string, number[]>()
   /** Zeit je Flugphase, wie auf der Funke; nur die erste beginnt beim Beispielwert */
@@ -69,11 +82,13 @@ export class Simulator {
   protected readonly now = computed(() => {
     const a = this.trigger(), l = this.state.language(), v = a && valueDef(a.value), x = a && this.live().get(a.value)?.x
     const alarm = a && v && x !== undefined && x !== null ? { level: a.level, color: this.step()?.color, text: this.message(a, x) } : null, phases = phasesOf(this.project(), l)
-    return { alarm, phase: phases[this.phase() % phases.length].name }
+    const fault = this.fault(), stopped = fault ? { level: 'alarm' as const, text: faultText(fault.text[l]) } : null
+    return { alarm: stopped ?? alarm, phase: phases[this.phase() % phases.length].name }
   })
   private message(a: SimAlarm, x: number): string { const v = forProject(valueDef(a.value)!, this.project()), l = this.state.language(); return `${v.name[l]}  ${formatValue(forModels(v, this.project().models), x, l)} ${v.time ? '' : unitText(v, l)}`.trim() }
   private readonly step = computed(() => { const a = this.trigger(), r = a && alarmRule(this.project(), a.value); return !a || !r ? null : a.level === 'alarm' ? r.alarm : r.warns.find((s) => s.at === a.at) ?? null })
   protected readonly kinds = computed(() => {
+    if (this.fault()) return ['Alarms.Sound', 'Alarms.Speech', 'Alarms.Vibration']
     const r = this.step(); if (!r) return null
     const k = [r.sound ? 'Alarms.Sound' : '', r.speech ? 'Alarms.Speech' : '', r.vibration ? 'Alarms.Vibration' : ''].filter(Boolean)
     return k.length ? k : ['Sim.Silent']
@@ -83,34 +98,57 @@ export class Simulator {
     const p = this.project(), L = this.layout(), l = this.state.language(), named = (k: string) => this.translate.instant('LuaStudio.' + k) as string
     const drawn = (now: BarsNow) => drawBars(L, { title: p.name, language: l, colors: this.colors(), fields: headerOf(p), models: p.models, equipment: p.equipment, page: this.index() + 1, pages: p.pages.length, phases: phasesOf(p, l), now })
     const small = (now: BarsNow, bar?: { readonly y: number; readonly h: number }) => crowded(drawn(now).filter((i) => i.t === 'text' && (bar ? i.y > bar.y && i.y < bar.y + bar.h : i.y < L.header.h)), L.w, L.h)
-    const bars = [...(small({}) ? [named('Header.Title')] : []), ...(this.alarms().some((a) => small({ alarm: { level: a.level, text: this.message(a, a.at) } }, L.alarm)) ? [named('View.alarm')] : []), ...(L.phase && phasesOf(p, l).some((x) => small({ phase: x.name }, L.phase)) ? [named('View.phase')] : [])]
+    const bars = [...(small({}) ? [named('Header.Title')] : []), ...(this.alarms().some((a) => small({ alarm: { level: a.level, text: this.message(a, a.at) } }, L.alarm)) || (this.turbine() && ecuTexts(p).some((x) => x.group === 4 && small({ alarm: { level: 'alarm', text: faultText(x.text[l]) } }, L.alarm))) ? [named('View.alarm')] : []), ...(L.phase && phasesOf(p, l).some((x) => small({ phase: x.name }, L.phase)) ? [named('View.phase')] : [])]
     return [...bars, ...this.page().tiles.flatMap((t) => { const def = valueDef(t.value), v = def && forProject(def, p), b = placeOf(L, t); if (!v) return []; const look = (x: number) => ({ fonts: L.fonts, value: v, view: t.view, w: b.w, h: b.h, x, models: p.models, language: l, hideTitle: t.hideTitle, title: t.title, stats: t.stats, rows: t.rows, off: t.off, cells: cellCount(p, v.id), slots: cellSlots(p, v.id), cylinders: cylinderCount(p), parts: partsOf(p, v.id, t.view).map((id) => ({ id, x: sampleOf(p, valueDef(id)!) })) })
       // Bei Zuständen zählt jeder Text, sonst der Beispielwert; dazu Min/Max/Ø, die wegfallen
-      return (v.states?.map((s) => s.value) ?? [sampleOf(p, v)]).some((x) => crowded(drawTile(look(x)), b.w, b.h)) || missingStats(look(sampleOf(p, v))).length ? [t.title || v.name[l]] : [] })]
+      const texts = v.id === 'turbineState' ? ecuTexts(p) : []
+      const long = texts.filter((x) => crowded(drawTile({ ...look(x.group), text: x.text[l] }), b.w, b.h)).map((x) => x.text[l]).sort((x, y) => y.length - x.length)[0]
+      if (long) return [`${t.title || v.name[l]} («${long}»)`]
+      return (!texts.length && (v.states?.map((s) => s.value) ?? [sampleOf(p, v)]).some((x) => crowded(drawTile(look(x)), b.w, b.h))) || missingStats(look(sampleOf(p, v))).length ? [t.title || v.name[l]] : [] })]
   })
 
   constructor() {
     this.tick()
     const timer = setInterval(() => { if (this.running()) this.tick() }, STEP * 1000)
-    inject(DestroyRef).onDestroy(() => clearInterval(timer))
+    inject(DestroyRef).onDestroy(() => { clearInterval(timer); this.gone = true; this.hush() })
   }
   private tick(): void {
-    this.time += STEP
+    this.time += STEP; this.clock.set(this.time)
     const p = this.project(), out = new Map<string, LiveValue>(), phase = this.phase() % phasesOf(p, this.state.language()).length, inPhase = (this.phaseTimes.get(phase) ?? 0) + STEP
     this.phaseTimes.set(phase, inPhase)
+    const ecu = this.turbine() ? ecuNow(p, this.time) : null; this.ecu.set(ecu)
+    if (ecu?.fault && ecu.fault.id !== this.said) { this.said = ecu.fault.id; void this.say(ecu.fault.voice) }
     for (const id of this.values()) {
       const def = valueDef(id); if (!def) continue
       const v = forProject(def, p), x = id === 'flightPhase' ? (this.phase() % v.states!.length) + 1 : id === 'phaseTime' ? simValue(phase ? { ...v, sample: 0 } : v, p, inPhase, this.trigger()) : simValue(v, p, this.time, this.trigger()), s = this.sums.get(id) ?? { min: x, max: x, sum: 0, n: 0 }
       const next = { min: Math.min(s.min, x), max: Math.max(s.max, x), sum: s.sum + x, n: s.n + 1 }, history = [...(this.past.get(id) ?? []), x].slice(-HISTORY)
       this.sums.set(id, next); this.past.set(id, history)
-      out.set(id, { x, history, measured: { min: next.min, max: next.max, avg: next.sum / next.n } satisfies Record<Stat, number> })
+      out.set(id, { x, text: id === 'turbineState' ? ecu?.text?.[this.state.language()] : undefined, history, measured: { min: next.min, max: next.max, avg: next.sum / next.n } satisfies Record<Stat, number> })
     }
     this.live.set(out)
   }
+  /** Abschaltung, die schon angesagt ist */
+  private said = -1
+  private gone = false
+  private sound: { readonly audio: HTMLAudioElement; readonly url: string } | null = null
+  private readonly runtime = inject(LUA_STUDIO_RUNTIME)
+  /** Dieselbe Sprachdatei wie auf der Funke */
+  private async say(name: string): Promise<void> {
+    if (!this.voice()) return
+    try {
+      const path = `audio/${this.state.language()}/${name}.wav`, file = (await this.runtime()).find((f) => f.path === path)
+      if (!file || this.gone || !this.voice()) return
+      const url = URL.createObjectURL(new Blob([file.data as BlobPart], { type: 'audio/wav' })), audio = new Audio(url)
+      this.hush(); this.sound = { audio, url }
+      await audio.play()
+    } catch { /* ohne Tonausgabe bleibt die Leiste */ }
+  }
+  private hush(): void { if (this.sound) { this.sound.audio.pause(); URL.revokeObjectURL(this.sound.url) } this.sound = null }
+  protected listen(on: boolean): void { this.voice.set(on); if (!on) this.hush() }
   /** Auch bei Pause sofort zeigen: ein Schritt weiter */
   protected fire(index: string): void { this.trigger.set(index === '' ? null : this.alarms()[+index]); this.tick() }
   protected nextPhase(): void { this.phase.set(this.phase() + 1); this.tick() }
-  protected restart(): void { this.time = 0; this.sums.clear(); this.past.clear(); this.phaseTimes.clear(); this.phase.set(0); this.tick() }
+  protected restart(): void { this.time = 0; this.said = -1; this.hush(); this.sums.clear(); this.past.clear(); this.phaseTimes.clear(); this.phase.set(0); this.tick() }
   protected turn(d: number): void { const n = this.project().pages.length; this.index.set((this.index() + d + n) % n) }
   protected key(e: KeyboardEvent): void {
     if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return

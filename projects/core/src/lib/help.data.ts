@@ -159,11 +159,12 @@ export const HELP_CHAPTERS: readonly HelpChapterData[] = [
     ['alarm:drop', 'Warnung oder Alarm löschen', 'Delete warning or alarm', 'Leert diese Zeile. Der Wert bleibt auf der Seite.', 'Clears this row. The value stays on the page.'],
   ] },
   { id: 'sim', name: { de: 'Simulation', en: 'Simulation' }, rows: [
-    ['sim:open', 'Simulieren', 'Simulate', 'Zeigt das fertige Lua mit laufenden Beispielwerten.', 'Shows the finished Lua with running sample values.'],
+    ['sim:open', 'Simulieren', 'Simulate', 'Zeigt das fertige Lua mit laufenden Beispielwerten. «Turbine Status» zeigt die Meldungen der ECU, die du in Schritt 2 gewählt hast, und nacheinander ihre Störungen. Eine Störung steht auch in der Alarmleiste, bis die Turbine wieder startet. SportECU sendet keinen Statustext.', 'Shows the finished Lua with running sample values. “Turbine status” shows the messages of the ECU you chose in step 2 and its faults one after the other. A fault also stays in the alarm bar until the turbine starts again. SportECU sends no status text.'],
     ['sim:page', 'Blättern', 'Switch pages', 'Wechselt die Seite wie die Taste PAGE auf der Funke.', 'Switches the page like the PAGE key on the radio.'],
     ['sim:run', 'Pause und Von vorne', 'Pause and restart', 'Hält die Beispielwerte an oder beginnt den Flug neu.', 'Stops the sample values or restarts the flight.'],
     ['sim:phase', 'Flugphase weiter', 'Next flight mode', 'Schaltet zur nächsten Flugphase.', 'Switches to the next flight mode.'],
     ['sim:alarm', 'Alarm auslösen', 'Trigger alarm', 'Zeigt, wie eine deiner Warnungen oder Alarme aussieht.', 'Shows what one of your warnings or alarms looks like.'],
+    ['sim:voice', 'Ansage der Turbine hören', 'Play the turbine announcement', 'Spielt bei einer Störung der Turbine dieselbe Ansage wie auf der Funke. Störungen ohne eigene Ansage heissen dort «Störung», der Grund steht in der Alarmleiste.', 'Plays the same announcement as on the radio when the turbine has a fault. Faults without an announcement of their own share a general one, the alarm bar shows the reason.'],
     ['sim:display', 'Display', 'Display', 'Zeigt das Layout in der Grösse einer anderen Funke. Darunter steht, ob Texte zu klein werden.', 'Shows the layout in the size of another radio. Below it says whether texts become too small.'],
     ['sim:real', 'Echte Pixelgrösse', 'Actual pixel size', 'Ein Bildpunkt der Funke ist ein Bildpunkt hier.', 'One pixel of the radio is one pixel here.'],
   ] },

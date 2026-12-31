@@ -49,6 +49,8 @@ export interface HeaderInput {
   readonly rule?: (value: string) => AlarmRule | undefined
   /** Nur im Simulator: laufende Werte */
   readonly live?: (value: string) => number | null | undefined
+  /** Text der ECU statt des Zustandsnamens; über 14 Zeichen bleibt es beim Namen, wie in zeichnen.lua */
+  readonly liveText?: (value: string) => string | undefined
   /** Uhrzeit; ohne Angabe ein Beispiel */ readonly clock?: string
   /** Flugphasen des Projekts; ohne Angabe die Beispiele */ readonly phases?: readonly FlightPhase[]
   readonly fonts?: FontSet
@@ -91,11 +93,11 @@ function ownPhases(v: ValueDef, { phases, colors }: HeaderInput): ValueDef {
 }
 function valuePart(v: ValueDef, f: HeaderField, i: HeaderInput, name: (n: LocalText) => string): Part {
   const now = i.live?.(v.id), x = now === undefined ? v.sample : now, C = i.colors, rule = i.rule?.(v.id), hit = x === null ? null : levelColor(x, rule, C)
-  const state = v.states?.find((s) => s.value === x), [lo, hi] = rangeOf(v, i.models), share = x === null ? 0 : Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
+  const own = i.liveText?.(v.id), state = v.states?.find((s) => s.value === x), [lo, hi] = rangeOf(v, i.models), share = x === null ? 0 : Math.min(1, Math.max(0, (x - lo) / (hi - lo)))
   // Senderakku: rot unter einem Viertel, wie das Zeichen in den heutigen Luas
   const low = x !== null && v.system === 'MAIN_VOLTAGE' && share <= 0.25, unit = v.time || x === null ? '' : unitText(v, i.language)
   const fill = x === null ? C.label : hit ? hit : low ? C.alarm : f.bar ? C.ok : C.text
-  return { label: name(v.name), text: state ? state.name[i.language] : v.states ? NO_VALUE : `${formatValue(v, x, i.language)}${unit ? ' ' + unit : ''}`, fill, ...(f.bar ? { share, cap: isBatteryValue(v, i.models) } : {}) }
+  return { label: name(v.name), text: own && own.length <= 14 ? own : state ? state.name[i.language] : v.states ? NO_VALUE : `${formatValue(v, x, i.language)}${unit ? ' ' + unit : ''}`, fill, ...(f.bar ? { share, cap: isBatteryValue(v, i.models) } : {}) }
 }
 function drawPart(p: Part, x: number, w: number, F: FontSet, lb: number, ls: number, barW: number, i: HeaderInput, right: boolean): DrawItem[] {
   const y = i.h / 2, out: DrawItem[] = [], C = i.colors, end = x + w, put = (at: number, t: string, level: number, fill: string, anchor: 'start' | 'end', max: number) => out.push(textItem(F, at, y, clip(F, t, level, max), F[level].em, fill, anchor, Math.max(max, 1)))
